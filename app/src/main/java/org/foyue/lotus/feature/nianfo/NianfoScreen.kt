@@ -1,0 +1,367 @@
+package org.foyue.lotus.feature.nianfo
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.foyue.lotus.AppContainer
+import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalVolumeKeys
+import org.foyue.lotus.data.CounterSettings
+import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.ui.theme.ReadingFont
+import java.text.NumberFormat
+import kotlin.math.min
+
+class NianfoViewModel(private val c: AppContainer) : ViewModel() {
+    val settings: StateFlow<CounterSettings> =
+        c.settings.counter.stateIn(viewModelScope, SharingStarted.Eagerly, CounterSettings())
+    val today: StateFlow<Int> = c.counter.today.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val lifetime: StateFlow<Long> = c.counter.lifetime.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val failed: StateFlow<Boolean> = c.counter.failed
+
+    fun recite() = c.counter.recite(settings.value.phrase)
+    fun add(amount: Int) = c.counter.recite(settings.value.phrase, amount)
+    fun undo() = c.counter.undo()
+    fun finish() = c.counter.close()
+
+    fun setPhrase(p: String) = viewModelScope.launch { c.settings.setPhrase(p) }
+    fun setGoal(g: Int) = viewModelScope.launch { c.settings.setDailyGoal(g) }
+    fun setVolumeKeys(on: Boolean) = viewModelScope.launch { c.settings.setVolumeKeys(on) }
+    fun setHaptics(on: Boolean) = viewModelScope.launch { c.settings.setHaptics(on) }
+}
+
+private const val MALA = 108
+
+@Composable
+fun NianfoScreen() {
+    val vm = lotusViewModel { NianfoViewModel(it) }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val today by vm.today.collectAsStateWithLifecycle()
+    val lifetime by vm.lifetime.collectAsStateWithLifecycle()
+    val failed by vm.failed.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val pulse = remember { Animatable(1f) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Int?>(null) }
+
+    // The database is the only source of the count; a write is visible within a frame or two.
+    val shown = today
+
+    val tap: () -> Unit = {
+        vm.recite()
+        if (settings.haptics) {
+            haptic.performHapticFeedback(
+                if ((shown + 1) % MALA == 0) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+            )
+        }
+        scope.launch {
+            pulse.snapTo(0.965f)
+            pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        }
+        notice = null
+    }
+
+    // Keep the screen awake while counting, and let the volume keys count.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+    val volumeKeys = LocalVolumeKeys.current
+    val currentTap by rememberUpdatedState(tap)
+    DisposableEffect(settings.volumeKeys) {
+        val handler = { currentTap() }
+        if (settings.volumeKeys) volumeKeys.claim(handler)
+        onDispose { volumeKeys.release(handler) }
+    }
+
+    val number = remember { NumberFormat.getIntegerInstance() }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PhrasePicker(settings.phrase, vm::setPhrase)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.nianfo_settings))
+            }
+        }
+
+        val tapDescription = stringResource(R.string.nianfo_tap_hint)
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = tap)
+                .semantics { contentDescription = "$tapDescription，${shown}" },
+            contentAlignment = Alignment.Center,
+        ) {
+            val diameter = min(maxWidth.value, maxHeight.value).dp * 0.82f
+            Box(Modifier.width(diameter).aspectRatio(1f).scale(pulse.value), contentAlignment = Alignment.Center) {
+                GoalRing(today = shown, goal = settings.dailyGoal, round = shown % MALA)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.nianfo_today), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+                    Text(
+                        number.format(shown),
+                        fontSize = 64.sp,
+                        fontWeight = FontWeight.Light,
+                        color = Lotus.colors.ink,
+                    )
+                    Text(settings.phrase, fontFamily = ReadingFont, fontSize = 20.sp, color = Lotus.colors.lotus)
+                    Text(
+                        stringResource(R.string.nianfo_round, shown % MALA),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lotus.colors.inkFaint,
+                    )
+                    if (settings.dailyGoal > 0) {
+                        Text(
+                            stringResource(R.string.nianfo_goal, number.format(settings.dailyGoal)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lotus.colors.inkFaint,
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            when {
+                failed -> stringResource(R.string.save_failed)
+                notice != null -> stringResource(notice!!)
+                else -> stringResource(R.string.nianfo_lifetime, number.format(lifetime))
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (failed) Lotus.colors.fault else Lotus.colors.inkFaint,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            ActionButton(Icons.AutoMirrored.Outlined.Undo, R.string.nianfo_undo, enabled = shown > 0) {
+                vm.undo()
+            }
+            ActionButton(Icons.Outlined.Add, R.string.nianfo_add) { showAdd = true }
+            ActionButton(Icons.Outlined.CheckCircle, R.string.nianfo_finish) {
+                vm.finish()
+                notice = R.string.nianfo_finished
+            }
+        }
+    }
+
+    if (showAdd) {
+        AddDialog(onAdd = { vm.add(it); showAdd = false }, onDismiss = { showAdd = false })
+    }
+    if (showSettings) {
+        CounterSettingsSheet(settings, vm, onDismiss = { showSettings = false })
+    }
+}
+
+@Composable
+private fun GoalRing(today: Int, goal: Int, round: Int) {
+    val goalProgress by animateFloatAsState(if (goal > 0) (today.toFloat() / goal).coerceAtMost(1f) else 0f, label = "goal")
+    val roundProgress = round / MALA.toFloat()
+    val track = Lotus.colors.hairline
+    val lotus = Lotus.colors.lotus
+    val gold = Lotus.colors.gold
+    val inner = Lotus.colors.lotusSoft
+    Canvas(Modifier.fillMaxSize()) {
+        val outer = 10.dp.toPx()
+        val beads = 4.dp.toPx()
+        drawCircle(inner.copy(alpha = 0.45f), radius = size.minDimension / 2 - outer * 2)
+        drawArc(track, -90f, 360f, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
+        drawArc(lotus, -90f, 360f * goalProgress, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
+        val inset = outer * 2.2f
+        drawArc(gold.copy(alpha = 0.85f), -90f, 360f * roundProgress, false, style = Stroke(beads, cap = StrokeCap.Round), topLeft = Offset(inset, inset), size = Size(size.width - inset * 2, size.height - inset * 2))
+    }
+}
+
+@Composable
+private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val tint = if (enabled) Lotus.colors.inkSoft else Lotus.colors.hairline
+        Icon(icon, contentDescription = null, tint = tint)
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = tint)
+    }
+}
+
+@Composable
+private fun PhrasePicker(phrase: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .clickable { open = true }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(phrase, fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall)
+            Icon(Icons.Outlined.ExpandMore, contentDescription = stringResource(R.string.nianfo_phrase), tint = Lotus.colors.inkFaint)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            CounterSettings.PHRASES.forEach { p ->
+                DropdownMenuItem(text = { Text(p, fontFamily = ReadingFont) }, onClick = { onPick(p); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddDialog(onAdd: (Int) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val amount = text.toIntOrNull()?.takeIf { it in 1..100_000 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.nianfo_add_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.nianfo_add_hint), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter(Char::isDigit).take(6) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(108, 1000, 3000).forEach { n ->
+                        TextButton(onClick = { text = n.toString() }) { Text("$n") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { amount?.let(onAdd) }, enabled = amount != null) { Text(stringResource(R.string.confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CounterSettingsSheet(settings: CounterSettings, vm: NianfoViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(stringResource(R.string.nianfo_settings), style = MaterialTheme.typography.titleLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.nianfo_daily_goal))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 1000, 3000, 10000, 30000).forEach { g ->
+                        val on = settings.dailyGoal == g
+                        Text(
+                            if (g == 0) "—" else NumberFormat.getIntegerInstance().format(g),
+                            color = if (on) Lotus.colors.ink else Lotus.colors.inkSoft,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (on) Lotus.colors.lotusSoft else MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { vm.setGoal(g) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            ToggleRow(stringResource(R.string.nianfo_volume_keys), stringResource(R.string.nianfo_volume_keys_hint), settings.volumeKeys, vm::setVolumeKeys)
+            ToggleRow(stringResource(R.string.nianfo_haptics), null, settings.haptics, vm::setHaptics)
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, hint: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.lotus),
+        )
+    }
+}

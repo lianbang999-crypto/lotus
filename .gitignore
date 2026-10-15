@@ -1,0 +1,31 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+/captures
+*.apk
+*.aab
+*.apk.*
+*.ap_
+
+# Local machine
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Secrets never enter the repo
+*.jks
+*.keystore
+.env
+.dev.vars
+secrets/
+
+# Third-party reference material (analysis only, never shipped)
+/reference/
+
+# Generated corpus database (rebuild with tools/corpus/build_corpus.py)
+app/src/main/assets/corpus/
+
+# Original download of the character art; the tracked copy is design/lotus-child-source.png
+/ChatGPT*.png

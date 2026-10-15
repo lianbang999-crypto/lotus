@@ -1,0 +1,139 @@
+package org.foyue.lotus.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.foyue.lotus.R
+import org.foyue.lotus.feature.home.HomeScreen
+import org.foyue.lotus.feature.journal.JournalScreen
+import org.foyue.lotus.feature.nianfo.NianfoScreen
+import org.foyue.lotus.feature.reader.BookScreen
+import org.foyue.lotus.feature.reader.ReaderScreen
+import org.foyue.lotus.feature.reader.SearchScreen
+import org.foyue.lotus.feature.reader.ShelfScreen
+import org.foyue.lotus.ui.components.BeadsIcon
+import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.nav.NavEntry
+import org.foyue.lotus.ui.nav.Navigator
+import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.ui.nav.Tab
+import org.foyue.lotus.ui.theme.Lotus
+
+@Composable
+fun LotusRoot(onExit: () -> Unit) {
+    val nav: Navigator = viewModel()
+    val saveable = rememberSaveableStateHolder()
+    BackHandler { if (!nav.back()) onExit() }
+
+    // Forget the saved UI state of screens that have been popped for good.
+    val live = nav.liveKeys
+    val known = remember { mutableSetOf<String>() }
+    LaunchedEffect(live) {
+        (known - live).forEach(saveable::removeState)
+        known.retainAll(live)
+        known.addAll(live)
+    }
+
+    val entry = nav.current
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AnimatedContent(
+                targetState = entry,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                contentKey = { it.key },
+                label = "screen",
+            ) { e ->
+                saveable.SaveableStateProvider(e.key) {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
+                        Screen(e, nav)
+                    }
+                }
+            }
+        }
+        if (entry.route.showsTabBar) {
+            TabBar(nav.tab, nav::select)
+        }
+    }
+}
+
+private val Route.showsTabBar: Boolean
+    get() = this !is Route.Reader && this !is Route.Search
+
+@Composable
+private fun Screen(entry: NavEntry, nav: Navigator) {
+    when (val r = entry.route) {
+        Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select)
+        Route.Shelf -> ShelfScreen(onOpen = nav::push)
+        is Route.Book -> BookScreen(r.bookId, onOpen = nav::push, onBack = { nav.back() })
+        is Route.Reader -> ReaderScreen(
+            articleId = r.articleId,
+            jumpTo = r.paragraph,
+            onBack = { nav.back() },
+            onOpenArticle = { nav.replace(Route.Reader(it)) },
+        )
+        Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
+        Route.Nianfo -> NianfoScreen()
+        Route.Journal -> JournalScreen()
+    }
+}
+
+@Composable
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Column {
+        Hairline()
+        NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+            Tab.entries.forEach { tab ->
+                val (icon, label) = tab.look()
+                NavigationBarItem(
+                    selected = tab == selected,
+                    onClick = { onSelect(tab) },
+                    icon = { Icon(icon, contentDescription = null) },
+                    label = { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Lotus.colors.lotus,
+                        selectedTextColor = Lotus.colors.lotus,
+                        indicatorColor = Lotus.colors.lotusSoft,
+                        unselectedIconColor = Lotus.colors.inkFaint,
+                        unselectedTextColor = Lotus.colors.inkFaint,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private fun Tab.look(): Pair<ImageVector, Int> = when (this) {
+    Tab.Home -> Icons.Outlined.Spa to R.string.tab_home
+    Tab.Read -> Icons.AutoMirrored.Outlined.MenuBook to R.string.tab_read
+    Tab.Nianfo -> BeadsIcon to R.string.tab_nianfo
+    Tab.Journal -> Icons.Outlined.CalendarMonth to R.string.tab_journal
+}

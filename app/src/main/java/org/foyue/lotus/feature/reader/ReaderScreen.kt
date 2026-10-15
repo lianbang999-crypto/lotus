@@ -1,0 +1,543 @@
+package org.foyue.lotus.feature.reader
+
+import android.content.ClipData
+import android.content.Intent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import org.foyue.lotus.R
+import org.foyue.lotus.corpus.Article
+import org.foyue.lotus.corpus.Paragraph
+import org.foyue.lotus.corpus.ParagraphKind
+import org.foyue.lotus.data.ReaderSettings
+import org.foyue.lotus.data.ReadingMode
+import org.foyue.lotus.ui.components.Loading
+import org.foyue.lotus.ui.components.Message
+import org.foyue.lotus.ui.components.TopBar
+import org.foyue.lotus.ui.components.drawLeftRule
+import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.ui.theme.ReadingFont
+
+/** Item 0 of the list is the article header; paragraph i is item i + 1. */
+private const val HEADER_ITEMS = 1
+
+@Composable
+fun ReaderScreen(
+    articleId: String,
+    jumpTo: Int?,
+    onBack: () -> Unit,
+    onOpenArticle: (String) -> Unit,
+) {
+    val vm = lotusViewModel(key = "reader-$articleId-$jumpTo") { ReaderViewModel(it, articleId, jumpTo) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var showSettings by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val ready = state as? ReaderState.Ready
+        TopBar(title = ready?.article?.book?.title.orEmpty(), onBack = onBack) {
+            if (ready?.article?.hasTrans == true) {
+                ModeSwitch(settings.mode, vm::setMode)
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Outlined.TextFields, contentDescription = stringResource(R.string.reader_settings))
+            }
+        }
+        when (val s = state) {
+            ReaderState.Loading -> Loading()
+            ReaderState.Missing -> Message(stringResource(R.string.not_found))
+            is ReaderState.Ready -> ArticleBody(
+                ready = s,
+                settings = settings,
+                onPosition = vm::savePosition,
+                onOpenArticle = onOpenArticle,
+            )
+        }
+    }
+
+    if (showSettings) {
+        ReaderSettingsSheet(
+            settings = settings,
+            onFontSize = vm::setFontSize,
+            onLineSpacing = vm::setLineSpacing,
+            onDismiss = { showSettings = false },
+        )
+    }
+}
+
+@Composable
+private fun ModeSwitch(mode: ReadingMode, onMode: (ReadingMode) -> Unit) {
+    val modes = listOf(
+        ReadingMode.Original to R.string.reader_mode_original,
+        ReadingMode.Paired to R.string.reader_mode_paired,
+        ReadingMode.Translation to R.string.reader_mode_translation,
+    )
+    SingleChoiceSegmentedButtonRow(Modifier.padding(end = 4.dp)) {
+        modes.forEachIndexed { i, (m, label) ->
+            SegmentedButton(
+                selected = mode == m,
+                onClick = { onMode(m) },
+                shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                icon = {},
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = Lotus.colors.lotusSoft,
+                    activeContentColor = Lotus.colors.ink,
+                    inactiveContainerColor = Color.Transparent,
+                    inactiveContentColor = Lotus.colors.inkSoft,
+                ),
+            ) { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) }
+        }
+    }
+}
+
+@OptIn(FlowPreview::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun ArticleBody(
+    ready: ReaderState.Ready,
+    settings: ReaderSettings,
+    onPosition: (paragraph: Int, offset: Int) -> Unit,
+    onOpenArticle: (String) -> Unit,
+) {
+    val article = ready.article
+    val list: LazyListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (ready.startParagraph == 0 && ready.startOffset == 0) 0
+        else ready.startParagraph + HEADER_ITEMS,
+        initialFirstVisibleItemScrollOffset = ready.startOffset,
+    )
+    val savePosition by rememberUpdatedState(onPosition)
+    val lastIndex = article.paragraphs.lastIndex
+
+    fun currentPosition(): Pair<Int, Int> {
+        val item = list.firstVisibleItemIndex
+        return if (item < HEADER_ITEMS) 0 to 0
+        else (item - HEADER_ITEMS).coerceAtMost(lastIndex) to list.firstVisibleItemScrollOffset
+    }
+
+    LaunchedEffect(list) {
+        snapshotFlow { currentPosition() }
+            .distinctUntilChanged()
+            .debounce(600)
+            .collect { (p, o) -> savePosition(p, o) }
+    }
+    DisposableEffect(list) {
+        onDispose { currentPosition().let { (p, o) -> savePosition(p, o) } }
+    }
+
+    var highlight by remember { mutableStateOf(ready.highlight) }
+    LaunchedEffect(ready.highlight) {
+        if (ready.highlight != null) {
+            delay(2_400)
+            highlight = null
+        }
+    }
+
+    var selected by remember { mutableStateOf<Paragraph?>(null) }
+
+    LazyColumn(
+        state = list,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+    ) {
+        item(key = "header") { ArticleHeader(article, settings) }
+        itemsIndexed(article.paragraphs, key = { _, p -> p.index }) { _, p ->
+            ParagraphView(
+                p = p,
+                settings = settings,
+                highlighted = p.index == highlight,
+                onClick = { selected = p },
+            )
+        }
+        item(key = "footer") {
+            ArticleFooter(article, onOpenArticle)
+        }
+    }
+
+    selected?.let { p ->
+        ParagraphSheet(article, p, onDismiss = { selected = null })
+    }
+}
+
+@Composable
+private fun ArticleHeader(article: Article, settings: ReaderSettings) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            article.title,
+            fontFamily = ReadingFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (settings.fontSize + 5).sp,
+            lineHeight = (settings.fontSize + 5).sp * 1.4f,
+            color = Lotus.colors.ink,
+        )
+        if (article.translator.isNotBlank()) {
+            Text(article.translator, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+        }
+        if (article.summary.isNotBlank()) {
+            Text(
+                article.summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        if (highlighted) Lotus.colors.lotusSoft else Color.Transparent,
+        animationSpec = tween(600),
+        label = "highlight",
+    )
+    val size = settings.fontSize.sp
+    val origStyle = TextStyle(
+        fontFamily = ReadingFont,
+        fontSize = size,
+        lineHeight = size * settings.lineSpacing,
+        color = Lotus.colors.ink,
+    )
+    val transStyle = origStyle.copy(
+        fontSize = size * 0.9f,
+        lineHeight = size * 0.9f * settings.lineSpacing,
+        color = Lotus.colors.transInk,
+    )
+    val showOrig = settings.mode != ReadingMode.Translation || p.trans == null
+    val showTrans = p.trans != null && settings.mode != ReadingMode.Original
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 6.dp),
+    ) {
+        when (p.kind) {
+            ParagraphKind.Heading -> Text(
+                p.orig,
+                style = origStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = size * 1.08f),
+                modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+            )
+            ParagraphKind.Verse -> Text(
+                p.orig,
+                style = origStyle,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ParagraphKind.Source -> Text(
+                p.orig,
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+            ParagraphKind.Question -> Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(12.dp),
+            ) {
+                Text(stringResource(R.string.reader_question), style = origStyle.copy(color = Lotus.colors.lotus, fontWeight = FontWeight.SemiBold))
+                Spacer(Modifier.width(10.dp))
+                Text(p.orig.removePrefix("问：").removePrefix("問："), style = origStyle.copy(color = Lotus.colors.inkSoft))
+            }
+            ParagraphKind.Text, ParagraphKind.Answer -> when {
+                showOrig && showTrans -> Paired(p.orig, p.trans.orEmpty(), origStyle, transStyle)
+                showTrans -> Lines(p.trans.orEmpty(), origStyle)
+                else -> Lines(p.orig, origStyle)
+            }
+        }
+        if (p.notes.isNotEmpty() && showTrans) Notes(p, transStyle)
+        if (!p.source.isNullOrBlank()) {
+            Text(
+                p.source,
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Original with its vernacular. When the source pairs them line for line, each
+ * translation sits directly under its sentence; otherwise the translation follows
+ * the whole passage.
+ */
+@Composable
+private fun Paired(orig: String, trans: String, origStyle: TextStyle, transStyle: TextStyle) {
+    val o = orig.split('\n')
+    val t = trans.split('\n')
+    val gap = origStyle.fontSize.value.dp * 0.55f
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        if (o.size == t.size) {
+            o.indices.forEach { i ->
+                Lines(o[i], origStyle)
+                Translation { Lines(t[i], transStyle) }
+            }
+        } else {
+            Lines(orig, origStyle)
+            Translation { Lines(trans, transStyle) }
+        }
+    }
+}
+
+@Composable
+private fun Translation(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .padding(bottom = 6.dp)
+            .drawLeftRule(Lotus.colors.hairline)
+            .padding(start = 14.dp),
+    ) { content() }
+}
+
+/** Lines of one passage, each indented two characters as in printed Chinese. */
+@Composable
+private fun Lines(text: String, style: TextStyle) {
+    Column(verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.55f)) {
+        text.split('\n').forEach { line ->
+            Text(line, style = style.copy(textIndent = TextIndent(firstLine = 2.em)))
+        }
+    }
+}
+
+@Composable
+private fun Notes(p: Paragraph, style: TextStyle) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.padding(top = 6.dp)) {
+        Text(
+            "${stringResource(R.string.reader_notes)} · " + p.notes.joinToString("、") { it.term },
+            style = MaterialTheme.typography.labelMedium,
+            color = Lotus.colors.gold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { open = !open }
+                .padding(vertical = 4.dp, horizontal = 2.dp),
+        )
+        if (open) {
+            p.notes.forEach { n ->
+                Text(
+                    "${n.n}. ${n.term}：${n.body}",
+                    style = style.copy(fontSize = style.fontSize * 0.92f, lineHeight = style.lineHeight * 0.92f),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArticleFooter(article: Article, onOpenArticle: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp).navigationBarsPadding(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OutlinedButton(
+            onClick = { article.previousId?.let(onOpenArticle) },
+            enabled = article.previousId != null,
+            modifier = Modifier.weight(1f),
+        ) { Text(stringResource(R.string.reader_previous)) }
+        OutlinedButton(
+            onClick = { article.nextId?.let(onOpenArticle) },
+            enabled = article.nextId != null,
+            modifier = Modifier.weight(1f),
+        ) { Text(stringResource(R.string.reader_next)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ParagraphSheet(article: Article, p: Paragraph, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val citation = "——${article.book.title}·${article.title}"
+    val copied = stringResource(R.string.copied)
+    val soon = stringResource(R.string.reader_ask_soon)
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    fun copy(text: String) {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(article.title, "$text\n$citation")))
+            notice = copied
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text(
+                p.orig.take(80) + if (p.orig.length > 80) "…" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = ReadingFont,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.copy) + " · " + stringResource(R.string.reader_mode_original)) },
+                leadingContent = { Icon(Icons.Outlined.ContentCopy, null) },
+                colors = itemColors,
+                modifier = Modifier.clickable { copy(p.orig) },
+            )
+            if (p.trans != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.copy) + " · " + stringResource(R.string.reader_mode_translation)) },
+                    leadingContent = { Icon(Icons.Outlined.ContentCopy, null) },
+                    colors = itemColors,
+                    modifier = Modifier.clickable { copy(p.trans) },
+                )
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.share)) },
+                leadingContent = { Icon(Icons.Outlined.Share, null) },
+                colors = itemColors,
+                modifier = Modifier.clickable {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "${p.orig}\n$citation")
+                    context.startActivity(Intent.createChooser(send, null))
+                    onDismiss()
+                },
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.reader_ask), color = Lotus.colors.inkFaint) },
+                leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.inkFaint) },
+                colors = itemColors,
+                modifier = Modifier.clickable { notice = soon },
+            )
+            notice?.let {
+                Text(it, color = Lotus.colors.lotus, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderSettingsSheet(
+    settings: ReaderSettings,
+    onFontSize: (Int) -> Unit,
+    onLineSpacing: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.reader_settings), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.reader_font_size), modifier = Modifier.weight(1f))
+                FilledTonalIconButton(
+                    onClick = { onFontSize(settings.fontSize - 1) },
+                    enabled = settings.fontSize > ReaderSettings.MIN_FONT,
+                ) { Icon(Icons.Outlined.Remove, stringResource(R.string.reader_smaller)) }
+                Text("${settings.fontSize}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = TextAlign.Center)
+                FilledTonalIconButton(
+                    onClick = { onFontSize(settings.fontSize + 1) },
+                    enabled = settings.fontSize < ReaderSettings.MAX_FONT,
+                ) { Icon(Icons.Outlined.Add, stringResource(R.string.reader_larger)) }
+            }
+            var spacing by remember(settings.lineSpacing) { mutableStateOf(settings.lineSpacing) }
+            Column {
+                Text(stringResource(R.string.reader_line_spacing))
+                Slider(
+                    value = spacing,
+                    onValueChange = { spacing = it },
+                    onValueChangeFinished = { onLineSpacing(spacing) },
+                    valueRange = 1.4f..2.2f,
+                    steps = 7,
+                )
+            }
+            Text(
+                stringResource(R.string.reader_preview_sample),
+                fontFamily = ReadingFont,
+                fontSize = settings.fontSize.sp,
+                lineHeight = settings.fontSize.sp * spacing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(16.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}

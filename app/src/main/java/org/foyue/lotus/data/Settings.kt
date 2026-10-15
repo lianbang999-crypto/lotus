@@ -1,0 +1,83 @@
+package org.foyue.lotus.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
+
+enum class ReadingMode { Original, Paired, Translation }
+
+data class ReaderSettings(
+    val fontSize: Int = 19,
+    val lineSpacing: Float = 1.75f,
+    val mode: ReadingMode = ReadingMode.Paired,
+) {
+    companion object {
+        const val MIN_FONT = 15
+        const val MAX_FONT = 30
+    }
+}
+
+data class CounterSettings(
+    val phrase: String = DEFAULT_PHRASE,
+    val dailyGoal: Int = 1000,
+    val volumeKeys: Boolean = true,
+    val haptics: Boolean = true,
+) {
+    companion object {
+        const val DEFAULT_PHRASE = "南無阿彌陀佛"
+        val PHRASES = listOf("南無阿彌陀佛", "阿彌陀佛", "南無觀世音菩薩", "南無大勢至菩薩", "南無地藏王菩薩")
+    }
+}
+
+class Settings(context: Context) {
+    private val store = context.applicationContext.settingsStore
+
+    val reader: Flow<ReaderSettings> = store.data.map { p ->
+        ReaderSettings(
+            fontSize = p[FONT] ?: ReaderSettings().fontSize,
+            lineSpacing = p[SPACING] ?: ReaderSettings().lineSpacing,
+            mode = p[MODE]?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() } ?: ReaderSettings().mode,
+        )
+    }.distinctUntilChanged()
+
+    val counter: Flow<CounterSettings> = store.data.map { p ->
+        CounterSettings(
+            phrase = p[PHRASE] ?: CounterSettings.DEFAULT_PHRASE,
+            dailyGoal = p[GOAL] ?: CounterSettings().dailyGoal,
+            volumeKeys = p[VOLUME_KEYS] ?: true,
+            haptics = p[HAPTICS] ?: true,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setFontSize(size: Int) = store.edit {
+        it[FONT] = size.coerceIn(ReaderSettings.MIN_FONT, ReaderSettings.MAX_FONT)
+    }
+
+    suspend fun setLineSpacing(spacing: Float) = store.edit { it[SPACING] = spacing.coerceIn(1.4f, 2.2f) }
+    suspend fun setReadingMode(mode: ReadingMode) = store.edit { it[MODE] = mode.name }
+    suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
+    suspend fun setDailyGoal(goal: Int) = store.edit { it[GOAL] = goal.coerceIn(0, 1_000_000) }
+    suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
+    suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
+
+    private companion object {
+        val FONT = intPreferencesKey("reader.font")
+        val SPACING = floatPreferencesKey("reader.spacing")
+        val MODE = stringPreferencesKey("reader.mode")
+        val PHRASE = stringPreferencesKey("counter.phrase")
+        val GOAL = intPreferencesKey("counter.goal")
+        val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
+        val HAPTICS = booleanPreferencesKey("counter.haptics")
+    }
+}

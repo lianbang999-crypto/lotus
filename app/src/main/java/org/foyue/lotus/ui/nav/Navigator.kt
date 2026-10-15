@@ -1,0 +1,108 @@
+package org.foyue.lotus.ui.nav
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import java.util.UUID
+
+enum class Tab { Home, Read, Nianfo, Journal }
+
+sealed interface Route {
+    val tab: Tab
+
+    data object Home : Route { override val tab = Tab.Home }
+    data object Shelf : Route { override val tab = Tab.Read }
+    data class Book(val bookId: String) : Route { override val tab = Tab.Read }
+    data class Reader(val articleId: String, val paragraph: Int? = null) : Route { override val tab = Tab.Read }
+    data object Search : Route { override val tab = Tab.Read }
+    data object Nianfo : Route { override val tab = Tab.Nianfo }
+    data object Journal : Route { override val tab = Tab.Journal }
+
+    companion object {
+        fun root(tab: Tab): Route = when (tab) {
+            Tab.Home -> Home
+            Tab.Read -> Shelf
+            Tab.Nianfo -> Nianfo
+            Tab.Journal -> Journal
+        }
+    }
+}
+
+/** One screen on a back stack. Owns the ViewModels created inside it; they are cleared when it is popped. */
+class NavEntry(val route: Route) : ViewModelStoreOwner {
+    val key: String = UUID.randomUUID().toString()
+    override val viewModelStore = ViewModelStore()
+}
+
+/**
+ * Per-tab back stacks, like a phone's bottom-navigation apps: switching tabs keeps
+ * each tab's place; Back pops within the tab, then returns to Home.
+ */
+@Stable
+class Navigator : ViewModel() {
+    private val stacks: Map<Tab, MutableList<NavEntry>> =
+        Tab.entries.associateWith { mutableStateListOf(NavEntry(Route.root(it))) }
+
+    var tab by mutableStateOf(Tab.Home)
+        private set
+
+    val current: NavEntry get() = stacks.getValue(tab).last()
+
+    /** Entries of every tab that are still alive, for state holders that must outlive tab switches. */
+    val liveKeys: Set<String> get() = stacks.values.flatten().mapTo(HashSet()) { it.key }
+
+    fun select(target: Tab) {
+        if (target == tab) {
+            popToRoot(target)
+        } else {
+            tab = target
+        }
+    }
+
+    fun push(route: Route) {
+        if (route.tab != tab) tab = route.tab
+        val stack = stacks.getValue(route.tab)
+        if (stack.last().route == route) return
+        stack.add(NavEntry(route))
+    }
+
+    /** Replaces the top entry, e.g. moving to the next article without growing the stack. */
+    fun replace(route: Route) {
+        val stack = stacks.getValue(tab)
+        if (stack.size == 1) return push(route)
+        stack.removeAt(stack.lastIndex).viewModelStore.clear()
+        stack.add(NavEntry(route))
+    }
+
+    /** Returns false when there is nothing left to go back to and the app should close. */
+    fun back(): Boolean {
+        val stack = stacks.getValue(tab)
+        return when {
+            stack.size > 1 -> {
+                stack.removeAt(stack.lastIndex).viewModelStore.clear()
+                true
+            }
+            tab != Tab.Home -> {
+                tab = Tab.Home
+                true
+            }
+            else -> false
+        }
+    }
+
+    val canGoBack: Boolean get() = stacks.getValue(tab).size > 1 || tab != Tab.Home
+
+    private fun popToRoot(target: Tab) {
+        val stack = stacks.getValue(target)
+        while (stack.size > 1) stack.removeAt(stack.lastIndex).viewModelStore.clear()
+    }
+
+    override fun onCleared() {
+        stacks.values.flatten().forEach { it.viewModelStore.clear() }
+    }
+}

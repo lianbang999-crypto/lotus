@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Working name; final name and package to be confirmed before first release. -->
+    <string name="app_name">寶蓮</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">寶蓮</string>
+    <string name="tab_read">閱讀</string>
+    <string name="tab_nianfo">念佛</string>
+    <string name="tab_journal">手帳</string>
+
+    <!-- Common -->
+    <string name="back">返回</string>
+    <string name="close">關閉</string>
+    <string name="cancel">取消</string>
+    <string name="confirm">確定</string>
+    <string name="copy">複製</string>
+    <string name="share">分享</string>
+    <string name="copied">已複製</string>
+    <string name="loading">正在準備…</string>
+    <string name="not_found">找不到這篇內容</string>
+    <string name="save_failed">保存失敗，請再試一次</string>
+
+    <!-- Home -->
+    <string name="greet_dawn">清晨好</string>
+    <string name="greet_morning">早上好</string>
+    <string name="greet_noon">中午好</string>
+    <string name="greet_afternoon">下午好</string>
+    <string name="greet_evening">晚上好</string>
+    <string name="greet_night">夜深了，早些歇息</string>
+    <string name="home_subtitle">阿彌陀佛。今天也一起好好修行。</string>
+    <string name="home_today">今日功課</string>
+    <string name="home_nianfo_today">今日念佛</string>
+    <string name="home_nianfo_unit">聲</string>
+    <string name="home_continue">繼續閱讀</string>
+    <string name="home_start_reading">開始閱讀</string>
+    <string name="home_start_reading_hint">從《印光大師文鈔》讀起</string>
+    <string name="home_chat_placeholder">和寶蓮說說話…</string>
+    <string name="home_chat_soon">對話功能正在建設中</string>
+
+    <!-- Reader: shelf -->
+    <string name="shelf_title">閱讀</string>
+    <string name="shelf_search_hint">搜尋篇名或原文</string>
+    <string name="shelf_continue">繼續閱讀</string>
+    <string name="shelf_articles">%1$d 篇</string>
+    <string name="shelf_show_all">展開全部 %1$d 冊</string>
+    <string name="shelf_show_less">收起</string>
+
+    <!-- Reader: article -->
+    <string name="reader_mode_original">原文</string>
+    <string name="reader_mode_paired">對照</string>
+    <string name="reader_mode_translation">白話</string>
+    <string name="reader_settings">閱讀設定</string>
+    <string name="reader_font_size">字號</string>
+    <string name="reader_line_spacing">行距</string>
+    <string name="reader_smaller">縮小字號</string>
+    <string name="reader_larger">放大字號</string>
+    <string name="reader_previous">上一篇</string>
+    <string name="reader_next">下一篇</string>
+    <string name="reader_question">問</string>
+    <string name="reader_notes">註釋</string>
+    <string name="reader_translator">%1$s</string>
+    <string name="reader_paragraph_actions">這一段</string>
+    <string name="reader_ask">問寶蓮這一段</string>
+    <string name="reader_ask_soon">共讀問答即將開放</string>
+    <string name="reader_preview_sample">南无阿弥陀佛。信愿念佛，求生西方。</string>
+
+    <!-- Search -->
+    <string name="search_hint">輸入關鍵字，例如：念佛、信願</string>
+    <string name="search_titles">篇名</string>
+    <string name="search_passages">原文</string>
+    <string name="search_empty">沒有找到相關內容</string>
+    <string name="search_script_hint">經文多為簡體字；以簡體輸入能找到更多結果</string>
+
+    <!-- Nianfo -->
+    <string name="nianfo_today">今日</string>
+    <string name="nianfo_lifetime">累計 %1$s 聲</string>
+    <string name="nianfo_goal">目標 %1$s</string>
+    <string name="nianfo_round">本串 %1$d / 108</string>
+    <string name="nianfo_tap_hint">輕點念一聲</string>
+    <string name="nianfo_undo">撤銷一聲</string>
+    <string name="nianfo_add">補記</string>
+    <string name="nianfo_add_title">補記念佛數</string>
+    <string name="nianfo_add_hint">用念珠或計數器念過的，可以在這裡補記</string>
+    <string name="nianfo_finish">結束本座</string>
+    <string name="nianfo_finished">本座已結束，下一聲開始新的一座</string>
+    <string name="nianfo_phrase">佛號</string>
+    <string name="nianfo_settings">念佛設定</string>
+    <string name="nianfo_daily_goal">每日目標</string>
+    <string name="nianfo_volume_keys">音量鍵計數</string>
+    <string name="nianfo_volume_keys_hint">在此頁面時，按音量鍵也能計數，不必看螢幕</string>
+    <string name="nianfo_haptics">輕震回饋</string>
+
+    <!-- Journal -->
+    <string name="journal_title">手帳</string>
+    <string name="journal_soon">日曆、待辦與功過格正在建設中</string>
+</resources>
