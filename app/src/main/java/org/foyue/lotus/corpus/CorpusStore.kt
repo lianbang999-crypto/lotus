@@ -105,9 +105,9 @@ class CorpusStore(
 
     suspend fun article(articleId: String): Article? = query { db ->
         val head = db.rawQuery(
-            "SELECT book_id, sort, title, translator, summary, has_trans, content_hash FROM article WHERE id = ?",
+            "SELECT book_id, sort, title, translator, summary, has_trans, content_hash, source_ref FROM article WHERE id = ?",
             arrayOf(articleId),
-        ).map { Head(it.str(0), it.getInt(1), it.str(2), it.str(3), it.str(4), it.getInt(5) == 1, it.str(6)) }
+        ).map { Head(it.str(0), it.getInt(1), it.str(2), it.str(3), it.str(4), it.getInt(5) == 1, it.str(6), it.str(7)) }
             .firstOrNull() ?: return@query null
         val book = db.bookInfo(head.bookId) ?: return@query null
 
@@ -145,10 +145,30 @@ class CorpusStore(
             summary = head.summary,
             hasTrans = head.hasTrans,
             contentHash = head.contentHash,
+            sourceRef = head.sourceRef,
             paragraphs = paragraphs,
             previousId = neighbour("<", "DESC"),
             nextId = neighbour(">", "ASC"),
         )
+    }
+
+    /** Maps the id a source site uses (wenchao article id, foyue text path) to ours. */
+    suspend fun articleIdForSource(sourceRef: String): String? = if (sourceRef.isBlank()) null else query { db ->
+        db.rawQuery("SELECT id FROM article WHERE source_ref = ?", arrayOf(sourceRef)).map { it.str(0) }.firstOrNull()
+    }
+
+    /** Where an article comes from: its collection and the id its source site uses. */
+    suspend fun origin(articleId: String): Pair<String, String>? = query { db ->
+        db.rawQuery(
+            "SELECT b.collection_id, a.source_ref FROM article a JOIN book b ON b.id = a.book_id WHERE a.id = ?",
+            arrayOf(articleId),
+        ).map { it.str(0) to it.str(1) }.firstOrNull()
+    }
+
+    /** (original, vernacular) per paragraph, for locating quoted passages. */
+    suspend fun paragraphTexts(articleId: String): List<Pair<String, String?>> = query { db ->
+        db.rawQuery("SELECT orig, trans FROM paragraph WHERE article_id = ? ORDER BY idx", arrayOf(articleId))
+            .map { it.str(0) to it.strOrNull(1) }
     }
 
     /**
@@ -202,6 +222,7 @@ class CorpusStore(
         val summary: String,
         val hasTrans: Boolean,
         val contentHash: String,
+        val sourceRef: String,
     )
 
     private fun SQLiteDatabase.bookInfo(bookId: String): BookInfo? = rawQuery(

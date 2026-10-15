@@ -68,6 +68,10 @@ private fun scheme(c: LotusColors, dark: Boolean): ColorScheme {
         primaryContainer = c.lotusSoft,
         onPrimaryContainer = c.ink,
         secondary = c.gold,
+        // Tonal buttons and chips use the secondary container; keep them in the lotus family.
+        secondaryContainer = c.lotusSoft,
+        onSecondaryContainer = c.ink,
+        tertiary = c.good,
         background = c.paper,
         onBackground = c.ink,
         surface = c.paper,

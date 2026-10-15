@@ -24,7 +24,7 @@ import re
 import sqlite3
 import sys
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -37,8 +37,10 @@ CREATE TABLE article (
   id TEXT PRIMARY KEY, book_id TEXT NOT NULL, sort INTEGER NOT NULL,
   part TEXT NOT NULL, chapter TEXT NOT NULL, title TEXT NOT NULL,
   translator TEXT NOT NULL, summary TEXT NOT NULL, has_trans INTEGER NOT NULL,
-  chars INTEGER NOT NULL, content_hash TEXT NOT NULL);
+  chars INTEGER NOT NULL, content_hash TEXT NOT NULL,
+  source_ref TEXT NOT NULL);  -- the id the source site uses: wenchao article id or foyue text path
 CREATE INDEX article_by_book ON article (book_id, sort);
+CREATE UNIQUE INDEX article_by_source ON article (source_ref);
 CREATE TABLE paragraph (
   article_id TEXT NOT NULL, idx INTEGER NOT NULL, kind TEXT NOT NULL,
   orig TEXT NOT NULL, trans TEXT, source TEXT,
@@ -82,7 +84,7 @@ class Corpus:
     def book(self, bid, cid, title, subtitle, sort, count):
         self.db.execute("INSERT INTO book VALUES (?,?,?,?,?,?)", (bid, cid, title, subtitle, sort, count))
 
-    def article(self, aid, book_id, sort, part, chapter, title, translator, summary, paras, notes=()):
+    def article(self, aid, book_id, sort, part, chapter, title, translator, summary, paras, source_ref, notes=()):
         """paras: list of (kind, orig, trans|None, source|None)."""
         if not paras:
             raise ValueError(f"{aid}: no paragraphs")
@@ -90,8 +92,8 @@ class Corpus:
         chars = sum(len(p[1]) for p in paras)
         digest = sha256(title, *(f"{p[0]}|{p[1]}|{p[2] or ''}" for p in paras))
         self.db.execute(
-            "INSERT INTO article VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (aid, book_id, sort, part, chapter, title, translator, summary, int(has_trans), chars, digest),
+            "INSERT INTO article VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (aid, book_id, sort, part, chapter, title, translator, summary, int(has_trans), chars, digest, source_ref),
         )
         self.db.executemany(
             "INSERT INTO paragraph VALUES (?,?,?,?,?,?)",
@@ -134,7 +136,7 @@ def build_wenchao(corpus, root):
                     notes.append((len(paras), n["n"], n["term"], n["text"]))
                 paras.append((TEXT, orig, trans, seg.get("src")))
             corpus.article(aid, b["id"], sort, part, chapter, a["title"], a.get("translator", ""),
-                           a.get("summary", ""), paras, notes)
+                           a.get("summary", ""), paras, source_ref=aid, notes=notes)
 
 
 # ---------------------------------------------------------- 大安法師文庫 / 淨土五經
@@ -211,13 +213,13 @@ def build_daan(corpus, root):
         for ch in s["chapters"]:
             translator, paras = text_article(os.path.join(text_root, ch["path"]), ch["title"])
             aid = f"{bid}-{ch['n']:02d}"
-            corpus.article(aid, bid, ch["n"], "", "", ch["title"], translator, "", paras)
+            corpus.article(aid, bid, ch["n"], "", "", ch["title"], translator, "", paras, source_ref=ch["path"])
 
     qa = lib["qa"]
     corpus.book("da-qa", "daan", "大安法師問答", f"{len(qa)} 問", sort + 1, len(qa))
     for q in qa:
         _, paras = text_article(os.path.join(text_root, q["path"]), q["title"])
-        corpus.article(f"da-qa-{q['n']:03d}", "da-qa", q["n"], "", "", q["title"], "", "", paras)
+        corpus.article(f"da-qa-{q['n']:03d}", "da-qa", q["n"], "", "", q["title"], "", "", paras, source_ref=q["path"])
 
 
 def tree_hash(root, pattern):

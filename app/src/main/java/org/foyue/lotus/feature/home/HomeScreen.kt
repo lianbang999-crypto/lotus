@@ -25,8 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.feature.reader.RecentArticle
 import org.foyue.lotus.ui.components.BeadsIcon
@@ -92,14 +95,19 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
     val lastRead by vm.lastRead.collectAsStateWithLifecycle()
-    var notice by remember { mutableStateOf(false) }
-
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = { onOpen(Route.ChatHistory()) }) {
+                Icon(Icons.Outlined.History, stringResource(R.string.chat_history), tint = Lotus.colors.inkSoft)
+            }
+            IconButton(onClick = { onOpen(Route.Settings()) }) {
+                Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title), tint = Lotus.colors.inkSoft)
+            }
+        }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(24.dp))
             Companion(Modifier.size(150.dp))
             Spacer(Modifier.height(12.dp))
             Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
@@ -131,14 +139,6 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
 
-        if (notice) {
-            Text(
-                stringResource(R.string.home_chat_soon),
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.inkFaint,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-        }
         Row(
             Modifier
                 .padding(16.dp)
@@ -146,12 +146,11 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
                 .heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .clickable { notice = true }
+                .clickable { onOpen(Route.Chat(null, Agent.Wenchao)) }
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.home_chat_placeholder), color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
-            Icon(Icons.Outlined.Mic, contentDescription = null, tint = Lotus.colors.inkFaint)
+            Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
         }
     }
 }

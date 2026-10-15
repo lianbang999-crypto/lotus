@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.foyue.lotus.R
+import org.foyue.lotus.feature.chat.ChatHistoryScreen
+import org.foyue.lotus.feature.chat.ChatScreen
 import org.foyue.lotus.feature.home.HomeScreen
 import org.foyue.lotus.feature.journal.JournalScreen
 import org.foyue.lotus.feature.nianfo.NianfoScreen
@@ -40,6 +42,7 @@ import org.foyue.lotus.feature.reader.BookScreen
 import org.foyue.lotus.feature.reader.ReaderScreen
 import org.foyue.lotus.feature.reader.SearchScreen
 import org.foyue.lotus.feature.reader.ShelfScreen
+import org.foyue.lotus.feature.settings.SettingsScreen
 import org.foyue.lotus.ui.components.BeadsIcon
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.nav.NavEntry
@@ -86,7 +89,7 @@ fun LotusRoot(onExit: () -> Unit) {
 }
 
 private val Route.showsTabBar: Boolean
-    get() = this !is Route.Reader && this !is Route.Search
+    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo || this is Route.Journal
 
 @Composable
 private fun Screen(entry: NavEntry, nav: Navigator) {
@@ -98,8 +101,23 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             articleId = r.articleId,
             jumpTo = r.paragraph,
             onBack = { nav.back() },
-            onOpenArticle = { nav.replace(Route.Reader(it)) },
+            onOpenArticle = { nav.replace(Route.Reader(it, tab = r.tab)) },
+            onAsk = { quote, agent -> nav.push(Route.Chat(null, agent, quote, tab = r.tab)) },
         )
+        is Route.Chat -> ChatScreen(
+            threadId = r.threadId,
+            agent = r.agent,
+            quote = r.quote,
+            onBack = { nav.back() },
+            onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
+            onHistory = { nav.push(Route.ChatHistory(r.tab)) },
+            onSettings = { nav.push(Route.Settings(r.tab)) },
+        )
+        is Route.ChatHistory -> ChatHistoryScreen(
+            onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
+            onBack = { nav.back() },
+        )
+        is Route.Settings -> SettingsScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> NianfoScreen()
         Route.Journal -> JournalScreen()

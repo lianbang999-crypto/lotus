@@ -1,0 +1,80 @@
+package org.foyue.lotus.data
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/** One conversation with one agent. */
+@Entity(tableName = "chat_thread", indices = [Index("updatedAt")])
+data class ChatThread(
+    @PrimaryKey val id: String,
+    val agent: String,
+    val title: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+enum class MessageStatus { Streaming, Done, Stopped, Failed }
+
+/**
+ * A message. Assistant answers keep the service's citations (JSON list of
+ * `ask.Citation`) so a past answer can still be checked against the text later.
+ */
+@Entity(
+    tableName = "chat_message",
+    indices = [Index("threadId", "createdAt")],
+    foreignKeys = [ForeignKey(ChatThread::class, ["id"], ["threadId"], onDelete = ForeignKey.CASCADE)],
+)
+data class ChatMessage(
+    @PrimaryKey val id: String,
+    val threadId: String,
+    val fromUser: Boolean,
+    val text: String,
+    /** JSON `ask.Quote` the user asked about, if any. */
+    val quote: String? = null,
+    /** JSON list of `ask.Citation`. */
+    val citations: String? = null,
+    val status: MessageStatus = MessageStatus.Done,
+    /** `AskFailure.Kind` name plus the service's own words, when it failed. */
+    val error: String? = null,
+    /** The service's citation self-check; null when it gave none. */
+    val faithful: Boolean? = null,
+    val createdAt: Long,
+)
+
+@Dao
+interface ChatDao {
+    @Insert
+    suspend fun insertThread(thread: ChatThread)
+
+    @Query("UPDATE chat_thread SET updatedAt = :at WHERE id = :id")
+    suspend fun touch(id: String, at: Long)
+
+    @Query("SELECT * FROM chat_thread WHERE id = :id")
+    fun thread(id: String): Flow<ChatThread?>
+
+    @Query("SELECT * FROM chat_thread ORDER BY updatedAt DESC")
+    fun threads(): Flow<List<ChatThread>>
+
+    @Query("DELETE FROM chat_thread WHERE id = :id")
+    suspend fun deleteThread(id: String)
+
+    @Upsert
+    suspend fun save(message: ChatMessage)
+
+    @Query("SELECT * FROM chat_message WHERE threadId = :threadId ORDER BY createdAt")
+    fun messages(threadId: String): Flow<List<ChatMessage>>
+
+    @Query("SELECT * FROM chat_message WHERE threadId = :threadId ORDER BY createdAt")
+    suspend fun messagesNow(threadId: String): List<ChatMessage>
+
+    /** Answers left mid-stream when the process died are shown as stopped, not as still loading. */
+    @Query("UPDATE chat_message SET status = 'Stopped' WHERE status = 'Streaming'")
+    suspend fun settleInterrupted()
+}

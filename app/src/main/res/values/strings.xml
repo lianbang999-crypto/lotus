@@ -94,4 +94,54 @@
     <!-- Journal -->
     <string name="journal_title">手帳</string>
     <string name="journal_soon">日曆、待辦與功過格正在建設中</string>
+
+    <!-- Chat -->
+    <string name="agent_wenchao">文鈔共讀</string>
+    <string name="agent_wenchao_hint">依《印光大師文鈔》作答，句句附出處</string>
+    <string name="agent_daan">文庫共讀</string>
+    <string name="agent_daan_hint">依大安法師講記與問答作答，句句附出處</string>
+    <string name="chat_input_hint">請教一個修行或生活上的問題…</string>
+    <string name="chat_send">送出</string>
+    <string name="chat_stop">停止</string>
+    <string name="chat_history">對話記錄</string>
+    <string name="chat_new">新對話</string>
+    <string name="chat_empty_history">還沒有對話</string>
+    <string name="chat_delete">刪除對話</string>
+    <string name="chat_thinking_wenchao">正在查閱文鈔…</string>
+    <string name="chat_thinking_daan">正在查閱文庫…</string>
+    <string name="chat_sources">出處</string>
+    <string name="chat_open_source">打開原文</string>
+    <string name="chat_source_located">已在本機原文中找到這一段</string>
+    <string name="chat_source_article_only">打開這篇文章（未能精確定位到段落）</string>
+    <string name="chat_source_missing">本機經文中沒有找到這篇</string>
+    <string name="chat_unfaithful">部分引用未能與原文逐字核對，請以原文為準</string>
+    <string name="chat_disclaimer">回答由 AI 依原文整理，僅供參考；重要抉擇請讀原文、親近善知識。</string>
+    <string name="chat_stopped">已停止</string>
+    <string name="chat_retry">重試</string>
+    <string name="chat_quote_about">關於這一段</string>
+    <string name="chat_quote_default_question">这一段讲的是什么？在日常修行中可以怎样落实？</string>
+    <string name="chat_go_settings">前往設定</string>
+    <string name="chat_err_needs_key">問文鈔需要接入密鑰。請在「設定」中填寫。</string>
+    <string name="chat_err_unauthorized">密鑰未被接受，請檢查設定中的密鑰。</string>
+    <string name="chat_err_rate">提問太頻繁了，請稍候再試。</string>
+    <string name="chat_err_unavailable">服務暫時不可用，請稍後再試。</string>
+    <string name="chat_err_network">網絡連接失敗，請檢查網絡後重試。</string>
+    <string name="chat_err_protocol">回答出了點問題，請重試。</string>
+    <string name="chat_suggest_1">念佛時妄念很多，怎麼辦？</string>
+    <string name="chat_suggest_2">家裡人不信佛，如何相處？</string>
+    <string name="chat_suggest_3">什麼是信願行？</string>
+
+    <!-- Settings -->
+    <string name="settings_title">設定</string>
+    <string name="settings_ai">AI 共讀</string>
+    <string name="settings_daan_status">文庫共讀（問法）：無需密鑰，可直接使用</string>
+    <string name="settings_wenchao_key">文鈔共讀密鑰</string>
+    <string name="settings_wenchao_hint">問文鈔服務要求接入密鑰。密鑰只加密保存在這台手機上，不會寫進安裝包。</string>
+    <string name="settings_key_set">已設定</string>
+    <string name="settings_key_unset">未設定</string>
+    <string name="settings_key_save">保存密鑰</string>
+    <string name="settings_key_remove">移除</string>
+    <string name="settings_key_saved">密鑰已保存</string>
+    <string name="settings_about">關於</string>
+    <string name="settings_about_text">寶蓮 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

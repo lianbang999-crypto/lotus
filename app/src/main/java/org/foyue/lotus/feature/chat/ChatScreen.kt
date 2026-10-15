@@ -1,0 +1,462 @@
+package org.foyue.lotus.feature.chat
+
+import android.content.ClipData
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import org.foyue.lotus.R
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.ask.Citation
+import org.foyue.lotus.ask.Quote
+import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.ui.components.drawLeftRule
+import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.ui.theme.ReadingFont
+
+@Composable
+fun ChatScreen(
+    threadId: String?,
+    agent: Agent,
+    quote: Quote?,
+    onBack: () -> Unit,
+    onOpenSource: (articleId: String, paragraph: Int?) -> Unit,
+    onHistory: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val vm = lotusViewModel(key = "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
+        ChatViewModel(it, threadId, agent, quote)
+    }
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val currentAgent by vm.agent.collectAsStateWithLifecycle()
+    val pendingQuote by vm.quote.collectAsStateWithLifecycle()
+    val thread by vm.thread.collectAsStateWithLifecycle()
+    var draft by rememberSaveable { mutableStateOf("") }
+    var openCitation by remember { mutableStateOf<Citation?>(null) }
+    val streaming = messages.any { it.status == MessageStatus.Streaming }
+    val defaultQuestion = stringResource(R.string.chat_quote_default_question)
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+        ChatTopBar(
+            agent = currentAgent,
+            canSwitch = thread == null,
+            onSwitch = vm::chooseAgent,
+            onBack = onBack,
+            onHistory = onHistory,
+        )
+
+        val list = rememberLazyListState()
+        LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+            // Follow the newest text only while the reader is already at the bottom.
+            if (messages.isNotEmpty() && (!list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
+                list.scrollToItem(messages.lastIndex)
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty()) {
+                EmptyChat(currentAgent, onSuggest = { draft = it })
+            } else {
+                LazyColumn(
+                    state = list,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    items(messages, key = { it.id }) { m ->
+                        if (m.fromUser) UserMessage(m) else AnswerMessage(
+                            m = m,
+                            agent = currentAgent,
+                            onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
+                            onRetry = { vm.retry(m.id) },
+                            onSettings = onSettings,
+                        )
+                    }
+                }
+            }
+        }
+
+        Composer(
+            draft = draft,
+            onDraft = { draft = it },
+            quote = pendingQuote,
+            onClearQuote = vm::clearQuote,
+            streaming = streaming,
+            onSend = {
+                vm.send(draft, defaultQuestion)
+                draft = ""
+            },
+            onStop = vm::stop,
+            autoFocus = threadId == null && quote == null,
+        )
+    }
+
+    openCitation?.let { c ->
+        CitationSheet(c, onOpen = { id, p -> openCitation = null; onOpenSource(id, p) }, onDismiss = { openCitation = null })
+    }
+}
+
+@Composable
+private fun ChatTopBar(agent: Agent, canSwitch: Boolean, onSwitch: (Agent) -> Unit, onBack: () -> Unit, onHistory: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = canSwitch) { menu = true }.padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (canSwitch) Icon(Icons.Outlined.ExpandMore, null, tint = Lotus.colors.inkFaint)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                Agent.entries.forEach { a ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(a.nameRes()))
+                                Text(stringResource(a.hintRes()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                            }
+                        },
+                        onClick = { onSwitch(a); menu = false },
+                    )
+                }
+            }
+        }
+        IconButton(onClick = onHistory) { Icon(Icons.Outlined.History, stringResource(R.string.chat_history)) }
+    }
+}
+
+@Composable
+private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(painterResource(R.drawable.lotus_child), null, Modifier.size(96.dp))
+        Spacer(Modifier.size(12.dp))
+        Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        Spacer(Modifier.size(24.dp))
+        listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3).forEach { res ->
+            val s = stringResource(res)
+            Text(
+                s,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .clickable { onSuggest(s) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UserMessage(m: MessageUi) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        m.quote?.let { q ->
+            Text(
+                "《${q.title}》" + q.text.replace('\n', ' ').take(60) + "…",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = ReadingFont,
+                color = Lotus.colors.inkFaint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 300.dp).padding(bottom = 4.dp).drawLeftRule(Lotus.colors.lotus).padding(start = 8.dp),
+            )
+        }
+        Text(
+            m.text,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+                .background(Lotus.colors.lotusSoft)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun AnswerMessage(m: MessageUi, agent: Agent, onCite: (Int) -> Unit, onRetry: () -> Unit, onSettings: () -> Unit) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.lotus_child), null, Modifier.size(26.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+        }
+        val style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink)
+        if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
+            Thinking(stringResource(if (agent == Agent.Wenchao) R.string.chat_thinking_wenchao else R.string.chat_thinking_daan))
+        } else if (m.text.isNotEmpty()) {
+            AnswerText(m.text, style, Lotus.colors.lotus, onCite)
+        }
+
+        if (m.citations.isNotEmpty()) SourcesRow(m.citations, onCite)
+        if (m.faithful == false) Caption(stringResource(R.string.chat_unfaithful), Lotus.colors.fault)
+
+        when (m.status) {
+            MessageStatus.Failed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited } ?: stringResource(m.failure.messageRes()), Lotus.colors.fault)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized) {
+                        FilledTonalButton(onClick = onSettings) { Text(stringResource(R.string.chat_go_settings)) }
+                    } else {
+                        FilledTonalButton(onClick = onRetry) {
+                            Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(stringResource(R.string.chat_retry))
+                        }
+                    }
+                }
+            }
+            MessageStatus.Stopped -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Caption(stringResource(R.string.chat_stopped), Lotus.colors.inkFaint)
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+            }
+            MessageStatus.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", m.text))) }
+                }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
+                Text(stringResource(R.string.chat_disclaimer), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
+            }
+            MessageStatus.Streaming -> Unit
+        }
+    }
+}
+
+@Composable
+private fun Caption(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+}
+
+@Composable
+private fun Thinking(label: String) {
+    val t = rememberInfiniteTransition(label = "thinking")
+    val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha")
+    Text(label, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft, modifier = Modifier.alpha(a))
+}
+
+@Composable
+private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.chat_sources), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint)
+        // Several passages often come from one article; list each article once.
+        citations.distinctBy { it.articleId ?: it.title }.forEach { c ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .clickable { onCite(c.n) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${c.n}", style = MaterialTheme.typography.labelMedium, color = Lotus.colors.lotus, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.title, style = MaterialTheme.typography.bodyMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Composer(
+    draft: String,
+    onDraft: (String) -> Unit,
+    quote: Quote?,
+    onClearQuote: () -> Unit,
+    streaming: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    autoFocus: Boolean,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
+    Column(
+        Modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .navigationBarsPadding()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        quote?.let { q ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                Icon(Icons.Outlined.FormatQuote, null, tint = Lotus.colors.lotus, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.chat_quote_about) + "：" + q.text.replace('\n', ' '),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = ReadingFont,
+                    color = Lotus.colors.inkSoft,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                IconButton(onClick = onClearQuote, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraft,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
+                cursorBrush = SolidColor(Lotus.colors.lotus),
+                maxLines = 6,
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 8.dp).focusRequester(focus),
+                decorationBox = { inner ->
+                    if (draft.isEmpty()) Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge)
+                    inner()
+                },
+            )
+            val canSend = draft.isNotBlank() || quote != null
+            Box(
+                Modifier
+                    .padding(start = 8.dp, bottom = 2.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (streaming || canSend) Lotus.colors.lotus else Lotus.colors.hairline)
+                    .clickable(enabled = streaming || canSend) { if (streaming) onStop() else onSend() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (streaming) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward,
+                    contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("[${c.n}] ${c.title}", style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont)
+            Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            Text(
+                c.excerpt,
+                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = ReadingFont,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.drawLeftRule(Lotus.colors.lotus).padding(start = 12.dp),
+            )
+            val status = when {
+                c.articleId == null -> R.string.chat_source_missing
+                c.exact -> R.string.chat_source_located
+                else -> R.string.chat_source_article_only
+            }
+            Text(stringResource(status), style = MaterialTheme.typography.bodySmall, color = if (c.exact) Lotus.colors.good else Lotus.colors.inkFaint)
+            if (c.articleId != null) {
+                FilledTonalButton(onClick = { onOpen(c.articleId, c.paragraph) }) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.chat_open_source))
+                }
+            }
+        }
+    }
+}
+
+fun Agent.nameRes(): Int = if (this == Agent.Wenchao) R.string.agent_wenchao else R.string.agent_daan
+fun Agent.hintRes(): Int = if (this == Agent.Wenchao) R.string.agent_wenchao_hint else R.string.agent_daan_hint
+
+private fun AskFailure.Kind?.messageRes(): Int = when (this) {
+    AskFailure.Kind.NeedsKey -> R.string.chat_err_needs_key
+    AskFailure.Kind.Unauthorized -> R.string.chat_err_unauthorized
+    AskFailure.Kind.RateLimited -> R.string.chat_err_rate
+    AskFailure.Kind.Unavailable -> R.string.chat_err_unavailable
+    AskFailure.Kind.Network -> R.string.chat_err_network
+    AskFailure.Kind.Protocol, null -> R.string.chat_err_protocol
+}

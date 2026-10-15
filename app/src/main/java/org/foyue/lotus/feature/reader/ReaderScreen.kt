@@ -76,6 +76,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.foyue.lotus.R
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.corpus.Article
 import org.foyue.lotus.corpus.Paragraph
 import org.foyue.lotus.corpus.ParagraphKind
@@ -98,6 +100,7 @@ fun ReaderScreen(
     jumpTo: Int?,
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit,
+    onAsk: (Quote, Agent) -> Unit,
 ) {
     val vm = lotusViewModel(key = "reader-$articleId-$jumpTo") { ReaderViewModel(it, articleId, jumpTo) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -122,6 +125,7 @@ fun ReaderScreen(
                 settings = settings,
                 onPosition = vm::savePosition,
                 onOpenArticle = onOpenArticle,
+                onAsk = onAsk,
             )
         }
     }
@@ -168,6 +172,7 @@ private fun ArticleBody(
     settings: ReaderSettings,
     onPosition: (paragraph: Int, offset: Int) -> Unit,
     onOpenArticle: (String) -> Unit,
+    onAsk: (Quote, Agent) -> Unit,
 ) {
     val article = ready.article
     val list: LazyListState = rememberLazyListState(
@@ -224,7 +229,16 @@ private fun ArticleBody(
     }
 
     selected?.let { p ->
-        ParagraphSheet(article, p, onDismiss = { selected = null })
+        ParagraphSheet(
+            article,
+            p,
+            onAsk = {
+                selected = null
+                val quote = Quote(article.id, article.sourceRef, p.index, article.title, p.orig)
+                onAsk(quote, Agent.forCollection(article.book.collectionId))
+            },
+            onDismiss = { selected = null },
+        )
     }
 }
 
@@ -428,13 +442,12 @@ private fun ArticleFooter(article: Article, onOpenArticle: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ParagraphSheet(article: Article, p: Paragraph, onDismiss: () -> Unit) {
+private fun ParagraphSheet(article: Article, p: Paragraph, onAsk: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val citation = "——${article.book.title}·${article.title}"
     val copied = stringResource(R.string.copied)
-    val soon = stringResource(R.string.reader_ask_soon)
     var notice by remember { mutableStateOf<String?>(null) }
 
     fun copy(text: String) {
@@ -480,10 +493,16 @@ private fun ParagraphSheet(article: Article, p: Paragraph, onDismiss: () -> Unit
                 },
             )
             ListItem(
-                headlineContent = { Text(stringResource(R.string.reader_ask), color = Lotus.colors.inkFaint) },
-                leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.inkFaint) },
+                headlineContent = { Text(stringResource(R.string.reader_ask)) },
+                supportingContent = {
+                    Text(
+                        stringResource(if (article.book.collectionId == "wenchao") R.string.agent_wenchao_hint else R.string.agent_daan_hint),
+                        color = Lotus.colors.inkFaint,
+                    )
+                },
+                leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.lotus) },
                 colors = itemColors,
-                modifier = Modifier.clickable { notice = soon },
+                modifier = Modifier.clickable(onClick = onAsk),
             )
             notice?.let {
                 Text(it, color = Lotus.colors.lotus, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))

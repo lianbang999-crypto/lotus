@@ -1,6 +1,7 @@
 package org.foyue.lotus.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -20,13 +21,15 @@ import kotlinx.coroutines.flow.Flow
  * Never enable destructive fallback: this is people's practice record.
  */
 @Database(
-    entities = [ReadingPosition::class, RecitationSession::class],
-    version = 1,
+    entities = [ReadingPosition::class, RecitationSession::class, ChatThread::class, ChatMessage::class],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class LotusDatabase : RoomDatabase() {
     abstract fun reading(): ReadingDao
     abstract fun recitation(): RecitationDao
+    abstract fun chat(): ChatDao
 
     companion object {
         fun open(context: Context): LotusDatabase =

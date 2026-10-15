@@ -1,0 +1,104 @@
+package org.foyue.lotus.feature.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+
+/** The small markdown subset the answering services produce. */
+sealed interface Block {
+    data class Heading(val text: String) : Block
+    data class Item(val marker: String, val text: String) : Block
+    data class Para(val text: String) : Block
+}
+
+object AnswerFormat {
+    private val heading = Regex("^#{1,4}\\s+(.*)$")
+    private val numbered = Regex("^(\\d{1,2})[.、．)]\\s*(.+)$")
+    private val bullet = Regex("^[-•*]\\s+(.+)$")
+    private val chineseHeading = Regex("^([一二三四五六七八九十]+、.{1,16})$")
+
+    fun blocks(text: String): List<Block> = text.lines().mapNotNull { raw ->
+        val line = raw.trim()
+        when {
+            line.isEmpty() -> null
+            heading.matches(line) -> Block.Heading(heading.find(line)!!.groupValues[1].trim('*', ' '))
+            chineseHeading.matches(line) -> Block.Heading(line)
+            numbered.matches(line) -> numbered.find(line)!!.groupValues.let { Block.Item(it[1] + ".", it[2]) }
+            bullet.matches(line) -> Block.Item("•", bullet.find(line)!!.groupValues[1])
+            else -> Block.Para(line)
+        }
+    }
+
+    /** Matches **bold** and citation marks such as [3], [1][2] or [1,2]. */
+    internal val inline = Regex("\\*\\*(.+?)\\*\\*|\\[(\\d{1,2}(?:\\s*[,，、]\\s*\\d{1,2})*)]")
+}
+
+@Composable
+fun AnswerText(
+    text: String,
+    style: TextStyle,
+    citeColor: Color,
+    onCite: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val blocks = remember(text) { AnswerFormat.blocks(text) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.6f)) {
+        blocks.forEach { b ->
+            when (b) {
+                is Block.Heading -> Text(
+                    inline(b.text, citeColor, onCite),
+                    style = style.copy(fontWeight = FontWeight.SemiBold, fontSize = style.fontSize * 1.05f),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                is Block.Item -> Row {
+                    Text(b.marker, style = style.copy(color = citeColor), modifier = Modifier.width(style.fontSize.value.dp * 1.6f))
+                    Text(inline(b.text, citeColor, onCite), style = style)
+                }
+                is Block.Para -> Text(inline(b.text, citeColor, onCite), style = style)
+            }
+        }
+    }
+}
+
+private fun inline(text: String, citeColor: Color, onCite: (Int) -> Unit): AnnotatedString = buildAnnotatedString {
+    var at = 0
+    for (m in AnswerFormat.inline.findAll(text)) {
+        append(text.substring(at, m.range.first).replace("**", ""))
+        val bold = m.groups[1]
+        if (bold != null) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(bold.value) }
+        } else {
+            m.groupValues[2].split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }.forEach { n ->
+                withLink(
+                    LinkAnnotation.Clickable(
+                        tag = "cite:$n",
+                        styles = TextLinkStyles(
+                            SpanStyle(color = citeColor, fontSize = 0.72.em, baselineShift = BaselineShift(0.35f), fontWeight = FontWeight.SemiBold),
+                        ),
+                    ) { onCite(n) },
+                ) { append("[$n]") }
+            }
+        }
+        at = m.range.last + 1
+    }
+    append(text.substring(at).replace("**", ""))
+}

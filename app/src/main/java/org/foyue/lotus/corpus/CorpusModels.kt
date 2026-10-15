@@ -38,6 +38,8 @@ data class Article(
     val summary: String,
     val hasTrans: Boolean,
     val contentHash: String,
+    /** The id the source site (and its question-answering service) uses for this article. */
+    val sourceRef: String,
     val paragraphs: List<Paragraph>,
     val previousId: String?,
     val nextId: String?,

@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.Quote
 import java.util.UUID
 
 enum class Tab { Home, Read, Nianfo, Journal }
@@ -18,10 +20,21 @@ sealed interface Route {
     data object Home : Route { override val tab = Tab.Home }
     data object Shelf : Route { override val tab = Tab.Read }
     data class Book(val bookId: String) : Route { override val tab = Tab.Read }
-    data class Reader(val articleId: String, val paragraph: Int? = null) : Route { override val tab = Tab.Read }
     data object Search : Route { override val tab = Tab.Read }
     data object Nianfo : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }
+
+    // Screens reachable from several tabs open on the tab they were opened from,
+    // so Back returns to where the user was.
+    data class Reader(val articleId: String, val paragraph: Int? = null, override val tab: Tab = Tab.Read) : Route
+    data class Chat(
+        val threadId: String?,
+        val agent: Agent,
+        val quote: Quote? = null,
+        override val tab: Tab = Tab.Home,
+    ) : Route
+    data class ChatHistory(override val tab: Tab = Tab.Home) : Route
+    data class Settings(override val tab: Tab = Tab.Home) : Route
 
     companion object {
         fun root(tab: Tab): Route = when (tab) {
