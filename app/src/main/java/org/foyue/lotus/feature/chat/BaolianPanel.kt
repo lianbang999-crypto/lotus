@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +71,7 @@ fun BaolianPanel(
     onRespond: (callId: String, accept: Boolean) -> Unit,
     onEdit: (CallUi) -> Unit,
     onOpenDay: (String) -> Unit,
+    onAboutMe: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val pending = calls.filter { it.state == CallState.Pending }
@@ -144,20 +148,23 @@ fun BaolianPanel(
                         }
                     }
                 }
-                Column(
-                    Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Lotus.colors.quiet)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(LotusIcons.Lotus, null, tint = Lotus.colors.lotus, modifier = Modifier.size(20.dp))
-                        Text(stringResource(R.string.panel_rules_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
-                    }
-                    Text(stringResource(R.string.panel_rules), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                Row(Modifier.padding(top = 8.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Tile(
+                        icon = { Icon(Icons.Outlined.PersonOutline, null, modifier = Modifier.size(20.dp)) },
+                        title = stringResource(R.string.about_me),
+                        text = stringResource(R.string.about_me_summary),
+                        ground = Lotus.colors.lotusSoft,
+                        onClick = onAboutMe,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    Tile(
+                        icon = { Icon(LotusIcons.Lotus, null, tint = Lotus.colors.lotus, modifier = Modifier.size(20.dp)) },
+                        title = stringResource(R.string.panel_rules_title),
+                        text = stringResource(R.string.panel_rules),
+                        ground = Lotus.colors.quiet,
+                        onClick = null,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
             }
         }
@@ -198,6 +205,22 @@ private fun PanelRow(icon: @Composable () -> Unit, title: String, subtitle: Stri
             }
         }
         Hairline()
+    }
+}
+
+@Composable
+private fun Tile(icon: @Composable () -> Unit, title: String, text: String, ground: Color, onClick: (() -> Unit)?, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(ground)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon()
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
     }
 }
 

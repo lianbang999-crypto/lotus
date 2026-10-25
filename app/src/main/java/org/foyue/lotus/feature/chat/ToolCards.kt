@@ -244,7 +244,7 @@ private fun repeatLabel(r: Repeat): Int = when (r) {
 
 @Composable
 private fun typeName(type: String?): String = stringResource(
-    when (RecordType.of(type.orEmpty())) {
+    if (type == RecordTools.MEMORY) R.string.tool_type_memory else when (RecordType.of(type.orEmpty())) {
         RecordType.Todo -> R.string.item_kind_todo
         RecordType.Event -> R.string.item_kind_event
         RecordType.Diary -> R.string.journal_section_diary

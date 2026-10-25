@@ -20,7 +20,9 @@ import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.RawSource
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.core.schedule
+import org.foyue.lotus.data.AboutMe
 import org.foyue.lotus.data.LotusDatabase
+import org.foyue.lotus.data.Memory
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -122,6 +124,11 @@ class RecordTools(
             "刪除一條記錄（重複項目會刪除全部）。用戶會先看到確認卡片。",
             schema(listOf("id"), "id" to string("記錄 id")),
         ),
+        ToolSpec(
+            REMEMBER,
+            "把一件關於用戶、長期有用的事記到「關於我」。用戶會先看到確認卡片。",
+            schema(listOf("text"), "text" to string("要記住的事，一句話，用用戶的口吻，例如「早上六點做早課」")),
+        ),
     )
 
     override fun needsConfirmation(name: String): Boolean = name in WRITES
@@ -143,6 +150,7 @@ class RecordTools(
                     .copy(id = todo.id, date = day.toString())
             }
             DELETE -> readable(a.required("id")).let { preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id) }
+            REMEMBER -> Preview(Preview.Action.Create, type = MEMORY, title = memoryText(a), aiReadable = true)
             else -> throw ToolArgumentException("${call.name} 不需要確認")
         }
     }
@@ -154,6 +162,10 @@ class RecordTools(
             AGENDA -> agendaOf(a)
             STATS -> stats(a)
             ASK -> ask(a)
+            REMEMBER -> {
+                val m = AboutMe(db.memories(), time).add(memoryText(a), Memory.SOURCE_ASSISTANT)
+                Outcome.done("id" to m.id, "text" to m.text)
+            }
             CREATE -> {
                 val (r, tags) = created(a)
                 agenda.save(r, tags)
@@ -344,6 +356,9 @@ class RecordTools(
         }.map { o -> o.title + (o.time?.let { " " + clock(it) } ?: "") }
     }
 
+    private fun memoryText(a: Args): String =
+        a.required("text").trim().take(Memory.MAX_LENGTH).ifEmpty { throw ToolArgumentException("需要 text") }
+
     /** The category id the model named (by name or id); null when it named none. */
     private suspend fun category(a: Args): String? {
         val wanted = a.optional("category")?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() } ?: return null
@@ -445,7 +460,12 @@ class RecordTools(
         const val DONE = "set_todo_done"
         const val DELETE = "delete_record"
 
-        private val WRITES = setOf(CREATE, UPDATE, DONE, DELETE)
+        const val REMEMBER = "remember"
+
+        /** The card type of a memory for 關於我. */
+        const val MEMORY = "memory"
+
+        private val WRITES = setOf(CREATE, UPDATE, DONE, DELETE, REMEMBER)
         private val CREATABLE = listOf(RecordType.Todo, RecordType.Event, RecordType.Diary, RecordType.Note)
         private val REPEATS = mapOf(
             "none" to Repeat.None, "daily" to Repeat.Daily, "weekly" to Repeat.Weekly,

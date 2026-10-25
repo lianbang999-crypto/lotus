@@ -167,4 +167,27 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun v5ToV6KeepsEverythingAndAddsAboutMe() {
+        helper.createDatabase(name, 5).use { db ->
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, repeat, aiReadable, createdAt, updatedAt, category) " +
+                    "VALUES ('r1', 'event', '週六共修', '', '2026-10-31', 'Weekly', 1, 1, 1, 'practice')",
+            )
+            db.execSQL("INSERT OR IGNORE INTO category (id, name, color, sortOrder, createdAt) VALUES ('practice', '修行', 'purple', 1, 0)")
+        }
+        helper.runMigrationsAndValidate(name, 6, true).use { db ->
+            db.query("SELECT title, category FROM record WHERE id = 'r1'").use {
+                it.moveToFirst()
+                assertEquals("週六共修", it.getString(0))
+                assertEquals("practice", it.getString(1))
+            }
+            db.execSQL("INSERT INTO memory (id, text, source, createdAt, updatedAt) VALUES ('m1', '早上六點做早課', 'user', 1, 1)")
+            db.query("SELECT text FROM memory").use {
+                it.moveToFirst()
+                assertEquals("早上六點做早課", it.getString(0))
+            }
+        }
+    }
 }

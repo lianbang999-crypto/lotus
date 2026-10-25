@@ -115,6 +115,7 @@ fun ChatScreen(
     onSettings: () -> Unit,
     onOpenDay: (String) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
+    onAboutMe: () -> Unit = {},
 ) {
     val vm = lotusViewModel(key = "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
         ChatViewModel(it, threadId, agent, quote)
@@ -215,6 +216,7 @@ fun ChatScreen(
                 onRespond = vm::respond,
                 onEdit = { panel = false; editCall(it) },
                 onOpenDay = { panel = false; onOpenDay(it) },
+                onAboutMe = { panel = false; onAboutMe() },
                 onDismiss = { panel = false },
             )
         }

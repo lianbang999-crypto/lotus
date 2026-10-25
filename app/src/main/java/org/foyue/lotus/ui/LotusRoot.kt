@@ -70,6 +70,7 @@ import org.foyue.lotus.feature.reader.BookScreen
 import org.foyue.lotus.feature.reader.ReaderScreen
 import org.foyue.lotus.feature.reader.SearchScreen
 import org.foyue.lotus.feature.reader.ShelfScreen
+import org.foyue.lotus.feature.settings.AboutMeScreen
 import org.foyue.lotus.feature.settings.SettingsScreen
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.nav.NavEntry
@@ -162,6 +163,7 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
             onHistory = { nav.push(Route.ChatHistory(r.tab)) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
+            onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { nav.push(Route.JournalDay(it)) },
             onEditDraft = { d ->
                 val date = d.preview.date ?: java.time.LocalDate.now().toString()
@@ -176,7 +178,8 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
             onBack = { nav.back() },
         )
-        is Route.Settings -> SettingsScreen(onBack = { nav.back() })
+        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
+        is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> NianfoScreen()
         Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select)

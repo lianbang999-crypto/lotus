@@ -18,6 +18,7 @@ import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.data.DefaultCategories
 import org.foyue.lotus.data.LotusDatabase
+import org.foyue.lotus.data.Memory
 import org.foyue.lotus.data.RecitationSession
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -142,6 +143,28 @@ class RecordToolsTest {
         // LIKE wildcards in the query are taken literally.
         assertEquals(listOf("完成 100% 的早課"), agenda.search(listOf("100%")).map { it.title })
         assertTrue(agenda.search(listOf("_")).isEmpty())
+    }
+
+    @Test
+    fun rememberingSomethingAboutTheUserWaitsForTheirYes() = runTest {
+        val (tools, _) = setup()
+        assertTrue(tools.needsConfirmation(RecordTools.REMEMBER))
+        val c = call(RecordTools.REMEMBER, """{"text":"  早上六點做早課 "}""")
+        val p = tools.propose(c)
+        assertEquals(RecordTools.MEMORY, p.type)
+        assertEquals("早上六點做早課", p.title)
+        // Proposing writes nothing; only the confirmed call does.
+        assertTrue(db.memories().allNow().isEmpty())
+        assertEquals("done", obj(tools.execute(c))["status"]!!.jsonPrimitive.content)
+        val saved = db.memories().allNow().single()
+        assertEquals("早上六點做早課", saved.text)
+        assertEquals(Memory.SOURCE_ASSISTANT, saved.source)
+        try {
+            tools.propose(call(RecordTools.REMEMBER, """{"text":"   "}"""))
+            fail("accepted an empty memory")
+        } catch (e: ToolArgumentException) {
+            assertTrue(e.message!!.contains("text"))
+        }
     }
 
     @Test

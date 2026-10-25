@@ -62,6 +62,7 @@ sealed interface Route {
     ) : Route
     data class ChatHistory(override val tab: Tab = Tab.Home) : Route
     data class Settings(override val tab: Tab = Tab.Home) : Route
+    data class AboutMe(override val tab: Tab = Tab.Home) : Route
 
     companion object {
         fun root(tab: Tab): Route = when (tab) {

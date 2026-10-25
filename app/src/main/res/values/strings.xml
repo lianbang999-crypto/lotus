@@ -230,6 +230,16 @@
     <string name="panel_nothing_upcoming">接下來七天沒有定時的安排</string>
     <string name="panel_nothing_recent">這段對話還沒有替你記過事</string>
     <string name="panel_rules_title">寶蓮的守則</string>
+    <string name="about_me">關於我</string>
+    <string name="about_me_summary">你讓寶蓮記住的事，可以改、可以刪</string>
+    <string name="about_me_intro">寶蓮回答時會參考這裡的每一條，例如作息、家人、功課。它們只存在這台手機上，但每次和寶蓮對話時會一併送到你設定的模型服務。日記和功過格不會出現在這裡。</string>
+    <string name="about_me_empty">還沒有內容。可以自己新增，或在對話中對寶蓮說「記住……」。</string>
+    <string name="about_me_add">新增</string>
+    <string name="about_me_edit">修改</string>
+    <string name="about_me_delete">刪除這一條</string>
+    <string name="about_me_hint">例如：早上六點做早課</string>
+    <string name="about_me_from_baolian">寶蓮記下，你確認過</string>
+    <string name="tool_type_memory">「關於我」</string>
     <string name="panel_rules">依經典作答並註明出處，不以法師的身分說話；不算命、不斷吉凶；改動手帳之前，都先問你。</string>
 
     <!-- Journal: item editor -->

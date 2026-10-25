@@ -21,6 +21,7 @@ import org.foyue.lotus.core.ChineseScript
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.data.AboutMe
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Settings
 import org.foyue.lotus.feature.chat.ChatEngine
@@ -49,6 +50,7 @@ class AppContainer(context: Context) {
 
     val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope) }
+    val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -95,7 +97,7 @@ class AppContainer(context: Context) {
             dao = database.chat(),
             model = model,
             tools = RecordTools(agenda, database, scripture, CitationResolver(corpus), time),
-            systemPrompt = { Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }) },
+            systemPrompt = { Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, aboutMe.allNow().map { it.text }) },
             scope = appScope,
             time = time,
         )
