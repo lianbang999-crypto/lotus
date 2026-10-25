@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.corpus.SearchHit
 import org.foyue.lotus.ui.components.SectionHeader
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -69,7 +70,8 @@ import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
 class SearchViewModel(private val c: AppContainer) : ViewModel() {
-    data class Results(val query: String, val hits: List<SearchHit>)
+    /** [terms] are the query and its other-script spellings, all of which were searched. */
+    data class Results(val terms: List<String>, val hits: List<SearchHit>)
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -95,7 +97,8 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
             delay(350) // wait for typing to settle
             _searching.value = true
             try {
-                _results.value = Results(text.trim(), c.corpus.search(text, cancel = s))
+                val terms = c.script.variants(text)
+                _results.value = Results(terms, c.corpus.search(text, cancel = s, variants = terms))
             } finally {
                 if (signal === s) _searching.value = false
             }
@@ -188,13 +191,13 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                     if (titles.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.search_titles)) }
                         items(titles, key = { "t-" + it.articleId }) { hit ->
-                            HitRow(hit, r.query) { keyboard?.hide(); onOpen(Route.Reader(hit.articleId)) }
+                            HitRow(hit, r.terms) { keyboard?.hide(); onOpen(Route.Reader(hit.articleId)) }
                         }
                     }
                     if (passages.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.search_passages)) }
                         items(passages, key = { "p-" + it.articleId + ":" + it.paragraph }) { hit ->
-                            HitRow(hit, r.query) { keyboard?.hide(); onOpen(Route.Reader(hit.articleId, hit.paragraph)) }
+                            HitRow(hit, r.terms) { keyboard?.hide(); onOpen(Route.Reader(hit.articleId, hit.paragraph)) }
                         }
                     }
                 }
@@ -204,7 +207,10 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun HitRow(hit: SearchHit, query: String, onClick: () -> Unit) {
+private fun HitRow(hit: SearchHit, terms: List<String>, onClick: () -> Unit) {
+    val script = LocalScript.current
+    // Results are shown in the reader's chosen lettering, so mark the terms as they appear there too.
+    val marks = (terms + terms.map { script(it) }).distinct()
     Column(
         Modifier
             .fillMaxWidth()
@@ -213,7 +219,7 @@ private fun HitRow(hit: SearchHit, query: String, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            highlight(hit.articleTitle, query),
+            highlight(script(hit.articleTitle), marks),
             style = MaterialTheme.typography.titleMedium,
             fontFamily = ReadingFont,
             maxLines = 2,
@@ -221,7 +227,7 @@ private fun HitRow(hit: SearchHit, query: String, onClick: () -> Unit) {
         )
         if (hit.snippet.isNotBlank()) {
             Text(
-                highlight(hit.snippet, query),
+                highlight(script(hit.snippet), marks),
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = ReadingFont,
                 color = Lotus.colors.inkSoft,
@@ -229,21 +235,31 @@ private fun HitRow(hit: SearchHit, query: String, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(hit.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        Text(script(hit.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     }
 }
 
 @Composable
-private fun highlight(text: String, query: String): AnnotatedString {
+private fun highlight(text: String, terms: List<String>): AnnotatedString {
     val mark = SpanStyle(color = Lotus.colors.lotus, fontWeight = FontWeight.SemiBold)
+    val wanted = terms.filter { it.isNotEmpty() }
     return buildAnnotatedString {
         var from = 0
-        while (query.isNotEmpty()) {
-            val at = text.indexOf(query, from)
+        while (wanted.isNotEmpty()) {
+            // The earliest match of any term; the longer term wins a tie.
+            var at = -1
+            var term = ""
+            for (t in wanted) {
+                val i = text.indexOf(t, from)
+                if (i >= 0 && (at < 0 || i < at || (i == at && t.length > term.length))) {
+                    at = i
+                    term = t
+                }
+            }
             if (at < 0) break
             append(text.substring(from, at))
-            withStyle(mark) { append(query) }
-            from = at + query.length
+            withStyle(mark) { append(term) }
+            from = at + term.length
         }
         append(text.substring(from))
     }

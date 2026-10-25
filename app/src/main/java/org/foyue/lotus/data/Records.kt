@@ -1,0 +1,204 @@
+package org.foyue.lotus.data
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/**
+ * The built-in kinds of record. The column holds the [id] string, so kinds the
+ * user defines later can live in the same table.
+ */
+enum class RecordType(val id: String) {
+    Todo("todo"),
+    Event("event"),
+    Diary("diary"),
+    Note("note"),
+
+    /** One per day: the ten-deed marks (in `data`) and the day's reflection (in `body`). */
+    Reflection("reflection"),
+    Merit("merit"),
+    Fault("fault");
+
+    /** To-dos and events sit on the calendar by time and may repeat. */
+    val scheduled: Boolean get() = this == Todo || this == Event
+
+    /** Diaries and the reflection ledger start out hidden from the assistant. */
+    val privateByDefault: Boolean get() = this == Diary || this == Reflection || this == Merit || this == Fault
+
+    companion object {
+        fun of(id: String): RecordType? = entries.firstOrNull { it.id == id }
+    }
+}
+
+enum class Repeat { None, Daily, Weekly, Monthly, Yearly }
+
+/**
+ * Everything the user writes down: to-dos, events, diary entries, reading notes,
+ * reflections. One shape, so one calendar, one search and one set of assistant
+ * tools cover them all:
+ *
+ *     record = type + date/time + content + tags + links
+ *
+ * Recitation counts are not records; they stay in [RecitationSession], written
+ * only by the counter.
+ */
+@Entity(
+    tableName = "record",
+    indices = [Index("date"), Index("type", "date"), Index("refArticle")],
+)
+data class Record(
+    @PrimaryKey val id: String,
+    /** A [RecordType.id], or a user-defined type's id. */
+    val type: String,
+    val title: String = "",
+    val body: String = "",
+    /** Local date (ISO-8601); for a repeating record, its first occurrence. */
+    val date: String,
+    /** Minutes after local midnight; null when it has no fixed time. */
+    val time: Int? = null,
+    val repeat: Repeat = Repeat.None,
+    /** Last date (inclusive) a repeating record occurs on; null when it repeats without end. */
+    val repeatUntil: String? = null,
+    /** Minutes before the occurrence to remind; null for no reminder. Needs [time]. */
+    val remindBefore: Int? = null,
+    /** Type-specific fields as JSON, e.g. a reflection's marks ([ReflectionData]). */
+    val data: String? = null,
+    /** The passage this record is about (reading notes). */
+    val refArticle: String? = null,
+    val refParagraph: Int? = null,
+    /** The passage and its article title as they read when the record was made, in their source script. */
+    val refQuote: String? = null,
+    val refTitle: String? = null,
+    /** The article's content hash then; differs from the corpus if the text was revised since. */
+    val refHash: String? = null,
+    /** Whether the assistant may read this record. */
+    val aiReadable: Boolean = true,
+    val createdAt: Long,
+    val updatedAt: Long,
+) {
+    val kind: RecordType? get() = RecordType.of(type)
+}
+
+@Entity(
+    tableName = "record_tag",
+    primaryKeys = ["recordId", "tag"],
+    indices = [Index("tag")],
+    foreignKeys = [ForeignKey(Record::class, ["id"], ["recordId"], onDelete = ForeignKey.CASCADE)],
+)
+data class RecordTag(val recordId: String, val tag: String)
+
+/** One occurrence of a to-do marked done. Deleting the record deletes its history. */
+@Entity(
+    tableName = "record_done",
+    primaryKeys = ["recordId", "day"],
+    indices = [Index("day")],
+    foreignKeys = [ForeignKey(Record::class, ["id"], ["recordId"], onDelete = ForeignKey.CASCADE)],
+)
+data class RecordDone(val recordId: String, val day: String, val doneAt: Long)
+
+/** The ten wholesome deeds (十善業), in the canonical order: body three, speech four, mind three. */
+enum class Virtue { NoKilling, NoStealing, NoSexualMisconduct, NoLying, NoDivisiveSpeech, NoHarshSpeech, NoIdleTalk, NoGreed, NoAnger, NoWrongView }
+
+enum class VirtueState { Kept, Slipped }
+
+/**
+ * A reflection's structured part. Nothing is scored or totalled; the marks are
+ * there for the practitioner to see and to resolve on.
+ */
+@Serializable
+data class ReflectionData(val marks: Map<Virtue, VirtueState> = emptyMap())
+
+data class DayCount(val day: String, val n: Int)
+
+@Dao
+interface RecordDao {
+    @Upsert
+    suspend fun save(record: Record)
+
+    @Query("SELECT * FROM record WHERE id = :id")
+    suspend fun get(id: String): Record?
+
+    @Query("DELETE FROM record WHERE id = :id")
+    suspend fun delete(id: String)
+
+    /** To-dos and events that may occur between [from] and [to] (inclusive); repeating ones still need expanding. */
+    @Query(
+        "SELECT * FROM record WHERE type IN ('todo', 'event') AND date <= :to AND " +
+            "(CASE WHEN repeat = 'None' THEN date >= :from ELSE (repeatUntil IS NULL OR repeatUntil >= :from) END) " +
+            "ORDER BY time IS NOT NULL, time, createdAt",
+    )
+    fun scheduled(from: String, to: String): Flow<List<Record>>
+
+    /** Records other than to-dos and events, dated between [from] and [to]. */
+    @Query("SELECT * FROM record WHERE type NOT IN ('todo', 'event') AND date BETWEEN :from AND :to ORDER BY date, createdAt")
+    fun dated(from: String, to: String): Flow<List<Record>>
+
+    @Query("SELECT * FROM record WHERE type = :type AND date = :day ORDER BY createdAt")
+    fun ofTypeOn(type: String, day: String): Flow<List<Record>>
+
+    @Query("SELECT * FROM record WHERE type = :type AND date = :day ORDER BY createdAt")
+    suspend fun ofTypeOnNow(type: String, day: String): List<Record>
+
+    @Query("SELECT * FROM record WHERE type = :type ORDER BY date DESC, createdAt DESC")
+    fun ofType(type: String): Flow<List<Record>>
+
+    @Query("SELECT * FROM record WHERE type = 'note' AND refArticle = :articleId ORDER BY refParagraph, createdAt")
+    fun notesFor(articleId: String): Flow<List<Record>>
+
+    /**
+     * Records the assistant may read, filtered by optional type, date range and
+     * text (a LIKE pattern over title and body), newest first.
+     */
+    @Query(
+        "SELECT * FROM record WHERE aiReadable = 1 " +
+            "AND (:type IS NULL OR type = :type) " +
+            "AND (:from IS NULL OR date >= :from) AND (:to IS NULL OR date <= :to) " +
+            "AND (:pattern IS NULL OR title LIKE :pattern ESCAPE '\\' OR body LIKE :pattern ESCAPE '\\' " +
+            "OR id IN (SELECT recordId FROM record_tag WHERE tag LIKE :pattern ESCAPE '\\')) " +
+            "ORDER BY date DESC, time, createdAt DESC LIMIT :limit",
+    )
+    suspend fun readable(type: String?, from: String?, to: String?, pattern: String?, limit: Int): List<Record>
+
+    @Query("SELECT * FROM record_done WHERE day BETWEEN :from AND :to")
+    fun doneInRange(from: String, to: String): Flow<List<RecordDone>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun markDone(done: RecordDone)
+
+    @Query("DELETE FROM record_done WHERE recordId = :recordId AND day = :day")
+    suspend fun unmarkDone(recordId: String, day: String)
+
+    @Query("SELECT day FROM record_done WHERE recordId = :recordId")
+    suspend fun doneDays(recordId: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTags(tags: List<RecordTag>)
+
+    @Query("DELETE FROM record_tag WHERE recordId = :recordId")
+    suspend fun clearTags(recordId: String)
+
+    @Query("SELECT tag FROM record_tag WHERE recordId = :recordId ORDER BY tag")
+    suspend fun tagsOf(recordId: String): List<String>
+
+    @Query("SELECT * FROM record_tag WHERE recordId IN (:ids)")
+    suspend fun tagsFor(ids: List<String>): List<RecordTag>
+
+    /** Tags in use, most used first, for suggestions. */
+    @Query("SELECT tag FROM record_tag GROUP BY tag ORDER BY COUNT(*) DESC, tag LIMIT :limit")
+    suspend fun popularTags(limit: Int): List<String>
+
+    /** Scheduled records whose reminders may still fire on or after [today]. */
+    @Query(
+        "SELECT * FROM record WHERE type IN ('todo', 'event') AND remindBefore IS NOT NULL AND time IS NOT NULL AND " +
+            "(CASE WHEN repeat = 'None' THEN date >= :today ELSE (repeatUntil IS NULL OR repeatUntil >= :today) END)",
+    )
+    suspend fun withReminders(today: String): List<Record>
+}

@@ -2,17 +2,25 @@ package org.foyue.lotus.feature.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.core.today
 import org.foyue.lotus.corpus.Article
+import org.foyue.lotus.corpus.Paragraph
 import org.foyue.lotus.data.ReaderSettings
 import org.foyue.lotus.data.ReadingMode
+import org.foyue.lotus.data.Record
+import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.ReadingPosition
+import org.foyue.lotus.data.ScriptMode
 
 sealed interface ReaderState {
     data object Loading : ReaderState
@@ -40,6 +48,12 @@ class ReaderViewModel(
 
     val settings: StateFlow<ReaderSettings> =
         c.settings.reader.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
+    val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
+
+    /** The reader's own notes on this article, by paragraph. */
+    val notes: StateFlow<Map<Int, List<Record>>> = c.agenda.notesFor(articleId)
+        .map { list -> list.groupBy { it.refParagraph ?: 0 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
         viewModelScope.launch {
@@ -48,6 +62,8 @@ class ReaderViewModel(
                 _state.value = ReaderState.Missing
                 return@launch
             }
+            val now = c.time.now()
+            c.appScope.launch { c.database.reading().logRead(now.toLocalDate().toString(), articleId, now.toInstant().toEpochMilli()) }
             val last = article.paragraphs.lastIndex.coerceAtLeast(0)
             _state.value = if (jumpTo != null) {
                 ReaderState.Ready(article, jumpTo.coerceIn(0, last), 0, jumpTo)
@@ -88,5 +104,42 @@ class ReaderViewModel(
 
     fun setLineSpacing(spacing: Float) {
         viewModelScope.launch { c.settings.setLineSpacing(spacing) }
+    }
+
+    fun setScript(mode: ScriptMode) {
+        viewModelScope.launch { c.settings.setScript(mode) }
+    }
+
+    /**
+     * Writes a new note on [p], or new text for [existing], then calls [onSaved].
+     * The passage is kept with the note in its source script.
+     */
+    fun saveNote(p: Paragraph, existing: Record?, text: String, onSaved: () -> Unit) {
+        val ready = _state.value as? ReaderState.Ready ?: return
+        val body = text.trim()
+        if (body.isEmpty()) return
+        val note = existing?.copy(body = body) ?: c.agenda.create(RecordType.Note, c.time.today()).copy(
+            body = body,
+            refArticle = articleId,
+            refParagraph = p.index,
+            refTitle = ready.article.title,
+            refQuote = p.orig.take(EXCERPT_CHARS),
+            refHash = ready.article.contentHash,
+        )
+        viewModelScope.launch {
+            withContext(NonCancellable) { c.agenda.save(note) }
+            onSaved()
+        }
+    }
+
+    fun deleteNote(note: Record, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            withContext(NonCancellable) { c.agenda.delete(note) }
+            onDeleted()
+        }
+    }
+
+    private companion object {
+        const val EXCERPT_CHARS = 500
     }
 }

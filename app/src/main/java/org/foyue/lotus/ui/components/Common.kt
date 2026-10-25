@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +121,26 @@ fun Message(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkFaint)
     }
+}
+
+/** One option in a row of choices: Material's filter chip, in the lotus colours (48dp touch target). */
+@Composable
+fun Choice(
+    label: String,
+    selected: Boolean,
+    selectedColor: Color = Lotus.colors.lotusSoft,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = selectedColor,
+            selectedLabelColor = Lotus.colors.ink,
+            labelColor = Lotus.colors.inkSoft,
+        ),
+    )
 }
 
 /** A ring of prayer beads, for the recitation tab. */

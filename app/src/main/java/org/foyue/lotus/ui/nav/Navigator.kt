@@ -23,6 +23,11 @@ sealed interface Route {
     data object Search : Route { override val tab = Tab.Read }
     data object Nianfo : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }
+    data class JournalDay(val date: String) : Route { override val tab = Tab.Journal }
+    data class JournalItem(val itemId: String?, val date: String) : Route { override val tab = Tab.Journal }
+    data class Reflection(val date: String) : Route { override val tab = Tab.Journal }
+    data class Diary(val recordId: String?, val date: String) : Route { override val tab = Tab.Journal }
+    data object Notes : Route { override val tab = Tab.Journal }
 
     // Screens reachable from several tabs open on the tab they were opened from,
     // so Back returns to where the user was.
@@ -82,6 +87,13 @@ class Navigator : ViewModel() {
         val stack = stacks.getValue(route.tab)
         if (stack.last().route == route) return
         stack.add(NavEntry(route))
+    }
+
+    /** Opens [route] on its tab's root, e.g. a day from a reminder, so Back leads to the calendar. */
+    fun openFresh(route: Route) {
+        tab = route.tab
+        popToRoot(route.tab)
+        push(route)
     }
 
     /** Replaces the top entry, e.g. moving to the next article without growing the stack. */

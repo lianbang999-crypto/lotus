@@ -52,6 +52,18 @@ class NavigatorTest {
     }
 
     @Test
+    fun openFreshLandsOnTheTabRootThenTheRoute() {
+        val nav = Navigator()
+        nav.push(Route.Notes)
+        nav.select(Tab.Read)
+        nav.openFresh(Route.JournalDay("2026-10-25"))
+        assertEquals(Tab.Journal, nav.tab)
+        assertEquals(Route.JournalDay("2026-10-25"), nav.current.route)
+        nav.back()
+        assertEquals(Route.Journal, nav.current.route)
+    }
+
+    @Test
     fun pushingTheSameRouteTwiceIsIgnored() {
         val nav = Navigator()
         nav.push(Route.Book("jx"))

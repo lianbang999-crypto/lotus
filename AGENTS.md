@@ -31,8 +31,16 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 
 - `corpus/` read-only scripture DB (framework SQLite). Original text, existing vernacular
   and anything AI-generated are always kept apart; AI output never enters this DB.
-- `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore).
-- `feature/<name>/` one package per feature: screen + ViewModel together.
+- `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
+  writes is a `Record` (type + date/time + content + tags + passage link, `aiReadable` per record);
+  recitation counts are not records and stay in `RecitationSession`.
+- `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
+  is the journal's by-date view over every kind of record (and its writes).
+- `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
+  on boot, app update, clock/zone change; a stale alarm never shows a reminder.
+- `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
+  corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
+  quotes sent to the AI, saved note excerpts and searches keep the source text.
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.
 
@@ -50,7 +58,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
 - UI copy is in `res/values/strings.xml` (Traditional Chinese default). Scripture text keeps
   its source script; display-time conversion is a separate concern.
-- Older readers are a primary audience: large default type, ≥48dp targets, clear labels.
+- The audience is adults of every age (roughly 18–50), not seniors in particular. Design for
+  everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels.
 
 ## Testing
 

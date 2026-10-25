@@ -20,6 +20,27 @@
     <string name="loading">正在準備…</string>
     <string name="not_found">找不到這篇內容</string>
     <string name="save_failed">保存失敗，請再試一次</string>
+    <string name="delete">刪除</string>
+    <string name="ten_thousand">萬</string>
+
+    <string-array name="weekday_short">
+        <item>週一</item>
+        <item>週二</item>
+        <item>週三</item>
+        <item>週四</item>
+        <item>週五</item>
+        <item>週六</item>
+        <item>週日</item>
+    </string-array>
+    <string-array name="weekday_narrow">
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+        <item>日</item>
+    </string-array>
 
     <!-- Home -->
     <string name="greet_dawn">清晨好</string>
@@ -35,6 +56,11 @@
     <string name="home_continue">繼續閱讀</string>
     <string name="home_start_reading">開始閱讀</string>
     <string name="home_start_reading_hint">從《印光大師文鈔》讀起</string>
+    <string name="home_agenda">今日安排</string>
+    <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
+    <string name="home_agenda_done">今天的待辦都完成了</string>
+    <string name="home_agenda_empty">今天沒有安排</string>
+    <string name="home_agenda_hint">輕點打開手帳</string>
     <string name="home_chat_placeholder">和寶蓮說說話…</string>
     <string name="home_chat_soon">對話功能正在建設中</string>
 
@@ -64,13 +90,25 @@
     <string name="reader_ask">問寶蓮這一段</string>
     <string name="reader_ask_soon">共讀問答即將開放</string>
     <string name="reader_preview_sample">南无阿弥陀佛。信愿念佛，求生西方。</string>
+    <string name="reader_script">字形</string>
+    <string name="script_source">按原文</string>
+    <string name="script_traditional">繁體</string>
+    <string name="script_simplified">簡體</string>
+    <string name="reader_write_note">寫筆記</string>
+    <string name="reader_note_title">閱讀筆記</string>
+    <string name="reader_note_hint">寫下這一段給你的體會…</string>
+    <string name="reader_note_saved">筆記已保存</string>
+    <string name="reader_note_deleted">筆記已刪除</string>
+    <string name="reader_notes_count">我的筆記 %1$d</string>
+    <string name="reader_note_edit">編輯筆記</string>
+    <string name="reader_note_delete_title">刪除這則筆記？</string>
 
     <!-- Search -->
     <string name="search_hint">輸入關鍵字，例如：念佛、信願</string>
     <string name="search_titles">篇名</string>
     <string name="search_passages">原文</string>
     <string name="search_empty">沒有找到相關內容</string>
-    <string name="search_script_hint">經文多為簡體字；以簡體輸入能找到更多結果</string>
+    <string name="search_script_hint">繁體、簡體輸入都可以找到</string>
 
     <!-- Nianfo -->
     <string name="nianfo_today">今日</string>
@@ -91,9 +129,154 @@
     <string name="nianfo_volume_keys_hint">在此頁面時，按音量鍵也能計數，不必看螢幕</string>
     <string name="nianfo_haptics">輕震回饋</string>
 
-    <!-- Journal -->
+    <!-- Journal: calendar -->
     <string name="journal_title">手帳</string>
-    <string name="journal_soon">日曆、待辦與功過格正在建設中</string>
+    <string name="journal_month_title">%1$d年%2$d月</string>
+    <string name="journal_year_prefix">%1$d年 </string>
+    <string name="journal_day_title">%1$d月%2$d日 %3$s</string>
+    <string name="journal_date">%1$d月%2$d日</string>
+    <string name="journal_day_only">%1$d日</string>
+    <string name="journal_recited_total">%1$s 聲</string>
+    <string name="journal_mode_month">月</string>
+    <string name="journal_mode_week">週</string>
+    <string name="journal_today">今天</string>
+    <string name="journal_previous">上一頁</string>
+    <string name="journal_next">下一頁</string>
+    <string name="journal_previous_day">前一天</string>
+    <string name="journal_next_day">後一天</string>
+    <string name="journal_add">新增</string>
+    <string name="journal_legend_recited">數字是念佛聲數</string>
+    <string name="journal_legend_read">閱讀</string>
+    <string name="journal_legend_reflected">已反省</string>
+    <string name="journal_legend_diary">日記</string>
+    <string name="journal_cell_items">%1$d 項安排</string>
+    <string name="journal_cell_recited">念佛 %1$d 聲</string>
+    <string name="journal_stat_recited">念佛 %1$s 聲</string>
+    <string name="journal_stat_read">閱讀 %1$d 篇</string>
+    <string name="journal_stat_notes">筆記 %1$d 則</string>
+    <string name="journal_nothing">沒有記錄</string>
+    <string name="journal_done">已完成</string>
+    <string name="journal_not_done">未完成</string>
+    <string name="journal_all_day">全天</string>
+
+    <!-- Journal: day -->
+    <string name="journal_section_items">日程與待辦</string>
+    <string name="journal_no_items">這天沒有安排</string>
+    <string name="journal_section_nianfo">念佛</string>
+    <string name="journal_no_recitation">這天沒有念佛記錄</string>
+    <string name="journal_go_nianfo">去念佛</string>
+    <string name="journal_session_line">%1$s　%2$s　%3$s 聲</string>
+    <string name="journal_section_diary">日記</string>
+    <string name="journal_write_diary">寫日記</string>
+    <string name="journal_no_diary">這天還沒有寫日記</string>
+    <string name="journal_section_reflection">功過格</string>
+    <string name="journal_reflection_open">查看</string>
+    <string name="journal_reflection_start">開始反省</string>
+    <string name="journal_reflected">已反省</string>
+    <string name="journal_reflection_hint">依十善業，觀照這一天的身、口、意</string>
+    <string name="journal_section_reading">閱讀</string>
+    <string name="journal_no_reading">這天沒有閱讀記錄</string>
+    <string name="journal_note_line">筆記：%1$s</string>
+    <string name="journal_section_chats">對話</string>
+
+    <!-- Journal: item editor -->
+    <string name="item_new">新增安排</string>
+    <string name="item_edit">編輯安排</string>
+    <string name="item_save">保存</string>
+    <string name="item_kind_todo">待辦</string>
+    <string name="item_kind_event">日程</string>
+    <string name="item_title">標題</string>
+    <string name="item_date">日期</string>
+    <string name="item_time">時間</string>
+    <string name="item_no_time">不定時</string>
+    <string name="item_clear_time">不定時</string>
+    <string name="item_repeat">重複</string>
+    <string name="item_remind">提醒</string>
+    <string name="item_remind_needs_time">設定時間後就可以提醒</string>
+    <string name="item_remind_none">不提醒</string>
+    <string name="item_notifications_off">通知已關閉，提醒無法顯示。請在系統設定中允許寶蓮發送通知。</string>
+    <string name="item_inexact">系統可能把提醒延後，最長約一小時。允許「鬧鐘與提醒」後會準時送達。</string>
+    <string name="item_allow_exact">去允許</string>
+    <string name="item_note">備註</string>
+    <string name="item_delete">刪除</string>
+    <string name="item_delete_title">刪除這項安排？</string>
+    <string name="item_delete_single">刪除後無法復原。</string>
+    <string name="item_delete_repeating">這是重複的安排。可以只刪除%1$s及以後的，之前的完成記錄會保留；也可以全部刪除。</string>
+    <string name="item_delete_from_day">刪除%1$s及以後</string>
+    <string name="item_delete_all">全部刪除</string>
+    <string name="repeat_none">不重複</string>
+    <string name="repeat_daily">每天</string>
+    <string name="repeat_weekly">每週</string>
+    <string name="repeat_monthly">每月</string>
+    <string name="repeat_yearly">每年</string>
+    <string name="remind_on_time">準時</string>
+    <string name="remind_minutes">提前 %1$d 分鐘</string>
+    <string name="remind_hours">提前 %1$d 小時</string>
+    <string name="remind_days">提前 %1$d 天</string>
+
+    <!-- Journal: diary and shared record fields -->
+    <string name="diary_title">日記 · %1$s</string>
+    <string name="diary_heading">標題（可不填）</string>
+    <string name="diary_hint">今天的見聞、心得、想記下的事…</string>
+    <string name="diary_delete_title">刪除這篇日記？</string>
+    <string name="record_tags">標籤</string>
+    <string name="tag_hint">輸入標籤，按空格加入</string>
+    <string name="tag_remove">移除標籤 %1$s</string>
+    <string name="record_ai_readable">允許寶蓮讀取</string>
+    <string name="record_ai_readable_hint">開啟後，寶蓮回答時可以參考這條記錄；不開啟就只留在手機上，寶蓮看不到</string>
+
+    <!-- Journal: reflection (功過格). Gentle on purpose: no scores, no rankings, no blame. -->
+    <string name="reflection_title">功過格 · %1$s</string>
+    <string name="reflection_intro">依十善業觀照今日的身、口、意。只為看清自己、改往修來；不計分，不比較。</string>
+    <string name="virtue_group_body">身業</string>
+    <string name="virtue_group_speech">口業</string>
+    <string name="virtue_group_mind">意業</string>
+    <string name="virtue_kept">做到了</string>
+    <string name="virtue_slipped">有疏失</string>
+    <string name="virtue_no_killing">不殺生</string>
+    <string name="virtue_no_killing_hint">護念生命，慈心不害</string>
+    <string name="virtue_no_stealing">不偷盜</string>
+    <string name="virtue_no_stealing_hint">不取非分之物，樂於布施</string>
+    <string name="virtue_no_sexual">不邪淫</string>
+    <string name="virtue_no_sexual_hint">守持正行，家庭和睦</string>
+    <string name="virtue_no_lying">不妄語</string>
+    <string name="virtue_no_lying_hint">誠實說話，不欺不誑</string>
+    <string name="virtue_no_divisive">不兩舌</string>
+    <string name="virtue_no_divisive_hint">不搬弄是非，促成和合</string>
+    <string name="virtue_no_harsh">不惡口</string>
+    <string name="virtue_no_harsh_hint">言語柔和，不出惡言</string>
+    <string name="virtue_no_idle">不綺語</string>
+    <string name="virtue_no_idle_hint">不說無益、輕浮的話</string>
+    <string name="virtue_no_greed">不貪欲</string>
+    <string name="virtue_no_greed_hint">知足少欲</string>
+    <string name="virtue_no_anger">不瞋恚</string>
+    <string name="virtue_no_anger_hint">忍辱慈悲，不起怨恨</string>
+    <string name="virtue_no_wrong_view">不邪見</string>
+    <string name="virtue_no_wrong_view_hint">深信因果，正知正見</string>
+    <string name="reflection_note_title">反省與發願</string>
+    <string name="reflection_note_hint">今天有什麼體會、要改正什麼、明天發什麼願…</string>
+    <string name="reflection_saving">正在保存…</string>
+    <string name="reflection_saved">已保存</string>
+    <string name="reflection_deeds_toggle">記錄善行與過失</string>
+    <string name="reflection_deeds_hint">傳統功過格的記法：只記事，不計分</string>
+    <string name="reflection_merits">善行</string>
+    <string name="reflection_faults">過失與改正</string>
+    <string name="reflection_merit_hint">今天做了什麼善事</string>
+    <string name="reflection_fault_hint">需要改正的地方</string>
+    <string name="reflection_add">加入</string>
+    <string name="reflection_delete_title">刪除這一條？</string>
+    <string name="reflection_footer">有疏失處，至誠懺悔、發願改正即可，不必自責。這些記錄保存在你的手機上；除非你允許，寶蓮不會讀取。</string>
+
+    <!-- Journal: reading notes -->
+    <string name="notes_title">閱讀筆記</string>
+    <string name="notes_empty">還沒有閱讀筆記。閱讀時輕點一段，選「寫筆記」。</string>
+
+    <!-- Reminders -->
+    <string name="reminder_channel">日程提醒</string>
+    <string name="reminder_channel_hint">手帳中待辦與日程的提醒</string>
+    <string name="reminder_today">今天 %1$s</string>
+    <string name="reminder_tomorrow">明天 %1$s</string>
+    <string name="reminder_on">%1$d月%2$d日 %3$s</string>
 
     <!-- Chat -->
     <string name="agent_wenchao">文鈔共讀</string>
@@ -142,6 +325,17 @@
     <string name="settings_key_save">保存密鑰</string>
     <string name="settings_key_remove">移除</string>
     <string name="settings_key_saved">密鑰已保存</string>
+    <string name="settings_display">顯示</string>
+    <string name="settings_script">經文字形</string>
+    <string name="settings_script_hint">經文多按簡體出版。可以改用繁體或簡體顯示；複製和分享也用所選字形。</string>
+    <string name="settings_reminders">提醒</string>
+    <string name="settings_notifications">通知</string>
+    <string name="settings_notifications_on">已允許</string>
+    <string name="settings_notifications_off">未允許，手帳提醒無法顯示</string>
+    <string name="settings_exact">準時提醒</string>
+    <string name="settings_exact_on">已允許，提醒會準時送達</string>
+    <string name="settings_exact_off">未允許：系統可能把提醒延後，最長約一小時</string>
+    <string name="settings_open_system">前往系統設定</string>
     <string name="settings_about">關於</string>
     <string name="settings_about_text">寶蓮 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

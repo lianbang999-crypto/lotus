@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -51,14 +52,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.reader.RecentArticle
 import org.foyue.lotus.ui.components.BeadsIcon
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -79,6 +86,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Today's journal items, following the date across midnight. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val agenda: StateFlow<List<Occurrence>> = c.time.dates()
+        .flatMapLatest { c.agenda.occurrences(it, it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val todayKey: String get() = c.time.now().toLocalDate().toString()
+
     fun greeting(): Int = when (c.time.now().hour) {
         in 4..5 -> R.string.greet_dawn
         in 6..10 -> R.string.greet_morning
@@ -95,6 +110,8 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
     val lastRead by vm.lastRead.collectAsStateWithLifecycle()
+    val agenda by vm.agenda.collectAsStateWithLifecycle()
+    val script = LocalScript.current
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = { onOpen(Route.ChatHistory()) }) {
@@ -132,9 +149,24 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             TodayCard(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 title = stringResource(if (read != null) R.string.home_continue else R.string.home_start_reading),
-                value = read?.title ?: stringResource(R.string.home_start_reading_hint),
-                caption = read?.bookTitle,
+                value = read?.title?.let { script(it) } ?: stringResource(R.string.home_start_reading_hint),
+                caption = read?.bookTitle?.let { script(it) },
                 onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
+            )
+            Spacer(Modifier.height(12.dp))
+            val todos = agenda.filter { it.item.kind == RecordType.Todo }
+            val events = agenda.count { it.item.kind == RecordType.Event }
+            val open = todos.count { !it.done }
+            TodayCard(
+                icon = Icons.Outlined.CalendarMonth,
+                title = stringResource(R.string.home_agenda),
+                value = when {
+                    agenda.isEmpty() -> stringResource(R.string.home_agenda_empty)
+                    open == 0 && events == 0 -> stringResource(R.string.home_agenda_done)
+                    else -> stringResource(R.string.home_agenda_value, open, events)
+                },
+                caption = agenda.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_hint),
+                onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
             )
             Spacer(Modifier.height(24.dp))
         }

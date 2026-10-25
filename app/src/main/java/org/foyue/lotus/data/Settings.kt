@@ -17,6 +17,9 @@ private val Context.settingsStore: DataStore<Preferences> by preferencesDataStor
 
 enum class ReadingMode { Original, Paired, Translation }
 
+/** How scripture is lettered on screen. [Source] shows each text in the script it was published in. */
+enum class ScriptMode { Source, Traditional, Simplified }
+
 data class ReaderSettings(
     val fontSize: Int = 19,
     val lineSpacing: Float = 1.75f,
@@ -42,6 +45,13 @@ data class CounterSettings(
 
 class Settings(context: Context) {
     private val store = context.applicationContext.settingsStore
+
+    val script: Flow<ScriptMode> = store.data
+        .map { p -> p[SCRIPT]?.let { runCatching { ScriptMode.valueOf(it) }.getOrNull() } ?: ScriptMode.Source }
+        .distinctUntilChanged()
+
+    /** Whether the reflection page also keeps a traditional list of good deeds and faults. */
+    val keepDeeds: Flow<Boolean> = store.data.map { it[DEEDS] ?: false }.distinctUntilChanged()
 
     val reader: Flow<ReaderSettings> = store.data.map { p ->
         ReaderSettings(
@@ -70,6 +80,8 @@ class Settings(context: Context) {
     suspend fun setDailyGoal(goal: Int) = store.edit { it[GOAL] = goal.coerceIn(0, 1_000_000) }
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
+    suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
+    suspend fun setKeepDeeds(on: Boolean) = store.edit { it[DEEDS] = on }
 
     private companion object {
         val FONT = intPreferencesKey("reader.font")
@@ -79,5 +91,7 @@ class Settings(context: Context) {
         val GOAL = intPreferencesKey("counter.goal")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
+        val SCRIPT = stringPreferencesKey("display.script")
+        val DEEDS = booleanPreferencesKey("journal.deeds")
     }
 }

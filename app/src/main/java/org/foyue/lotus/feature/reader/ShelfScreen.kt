@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.corpus.BookInfo
 import org.foyue.lotus.corpus.CollectionInfo
 import org.foyue.lotus.corpus.Shelf
@@ -100,6 +101,7 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
 
 @Composable
 private fun ShelfContent(shelf: Shelf, recent: List<RecentArticle>, onOpen: (Route) -> Unit) {
+    val script = LocalScript.current
     val expanded = rememberSaveable { mutableStateOf(setOf<String>()) }
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -123,7 +125,7 @@ private fun ShelfContent(shelf: Shelf, recent: List<RecentArticle>, onOpen: (Rou
 
         shelf.collections.forEach { collection ->
             item(key = "c-" + collection.id) {
-                SectionHeader(collection.title, collection.subtitle, Modifier.padding(top = 16.dp))
+                SectionHeader(script(collection.title), script(collection.subtitle), Modifier.padding(top = 16.dp))
             }
             val open = collection.id in expanded.value || collection.books.size <= COLLAPSE_OVER
             val visible = if (open) collection.books else collection.books.take(COLLAPSED_BOOKS)
@@ -178,6 +180,7 @@ private fun SearchPill(onClick: () -> Unit) {
 
 @Composable
 private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
+    val script = LocalScript.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -188,14 +191,15 @@ private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Lotus.colors.lotus))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+            Text(script(item.title), style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(script(item.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
         }
     }
 }
 
 @Composable
 private fun BookRow(book: BookInfo, spine: Color, onClick: () -> Unit) {
+    val script = LocalScript.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -212,8 +216,8 @@ private fun BookRow(book: BookInfo, spine: Color, onClick: () -> Unit) {
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val sub = listOf(book.subtitle, stringResource(R.string.shelf_articles, book.articleCount)).filter { it.isNotBlank() }
+            Text(script(book.title), style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val sub = listOf(script(book.subtitle), stringResource(R.string.shelf_articles, book.articleCount)).filter { it.isNotBlank() }
             Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
         }
     }

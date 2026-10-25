@@ -2,6 +2,7 @@ package org.foyue.lotus
 
 import android.app.Application
 import kotlinx.coroutines.launch
+import org.foyue.lotus.reminder.Reminders
 
 class LotusApp : Application() {
     lateinit var container: AppContainer
@@ -12,5 +13,8 @@ class LotusApp : Application() {
         container = AppContainer(this)
         // Expand the scripture database in the background so the shelf opens instantly.
         container.appScope.launch { runCatching { container.corpus.prepare() } }
+        Reminders.createChannel(this)
+        // Cheap, and repairs alarms the system dropped (e.g. after a force stop).
+        container.appScope.launch { runCatching { container.reminders.rescheduleAll() } }
     }
 }

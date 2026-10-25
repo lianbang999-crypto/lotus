@@ -24,19 +24,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.core.ScriptDisplay
+import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.chat.ChatHistoryScreen
 import org.foyue.lotus.feature.chat.ChatScreen
 import org.foyue.lotus.feature.home.HomeScreen
+import org.foyue.lotus.feature.journal.DayScreen
+import org.foyue.lotus.feature.journal.DiaryEditorScreen
+import org.foyue.lotus.feature.journal.ItemEditorScreen
 import org.foyue.lotus.feature.journal.JournalScreen
+import org.foyue.lotus.feature.journal.NotesScreen
+import org.foyue.lotus.feature.journal.ReflectionScreen
 import org.foyue.lotus.feature.nianfo.NianfoScreen
 import org.foyue.lotus.feature.reader.BookScreen
 import org.foyue.lotus.feature.reader.ReaderScreen
@@ -52,10 +64,22 @@ import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
 
 @Composable
-fun LotusRoot(onExit: () -> Unit) {
+fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Unit = {}) {
     val nav: Navigator = viewModel()
     val saveable = rememberSaveableStateHolder()
     BackHandler { if (!nav.back()) onExit() }
+
+    LaunchedEffect(openDay) {
+        if (openDay != null) {
+            nav.openFresh(Route.JournalDay(openDay))
+            onDayOpened()
+        }
+    }
+
+    // Scripture lettering (source / traditional / simplified), applied wherever corpus text is shown.
+    val container = LocalAppContainer.current
+    val scriptMode by container.settings.script.collectAsStateWithLifecycle(ScriptMode.Source)
+    val script by produceState(ScriptDisplay.Source, scriptMode) { value = container.script.display(scriptMode) }
 
     // Forget the saved UI state of screens that have been popped for good.
     val live = nav.liveKeys
@@ -67,29 +91,32 @@ fun LotusRoot(onExit: () -> Unit) {
     }
 
     val entry = nav.current
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AnimatedContent(
-                targetState = entry,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                contentKey = { it.key },
-                label = "screen",
-            ) { e ->
-                saveable.SaveableStateProvider(e.key) {
-                    CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
-                        Screen(e, nav)
+    CompositionLocalProvider(LocalScript provides script) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AnimatedContent(
+                    targetState = entry,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    contentKey = { it.key },
+                    label = "screen",
+                ) { e ->
+                    saveable.SaveableStateProvider(e.key) {
+                        CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
+                            Screen(e, nav)
+                        }
                     }
                 }
             }
-        }
-        if (entry.route.showsTabBar) {
-            TabBar(nav.tab, nav::select)
+            if (entry.route.showsTabBar) {
+                TabBar(nav.tab, nav::select)
+            }
         }
     }
 }
 
 private val Route.showsTabBar: Boolean
-    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo || this is Route.Journal
+    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo ||
+        this is Route.Journal || this is Route.JournalDay
 
 @Composable
 private fun Screen(entry: NavEntry, nav: Navigator) {
@@ -120,7 +147,18 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
         is Route.Settings -> SettingsScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> NianfoScreen()
-        Route.Journal -> JournalScreen()
+        Route.Journal -> JournalScreen(onOpen = nav::push)
+        is Route.JournalDay -> DayScreen(
+            date = r.date,
+            onBack = { nav.back() },
+            onOpen = nav::push,
+            onGoToDay = { nav.replace(Route.JournalDay(it.toString())) },
+            onSelectTab = nav::select,
+        )
+        is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() })
+        is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
+        is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() })
+        Route.Notes -> NotesScreen(onOpen = nav::push, onBack = { nav.back() })
     }
 }
 

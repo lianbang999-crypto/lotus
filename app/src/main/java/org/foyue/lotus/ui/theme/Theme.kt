@@ -93,7 +93,7 @@ val LocalLotusColors = staticCompositionLocalOf { LightLotus }
 /** Serif for scripture and reading; the platform maps it to Noto Serif CJK where installed. */
 val ReadingFont: FontFamily = FontFamily.Serif
 
-// Sizes lean large: many practitioners are older readers.
+// Close to Material's sizes, a step larger for body text: Chinese reads better a little bigger.
 private val LotusTypography = Typography(
     headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
     headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),

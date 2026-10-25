@@ -1,0 +1,273 @@
+package org.foyue.lotus.feature.journal
+
+import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.core.schedule
+import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.data.ChatThread
+import org.foyue.lotus.data.LotusDatabase
+import org.foyue.lotus.data.Record
+import org.foyue.lotus.data.RecordDone
+import org.foyue.lotus.data.RecordTag
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.RecitationSession
+import org.foyue.lotus.data.ReflectionData
+import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.data.Virtue
+import org.foyue.lotus.data.VirtueState
+import org.foyue.lotus.reminder.Reminders
+import java.time.LocalDate
+import java.util.UUID
+
+/** One day on which a to-do or event falls. */
+data class Occurrence(val item: Record, val day: LocalDate, val done: Boolean)
+
+/** What a calendar cell shows for one day. */
+data class DaySummary(
+    val occurrences: List<Occurrence> = emptyList(),
+    val recited: Int = 0,
+    val read: Int = 0,
+    val notes: Int = 0,
+    val diaries: Int = 0,
+    val reflected: Boolean = false,
+)
+
+data class ReadEntry(val articleId: String, val title: String, val bookTitle: String)
+
+/** Everything recorded on one day, for the day page. */
+data class DayDetail(
+    val occurrences: List<Occurrence>,
+    val sessions: List<RecitationSession>,
+    val reflection: Record?,
+    val deeds: List<Record>,
+    val diaries: List<Record>,
+    val notes: List<Record>,
+    val read: List<ReadEntry>,
+    val chats: List<ChatThread>,
+) {
+    val reflected: Boolean get() = reflection != null || deeds.isNotEmpty()
+}
+
+enum class DeleteScope {
+    /** Every occurrence, and the to-do's completion history with it. */
+    All,
+
+    /** This occurrence and those after it; earlier ones (and what was done) stay. */
+    FromDay,
+}
+
+/**
+ * The journal's view over the user's records, by date, and the only place that
+ * writes them. Screens and the assistant's tools both go through here, so tags,
+ * reminders and the one-reflection-per-day rule are kept the same way for both.
+ */
+class Agenda(
+    private val db: LotusDatabase,
+    private val corpus: CorpusStore,
+    private val reminders: Reminders,
+    private val time: TimeSource,
+    private val appScope: CoroutineScope,
+) {
+    private val dao = db.records()
+
+    /** Serialises read-modify-write updates (a reflection's marks) so quick taps cannot undo each other. */
+    private val writes = Mutex()
+
+    fun occurrences(from: LocalDate, to: LocalDate): Flow<List<Occurrence>> {
+        val f = from.toString()
+        val t = to.toString()
+        return combine(dao.scheduled(f, t), dao.doneInRange(f, t)) { items, done ->
+            val doneKeys = done.mapTo(HashSet()) { it.recordId to it.day }
+            items.flatMap { item ->
+                item.schedule.occurrences(from, to).map { d -> Occurrence(item, d, (item.id to d.toString()) in doneKeys) }
+            }.sortedWith(compareBy<Occurrence>({ it.day }, { it.item.time ?: -1 }, { it.item.createdAt }))
+        }
+    }
+
+    fun summaries(from: LocalDate, to: LocalDate): Flow<Map<LocalDate, DaySummary>> {
+        val f = from.toString()
+        val t = to.toString()
+        val activity = combine(db.recitation().dailyTotals(f, t), db.reading().readCounts(f, t), dao.dated(f, t)) { recited, read, dated ->
+            Activity(
+                recited.associate { LocalDate.parse(it.day) to it.total },
+                read.associate { LocalDate.parse(it.day) to it.n },
+                dated.groupBy { LocalDate.parse(it.date) },
+            )
+        }
+        return combine(occurrences(from, to), activity) { occ, a ->
+            val byDay = occ.groupBy { it.day }
+            val days = byDay.keys + a.recited.keys + a.read.keys + a.dated.keys
+            days.associateWith { d ->
+                val records = a.dated[d].orEmpty()
+                DaySummary(
+                    occurrences = byDay[d].orEmpty(),
+                    recited = a.recited[d] ?: 0,
+                    read = a.read[d] ?: 0,
+                    notes = records.count { it.kind == RecordType.Note },
+                    diaries = records.count { it.kind == RecordType.Diary },
+                    reflected = records.any { it.kind == RecordType.Reflection || it.kind == RecordType.Merit || it.kind == RecordType.Fault },
+                )
+            }
+        }
+    }
+
+    fun day(day: LocalDate): Flow<DayDetail> {
+        val d = day.toString()
+        val zone = time.now().zone
+        val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+        val read = db.reading().readOn(d).map { entries ->
+            val titles = corpus.titles(entries.map { it.articleId })
+            entries.mapNotNull { e -> titles[e.articleId]?.let { ReadEntry(e.articleId, it.first, it.second) } }
+        }
+        return combine(occurrences(day, day), db.recitation().sessionsOn(d), dao.dated(d, d), read, db.chat().startedBetween(start, end)) {
+                occ, sessions, records, r, chats ->
+            DayDetail(
+                occurrences = occ,
+                sessions = sessions,
+                reflection = records.firstOrNull { it.kind == RecordType.Reflection },
+                deeds = records.filter { it.kind == RecordType.Merit || it.kind == RecordType.Fault },
+                diaries = records.filter { it.kind == RecordType.Diary },
+                notes = records.filter { it.kind == RecordType.Note },
+                read = r,
+                chats = chats,
+            )
+        }
+    }
+
+    /** A fresh record of [type] on [day], private if the type starts private. */
+    fun create(type: RecordType, day: LocalDate): Record {
+        val now = now()
+        return Record(
+            id = UUID.randomUUID().toString(),
+            type = type.id,
+            date = day.toString(),
+            aiReadable = !type.privateByDefault,
+            createdAt = now,
+            updatedAt = now,
+        )
+    }
+
+    suspend fun get(id: String): Record? = dao.get(id)
+
+    suspend fun tags(id: String): List<String> = dao.tagsOf(id)
+
+    suspend fun tagsFor(ids: List<String>): Map<String, List<String>> =
+        if (ids.isEmpty()) emptyMap() else dao.tagsFor(ids).groupBy({ it.recordId }, { it.tag })
+
+    suspend fun popularTags(limit: Int = 12): List<String> = dao.popularTags(limit)
+
+    /** Writes [record] and, when given, replaces its tags. Updates its reminder. */
+    suspend fun save(record: Record, tags: List<String>? = null) {
+        val stamped = record.copy(updatedAt = now())
+        db.withTransaction {
+            dao.save(stamped)
+            if (tags != null) {
+                dao.clearTags(stamped.id)
+                dao.addTags(normalizeTags(tags).map { RecordTag(stamped.id, it) })
+            }
+        }
+        if (stamped.kind?.scheduled == true) reminders.update(stamped)
+    }
+
+    suspend fun delete(record: Record, scope: DeleteScope = DeleteScope.All, day: LocalDate = LocalDate.parse(record.date)) {
+        val start = LocalDate.parse(record.date)
+        if (scope == DeleteScope.All || record.repeat == Repeat.None || day <= start) {
+            reminders.cancel(record.id)
+            dao.delete(record.id)
+        } else {
+            val cut = record.copy(repeatUntil = day.minusDays(1).toString(), updatedAt = now())
+            dao.save(cut)
+            reminders.update(cut)
+        }
+    }
+
+    /** Marks one occurrence of a to-do done or not done. Runs to completion even if the screen goes away. */
+    fun setDone(occurrence: Occurrence, done: Boolean) {
+        appScope.launch { setDoneNow(occurrence.item, occurrence.day, done) }
+    }
+
+    suspend fun setDoneNow(item: Record, day: LocalDate, done: Boolean) {
+        if (done) dao.markDone(RecordDone(item.id, day.toString(), now()))
+        else dao.unmarkDone(item.id, day.toString())
+        // A done to-do needs no reminder.
+        reminders.update(item)
+    }
+
+    // Reflection (功過格): at most one record per day, holding the marks and the day's words.
+
+    fun reflection(day: LocalDate): Flow<Record?> = dao.ofTypeOn(RecordType.Reflection.id, day.toString()).map { it.firstOrNull() }
+
+    suspend fun reflectionNow(day: LocalDate): Record? = dao.ofTypeOnNow(RecordType.Reflection.id, day.toString()).firstOrNull()
+
+    /** Sets or (with null) clears one deed's mark for [day]. */
+    suspend fun setMark(day: LocalDate, virtue: Virtue, state: VirtueState?) = writes.withLock {
+        val existing = reflectionNow(day)
+        val marks = marksOf(existing)
+        writeReflection(day, existing, if (state == null) marks - virtue else marks + (virtue to state), existing?.body.orEmpty())
+    }
+
+    suspend fun setReflectionText(day: LocalDate, text: String) = writes.withLock {
+        val existing = reflectionNow(day)
+        writeReflection(day, existing, marksOf(existing), text)
+    }
+
+    suspend fun setAiReadable(record: Record, readable: Boolean) = writes.withLock {
+        dao.get(record.id)?.let { dao.save(it.copy(aiReadable = readable, updatedAt = now())) }
+    }
+
+    private suspend fun writeReflection(day: LocalDate, existing: Record?, marks: Map<Virtue, VirtueState>, text: String) {
+        if (marks.isEmpty() && text.isBlank()) {
+            // Nothing left to keep: an empty reflection is no record at all.
+            existing?.let { dao.delete(it.id) }
+            return
+        }
+        val data = json.encodeToString(ReflectionData.serializer(), ReflectionData(marks))
+        val base = existing ?: create(RecordType.Reflection, day)
+        dao.save(base.copy(data = data, body = text, updatedAt = now()))
+    }
+
+    fun deeds(day: LocalDate): Flow<List<Record>> =
+        dao.dated(day.toString(), day.toString()).map { list -> list.filter { it.kind == RecordType.Merit || it.kind == RecordType.Fault } }
+
+    suspend fun addDeed(day: LocalDate, type: RecordType, text: String) {
+        require(type == RecordType.Merit || type == RecordType.Fault)
+        save(create(type, day).copy(title = text.trim()))
+    }
+
+    // Reading notes.
+
+    fun notesFor(articleId: String): Flow<List<Record>> = dao.notesFor(articleId)
+
+    fun allNotes(): Flow<List<Record>> = dao.ofType(RecordType.Note.id)
+
+    fun diaries(day: LocalDate): Flow<List<Record>> = dao.ofTypeOn(RecordType.Diary.id, day.toString())
+
+    private fun now() = time.now().toInstant().toEpochMilli()
+
+    private class Activity(
+        val recited: Map<LocalDate, Int>,
+        val read: Map<LocalDate, Int>,
+        val dated: Map<LocalDate, List<Record>>,
+    )
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun marksOf(reflection: Record?): Map<Virtue, VirtueState> =
+            reflection?.data?.let { runCatching { json.decodeFromString(ReflectionData.serializer(), it).marks }.getOrNull() }
+                .orEmpty()
+
+        /** Trimmed, without a leading #, no blanks or duplicates, at most 24 characters each. */
+        fun normalizeTags(tags: List<String>): List<String> =
+            tags.map { it.trim().removePrefix("#").removePrefix("＃").trim().take(24) }.filter { it.isNotEmpty() }.distinct()
+    }
+}

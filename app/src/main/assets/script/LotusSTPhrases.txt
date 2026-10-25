@@ -1,0 +1,9 @@
+# Corrections to OpenCC's simplified→traditional phrases for classical Buddhist text.
+# Same format as OpenCC: simplified<TAB>traditional. Entries here override OpenCC's.
+# 云 "says" before punctuation is handled in code (ChineseScript.S2T_KEEP).
+云者	云者
+云耳	云耳
+# The canon writes 布施 and 流布, not 佈施 / 流佈.
+布施	布施
+流布	流布
+回归	回歸

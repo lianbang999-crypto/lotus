@@ -1,0 +1,6 @@
+# Corrections to OpenCC's Taiwan variants for Buddhist text, applied after TWVariants.txt.
+# This pass runs over the converted text, so a mapping here applies wherever the character appears.
+# 貪瞋癡 keeps 癡, as Buddhist publications in Taiwan print it.
+癡	癡
+# 念佛、念經、默念 are written with 念 in Buddhist texts; OpenCC's 唸 forms are colloquial.
+唸	念

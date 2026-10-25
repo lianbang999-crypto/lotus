@@ -44,4 +44,70 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun v2ToV3KeepsEverythingAndAddsTheJournal() {
+        helper.createDatabase(name, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO recitation_session (id, day, phrase, count, startedAt, updatedAt) " +
+                    "VALUES ('s1', '2026-10-15', '南無阿彌陀佛', 3000, 1, 2)",
+            )
+            db.execSQL(
+                "INSERT INTO reading_position (articleId, paragraph, offset, contentHash, updatedAt) " +
+                    "VALUES ('jx-002', 3, 40, 'abc', 5)",
+            )
+            db.execSQL("INSERT INTO chat_thread (id, agent, title, createdAt, updatedAt) VALUES ('t1', 'wenchao', '念佛', 1, 2)")
+            db.execSQL(
+                "INSERT INTO chat_message (id, threadId, fromUser, text, status, createdAt) " +
+                    "VALUES ('m1', 't1', 1, '念佛時妄念很多', 'Done', 1)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(name, 3, true).use { db ->
+            db.query("SELECT count FROM recitation_session WHERE id = 's1'").use {
+                it.moveToFirst()
+                assertEquals(3000, it.getInt(0))
+            }
+            db.query("SELECT offset FROM reading_position WHERE articleId = 'jx-002'").use {
+                it.moveToFirst()
+                assertEquals(40, it.getInt(0))
+            }
+            db.query("SELECT text FROM chat_message WHERE id = 'm1'").use {
+                it.moveToFirst()
+                assertEquals("念佛時妄念很多", it.getString(0))
+            }
+            // The new tables exist and accept rows.
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, time, repeat, repeatUntil, remindBefore, data, " +
+                    "refArticle, refParagraph, refQuote, refTitle, refHash, aiReadable, createdAt, updatedAt) " +
+                    "VALUES ('r1', 'todo', '早課', '', '2026-10-25', 330, 'Daily', NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 1, 1, 1)",
+            )
+            db.execSQL("INSERT INTO record_tag (recordId, tag) VALUES ('r1', '定課')")
+            db.execSQL("INSERT INTO record_done (recordId, day, doneAt) VALUES ('r1', '2026-10-25', 2)")
+            db.execSQL("INSERT INTO reading_day (day, articleId, firstAt, lastAt) VALUES ('2026-10-25', 'jx-002', 1, 1)")
+            // Deleting a record takes its tags and completions with it.
+            db.execSQL("PRAGMA foreign_keys = ON")
+            db.execSQL("DELETE FROM record WHERE id = 'r1'")
+            db.query("SELECT (SELECT COUNT(*) FROM record_tag) + (SELECT COUNT(*) FROM record_done)").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun v1ToV3InOneGo() {
+        helper.createDatabase(name, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO recitation_session (id, day, phrase, count, startedAt, updatedAt) " +
+                    "VALUES ('s1', '2026-10-15', '南無阿彌陀佛', 108, 1, 2)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 3, true).use { db ->
+            db.query("SELECT SUM(count) FROM recitation_session").use {
+                it.moveToFirst()
+                assertEquals(108, it.getInt(0))
+            }
+        }
+    }
 }

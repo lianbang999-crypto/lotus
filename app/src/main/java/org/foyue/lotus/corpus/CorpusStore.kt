@@ -174,30 +174,41 @@ class CorpusStore(
     /**
      * Title matches first, then passages. Plain substring search: the corpus is
      * small enough that a scan stays well under a second on current phones, and
-     * it needs no Chinese word segmentation. [cancel] aborts a superseded search.
+     * it needs no Chinese word segmentation. [variants] are other spellings of
+     * the query to match too (its simplified and traditional forms); [cancel]
+     * aborts a superseded search.
      */
-    suspend fun search(text: String, limit: Int = 60, cancel: CancellationSignal? = null): List<SearchHit> {
-        val q = text.trim()
-        if (q.isEmpty()) return emptyList()
-        val pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    suspend fun search(
+        text: String,
+        limit: Int = 60,
+        cancel: CancellationSignal? = null,
+        variants: List<String> = emptyList(),
+    ): List<SearchHit> {
+        val terms = (listOf(text.trim()) + variants.map { it.trim() }).filter { it.isNotEmpty() }.distinct()
+        if (terms.isEmpty()) return emptyList()
+        val patterns = terms.map { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
+        fun anyOf(column: String) = patterns.joinToString(" OR ", "(", ")") { "$column LIKE ? ESCAPE '\\'" }
         return query { db ->
             val titles = db.rawQuery(
                 "SELECT a.id, a.title, b.title, a.summary FROM article a JOIN book b ON b.id = a.book_id " +
-                    "WHERE a.title LIKE ? ESCAPE '\\' ORDER BY b.sort, a.sort LIMIT ?",
-                arrayOf(pattern, limit.toString()),
+                    "WHERE ${anyOf("a.title")} ORDER BY b.sort, a.sort LIMIT ?",
+                (patterns + limit.toString()).toTypedArray(),
                 cancel,
             ).map { SearchHit(it.str(0), it.str(1), it.str(2), null, it.str(3)) }
 
             val passages = db.rawQuery(
                 "SELECT p.article_id, a.title, b.title, p.idx, p.orig, p.trans FROM paragraph p " +
                     "JOIN article a ON a.id = p.article_id JOIN book b ON b.id = a.book_id " +
-                    "WHERE p.orig LIKE ?1 ESCAPE '\\' OR p.trans LIKE ?1 ESCAPE '\\' LIMIT ?2",
-                arrayOf(pattern, (limit - titles.size).coerceAtLeast(0).toString()),
+                    "WHERE ${anyOf("p.orig")} OR ${anyOf("p.trans")} LIMIT ?",
+                (patterns + patterns + (limit - titles.size).coerceAtLeast(0).toString()).toTypedArray(),
                 cancel,
             ).map {
                 val orig = it.str(4)
-                val body = if (orig.contains(q)) orig else it.strOrNull(5).orEmpty()
-                SearchHit(it.str(0), it.str(1), it.str(2), it.getInt(3), snippet(body, q))
+                val trans = it.strOrNull(5).orEmpty()
+                val inOrig = terms.firstOrNull { t -> orig.contains(t) }
+                val body = if (inOrig != null) orig else trans
+                val term = inOrig ?: terms.firstOrNull { t -> trans.contains(t) } ?: terms.first()
+                SearchHit(it.str(0), it.str(1), it.str(2), it.getInt(3), snippet(body, term))
             }
             titles + passages
         }

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.corpus.ArticleEntry
 import org.foyue.lotus.corpus.BookInfo
 import org.foyue.lotus.ui.components.Hairline
@@ -78,9 +79,10 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val contents by vm.contents.collectAsStateWithLifecycle()
     val missing by vm.missing.collectAsStateWithLifecycle()
     val read by vm.read.collectAsStateWithLifecycle()
+    val script = LocalScript.current
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(title = contents?.book?.title.orEmpty(), onBack = onBack)
+        TopBar(title = script(contents?.book?.title.orEmpty()), onBack = onBack)
         val c = contents
         when {
             missing -> Message(stringResource(R.string.not_found))
@@ -88,8 +90,8 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Text(c.book.title, style = MaterialTheme.typography.headlineSmall, fontFamily = ReadingFont)
-                        val sub = listOf(c.book.subtitle, stringResource(R.string.shelf_articles, c.book.articleCount))
+                        Text(script(c.book.title), style = MaterialTheme.typography.headlineSmall, fontFamily = ReadingFont)
+                        val sub = listOf(script(c.book.subtitle), stringResource(R.string.shelf_articles, c.book.articleCount))
                             .filter { it.isNotBlank() }.joinToString(" · ")
                         Text(sub, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
                     }
@@ -98,11 +100,11 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                 var lastChapter: String? = null
                 c.entries.forEach { e ->
                     if (e.part.isNotBlank() && e.part != lastPart) {
-                        stickyHeader(key = "p-${e.sort}") { PartHeader(e.part) }
+                        stickyHeader(key = "p-${e.sort}") { PartHeader(script(e.part)) }
                         lastChapter = null
                     }
                     if (e.chapter.isNotBlank() && e.chapter != lastChapter) {
-                        item(key = "c-${e.sort}") { ChapterHeader(e.chapter) }
+                        item(key = "c-${e.sort}") { ChapterHeader(script(e.chapter)) }
                     }
                     lastPart = e.part
                     lastChapter = e.chapter
@@ -141,6 +143,7 @@ private fun ChapterHeader(text: String) {
 
 @Composable
 private fun EntryRow(entry: ArticleEntry, isRead: Boolean, onClick: () -> Unit) {
+    val script = LocalScript.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -151,9 +154,9 @@ private fun EntryRow(entry: ArticleEntry, isRead: Boolean, onClick: () -> Unit) 
         Box(Modifier.padding(top = 9.dp).size(6.dp).clip(CircleShape).background(if (isRead) Lotus.colors.lotus else Lotus.colors.hairline))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(script(entry.title), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (entry.summary.isNotBlank()) {
-                Text(entry.summary, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(script(entry.summary), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

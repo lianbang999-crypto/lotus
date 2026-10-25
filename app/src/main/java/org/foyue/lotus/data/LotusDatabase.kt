@@ -7,6 +7,7 @@ import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -21,15 +22,19 @@ import kotlinx.coroutines.flow.Flow
  * Never enable destructive fallback: this is people's practice record.
  */
 @Database(
-    entities = [ReadingPosition::class, RecitationSession::class, ChatThread::class, ChatMessage::class],
-    version = 2,
+    entities = [
+        ReadingPosition::class, RecitationSession::class, ChatThread::class, ChatMessage::class,
+        ReadingDay::class, Record::class, RecordTag::class, RecordDone::class,
+    ],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class LotusDatabase : RoomDatabase() {
     abstract fun reading(): ReadingDao
     abstract fun recitation(): RecitationDao
     abstract fun chat(): ChatDao
+    abstract fun records(): RecordDao
 
     companion object {
         fun open(context: Context): LotusDatabase =
@@ -64,7 +69,28 @@ interface ReadingDao {
 
     @Query("SELECT articleId FROM reading_position")
     fun readArticleIds(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDay(entry: ReadingDay): Long
+
+    @Query("UPDATE reading_day SET lastAt = :at WHERE day = :day AND articleId = :articleId")
+    suspend fun touchDay(day: String, articleId: String, at: Long)
+
+    /** Records that [articleId] was read on [day], keeping when it was first opened that day. */
+    suspend fun logRead(day: String, articleId: String, at: Long) {
+        if (insertDay(ReadingDay(day, articleId, at, at)) == -1L) touchDay(day, articleId, at)
+    }
+
+    @Query("SELECT * FROM reading_day WHERE day = :day ORDER BY firstAt")
+    fun readOn(day: String): Flow<List<ReadingDay>>
+
+    @Query("SELECT day, COUNT(*) AS n FROM reading_day WHERE day BETWEEN :from AND :to GROUP BY day")
+    fun readCounts(from: String, to: String): Flow<List<DayCount>>
 }
+
+/** Which articles were opened on which day, so the journal can show a day's reading. */
+@Entity(tableName = "reading_day", primaryKeys = ["day", "articleId"], indices = [Index("articleId")])
+data class ReadingDay(val day: String, val articleId: String, val firstAt: Long, val lastAt: Long)
 
 /**
  * One sitting of recitation. Each tap increments the open session in place, so a

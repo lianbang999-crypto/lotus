@@ -62,6 +62,10 @@ interface ChatDao {
     @Query("SELECT * FROM chat_thread ORDER BY updatedAt DESC")
     fun threads(): Flow<List<ChatThread>>
 
+    /** Threads started between two instants (epoch millis, inclusive), e.g. on one day. */
+    @Query("SELECT * FROM chat_thread WHERE createdAt BETWEEN :from AND :to ORDER BY createdAt")
+    fun startedBetween(from: Long, to: Long): Flow<List<ChatThread>>
+
     @Query("DELETE FROM chat_thread WHERE id = :id")
     suspend fun deleteThread(id: String)
 
