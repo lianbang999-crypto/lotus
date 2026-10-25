@@ -79,6 +79,8 @@ class SecretStore(context: Context) {
 
         /** The user's own key for 蓮寶's model (SiliconFlow or another OpenAI-compatible service). */
         const val MODEL_KEY = "model_api_key"
+        /** This install's token for the project's model service (assistant/LotusService). */
+        const val INSTALL_TOKEN = "lotus_install_token"
         private const val ALIAS = "lotus.secrets.v1"
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV = 12

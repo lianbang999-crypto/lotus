@@ -43,6 +43,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   (`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
   every tool that changes records `propose`s a card first and runs only after the user confirms.
   Its standing instructions (`Prompt`) mirror the rules below; change both together.
+- `server/` the project's model proxy (Cloudflare Worker `lotus-v2-api` at lotus-api.foyue.org): holds the
+  SiliconFlow key, signs an install token, counts a daily allowance per question. `assistant/LotusService`
+  is its client; a user key of their own bypasses it. See `server/README.md`.
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own

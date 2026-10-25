@@ -1,0 +1,31 @@
+# 蓮寶's model proxy. Secrets (never in this file or the APK):
+#   npx wrangler secret put SILICONFLOW_KEY
+#   npx wrangler secret put DEVICE_SECRET
+name = "lotus-v2-api"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[vars]
+UPSTREAM = "https://api.siliconflow.cn/v1"
+# Questions per install per day; tool rounds within one question are free up to MAX_ROUNDS.
+DAILY_QUESTIONS = "20"
+MAX_ROUNDS = "8"
+# All installs together, per day: the ceiling on what the project pays.
+GLOBAL_DAILY_QUESTIONS = "3000"
+INSTALLS_PER_IP = "10"
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
+
+[triggers]
+crons = ["17 19 * * *"]
+
+[[routes]]
+pattern = "lotus-api.foyue.org"
+custom_domain = true

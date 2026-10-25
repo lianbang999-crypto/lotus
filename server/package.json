@@ -1,0 +1,10 @@
+{
+  "name": "lotus-v2-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/rules.test.ts",
+    "deploy": "npx wrangler@4.45.0 deploy",
+    "check": "npx wrangler@4.45.0 deploy --dry-run --outdir dist"
+  }
+}

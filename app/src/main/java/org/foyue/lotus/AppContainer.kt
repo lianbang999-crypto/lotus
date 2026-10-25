@@ -13,6 +13,7 @@ import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.FoyueAskClient
 import org.foyue.lotus.ask.WenchaoAskClient
 import org.foyue.lotus.assistant.AssistantEngine
+import org.foyue.lotus.assistant.LotusService
 import org.foyue.lotus.assistant.ModelEndpoint
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Prompt
@@ -78,16 +79,30 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** 蓮寶's model, on the user's own key until the project's proxy exists. */
+    /** The project's model service, with a daily allowance per install. */
+    val service: LotusService by lazy {
+        LotusService(
+            http,
+            load = { secrets.get(SecretStore.INSTALL_TOKEN) },
+            save = { secrets.put(SecretStore.INSTALL_TOKEN, it) },
+        )
+    }
+
+    /**
+     * 蓮寶's model: the project's service by default; with a key of the user's
+     * own, straight to their service (SiliconFlow unless they named another), with no limit.
+     */
     val model: OpenAiCompatModel by lazy {
         OpenAiCompatModel(
             http,
             endpoint = {
-                ModelEndpoint(
-                    baseUrl = settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW },
-                    model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL },
-                    key = secrets.get(SecretStore.MODEL_KEY),
-                )
+                val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                if (own != null) {
+                    ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
+                } else {
+                    ModelEndpoint(service.baseUrl, model, service.token())
+                }
             },
         )
     }
