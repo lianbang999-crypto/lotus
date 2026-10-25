@@ -1,0 +1,197 @@
+package org.foyue.lotus.assistant
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.foyue.lotus.ask.CitationResolver
+import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.data.LotusDatabase
+import org.foyue.lotus.data.RecitationSession
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.feature.journal.Agenda
+import org.foyue.lotus.reminder.Reminders
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** 寶蓮's tools against a real (in-memory) database, through the same Agenda the screens use. */
+@RunWith(AndroidJUnit4::class)
+class RecordToolsTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val time = TimeSource { ZonedDateTime.of(2026, 10, 25, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")) }
+    private lateinit var db: LotusDatabase
+
+    @Before
+    fun open() {
+        db = Room.inMemoryDatabaseBuilder(context, LotusDatabase::class.java).build()
+    }
+
+    @After
+    fun close() = db.close()
+
+    private fun TestScope.setup(): Pair<RecordTools, Agenda> {
+        val corpus = CorpusStore(context)
+        val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
+        return RecordTools(agenda, db, emptyMap(), CitationResolver(corpus), time) to agenda
+    }
+
+    private fun call(name: String, args: String) = ToolCall("c", name, args)
+
+    private fun obj(json: String) = Json.parseToJsonElement(json).jsonObject
+
+    private fun arr(json: String) = Json.parseToJsonElement(json) as JsonArray
+
+    @Test
+    fun aNewTodoIsProposedThenWrittenWithItsReminderAndTags() = runTest {
+        val (tools, agenda) = setup()
+        val c = call(
+            RecordTools.CREATE,
+            """{"type":"event","title":"陪媽媽看醫生","body":"帶上病歷","date":"2026-10-27","time":"15:00","remind_before_minutes":60,"tags":["家人","#醫院"]}""",
+        )
+        val p = tools.propose(c)
+        assertEquals(Preview.Action.Create, p.action)
+        assertEquals("陪媽媽看醫生", p.title)
+        assertEquals(15 * 60, p.time)
+        assertEquals(60, p.remindBefore)
+        assertEquals(listOf("家人", "醫院"), p.tags)
+        // Proposing writes nothing.
+        assertTrue(db.records().readable(null, null, null, null, 10).isEmpty())
+
+        val result = obj(tools.execute(c))
+        assertEquals("done", result["status"]!!.jsonPrimitive.content)
+        val saved = agenda.get(result["id"]!!.jsonPrimitive.content)!!
+        assertEquals("2026-10-27", saved.date)
+        assertEquals(60, saved.remindBefore)
+        assertEquals(listOf("家人", "醫院"), agenda.tags(saved.id))
+    }
+
+    @Test
+    fun aReminderNeedsATime() = runTest {
+        val (tools, _) = setup()
+        try {
+            tools.propose(call(RecordTools.CREATE, """{"type":"todo","title":"打電話","date":"2026-10-26","remind_before_minutes":0}"""))
+            fail("expected a refusal")
+        } catch (e: ToolArgumentException) {
+            assertTrue(e.message!!.contains("time"))
+        }
+    }
+
+    @Test
+    fun badDatesAndTypesAreRefusedInWordsTheModelCanFix() = runTest {
+        val (tools, _) = setup()
+        val bad = listOf(
+            """{"type":"todo","title":"x","date":"明天"}""",
+            """{"type":"todo","title":"x","date":"2026-10-26","time":"25:00"}""",
+            """{"type":"reflection","body":"x","date":"2026-10-26"}""",
+            """{"type":"todo","date":"2026-10-26"}""",
+            "not json",
+        )
+        bad.forEach { args ->
+            try {
+                tools.propose(call(RecordTools.CREATE, args))
+                fail("accepted $args")
+            } catch (e: ToolArgumentException) {
+                assertFalse(e.message.isNullOrBlank())
+            }
+        }
+    }
+
+    @Test
+    fun aDiaryTheAssistantWritesStaysPrivateToIt() = runTest {
+        val (tools, _) = setup()
+        val c = call(RecordTools.CREATE, """{"type":"diary","body":"今天讀到「敦倫盡分」很受觸動","date":"2026-10-25"}""")
+        assertFalse(tools.propose(c).aiReadable)
+        tools.execute(c)
+        // Written, but the assistant cannot read it back.
+        assertEquals(0, arr(tools.execute(call(RecordTools.QUERY, """{"text":"敦倫"}"""))).size)
+        assertEquals(1, db.records().ofTypeOnNow(RecordType.Diary.id, "2026-10-25").size)
+    }
+
+    @Test
+    fun updatesShowWhatChangesAndOnlyTouchReadableRecords() = runTest {
+        val (tools, agenda) = setup()
+        val id = obj(tools.execute(call(RecordTools.CREATE, """{"type":"event","title":"週六共修","date":"2026-10-31","time":"19:30"}""")))["id"]!!.jsonPrimitive.content
+        val move = call(RecordTools.UPDATE, """{"id":"$id","date":"2026-11-01","time":"","repeat":"weekly"}""")
+        val p = tools.propose(move)
+        assertEquals("2026-11-01", p.date)
+        assertNull(p.time)
+        assertEquals(Repeat.Weekly, p.repeat)
+        assertEquals(19 * 60 + 30, p.before!!.time)
+        tools.execute(move)
+        assertEquals("2026-11-01", agenda.get(id)!!.date)
+
+        // A private record is invisible, so it cannot be changed either.
+        val diary = agenda.create(RecordType.Diary, time.now().toLocalDate()).copy(body = "私密")
+        agenda.save(diary)
+        val result = obj(tools.execute(call(RecordTools.DELETE, """{"id":"${diary.id}"}""")))
+        assertEquals("error", result["status"]!!.jsonPrimitive.content)
+        assertTrue(agenda.get(diary.id) != null)
+    }
+
+    @Test
+    fun ticksATodoOnlyOnADayItOccurs() = runTest {
+        val (tools, _) = setup()
+        val id = obj(tools.execute(call(RecordTools.CREATE, """{"type":"todo","title":"早課","date":"2026-10-20","repeat":"daily"}""")))["id"]!!.jsonPrimitive.content
+        tools.execute(call(RecordTools.DONE, """{"id":"$id","date":"2026-10-25"}"""))
+        assertEquals(listOf("2026-10-25"), db.records().doneDays(id))
+
+        val before = obj(tools.execute(call(RecordTools.DONE, """{"id":"$id","date":"2026-10-19"}""")))
+        assertEquals("error", before["status"]!!.jsonPrimitive.content)
+
+        val agenda = arr(tools.execute(call(RecordTools.AGENDA, """{"from":"2026-10-24","to":"2026-10-25"}""")))
+        assertEquals(listOf(false, true), agenda.map { it.jsonObject["done"]!!.jsonPrimitive.content.toBoolean() })
+    }
+
+    @Test
+    fun deletingTakesTheRecordAway() = runTest {
+        val (tools, agenda) = setup()
+        val id = obj(tools.execute(call(RecordTools.CREATE, """{"type":"note","body":"讀經體會","date":"2026-10-25"}""")))["id"]!!.jsonPrimitive.content
+        val p = tools.propose(call(RecordTools.DELETE, """{"id":"$id"}"""))
+        assertEquals(Preview.Action.Delete, p.action)
+        tools.execute(call(RecordTools.DELETE, """{"id":"$id"}"""))
+        assertNull(agenda.get(id))
+    }
+
+    @Test
+    fun recitationIsReadNeverWritten() = runTest {
+        val (tools, _) = setup()
+        db.recitation().insert(RecitationSession("s1", "2026-10-24", "南無阿彌陀佛", 1080, 1, 2))
+        db.recitation().insert(RecitationSession("s2", "2026-10-25", "南無阿彌陀佛", 540, 3, 4))
+        val stats = obj(tools.execute(call(RecordTools.STATS, """{"from":"2026-10-19","to":"2026-10-25"}""")))
+        assertEquals(1620L, stats["total"]!!.jsonPrimitive.long)
+        assertEquals(2, stats["days"]!!.jsonArray.size)
+        assertFalse(tools.needsConfirmation(RecordTools.STATS))
+        assertTrue(tools.specs.none { it.name.contains("recitation") && tools.needsConfirmation(it.name) })
+    }
+
+    @Test
+    fun queriesFilterByTypeTextAndTag() = runTest {
+        val (tools, _) = setup()
+        tools.execute(call(RecordTools.CREATE, """{"type":"todo","title":"放生","date":"2026-10-26","tags":["護生"]}"""))
+        tools.execute(call(RecordTools.CREATE, """{"type":"note","body":"讀到戒殺一段","date":"2026-10-25","tags":["護生"]}"""))
+        val byTag = arr(tools.execute(call(RecordTools.QUERY, """{"text":"護生"}""")))
+        assertEquals(2, byTag.size)
+        val notes = arr(tools.execute(call(RecordTools.QUERY, """{"type":"note"}""")))
+        assertEquals("note", (notes.single() as JsonObject)["type"]!!.jsonPrimitive.content)
+    }
+}

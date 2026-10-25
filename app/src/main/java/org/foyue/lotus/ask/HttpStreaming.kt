@@ -25,12 +25,12 @@ internal val LenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
  * Runs [request] and hands the streaming body to [read]. Cancelling the collector
  * cancels the HTTP call; transport errors surface as [AskFailure].
  */
-internal fun streamingCall(
+internal fun <T> streamingCall(
     http: OkHttpClient,
     request: Request,
     io: CoroutineDispatcher,
-    read: suspend FlowCollector<AskEvent>.(BufferedSource) -> Unit,
-): Flow<AskEvent> = flow {
+    read: suspend FlowCollector<T>.(BufferedSource) -> Unit,
+): Flow<T> = flow {
     val call = http.newCall(request)
     val job = currentCoroutineContext().job
     val handle = job.invokeOnCompletion { call.cancel() }
@@ -53,11 +53,14 @@ internal fun streamingCall(
     }
 }.flowOn(io)
 
-private fun failureFor(response: Response): AskFailure {
+internal fun failureFor(response: Response): AskFailure {
     val body = runCatching { response.body.string() }.getOrDefault("").take(2_000)
-    // Both services explain refusals in Chinese; keep their words when they give some.
+    // Services explain refusals in their own words; keep them when they give some.
     val message = runCatching {
-        (LenientJson.parseToJsonElement(body) as? JsonObject)?.get("reply")?.jsonPrimitive?.content
+        val o = LenientJson.parseToJsonElement(body) as? JsonObject
+        o?.get("reply")?.jsonPrimitive?.content
+            ?: (o?.get("error") as? JsonObject)?.get("message")?.jsonPrimitive?.content
+            ?: o?.get("message")?.jsonPrimitive?.content
     }.getOrNull() ?: body.takeIf { it.isNotBlank() && it.length < 200 && !it.trimStart().startsWith("<") }
     val kind = when (response.code) {
         401, 403 -> AskFailure.Kind.Unauthorized

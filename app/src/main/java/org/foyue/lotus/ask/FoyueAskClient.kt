@@ -45,7 +45,7 @@ class FoyueAskClient(
             .post(body.toString().toRequestBody(JSON))
             .header("Accept", "text/event-stream")
             .build()
-        return streamingCall(http, call, io) { source ->
+        return streamingCall<AskEvent>(http, call, io) { source ->
             readSse(source) { event, data ->
                 when (event) {
                     "sources" -> emit(AskEvent.Sources(parseSources(data)))

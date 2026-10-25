@@ -1,0 +1,450 @@
+package org.foyue.lotus.assistant
+
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.AskClient
+import org.foyue.lotus.ask.AskEvent
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.ask.AskRequest
+import org.foyue.lotus.ask.CitationResolver
+import org.foyue.lotus.ask.RawSource
+import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.core.schedule
+import org.foyue.lotus.data.LotusDatabase
+import org.foyue.lotus.data.Record
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.feature.journal.Agenda
+import org.foyue.lotus.feature.journal.DeleteScope
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
+
+/**
+ * 寶蓮's tools over the journal, the recitation record and the scripture agents.
+ * Everything goes through [Agenda], so a record made by the assistant is the same
+ * as one made by hand. Reading tools see only records the user lets it read.
+ */
+class RecordTools(
+    private val agenda: Agenda,
+    private val db: LotusDatabase,
+    private val scripture: Map<Agent, AskClient>,
+    private val resolver: CitationResolver,
+    private val time: TimeSource,
+) : AssistantTools {
+
+    override val specs: List<ToolSpec> = listOf(
+        ToolSpec(
+            QUERY,
+            "查詢用戶允許你讀取的記錄（待辦、日程、日記、筆記等），可按類型、日期範圍和關鍵字篩選，新的在前。修改或刪除前先用它找到 id。",
+            schema(
+                listOf(),
+                "type" to string("記錄類型", RecordType.entries.map { it.id }),
+                "from" to string("起始日期 YYYY-MM-DD（含）"),
+                "to" to string("結束日期 YYYY-MM-DD（含）"),
+                "text" to string("在標題、內容、標籤中搜尋的關鍵字"),
+                "limit" to integer("最多幾條，預設 20，最多 50"),
+            ),
+        ),
+        ToolSpec(
+            AGENDA,
+            "列出一段日期內每天的待辦和日程（重複項目會展開到每一天），含是否已完成。回答「今天/這週有什麼安排」時用。",
+            schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 62 天")),
+        ),
+        ToolSpec(
+            STATS,
+            "查看一段日期內每天的念佛聲數與總數。只能查看，不能修改。",
+            schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 366 天")),
+        ),
+        ToolSpec(
+            ASK,
+            "請教經典：把問題交給《印光大師文鈔》(wenchao) 或大安法師文庫 (daan) 的依書問答，返回依原文的回答和可核對的出處。",
+            schema(
+                listOf("source", "question"),
+                "source" to string("wenchao 或 daan", listOf("wenchao", "daan")),
+                "question" to string("要請教的問題，寫完整"),
+            ),
+        ),
+        ToolSpec(
+            CREATE,
+            "新增一條記錄。用戶會先看到確認卡片，確認後才寫入。",
+            schema(
+                listOf("type", "date"),
+                "type" to string("todo 待辦、event 日程、diary 日記、note 筆記", CREATABLE.map { it.id }),
+                "title" to string("標題；待辦和日程必填"),
+                "body" to string("內容或備註；日記和筆記必填"),
+                "date" to string("日期 YYYY-MM-DD"),
+                "time" to string("時間 HH:MM（24 小時制），沒有固定時間就不填"),
+                "repeat" to string("重複", REPEATS.keys.toList()),
+                "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時；需要有 time"),
+                "tags" to stringArray("1–3 個簡短標籤"),
+            ),
+        ),
+        ToolSpec(
+            UPDATE,
+            "修改一條記錄，只填要改的欄位。用戶會先看到確認卡片。",
+            schema(
+                listOf("id"),
+                "id" to string("記錄 id，先用 query_records 或 list_agenda 查到"),
+                "title" to string("新標題"),
+                "body" to string("新內容"),
+                "date" to string("新日期 YYYY-MM-DD"),
+                "time" to string("新時間 HH:MM；空字串表示改為不定時"),
+                "repeat" to string("重複", REPEATS.keys.toList()),
+                "remind_before_minutes" to integer("提前幾分鐘提醒；-1 表示不提醒"),
+                "tags" to stringArray("新的全部標籤"),
+            ),
+        ),
+        ToolSpec(
+            DONE,
+            "把某一天的待辦標記為完成或未完成。用戶會先看到確認卡片。",
+            schema(
+                listOf("id", "date"),
+                "id" to string("待辦的 id"),
+                "date" to string("哪一天 YYYY-MM-DD（重複待辦每天分開記）"),
+                "done" to boolean("true 為完成，false 為未完成；預設 true"),
+            ),
+        ),
+        ToolSpec(
+            DELETE,
+            "刪除一條記錄（重複項目會刪除全部）。用戶會先看到確認卡片。",
+            schema(listOf("id"), "id" to string("記錄 id")),
+        ),
+    )
+
+    override fun needsConfirmation(name: String): Boolean = name in WRITES
+
+    override suspend fun propose(call: ToolCall): Preview {
+        val a = Args(call.arguments)
+        return when (call.name) {
+            CREATE -> created(a).let { (r, tags) -> preview(r, tags, Preview.Action.Create) }
+            UPDATE -> {
+                val before = readable(a.required("id"))
+                val beforeTags = agenda.tags(before.id)
+                val (after, tags) = updated(before, a)
+                preview(after, tags ?: beforeTags, Preview.Action.Update).copy(before = preview(before, beforeTags, Preview.Action.Update))
+            }
+            DONE -> {
+                val (todo, day, done) = completion(a)
+                preview(todo, agenda.tags(todo.id), if (done) Preview.Action.MarkDone else Preview.Action.MarkUndone)
+                    .copy(date = day.toString())
+            }
+            DELETE -> readable(a.required("id")).let { preview(it, agenda.tags(it.id), Preview.Action.Delete) }
+            else -> throw ToolArgumentException("${call.name} 不需要確認")
+        }
+    }
+
+    override suspend fun execute(call: ToolCall): String = try {
+        val a = Args(call.arguments)
+        when (call.name) {
+            QUERY -> query(a)
+            AGENDA -> agendaOf(a)
+            STATS -> stats(a)
+            ASK -> ask(a)
+            CREATE -> {
+                val (r, tags) = created(a)
+                agenda.save(r, tags)
+                Outcome.done("id" to r.id, "date" to r.date)
+            }
+            UPDATE -> {
+                val (r, tags) = updated(readable(a.required("id")), a)
+                agenda.save(r, tags)
+                Outcome.done("id" to r.id, "date" to r.date)
+            }
+            DONE -> {
+                val (todo, day, done) = completion(a)
+                agenda.setDoneNow(todo, day, done)
+                Outcome.done("id" to todo.id, "date" to day.toString())
+            }
+            DELETE -> {
+                val r = readable(a.required("id"))
+                agenda.delete(r, DeleteScope.All)
+                Outcome.done("id" to r.id)
+            }
+            else -> Outcome.error("沒有這個工具：${call.name}")
+        }
+    } catch (e: ToolArgumentException) {
+        Outcome.error(e.message.orEmpty())
+    }
+
+    // Reading.
+
+    private suspend fun query(a: Args): String {
+        val type = a.optional("type")?.also { t -> if (RecordType.of(t) == null) throw ToolArgumentException("type 只能是 ${RecordType.entries.joinToString { it.id }}") }
+        val from = a.date("from")
+        val to = a.date("to")
+        val text = a.optional("text")
+        val limit = (a.int("limit") ?: 20).coerceIn(1, 50)
+        val pattern = text?.let { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
+        val records = db.records().readable(type, from?.toString(), to?.toString(), pattern, limit)
+        val tags = agenda.tagsFor(records.map { it.id })
+        return buildJsonArray { records.forEach { add(it.toJson(tags[it.id].orEmpty())) } }.toString()
+    }
+
+    private suspend fun agendaOf(a: Args): String {
+        val (from, to) = range(a, 62)
+        val occ = agenda.occurrences(from, to).first().filter { it.item.aiReadable }
+        return buildJsonArray {
+            occ.forEach { o ->
+                add(buildJsonObject {
+                    put("id", o.item.id)
+                    put("type", o.item.type)
+                    put("title", o.item.title)
+                    put("date", o.day.toString())
+                    o.item.time?.let { put("time", clock(it)) }
+                    if (o.item.kind == RecordType.Todo) put("done", o.done)
+                    if (o.item.repeat != Repeat.None) put("repeat", o.item.repeat.name.lowercase())
+                    if (o.item.body.isNotBlank()) put("note", o.item.body.take(120))
+                })
+            }
+        }.toString()
+    }
+
+    private suspend fun stats(a: Args): String {
+        val (from, to) = range(a, 366)
+        val days = db.recitation().dailyTotals(from.toString(), to.toString()).first().sortedBy { it.day }
+        return buildJsonObject {
+            put("from", from.toString())
+            put("to", to.toString())
+            put("total", days.sumOf { it.total.toLong() })
+            put("days_with_recitation", days.size)
+            put("days", buildJsonArray { days.forEach { d -> add(buildJsonObject { put("date", d.day); put("count", d.total) }) } })
+        }.toString()
+    }
+
+    private suspend fun ask(a: Args): String {
+        val agent = when (a.required("source")) {
+            "wenchao" -> Agent.Wenchao
+            "daan" -> Agent.Daan
+            else -> throw ToolArgumentException("source 只能是 wenchao 或 daan")
+        }
+        val client = scripture[agent] ?: throw ToolArgumentException("這個來源暫時不能用")
+        val answer = StringBuilder()
+        var sources: List<RawSource> = emptyList()
+        try {
+            client.ask(AskRequest(a.required("question"))).collect { e ->
+                when (e) {
+                    is AskEvent.Sources -> sources = e.sources
+                    is AskEvent.Delta -> answer.append(e.text)
+                    is AskEvent.Done -> Unit
+                }
+            }
+        } catch (e: AskFailure) {
+            return Outcome.error(e.kind.name + (e.message?.let { ": $it" } ?: ""))
+        }
+        val citations = resolver.resolve(sources)
+        return buildJsonObject {
+            put("source", agent.id)
+            put("answer", answer.toString())
+            put("sources", buildJsonArray {
+                citations.forEach { c ->
+                    add(buildJsonObject {
+                        put("n", c.n)
+                        put("title", c.title)
+                        put("book", c.bookTitle)
+                        put("excerpt", c.excerpt.take(160))
+                        c.articleId?.let { put("articleId", it) }
+                        c.paragraph?.let { put("paragraph", it) }
+                        put("verified", c.exact)
+                    })
+                }
+            })
+        }.toString()
+    }
+
+    // Changing: each builds the record it would write, so propose and execute agree.
+
+    private suspend fun created(a: Args): Pair<Record, List<String>> {
+        val type = a.required("type").let { t -> CREATABLE.firstOrNull { it.id == t } }
+            ?: throw ToolArgumentException("type 只能是 ${CREATABLE.joinToString { it.id }}")
+        val date = a.date("date") ?: time.now().toLocalDate()
+        var title = a.optional("title").orEmpty().take(200)
+        var body = a.optional("body").orEmpty().take(5_000)
+        if (type.scheduled && title.isEmpty()) throw ToolArgumentException("待辦和日程需要 title")
+        if (!type.scheduled && body.isEmpty()) {
+            if (title.isEmpty()) throw ToolArgumentException("日記和筆記需要 body")
+            body = title
+            title = ""
+        }
+        val t = if (type.scheduled) a.time("time") else null
+        val remind = if (type.scheduled) a.int("remind_before_minutes") else null
+        if (remind != null && t == null) throw ToolArgumentException("要提醒需要先有 time；請問用戶幾點")
+        if (remind != null && remind !in 0..10_080) throw ToolArgumentException("remind_before_minutes 要在 0 到 10080 之間")
+        val record = agenda.create(type, date).copy(
+            title = title,
+            body = body,
+            time = t,
+            repeat = if (type.scheduled) a.repeat("repeat") ?: Repeat.None else Repeat.None,
+            remindBefore = remind,
+        )
+        return record to Agenda.normalizeTags(a.strings("tags").orEmpty()).take(MAX_TAGS)
+    }
+
+    private fun updated(before: Record, a: Args): Pair<Record, List<String>?> {
+        val kind = before.kind ?: throw ToolArgumentException("找不到這條記錄")
+        if (kind == RecordType.Reflection) throw ToolArgumentException("功過格請用戶自己在手帳中填寫")
+        var r = before
+        a.optional("title")?.let { r = r.copy(title = it.take(200)) }
+        if (a.has("body")) r = r.copy(body = a.optional("body").orEmpty().take(5_000))
+        a.date("date")?.let { d ->
+            // Moving a repeating record moves its whole rule; an end date before the new start would hide it.
+            r = r.copy(date = d.toString(), repeatUntil = r.repeatUntil?.takeIf { it >= d.toString() })
+        }
+        if (kind.scheduled) {
+            if (a.has("time")) r = r.copy(time = a.time("time"))
+            a.repeat("repeat")?.let { r = r.copy(repeat = it, repeatUntil = null) }
+            a.int("remind_before_minutes")?.let { m -> r = r.copy(remindBefore = if (m < 0) null else m.coerceAtMost(10_080)) }
+            if (r.time == null) r = r.copy(remindBefore = null)
+        }
+        if (kind.scheduled && r.title.isBlank()) throw ToolArgumentException("待辦和日程需要 title")
+        if (r == before && !a.has("tags")) throw ToolArgumentException("沒有要修改的欄位")
+        val tags = a.strings("tags")?.let { Agenda.normalizeTags(it).take(MAX_TAGS) }
+        return r to tags
+    }
+
+    private suspend fun completion(a: Args): Triple<Record, LocalDate, Boolean> {
+        val todo = readable(a.required("id"))
+        if (todo.kind != RecordType.Todo) throw ToolArgumentException("只有待辦可以標記完成")
+        val day = a.date("date") ?: throw ToolArgumentException("需要 date")
+        if (!todo.schedule.occursOn(day)) throw ToolArgumentException("這個待辦在 $day 沒有安排")
+        return Triple(todo, day, a.bool("done") ?: true)
+    }
+
+    /** A record the assistant may see; anything else is reported as not found. */
+    private suspend fun readable(id: String): Record =
+        agenda.get(id)?.takeIf { it.aiReadable && it.kind != null }
+            ?: throw ToolArgumentException("找不到 id 為 $id 的記錄（或用戶沒有允許你讀取）")
+
+    private fun range(a: Args, maxDays: Long): Pair<LocalDate, LocalDate> {
+        val from = a.date("from") ?: throw ToolArgumentException("需要 from")
+        val to = a.date("to") ?: throw ToolArgumentException("需要 to")
+        if (to < from) throw ToolArgumentException("to 不能早於 from")
+        if (ChronoUnit.DAYS.between(from, to) >= maxDays) throw ToolArgumentException("日期範圍最多 $maxDays 天")
+        return from to to
+    }
+
+    private fun preview(r: Record, tags: List<String>, action: Preview.Action) = Preview(
+        action = action,
+        type = r.type,
+        title = r.title,
+        body = r.body,
+        date = r.date,
+        time = r.time,
+        repeat = r.repeat,
+        remindBefore = r.remindBefore,
+        tags = tags,
+        aiReadable = r.aiReadable,
+    )
+
+    private fun Record.toJson(tags: List<String>) = buildJsonObject {
+        put("id", id)
+        put("type", type)
+        if (title.isNotBlank()) put("title", title)
+        if (body.isNotBlank()) put("body", body.take(300))
+        put("date", date)
+        time?.let { put("time", clock(it)) }
+        if (repeat != Repeat.None) put("repeat", repeat.name.lowercase())
+        if (tags.isNotEmpty()) put("tags", buildJsonArray { tags.forEach { add(JsonPrimitive(it)) } })
+        refTitle?.let { put("passage", buildJsonObject { put("title", it); refQuote?.let { q -> put("quote", q.take(80)) } }) }
+    }
+
+    /** The model's arguments, read leniently: numbers may come as strings and blanks count as absent. */
+    private class Args(json: String) {
+        private val o: JsonObject = runCatching { Json.parseToJsonElement(json.ifBlank { "{}" }) as JsonObject }
+            .getOrElse { throw ToolArgumentException("參數不是有效的 JSON 物件") }
+
+        fun has(name: String) = o.containsKey(name) && o[name] !is JsonNull
+
+        fun optional(name: String): String? =
+            (o[name] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.trim()?.takeIf { it.isNotEmpty() }
+
+        fun required(name: String): String = optional(name) ?: throw ToolArgumentException("需要 $name")
+
+        fun int(name: String): Int? = (o[name] as? JsonPrimitive)?.let { it.intOrNull ?: it.content.trim().toIntOrNull() }
+
+        fun bool(name: String): Boolean? = (o[name] as? JsonPrimitive)?.let { it.booleanOrNull ?: it.content.trim().toBooleanStrictOrNull() }
+
+        fun strings(name: String): List<String>? = when (val v = o[name]) {
+            is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.content }
+            is JsonPrimitive -> v.takeUnless { it is JsonNull }?.content?.split(',', '，', '、')
+            else -> null
+        }
+
+        fun date(name: String): LocalDate? = optional(name)?.let {
+            try {
+                LocalDate.parse(it)
+            } catch (e: DateTimeParseException) {
+                throw ToolArgumentException("$name 要寫成 YYYY-MM-DD")
+            }
+        }
+
+        fun time(name: String): Int? = optional(name)?.let {
+            val m = Regex("""^(\d{1,2}):(\d{2})$""").find(it) ?: throw ToolArgumentException("$name 要寫成 HH:MM")
+            val (h, min) = m.destructured
+            val minutes = h.toInt() * 60 + min.toInt()
+            if (h.toInt() > 23 || min.toInt() > 59) throw ToolArgumentException("$name 不是有效的時間")
+            minutes
+        }
+
+        fun repeat(name: String): Repeat? = optional(name)?.let { REPEATS[it.lowercase()] ?: throw ToolArgumentException("$name 只能是 ${REPEATS.keys}") }
+    }
+
+    companion object {
+        const val QUERY = "query_records"
+        const val AGENDA = "list_agenda"
+        const val STATS = "recitation_stats"
+        const val ASK = "ask_scripture"
+        const val CREATE = "create_record"
+        const val UPDATE = "update_record"
+        const val DONE = "set_todo_done"
+        const val DELETE = "delete_record"
+
+        private val WRITES = setOf(CREATE, UPDATE, DONE, DELETE)
+        private val CREATABLE = listOf(RecordType.Todo, RecordType.Event, RecordType.Diary, RecordType.Note)
+        private val REPEATS = mapOf(
+            "none" to Repeat.None, "daily" to Repeat.Daily, "weekly" to Repeat.Weekly,
+            "monthly" to Repeat.Monthly, "yearly" to Repeat.Yearly,
+        )
+        private const val MAX_TAGS = 5
+
+        private fun clock(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)
+
+        private fun schema(required: List<String>, vararg props: Pair<String, JsonObject>) = buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject { props.forEach { (k, v) -> put(k, v) } })
+            put("required", buildJsonArray { required.forEach { add(JsonPrimitive(it)) } })
+        }
+
+        private fun string(description: String, options: List<String>? = null) = buildJsonObject {
+            put("type", "string")
+            put("description", description)
+            if (options != null) put("enum", buildJsonArray { options.forEach { add(JsonPrimitive(it)) } })
+        }
+
+        private fun integer(description: String) = buildJsonObject {
+            put("type", "integer")
+            put("description", description)
+        }
+
+        private fun boolean(description: String) = buildJsonObject {
+            put("type", "boolean")
+            put("description", description)
+        }
+
+        private fun stringArray(description: String) = buildJsonObject {
+            put("type", "array")
+            put("items", buildJsonObject { put("type", "string") })
+            put("description", description)
+        }
+    }
+}

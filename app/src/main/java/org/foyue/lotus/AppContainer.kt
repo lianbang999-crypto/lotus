@@ -6,10 +6,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import kotlinx.coroutines.flow.first
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.AskClient
 import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.FoyueAskClient
 import org.foyue.lotus.ask.WenchaoAskClient
+import org.foyue.lotus.assistant.AssistantEngine
+import org.foyue.lotus.assistant.ModelEndpoint
+import org.foyue.lotus.assistant.OpenAiCompatModel
+import org.foyue.lotus.assistant.Prompt
+import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.core.ChineseScript
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.TimeSource
@@ -51,14 +58,41 @@ class AppContainer(context: Context) {
             .build()
     }
 
+    /** The corpus-grounded services, for their own chats and for 寶蓮 to consult. */
+    private val scripture: Map<Agent, AskClient> by lazy {
+        mapOf(
+            Agent.Wenchao to WenchaoAskClient(http, key = { secrets.get(SecretStore.WENCHAO_KEY) }),
+            Agent.Daan to FoyueAskClient(http),
+        )
+    }
+
     val chat: ChatEngine by lazy {
         ChatEngine(
             dao = database.chat(),
-            clients = mapOf(
-                Agent.Wenchao to WenchaoAskClient(http, key = { secrets.get(SecretStore.WENCHAO_KEY) }),
-                Agent.Daan to FoyueAskClient(http),
-            ),
+            clients = scripture,
             resolver = CitationResolver(corpus),
+            scope = appScope,
+            time = time,
+        )
+    }
+
+    /** 寶蓮, on the user's own model key until the project's proxy exists. */
+    val assistant: AssistantEngine by lazy {
+        val model = OpenAiCompatModel(
+            http,
+            endpoint = {
+                ModelEndpoint(
+                    baseUrl = settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW },
+                    model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL },
+                    key = secrets.get(SecretStore.MODEL_KEY),
+                )
+            },
+        )
+        AssistantEngine(
+            dao = database.chat(),
+            model = model,
+            tools = RecordTools(agenda, database, scripture, CitationResolver(corpus), time),
+            systemPrompt = { Prompt.system(time.now(), agenda.popularTags()) },
             scope = appScope,
             time = time,
         )

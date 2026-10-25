@@ -53,6 +53,7 @@ class ChatHistoryViewModel(private val c: AppContainer) : ViewModel() {
 
     fun delete(id: String) {
         c.chat.stop(id)
+        c.assistant.stop(id)
         viewModelScope.launch { c.database.chat().deleteThread(id) }
     }
 }
@@ -65,7 +66,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.chat_history), onBack = onBack) {
-            IconButton(onClick = { onOpen(null, Agent.Wenchao) }) {
+            IconButton(onClick = { onOpen(null, Agent.Baolian) }) {
                 Icon(Icons.Outlined.Add, stringResource(R.string.chat_new))
             }
         }

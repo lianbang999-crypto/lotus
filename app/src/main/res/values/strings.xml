@@ -279,6 +279,45 @@
     <string name="reminder_on">%1$d月%2$d日 %3$s</string>
 
     <!-- Chat -->
+    <string name="agent_baolian">寶蓮</string>
+    <string name="agent_baolian_hint">生活與修行助理：幫你記事、查手帳、請教經典</string>
+    <string name="chat_thinking_baolian">寶蓮在想…</string>
+    <string name="chat_disclaimer_baolian">寶蓮由 AI 驅動，可能出錯；經典內容請以原文為準。</string>
+    <string name="chat_err_needs_model_key">寶蓮需要模型密鑰才能回答。請在「設定」中填寫你的硅基流動（或其他兼容服務）密鑰。</string>
+    <string name="chat_suggest_baolian_1">明天下午三點陪媽媽看醫生，提前一小時提醒我</string>
+    <string name="chat_suggest_baolian_2">這週我念了多少佛號？</string>
+    <string name="chat_suggest_baolian_3">念佛時妄念很多，文鈔裡怎麼說？</string>
+
+    <!-- 寶蓮's tools: reading lines and confirmation cards -->
+    <string name="tool_records">記錄</string>
+    <string name="tool_type_note">筆記</string>
+    <string name="tool_query">查閱記錄：%1$s</string>
+    <string name="tool_agenda">查看安排：%1$s</string>
+    <string name="tool_stats">查看念佛記錄：%1$s</string>
+    <string name="tool_ask_wenchao">請教文鈔：%1$s</string>
+    <string name="tool_ask_daan">請教文庫：%1$s</string>
+    <string name="tool_create">新增%1$s</string>
+    <string name="tool_update">修改%1$s</string>
+    <string name="tool_delete">刪除%1$s</string>
+    <string name="tool_mark_done">標記%1$s完成</string>
+    <string name="tool_mark_undone">標記%1$s未完成</string>
+    <string name="tool_before">原為：%1$s</string>
+    <string name="tool_delete_repeating">這是重複的安排，會刪除全部日子</string>
+    <string name="tool_private">這篇預設不讓寶蓮讀取，可以在手帳中改</string>
+    <string name="tool_remind">%1$s提醒</string>
+    <string name="tool_confirm">確認</string>
+    <string name="tool_confirm_delete">確認刪除</string>
+    <string name="tool_cancel">不要</string>
+    <string name="tool_working">正在處理…</string>
+    <string name="tool_done">已完成</string>
+    <string name="tool_done_create">已記下</string>
+    <string name="tool_done_update">已修改</string>
+    <string name="tool_done_delete">已刪除</string>
+    <string name="tool_done_mark">已標記</string>
+    <string name="tool_declined">已取消，沒有改動</string>
+    <string name="tool_failed">沒有完成</string>
+    <string name="tool_failed_reason">沒有完成：%1$s</string>
+    <string name="tool_open_day">在手帳中查看</string>
     <string name="agent_wenchao">文鈔共讀</string>
     <string name="agent_wenchao_hint">依《印光大師文鈔》作答，句句附出處</string>
     <string name="agent_daan">文庫共讀</string>
@@ -336,6 +375,13 @@
     <string name="settings_exact_on">已允許，提醒會準時送達</string>
     <string name="settings_exact_off">未允許：系統可能把提醒延後，最長約一小時</string>
     <string name="settings_open_system">前往系統設定</string>
+    <string name="settings_baolian">寶蓮助手</string>
+    <string name="settings_model_key">模型密鑰</string>
+    <string name="settings_model_hint">寶蓮用你自己的密鑰呼叫模型（預設為硅基流動），密鑰只加密保存在這台手機上。之後專案的服務上線，就不必自己填寫。</string>
+    <string name="settings_model_name">模型（可不填）</string>
+    <string name="settings_model_url">服務地址（可不填）</string>
+    <string name="settings_model_save">保存模型設定</string>
+    <string name="settings_key_saved_short">已保存</string>
     <string name="settings_about">關於</string>
     <string name="settings_about_text">寶蓮 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

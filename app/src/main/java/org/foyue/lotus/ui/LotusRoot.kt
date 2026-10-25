@@ -139,6 +139,7 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
             onHistory = { nav.push(Route.ChatHistory(r.tab)) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
+            onOpenDay = { nav.push(Route.JournalDay(it)) },
         )
         is Route.ChatHistory -> ChatHistoryScreen(
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },

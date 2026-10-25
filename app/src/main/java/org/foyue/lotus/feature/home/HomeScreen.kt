@@ -178,7 +178,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
                 .heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .clickable { onOpen(Route.Chat(null, Agent.Wenchao)) }
+                .clickable { onOpen(Route.Chat(null, Agent.Baolian)) }
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

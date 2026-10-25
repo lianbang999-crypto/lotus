@@ -13,13 +13,35 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.assistant.AssistantEngine.Companion.calls
+import org.foyue.lotus.assistant.Outcome
+import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.MessageStatus
+
+enum class CallState { Running, Pending, Done, Declined, Failed }
+
+/** A tool 寶蓮 used, as a card under its answer. */
+data class CallUi(
+    val id: String,
+    val name: String,
+    val arguments: String,
+    val preview: Preview?,
+    val state: CallState,
+    /** The outcome's reason when declined or failed. */
+    val reason: String?,
+)
 
 /** A message as the chat screen shows it. */
 data class MessageUi(
@@ -32,11 +54,12 @@ data class MessageUi(
     val failure: AskFailure.Kind?,
     val failureText: String?,
     val faithful: Boolean?,
+    val calls: List<CallUi> = emptyList(),
 )
 
 private val json = Json { ignoreUnknownKeys = true }
 
-private fun ChatMessage.toUi(live: String?): MessageUi {
+private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), sources: List<Citation>? = null): MessageUi {
     val (kind, words) = error?.split(':', limit = 2).let { parts ->
         val k = parts?.getOrNull(0)?.let { runCatching { AskFailure.Kind.valueOf(it) }.getOrNull() }
         k to parts?.getOrNull(1)
@@ -46,12 +69,69 @@ private fun ChatMessage.toUi(live: String?): MessageUi {
         fromUser = fromUser,
         text = live ?: text,
         quote = quote?.let { runCatching { json.decodeFromString<Quote>(it) }.getOrNull() },
-        citations = citations?.let { runCatching { json.decodeFromString<List<Citation>>(it) }.getOrNull() }.orEmpty(),
+        citations = sources ?: citations?.let { runCatching { json.decodeFromString<List<Citation>>(it) }.getOrNull() }.orEmpty(),
         status = status,
         failure = kind,
         failureText = words,
         faithful = faithful,
+        calls = calls,
     )
+}
+
+/**
+ * A conversation with 寶蓮 as shown: tool outcomes fold into the cards of the
+ * answer that asked for them, and the sources a scripture lookup returned are
+ * attached to the answers of that turn, so their [n] marks open the passages.
+ */
+private fun baolianUi(list: List<ChatMessage>, live: Map<String, String>, busy: Set<String>, running: Boolean): List<MessageUi> {
+    val outcomes = list.filter { it.toolCallId != null }.associate { it.toolCallId!! to it.text }
+    val toolOf = list.flatMap { it.calls() }.associate { it.call.id to it.call.name }
+    var turnSources = emptyList<Citation>()
+    val out = ArrayList<MessageUi>()
+    for (m in list) {
+        if (m.toolCallId != null) {
+            if (toolOf[m.toolCallId] == RecordTools.ASK) turnSources = turnSources + sourcesOf(m.text, turnSources.size)
+            continue
+        }
+        if (m.fromUser) {
+            turnSources = emptyList()
+            out.add(m.toUi(null))
+            continue
+        }
+        val calls = m.calls().map { s ->
+            val outcome = outcomes[s.call.id]
+            val status = outcome?.let(Outcome::statusOf)
+            val state = when {
+                outcome == null && s.call.id in busy -> CallState.Running
+                outcome == null && s.preview != null -> CallState.Pending
+                outcome == null -> if (running) CallState.Running else CallState.Failed
+                status == Outcome.DECLINED -> CallState.Declined
+                status == Outcome.ERROR -> CallState.Failed
+                else -> CallState.Done
+            }
+            val reason = outcome?.let { runCatching { (json.parseToJsonElement(it) as? JsonObject)?.get("reason")?.jsonPrimitive?.content }.getOrNull() }
+            CallUi(s.call.id, s.call.name, s.call.arguments, s.preview, state, reason)
+        }
+        out.add(m.toUi(live[m.id], calls, turnSources))
+    }
+    return out
+}
+
+/** Sources from an ask_scripture outcome, numbered after those already in the turn. */
+private fun sourcesOf(outcome: String, offset: Int): List<Citation> {
+    val o = runCatching { json.parseToJsonElement(outcome) as? JsonObject }.getOrNull() ?: return emptyList()
+    return (o["sources"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val s = e as? JsonObject ?: return@mapNotNull null
+        Citation(
+            n = (s["n"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null) + offset,
+            title = s["title"]?.jsonPrimitive?.content.orEmpty(),
+            bookTitle = s["book"]?.jsonPrimitive?.content.orEmpty(),
+            excerpt = s["excerpt"]?.jsonPrimitive?.content.orEmpty(),
+            articleId = s["articleId"]?.jsonPrimitive?.content,
+            paragraph = s["paragraph"]?.jsonPrimitive?.intOrNull,
+            exact = s["verified"]?.jsonPrimitive?.booleanOrNull == true,
+        )
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -73,7 +153,13 @@ class ChatViewModel(
 
     val messages: StateFlow<List<MessageUi>> = _thread
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else c.database.chat().messages(id) }
-        .combine(c.chat.live) { list, live -> list.map { it.toUi(live[it.id]) } }
+        .combine(combine(c.chat.live, c.assistant.live, c.assistant.busy, ::Triple)) { list, (live, assistantLive, busy) ->
+            if (_agent.value == Agent.Baolian) {
+                baolianUi(list, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true)
+            } else {
+                list.map { it.toUi(live[it.id]) }
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
@@ -100,8 +186,18 @@ class ChatViewModel(
             val id = _thread.value ?: c.chat.newThread(_agent.value, q?.let { "《${it.title}》" + question } ?: question)
                 .also { _thread.value = it }
             _quote.value = null
-            c.chat.send(id, _agent.value, question, q)
+            if (_agent.value == Agent.Baolian) {
+                // 寶蓮 reads the passage as part of the message.
+                c.assistant.send(id, q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n$question" } ?: question)
+            } else {
+                c.chat.send(id, _agent.value, question, q)
+            }
         }
+    }
+
+    /** The user's answer to one of 寶蓮's cards. */
+    fun respond(callId: String, accept: Boolean) {
+        _thread.value?.let { c.assistant.respond(it, callId, accept) }
     }
 
     /** Asks the failed or stopped answer's question again. */
@@ -110,10 +206,11 @@ class ChatViewModel(
         val i = list.indexOfFirst { it.id == answerId }
         val asked = list.subList(0, i.coerceAtLeast(0)).lastOrNull { it.fromUser } ?: return
         val id = _thread.value ?: return
-        c.chat.send(id, _agent.value, asked.text, asked.quote)
+        if (_agent.value == Agent.Baolian) c.assistant.resume(id) else c.chat.send(id, _agent.value, asked.text, asked.quote)
     }
 
     fun stop() {
-        _thread.value?.let(c.chat::stop)
+        val id = _thread.value ?: return
+        if (_agent.value == Agent.Baolian) c.assistant.stop(id) else c.chat.stop(id)
     }
 }

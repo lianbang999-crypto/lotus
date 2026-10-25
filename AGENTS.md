@@ -36,6 +36,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   recitation counts are not records and stay in `RecitationSession`.
 - `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
+- `assistant/` 寶蓮: OpenAI-compatible streaming client with tool calling, the agent loop
+  (`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
+  every tool that changes records `propose`s a card first and runs only after the user confirms.
+  Its standing instructions (`Prompt`) mirror the rules below; change both together.
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own

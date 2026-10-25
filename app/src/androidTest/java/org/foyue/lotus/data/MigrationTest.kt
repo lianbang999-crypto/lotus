@@ -4,6 +4,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +108,32 @@ class MigrationTest {
             db.query("SELECT SUM(count) FROM recitation_session").use {
                 it.moveToFirst()
                 assertEquals(108, it.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun v3ToV4KeepsChatsAndAddsToolColumns() {
+        helper.createDatabase(name, 3).use { db ->
+            db.execSQL("INSERT INTO chat_thread (id, agent, title, createdAt, updatedAt) VALUES ('t1', 'wenchao', '念佛', 1, 2)")
+            db.execSQL(
+                "INSERT INTO chat_message (id, threadId, fromUser, text, status, createdAt) " +
+                    "VALUES ('m1', 't1', 0, '依文鈔所說', 'Done', 1)",
+            )
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, repeat, aiReadable, createdAt, updatedAt) " +
+                    "VALUES ('r1', 'diary', '', '今日', '2026-10-25', 'None', 0, 1, 1)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 4, true).use { db ->
+            db.query("SELECT text, toolCalls, toolCallId FROM chat_message WHERE id = 'm1'").use {
+                it.moveToFirst()
+                assertEquals("依文鈔所說", it.getString(0))
+                assertTrue(it.isNull(1) && it.isNull(2))
+            }
+            db.query("SELECT aiReadable FROM record WHERE id = 'r1'").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
             }
         }
     }

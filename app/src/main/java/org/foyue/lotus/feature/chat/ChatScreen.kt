@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +96,7 @@ fun ChatScreen(
     onOpenSource: (articleId: String, paragraph: Int?) -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
+    onOpenDay: (String) -> Unit = {},
 ) {
     val vm = lotusViewModel(key = "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
         ChatViewModel(it, threadId, agent, quote)
@@ -135,13 +136,17 @@ fun ChatScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    items(messages, key = { it.id }) { m ->
+                    itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
                         if (m.fromUser) UserMessage(m) else AnswerMessage(
                             m = m,
                             agent = currentAgent,
+                            // One header per run of answers, not one per tool round.
+                            showHeader = i == 0 || messages[i - 1].fromUser,
                             onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
                             onRetry = { vm.retry(m.id) },
                             onSettings = onSettings,
+                            onRespond = vm::respond,
+                            onOpenDay = onOpenDay,
                         )
                     }
                 }
@@ -217,7 +222,12 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
         Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         Spacer(Modifier.size(24.dp))
-        listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3).forEach { res ->
+        val suggestions = if (agent == Agent.Baolian) {
+            listOf(R.string.chat_suggest_baolian_1, R.string.chat_suggest_baolian_2, R.string.chat_suggest_baolian_3)
+        } else {
+            listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3)
+        }
+        suggestions.forEach { res ->
             val s = stringResource(res)
             Text(
                 s,
@@ -261,28 +271,43 @@ private fun UserMessage(m: MessageUi) {
 }
 
 @Composable
-private fun AnswerMessage(m: MessageUi, agent: Agent, onCite: (Int) -> Unit, onRetry: () -> Unit, onSettings: () -> Unit) {
+private fun AnswerMessage(
+    m: MessageUi,
+    agent: Agent,
+    showHeader: Boolean,
+    onCite: (Int) -> Unit,
+    onRetry: () -> Unit,
+    onSettings: () -> Unit,
+    onRespond: (callId: String, accept: Boolean) -> Unit,
+    onOpenDay: (String) -> Unit,
+) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.lotus_child), null, Modifier.size(26.dp))
-            Spacer(Modifier.size(6.dp))
-            Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+        if (showHeader) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.lotus_child), null, Modifier.size(26.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+            }
         }
         val style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink)
         if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
-            Thinking(stringResource(if (agent == Agent.Wenchao) R.string.chat_thinking_wenchao else R.string.chat_thinking_daan))
+            Thinking(stringResource(agent.thinkingRes()))
         } else if (m.text.isNotEmpty()) {
             AnswerText(m.text, style, Lotus.colors.lotus, onCite)
         }
+        m.calls.forEach { call ->
+            ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay)
+        }
 
-        if (m.citations.isNotEmpty()) SourcesRow(m.citations, onCite)
+        // In 寶蓮's tool rounds the sources belong to the final answer, not to every step.
+        if (m.citations.isNotEmpty() && (agent != Agent.Baolian || (m.calls.isEmpty() && m.text.isNotEmpty()))) SourcesRow(m.citations, onCite)
         if (m.faithful == false) Caption(stringResource(R.string.chat_unfaithful), Lotus.colors.fault)
 
         when (m.status) {
             MessageStatus.Failed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited } ?: stringResource(m.failure.messageRes()), Lotus.colors.fault)
+                Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited } ?: stringResource(m.failure.messageRes(agent)), Lotus.colors.fault)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized) {
                         FilledTonalButton(onClick = onSettings) { Text(stringResource(R.string.chat_go_settings)) }
@@ -299,11 +324,16 @@ private fun AnswerMessage(m: MessageUi, agent: Agent, onCite: (Int) -> Unit, onR
                 Caption(stringResource(R.string.chat_stopped), Lotus.colors.inkFaint)
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
             }
-            MessageStatus.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
+            MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", m.text))) }
                 }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
-                Text(stringResource(R.string.chat_disclaimer), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(if (agent == Agent.Baolian) R.string.chat_disclaimer_baolian else R.string.chat_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.weight(1f),
+                )
             }
             MessageStatus.Streaming -> Unit
         }
@@ -449,11 +479,26 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
     }
 }
 
-fun Agent.nameRes(): Int = if (this == Agent.Wenchao) R.string.agent_wenchao else R.string.agent_daan
-fun Agent.hintRes(): Int = if (this == Agent.Wenchao) R.string.agent_wenchao_hint else R.string.agent_daan_hint
+fun Agent.nameRes(): Int = when (this) {
+    Agent.Baolian -> R.string.agent_baolian
+    Agent.Wenchao -> R.string.agent_wenchao
+    Agent.Daan -> R.string.agent_daan
+}
 
-private fun AskFailure.Kind?.messageRes(): Int = when (this) {
-    AskFailure.Kind.NeedsKey -> R.string.chat_err_needs_key
+fun Agent.hintRes(): Int = when (this) {
+    Agent.Baolian -> R.string.agent_baolian_hint
+    Agent.Wenchao -> R.string.agent_wenchao_hint
+    Agent.Daan -> R.string.agent_daan_hint
+}
+
+private fun Agent.thinkingRes(): Int = when (this) {
+    Agent.Baolian -> R.string.chat_thinking_baolian
+    Agent.Wenchao -> R.string.chat_thinking_wenchao
+    Agent.Daan -> R.string.chat_thinking_daan
+}
+
+private fun AskFailure.Kind?.messageRes(agent: Agent): Int = when (this) {
+    AskFailure.Kind.NeedsKey -> if (agent == Agent.Baolian) R.string.chat_err_needs_model_key else R.string.chat_err_needs_key
     AskFailure.Kind.Unauthorized -> R.string.chat_err_unauthorized
     AskFailure.Kind.RateLimited -> R.string.chat_err_rate
     AskFailure.Kind.Unavailable -> R.string.chat_err_unavailable

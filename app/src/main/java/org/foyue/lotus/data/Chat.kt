@@ -25,6 +25,10 @@ enum class MessageStatus { Streaming, Done, Stopped, Failed }
 /**
  * A message. Assistant answers keep the service's citations (JSON list of
  * `ask.Citation`) so a past answer can still be checked against the text later.
+ *
+ * In conversations with 寶蓮, an answer may also ask for tools ([toolCalls]); each
+ * call's outcome is then a message of its own carrying [toolCallId]. A call that
+ * changes the user's records has no outcome until the user confirms or declines it.
  */
 @Entity(
     tableName = "chat_message",
@@ -46,6 +50,10 @@ data class ChatMessage(
     /** The service's citation self-check; null when it gave none. */
     val faithful: Boolean? = null,
     val createdAt: Long,
+    /** JSON list of `assistant.StoredCall`: the tools this answer asked for. */
+    val toolCalls: String? = null,
+    /** Set on a tool's outcome: which call it answers. [text] holds the outcome as JSON. */
+    val toolCallId: String? = null,
 )
 
 @Dao

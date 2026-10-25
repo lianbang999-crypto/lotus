@@ -1,0 +1,173 @@
+package org.foyue.lotus.assistant
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.ask.LenientJson
+import org.foyue.lotus.ask.readSse
+import org.foyue.lotus.ask.str
+import org.foyue.lotus.ask.streamingCall
+
+/** A call the model asked for: [arguments] is the raw JSON text it produced. */
+@Serializable
+data class ToolCall(val id: String, val name: String, val arguments: String)
+
+/** One message of an OpenAI-style conversation. */
+sealed interface LlmMessage {
+    data class System(val text: String) : LlmMessage
+    data class User(val text: String) : LlmMessage
+    data class Assistant(val text: String, val calls: List<ToolCall> = emptyList()) : LlmMessage
+    data class Tool(val callId: String, val result: String) : LlmMessage
+}
+
+/** A tool the model may call, described by a JSON Schema for its arguments. */
+data class ToolSpec(val name: String, val description: String, val parameters: JsonObject)
+
+sealed interface LlmEvent {
+    data class Text(val delta: String) : LlmEvent
+
+    /** The whole assistant turn, once the stream ends. */
+    data class Done(val message: LlmMessage.Assistant) : LlmEvent
+}
+
+fun interface ChatModel {
+    /** A cold stream of [LlmEvent.Text] deltas ending in one [LlmEvent.Done]. */
+    fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>): Flow<LlmEvent>
+}
+
+/** Where the model lives and who pays for it: the user's own key for now, the project's proxy later. */
+data class ModelEndpoint(val baseUrl: String, val model: String, val key: String?)
+
+/**
+ * Any OpenAI-compatible chat-completions endpoint (SiliconFlow by default),
+ * streamed, with tool calling. Tool-call fragments are put back together by
+ * their index as they arrive.
+ */
+class OpenAiCompatModel(
+    private val http: OkHttpClient,
+    private val endpoint: suspend () -> ModelEndpoint,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : ChatModel {
+
+    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>): Flow<LlmEvent> = flow {
+        val e = endpoint()
+        val key = e.key?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
+        val body = buildJsonObject {
+            put("model", e.model)
+            put("stream", true)
+            put("temperature", 0.3)
+            put("messages", buildJsonArray { messages.forEach { add(it.toJson()) } })
+            if (tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    tools.forEach { t ->
+                        add(buildJsonObject {
+                            put("type", "function")
+                            put("function", buildJsonObject {
+                                put("name", t.name)
+                                put("description", t.description)
+                                put("parameters", t.parameters)
+                            })
+                        })
+                    }
+                })
+            }
+        }
+        val request = Request.Builder()
+            .url(e.baseUrl.trimEnd('/') + "/chat/completions")
+            .post(body.toString().toRequestBody(JSON))
+            .header("Authorization", "Bearer $key")
+            .header("Accept", "text/event-stream")
+            .build()
+
+        val text = StringBuilder()
+        val calls = sortedMapOf<Int, PartialCall>()
+        streamingCall<LlmEvent>(http, request, io) { source ->
+            readSse(source) { _, data ->
+                if (data.trim() == "[DONE]") return@readSse
+                val o = runCatching { LenientJson.parseToJsonElement(data) }.getOrNull() as? JsonObject
+                    ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed stream event")
+                (o["error"] as? JsonObject)?.let { err -> throw AskFailure(AskFailure.Kind.Unavailable, err["message"].str()) }
+                val delta = ((o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("delta") as? JsonObject
+                    ?: return@readSse
+                delta["content"].str().takeIf { it.isNotEmpty() }?.let {
+                    text.append(it)
+                    emit(LlmEvent.Text(it))
+                }
+                (delta["tool_calls"] as? JsonArray)?.forEach { c ->
+                    val call = c as? JsonObject ?: return@forEach
+                    val index = call["index"]?.jsonPrimitive?.intOrNull ?: 0
+                    val part = calls.getOrPut(index) { PartialCall() }
+                    call["id"].str().takeIf { it.isNotEmpty() }?.let { part.id = it }
+                    val fn = call["function"] as? JsonObject
+                    fn?.get("name").str().takeIf { it.isNotEmpty() }?.let { part.name = it }
+                    part.arguments.append(fn?.get("arguments").str())
+                }
+            }
+            emit(
+                LlmEvent.Done(
+                    LlmMessage.Assistant(
+                        text = text.toString(),
+                        calls = calls.entries.filter { it.value.name.isNotEmpty() }.map { (i, p) ->
+                            ToolCall(p.id.ifEmpty { "call_$i" }, p.name, p.arguments.toString().ifBlank { "{}" })
+                        },
+                    ),
+                ),
+            )
+        }.collect { emit(it) }
+    }
+
+    private class PartialCall {
+        var id = ""
+        var name = ""
+        val arguments = StringBuilder()
+    }
+
+    companion object {
+        private val JSON = "application/json; charset=utf-8".toMediaType()
+        const val SILICONFLOW = "https://api.siliconflow.cn/v1"
+        const val DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3"
+
+        internal fun LlmMessage.toJson(): JsonObject = when (this) {
+            is LlmMessage.System -> buildJsonObject { put("role", "system"); put("content", text) }
+            is LlmMessage.User -> buildJsonObject { put("role", "user"); put("content", text) }
+            is LlmMessage.Assistant -> buildJsonObject {
+                put("role", "assistant")
+                put("content", if (text.isEmpty() && calls.isNotEmpty()) JsonPrimitive(null as String?) else JsonPrimitive(text))
+                if (calls.isNotEmpty()) {
+                    put("tool_calls", buildJsonArray {
+                        calls.forEach { c ->
+                            add(buildJsonObject {
+                                put("id", c.id)
+                                put("type", "function")
+                                put("function", buildJsonObject {
+                                    put("name", c.name)
+                                    put("arguments", c.arguments)
+                                })
+                            })
+                        }
+                    })
+                }
+            }
+            is LlmMessage.Tool -> buildJsonObject {
+                put("role", "tool")
+                put("tool_call_id", callId)
+                put("content", result)
+            }
+        }
+    }
+}

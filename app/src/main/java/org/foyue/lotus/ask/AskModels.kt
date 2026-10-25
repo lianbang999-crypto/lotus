@@ -3,8 +3,14 @@ package org.foyue.lotus.ask
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
-/** The corpus-grounded question-answering services. Each answers only from its own texts. */
+/**
+ * Who answers in a chat. [Baolian] is the life and practice assistant, which can
+ * act on the journal and consult the other two; those are the corpus-grounded
+ * question-answering services, each answering only from its own texts.
+ */
 enum class Agent(val id: String) {
+    Baolian("baolian"),
+
     /** 印光大師文鈔, served by wenchao.foyue.org. */
     Wenchao("wenchao"),
 

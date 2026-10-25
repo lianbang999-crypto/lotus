@@ -1,0 +1,237 @@
+package org.foyue.lotus.feature.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.foyue.lotus.R
+import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.assistant.RecordTools
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.feature.journal.clock
+import org.foyue.lotus.feature.journal.dayTitle
+import org.foyue.lotus.ui.theme.Lotus
+import java.time.LocalDate
+
+/** A tool 寶蓮 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
+@Composable
+fun ToolCard(call: CallUi, onRespond: (accept: Boolean) -> Unit, onOpenDay: (String) -> Unit) {
+    if (call.preview == null) ReadingLine(call) else ChangeCard(call, call.preview, onRespond, onOpenDay)
+}
+
+@Composable
+private fun ReadingLine(call: CallUi) {
+    val args = argsOf(call.arguments)
+    val (icon, label) = when (call.name) {
+        RecordTools.QUERY -> Icons.Outlined.Search to stringResource(R.string.tool_query, args["text"] ?: args["type"]?.let { typeName(it) } ?: stringResource(R.string.tool_records))
+        RecordTools.AGENDA -> Icons.Outlined.CalendarMonth to stringResource(R.string.tool_agenda, span(args["from"], args["to"]))
+        RecordTools.STATS -> Icons.Outlined.TaskAlt to stringResource(R.string.tool_stats, span(args["from"], args["to"]))
+        RecordTools.ASK -> Icons.AutoMirrored.Outlined.MenuBook to stringResource(
+            if (args["source"] == "daan") R.string.tool_ask_daan else R.string.tool_ask_wenchao,
+            args["question"].orEmpty(),
+        )
+        else -> Icons.Outlined.Search to call.name
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        StateMark(call.state)
+    }
+}
+
+@Composable
+private fun StateMark(state: CallState) {
+    when (state) {
+        CallState.Running, CallState.Pending -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Lotus.colors.lotus)
+        CallState.Done -> Icon(Icons.Outlined.CheckCircle, stringResource(R.string.tool_done), tint = Lotus.colors.good, modifier = Modifier.size(16.dp))
+        CallState.Declined -> Icon(Icons.Outlined.Block, stringResource(R.string.tool_declined), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+        CallState.Failed -> Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.tool_failed), tint = Lotus.colors.fault, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, onOpenDay: (String) -> Unit) {
+    val (icon, verb) = when (p.action) {
+        Preview.Action.Create -> Icons.Outlined.EditNote to R.string.tool_create
+        Preview.Action.Update -> Icons.Outlined.Edit to R.string.tool_update
+        Preview.Action.Delete -> Icons.Outlined.DeleteOutline to R.string.tool_delete
+        Preview.Action.MarkDone -> Icons.Outlined.TaskAlt to R.string.tool_mark_done
+        Preview.Action.MarkUndone -> Icons.Outlined.TaskAlt to R.string.tool_mark_undone
+    }
+    val danger = p.action == Preview.Action.Delete
+    val accent = if (danger) Lotus.colors.fault else Lotus.colors.lotus
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(1.dp, if (call.state == CallState.Pending) accent.copy(alpha = 0.5f) else Lotus.colors.hairline, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
+            Text(stringResource(verb, typeName(p.type)), style = MaterialTheme.typography.labelLarge, color = accent)
+        }
+        val headline = p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() }
+        Text(
+            headline,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textDecoration = if (danger && call.state == CallState.Done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+        )
+        whenLine(p)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft) }
+        if (p.title.isNotBlank() && p.body.isNotBlank()) {
+            Text(p.body, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+        if (p.tags.isNotEmpty()) Text(p.tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.gold)
+        p.before?.let { b ->
+            Text(
+                stringResource(R.string.tool_before, listOfNotNull(b.title.ifBlank { null }, whenLine(b)).joinToString(" · ")),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+            )
+        }
+        if (p.action == Preview.Action.Delete && p.repeat != Repeat.None) {
+            Text(stringResource(R.string.tool_delete_repeating), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
+        }
+        if (p.action == Preview.Action.Create && !p.aiReadable) {
+            Text(stringResource(R.string.tool_private), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        }
+
+        Spacer(Modifier.size(2.dp))
+        when (call.state) {
+            CallState.Pending -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onRespond(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                ) { Text(stringResource(if (danger) R.string.tool_confirm_delete else R.string.tool_confirm)) }
+                OutlinedButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel)) }
+            }
+            CallState.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
+                Text(stringResource(R.string.tool_working), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            }
+            CallState.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.CheckCircle, null, tint = Lotus.colors.good, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                val doneLabel = when (p.action) {
+                    Preview.Action.Create -> R.string.tool_done_create
+                    Preview.Action.Update -> R.string.tool_done_update
+                    Preview.Action.Delete -> R.string.tool_done_delete
+                    Preview.Action.MarkDone, Preview.Action.MarkUndone -> R.string.tool_done_mark
+                }
+                Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.good, modifier = Modifier.weight(1f))
+                if (p.action != Preview.Action.Delete && p.date != null) {
+                    TextButton(onClick = { onOpenDay(p.date) }) { Text(stringResource(R.string.tool_open_day), color = Lotus.colors.lotus) }
+                }
+            }
+            CallState.Declined -> Text(stringResource(R.string.tool_declined), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+            CallState.Failed -> Text(
+                stringResource(R.string.tool_failed_reason, call.reason ?: stringResource(R.string.tool_failed)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.fault,
+            )
+        }
+    }
+}
+
+/** 10月26日 週一 15:00 · 每週 · 提前 1 小時提醒 */
+@Composable
+private fun whenLine(p: Preview): String? {
+    val date = p.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+    val parts = mutableListOf(dayTitle(date) + (p.time?.let { " " + clock(it) } ?: ""))
+    if (p.repeat != Repeat.None) parts += stringResource(repeatLabel(p.repeat))
+    p.remindBefore?.let { m ->
+        val lead = when {
+            m == 0 -> stringResource(R.string.remind_on_time)
+            m % 1440 == 0 -> stringResource(R.string.remind_days, m / 1440)
+            m % 60 == 0 -> stringResource(R.string.remind_hours, m / 60)
+            else -> stringResource(R.string.remind_minutes, m)
+        }
+        parts += stringResource(R.string.tool_remind, lead)
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun repeatLabel(r: Repeat): Int = when (r) {
+    Repeat.None -> R.string.repeat_none
+    Repeat.Daily -> R.string.repeat_daily
+    Repeat.Weekly -> R.string.repeat_weekly
+    Repeat.Monthly -> R.string.repeat_monthly
+    Repeat.Yearly -> R.string.repeat_yearly
+}
+
+@Composable
+private fun typeName(type: String?): String = stringResource(
+    when (RecordType.of(type.orEmpty())) {
+        RecordType.Todo -> R.string.item_kind_todo
+        RecordType.Event -> R.string.item_kind_event
+        RecordType.Diary -> R.string.journal_section_diary
+        RecordType.Note -> R.string.tool_type_note
+        RecordType.Reflection -> R.string.journal_section_reflection
+        RecordType.Merit -> R.string.reflection_merits
+        RecordType.Fault -> R.string.reflection_faults
+        null -> R.string.tool_records
+    },
+)
+
+@Composable
+private fun span(from: String?, to: String?): String {
+    val f = from?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return ""
+    val t = to?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: f
+    val fs = stringResource(R.string.journal_date, f.monthValue, f.dayOfMonth)
+    return if (t == f) fs else fs + " – " + stringResource(R.string.journal_date, t.monthValue, t.dayOfMonth)
+}
+
+/** The call's string arguments, for labels. */
+private fun argsOf(arguments: String): Map<String, String> =
+    runCatching {
+        (Json.parseToJsonElement(arguments) as JsonObject).mapValues { (_, v) -> runCatching { v.jsonPrimitive.content }.getOrDefault("") }
+    }.getOrDefault(emptyMap())

@@ -53,7 +53,7 @@ class WenchaoAskClient(
             .post(body.toString().toRequestBody(JSON))
             .header("Authorization", "Bearer $token")
             .build()
-        streamingCall(http, call, io) { source ->
+        streamingCall<AskEvent>(http, call, io) { source ->
             readNdjson(source) { o ->
                 when (o["type"].str()) {
                     "meta" -> emit(AskEvent.Sources(parsePassages(o["passages"] as? JsonArray)))

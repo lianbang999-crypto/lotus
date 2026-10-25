@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.reader.label
@@ -56,6 +57,30 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val wenchaoKeySet: StateFlow<Boolean> = c.secrets.present
         .map { SecretStore.WENCHAO_KEY in it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val modelKeySet: StateFlow<Boolean> = c.secrets.present
+        .map { SecretStore.MODEL_KEY in it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val model: StateFlow<String> = c.settings.assistantModel.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val baseUrl: StateFlow<String> = c.settings.assistantBaseUrl.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun saveModelKey(key: String, done: () -> Unit) {
+        viewModelScope.launch {
+            c.secrets.put(SecretStore.MODEL_KEY, key.trim())
+            done()
+        }
+    }
+
+    fun removeModelKey() {
+        viewModelScope.launch { c.secrets.remove(SecretStore.MODEL_KEY) }
+    }
+
+    fun saveEndpoint(model: String, baseUrl: String, done: () -> Unit) {
+        viewModelScope.launch {
+            c.settings.setAssistantModel(model)
+            c.settings.setAssistantBaseUrl(baseUrl)
+            done()
+        }
+    }
 
     fun saveWenchaoKey(key: String, done: () -> Unit) {
         viewModelScope.launch {
@@ -82,6 +107,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 fun SettingsScreen(onBack: () -> Unit) {
     val vm = lotusViewModel { SettingsViewModel(it) }
     val keySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
+    val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val script by vm.script.collectAsStateWithLifecycle()
     var input by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
@@ -135,6 +161,13 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Hairline(Modifier.padding(vertical = 8.dp))
+            Text(stringResource(R.string.settings_baolian), style = MaterialTheme.typography.titleLarge)
+            KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
+            Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            KeyEditor(isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
+            EndpointEditor(vm)
+
+            Hairline(Modifier.padding(vertical = 8.dp))
             Text(stringResource(R.string.settings_ai), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.settings_daan_status), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
 
@@ -185,5 +218,75 @@ private fun StatusRow(title: String, status: String, ok: Boolean, onFix: () -> U
         if (!ok) {
             TextButton(onClick = onFix) { Text(stringResource(R.string.settings_open_system), color = Lotus.colors.lotus) }
         }
+    }
+}
+
+@Composable
+private fun KeyRow(title: String, isSet: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(
+            stringResource(if (isSet) R.string.settings_key_set else R.string.settings_key_unset),
+            color = if (isSet) Lotus.colors.good else Lotus.colors.inkFaint,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+/** A key field that never shows the stored key: it only replaces or removes it. */
+@Composable
+private fun KeyEditor(isSet: Boolean, onSave: (String, () -> Unit) -> Unit, onRemove: () -> Unit) {
+    var input by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = input,
+        onValueChange = { input = it; saved = false },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalButton(onClick = { onSave(input) { input = ""; saved = true } }, enabled = input.isNotBlank()) {
+            Text(stringResource(R.string.settings_key_save))
+        }
+        if (isSet) {
+            TextButton(onClick = onRemove) { Text(stringResource(R.string.settings_key_remove), color = Lotus.colors.fault) }
+        }
+        if (saved) Text(stringResource(R.string.settings_key_saved), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Which model, at which OpenAI-compatible address; blank keeps the defaults. */
+@Composable
+private fun EndpointEditor(vm: SettingsViewModel) {
+    val model by vm.model.collectAsStateWithLifecycle()
+    val baseUrl by vm.baseUrl.collectAsStateWithLifecycle()
+    var modelInput by remember(model) { mutableStateOf(model) }
+    var urlInput by remember(baseUrl) { mutableStateOf(baseUrl) }
+    var saved by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = modelInput,
+        onValueChange = { modelInput = it; saved = false },
+        label = { Text(stringResource(R.string.settings_model_name)) },
+        placeholder = { Text(OpenAiCompatModel.DEFAULT_MODEL) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = urlInput,
+        onValueChange = { urlInput = it; saved = false },
+        label = { Text(stringResource(R.string.settings_model_url)) },
+        placeholder = { Text(OpenAiCompatModel.SILICONFLOW) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalButton(
+            onClick = { vm.saveEndpoint(modelInput, urlInput) { saved = true } },
+            enabled = modelInput.trim() != model || urlInput.trim() != baseUrl,
+        ) { Text(stringResource(R.string.settings_model_save)) }
+        if (saved) Text(stringResource(R.string.settings_key_saved_short), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
     }
 }

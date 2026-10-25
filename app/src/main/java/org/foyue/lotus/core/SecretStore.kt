@@ -76,6 +76,9 @@ class SecretStore(context: Context) {
 
     companion object {
         const val WENCHAO_KEY = "wenchao_api_key"
+
+        /** The user's own key for 寶蓮's model (SiliconFlow or another OpenAI-compatible service). */
+        const val MODEL_KEY = "model_api_key"
         private const val ALIAS = "lotus.secrets.v1"
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV = 12
