@@ -144,7 +144,7 @@ fun ChatScreen(
                 onBack = onBack,
                 onHistory = onHistory,
                 pending = calls.count { it.state == CallState.Pending },
-                onAvatar = if (currentAgent == Agent.Baolian) ({ panel = true }) else null,
+                onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
             )
 
             val list = rememberLazyListState()
@@ -210,7 +210,7 @@ fun ChatScreen(
         }
 
         if (panel) {
-            BaolianPanel(
+            LotusPanel(
                 calls = calls,
                 upcoming = upcoming,
                 onRespond = vm::respond,
@@ -229,7 +229,7 @@ fun ChatScreen(
 
 /**
  * Floating back and history buttons around the agent's avatar, with its name
- * below. A badge counts changes waiting for the user; tapping 寶蓮 opens the panel.
+ * below. A badge counts changes waiting for the user; tapping 蓮寶 opens the panel.
  */
 @Composable
 private fun ChatTopBar(
@@ -339,8 +339,8 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
         Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         Spacer(Modifier.size(24.dp))
-        val suggestions = if (agent == Agent.Baolian) {
-            listOf(R.string.chat_suggest_baolian_1, R.string.chat_suggest_baolian_2, R.string.chat_suggest_baolian_3)
+        val suggestions = if (agent == Agent.Lotus) {
+            listOf(R.string.chat_suggest_lotus_1, R.string.chat_suggest_lotus_2, R.string.chat_suggest_lotus_3)
         } else {
             listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3)
         }
@@ -420,8 +420,8 @@ private fun AnswerMessage(
             ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
         }
 
-        // In 寶蓮's tool rounds the sources belong to the final answer, not to every step.
-        if (m.citations.isNotEmpty() && (agent != Agent.Baolian || (m.calls.isEmpty() && m.text.isNotEmpty()))) SourcesRow(m.citations, onCite)
+        // In 蓮寶's tool rounds the sources belong to the final answer, not to every step.
+        if (m.citations.isNotEmpty() && (agent != Agent.Lotus || (m.calls.isEmpty() && m.text.isNotEmpty()))) SourcesRow(m.citations, onCite)
         if (m.faithful == false) Caption(stringResource(R.string.chat_unfaithful), Lotus.colors.fault)
 
         when (m.status) {
@@ -448,7 +448,7 @@ private fun AnswerMessage(
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", m.text))) }
                 }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
                 Text(
-                    stringResource(if (agent == Agent.Baolian) R.string.chat_disclaimer_baolian else R.string.chat_disclaimer),
+                    stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
                     style = MaterialTheme.typography.bodySmall,
                     color = Lotus.colors.inkFaint,
                     modifier = Modifier.weight(1f),
@@ -607,25 +607,25 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
 }
 
 fun Agent.nameRes(): Int = when (this) {
-    Agent.Baolian -> R.string.agent_baolian
+    Agent.Lotus -> R.string.agent_lotus
     Agent.Wenchao -> R.string.agent_wenchao
     Agent.Daan -> R.string.agent_daan
 }
 
 fun Agent.hintRes(): Int = when (this) {
-    Agent.Baolian -> R.string.agent_baolian_hint
+    Agent.Lotus -> R.string.agent_lotus_hint
     Agent.Wenchao -> R.string.agent_wenchao_hint
     Agent.Daan -> R.string.agent_daan_hint
 }
 
 private fun Agent.thinkingRes(): Int = when (this) {
-    Agent.Baolian -> R.string.chat_thinking_baolian
+    Agent.Lotus -> R.string.chat_thinking_lotus
     Agent.Wenchao -> R.string.chat_thinking_wenchao
     Agent.Daan -> R.string.chat_thinking_daan
 }
 
 private fun AskFailure.Kind?.messageRes(agent: Agent): Int = when (this) {
-    AskFailure.Kind.NeedsKey -> if (agent == Agent.Baolian) R.string.chat_err_needs_model_key else R.string.chat_err_needs_key
+    AskFailure.Kind.NeedsKey -> if (agent == Agent.Lotus) R.string.chat_err_needs_model_key else R.string.chat_err_needs_key
     AskFailure.Kind.Unauthorized -> R.string.chat_err_unauthorized
     AskFailure.Kind.RateLimited -> R.string.chat_err_rate
     AskFailure.Kind.Unavailable -> R.string.chat_err_unavailable

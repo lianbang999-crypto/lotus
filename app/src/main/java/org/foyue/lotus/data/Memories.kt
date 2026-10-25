@@ -10,15 +10,15 @@ import org.foyue.lotus.core.TimeSource
 import java.util.UUID
 
 /**
- * One thing about the user that 寶蓮 keeps in mind (關於我): "早上六點做早課",
- * "媽媽住在台中". The user can read, change and delete every one; 寶蓮 can only
+ * One thing about the user that 蓮寶 keeps in mind (關於我): "早上六點做早課",
+ * "媽媽住在台中". The user can read, change and delete every one; 蓮寶 can only
  * add one after the user confirms its card.
  */
 @Entity(tableName = "memory")
 data class Memory(
     @PrimaryKey val id: String,
     val text: String,
-    /** [SOURCE_USER] when the user wrote it, [SOURCE_ASSISTANT] when they accepted 寶蓮's suggestion. */
+    /** [SOURCE_USER] when the user wrote it, [SOURCE_ASSISTANT] when they accepted 蓮寶's suggestion. */
     val source: String,
     val createdAt: Long,
     val updatedAt: Long,
@@ -45,7 +45,7 @@ interface MemoryDao {
     suspend fun delete(id: String)
 }
 
-/** The 關於我 list: what the user lets 寶蓮 remember about them. */
+/** The 關於我 list: what the user lets 蓮寶 remember about them. */
 class AboutMe(private val dao: MemoryDao, private val time: TimeSource) {
     fun all(): Flow<List<Memory>> = dao.all()
 

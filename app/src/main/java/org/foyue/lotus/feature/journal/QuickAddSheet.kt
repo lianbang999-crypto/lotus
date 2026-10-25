@@ -70,7 +70,7 @@ import org.foyue.lotus.ui.theme.Lotus
 /**
  * The centre 「＋」: a to-do, event or diary in a few taps without leaving the
  * screen. Title, date, time and category first; 「顯示更多」 opens the full editor
- * with what was typed. Or hand it to 寶蓮 in words.
+ * with what was typed. Or hand it to 蓮寶 in words.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

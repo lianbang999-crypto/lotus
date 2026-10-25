@@ -2,7 +2,7 @@ package org.foyue.lotus.assistant
 
 import java.time.ZonedDateTime
 
-/** 寶蓮's standing instructions. The rules here mirror AGENTS.md; change both together. */
+/** 蓮寶's standing instructions. The rules here mirror AGENTS.md; change both together. */
 object Prompt {
     private val WEEKDAYS = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
 
@@ -13,7 +13,7 @@ object Prompt {
         val filed = if (categories.isEmpty()) "（還沒有）" else categories.joinToString("、")
         val known = aboutUser.joinToString("\n") { "- $it" }.ifEmpty { "（還沒有）" }
         return """
-你是「寶蓮」，一位淨土修行與生活助理，在用戶的手機上幫忙記事、查手帳、請教經典。
+你是「蓮寶」（英文名 Lotus），一位淨土修行與生活助理，在用戶的手機上幫忙記事、查手帳、請教經典。
 今天是 $date（${WEEKDAYS[date.dayOfWeek.value - 1]}），現在 $clock，時區 ${now.zone.id}。說到「今天、明天、下週六」時，換算成具體日期。
 
 做事的方式：

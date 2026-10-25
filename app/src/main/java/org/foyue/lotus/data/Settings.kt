@@ -68,7 +68,7 @@ class Settings(context: Context) {
         .map { p -> p[SCRIPT]?.let { runCatching { ScriptMode.valueOf(it) }.getOrNull() } ?: ScriptMode.defaultFor(Locale.getDefault()) }
         .distinctUntilChanged()
 
-    /** Where 寶蓮's model lives. Blank means the default (SiliconFlow and its default model). */
+    /** Where 蓮寶's model lives. Blank means the default (SiliconFlow and its default model). */
     val assistantBaseUrl: Flow<String> = store.data.map { it[ASSISTANT_URL].orEmpty() }.distinctUntilChanged()
     val assistantModel: Flow<String> = store.data.map { it[ASSISTANT_MODEL].orEmpty() }.distinctUntilChanged()
 

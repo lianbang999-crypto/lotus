@@ -131,7 +131,7 @@ fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Un
         if (quickAdd) {
             QuickAddSheet(
                 onOpen = nav::push,
-                onAsk = { nav.push(Route.Chat(null, Agent.Baolian, tab = nav.tab)) },
+                onAsk = { nav.push(Route.Chat(null, Agent.Lotus, tab = nav.tab)) },
                 onDismiss = { quickAdd = false },
             )
         }

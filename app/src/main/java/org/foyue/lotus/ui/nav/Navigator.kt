@@ -27,7 +27,7 @@ sealed interface Route {
     data object Journal : Route { override val tab = Tab.Journal }
     data class JournalDay(val date: String) : Route { override val tab = Tab.Journal }
     /**
-     * [draft] pre-fills the editor from one of 寶蓮's cards; saving answers that card.
+     * [draft] pre-fills the editor from one of 蓮寶's cards; saving answers that card.
      * A draft opens on the chat's tab, so saving returns to the conversation.
      */
     data class JournalItem(

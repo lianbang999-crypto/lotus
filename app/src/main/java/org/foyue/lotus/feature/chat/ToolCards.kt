@@ -59,7 +59,7 @@ import org.foyue.lotus.feature.journal.dayTitle
 import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 
-/** A tool 寶蓮 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
+/** A tool 蓮寶 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
 /** The user's categories, so a card can name the one a record is filed under. */
 val LocalCategories = compositionLocalOf<Map<String, Category>> { emptyMap() }
 

@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * 寶蓮's own line icons: a 24 grid, round ends, one stroke weight. The selected
+ * 蓮寶's own line icons: a 24 grid, round ends, one stroke weight. The selected
  * variant of a tab icon adds a faint fill to its main shape. Tint them like any
  * other icon.
  */

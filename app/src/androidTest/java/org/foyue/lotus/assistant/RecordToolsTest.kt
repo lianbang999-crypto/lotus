@@ -36,7 +36,7 @@ import org.junit.runner.RunWith
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** 寶蓮's tools against a real (in-memory) database, through the same Agenda the screens use. */
+/** 蓮寶's tools against a real (in-memory) database, through the same Agenda the screens use. */
 @RunWith(AndroidJUnit4::class)
 class RecordToolsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()

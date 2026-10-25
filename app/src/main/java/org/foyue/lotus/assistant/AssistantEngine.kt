@@ -22,7 +22,7 @@ import org.foyue.lotus.data.Record
 import java.util.UUID
 
 /**
- * Runs conversations with 寶蓮 in the app scope: the model answers, may call
+ * Runs conversations with 蓮寶 in the app scope: the model answers, may call
  * tools, and sees their outcomes, for a few rounds. Reading tools run at once.
  * A tool that would change the user's records stops the loop with a pending
  * card; nothing is written until [respond] brings the user's answer, and only

@@ -4,12 +4,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 /**
- * Who answers in a chat. [Baolian] is the life and practice assistant, which can
+ * Who answers in a chat. [Lotus] is the life and practice assistant, which can
  * act on the journal and consult the other two; those are the corpus-grounded
  * question-answering services, each answering only from its own texts.
  */
 enum class Agent(val id: String) {
-    Baolian("baolian"),
+    // The id stays "baolian": it is stored in every existing chat thread.
+    Lotus("baolian"),
 
     /** 印光大師文鈔, served by wenchao.foyue.org. */
     Wenchao("wenchao"),

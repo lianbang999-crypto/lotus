@@ -1,4 +1,4 @@
-# Lotus V2 (寶蓮) — working notes for agents
+# Lotus V2 (蓮寶) — working notes for agents
 
 Native Android practice-and-life assistant for Pure Land practitioners. Brand-new codebase;
 no code, API or account system is shared with any older project (baolian-android, foyue01,
@@ -35,11 +35,11 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
   record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
   user's own colour (家人, 修行…; defaults seeded on create and in the v5 migration); removing one
-  leaves its records uncategorized. `Memory` rows are 關於我: short facts 寶蓮 keeps in mind, sent
-  with every assistant request; the user edits them, 寶蓮 only adds one through a confirmed card.
+  leaves its records uncategorized. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind, sent
+  with every assistant request; the user edits them, 蓮寶 only adds one through a confirmed card.
 - `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
-- `assistant/` 寶蓮: OpenAI-compatible streaming client with tool calling, the agent loop
+- `assistant/` 蓮寶: OpenAI-compatible streaming client with tool calling, the agent loop
   (`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
   every tool that changes records `propose`s a card first and runs only after the user confirms.
   Its standing instructions (`Prompt`) mirror the rules below; change both together.
@@ -51,7 +51,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
   ink); colour belongs to the user's categories (`CategoryColor`, every shade 4.5:1 with white text)
-  and to a few 寶蓮 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
+  and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
   event is a bar, a to-do a ring). Icons are our own line set in `LotusIcons`.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.
 

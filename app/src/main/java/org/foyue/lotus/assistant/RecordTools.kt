@@ -33,7 +33,7 @@ import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
 /**
- * 寶蓮's tools over the journal, the recitation record and the scripture agents.
+ * 蓮寶's tools over the journal, the recitation record and the scripture agents.
  * Everything goes through [Agenda], so a record made by the assistant is the same
  * as one made by hand. Reading tools see only records the user lets it read.
  */

@@ -200,7 +200,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
             }
 
             Hairline(Modifier.padding(vertical = 8.dp))
-            Text(stringResource(R.string.settings_baolian), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.settings_lotus), style = MaterialTheme.typography.titleLarge)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onAboutMe),
                 verticalAlignment = Alignment.CenterVertically,

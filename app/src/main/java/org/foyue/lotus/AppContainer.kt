@@ -60,7 +60,7 @@ class AppContainer(context: Context) {
             .build()
     }
 
-    /** The corpus-grounded services, for their own chats and for 寶蓮 to consult. */
+    /** The corpus-grounded services, for their own chats and for 蓮寶 to consult. */
     private val scripture: Map<Agent, AskClient> by lazy {
         mapOf(
             Agent.Wenchao to WenchaoAskClient(http, key = { secrets.get(SecretStore.WENCHAO_KEY) }),
@@ -78,7 +78,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** 寶蓮's model, on the user's own key until the project's proxy exists. */
+    /** 蓮寶's model, on the user's own key until the project's proxy exists. */
     val model: OpenAiCompatModel by lazy {
         OpenAiCompatModel(
             http,

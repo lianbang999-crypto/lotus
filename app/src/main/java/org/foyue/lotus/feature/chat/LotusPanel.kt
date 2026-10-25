@@ -60,12 +60,12 @@ import org.foyue.lotus.ui.theme.Lotus
 private enum class PanelTab { Pending, Upcoming, Recent }
 
 /**
- * What 寶蓮 is doing for you, apart from the conversation: changes waiting for
+ * What 蓮寶 is doing for you, apart from the conversation: changes waiting for
  * your yes, what is coming up, and what was already done here. Opened from the avatar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BaolianPanel(
+fun LotusPanel(
     calls: List<CallUi>,
     upcoming: List<Occurrence>,
     onRespond: (callId: String, accept: Boolean) -> Unit,
@@ -91,7 +91,7 @@ fun BaolianPanel(
                     Modifier.size(84.dp).clip(CircleShape).background(Lotus.colors.lotusSoft),
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.agent_baolian), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.agent_lotus), style = MaterialTheme.typography.titleLarge)
                 Text(
                     if (pending.isEmpty()) stringResource(R.string.panel_status_idle) else stringResource(R.string.panel_status_pending, pending.size),
                     style = MaterialTheme.typography.bodyMedium,

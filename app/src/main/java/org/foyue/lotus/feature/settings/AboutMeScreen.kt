@@ -57,8 +57,8 @@ class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * 關於我: what 寶蓮 keeps in mind about the user. Every line is the user's to
- * change or delete; 寶蓮 can only add one after its card is confirmed.
+ * 關於我: what 蓮寶 keeps in mind about the user. Every line is the user's to
+ * change or delete; 蓮寶 can only add one after its card is confirmed.
  */
 @Composable
 fun AboutMeScreen(onBack: () -> Unit) {
@@ -105,7 +105,7 @@ fun AboutMeScreen(onBack: () -> Unit) {
                 ) {
                     Text(m.text, style = MaterialTheme.typography.bodyLarge)
                     if (m.source == Memory.SOURCE_ASSISTANT) {
-                        Text(stringResource(R.string.about_me_from_baolian), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                        Text(stringResource(R.string.about_me_from_lotus), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                     }
                 }
                 Hairline(Modifier.padding(start = 16.dp))

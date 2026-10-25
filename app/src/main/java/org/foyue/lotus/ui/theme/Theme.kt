@@ -37,7 +37,7 @@ data class LotusColors(
     val quiet: Color,
     /** The conversation's ground, a breath off white so floating white pieces read. */
     val ground: Color,
-    /** The brand's lotus red, kept for 寶蓮 herself and rare highlights. */
+    /** The brand's lotus red, kept for 蓮寶 itself and rare highlights. */
     val lotus: Color,
     val lotusSoft: Color,
     val gold: Color,

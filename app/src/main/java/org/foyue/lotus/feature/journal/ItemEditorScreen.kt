@@ -108,7 +108,7 @@ class ItemEditorViewModel(
 
     val isNew: Boolean get() = itemId == null
 
-    /** Opened from one of 寶蓮's cards: saving answers that card. */
+    /** Opened from one of 蓮寶's cards: saving answers that card. */
     val fromAssistant: Boolean get() = draft != null
     val repeats: Boolean get() = original?.repeat?.let { it != Repeat.None } == true
     val canSave: Boolean get() = loaded && !saving && title.isNotBlank()
@@ -141,7 +141,7 @@ class ItemEditorViewModel(
         }
     }
 
-    /** What 寶蓮 proposed (or the quick-add sheet held), for the user to adjust. */
+    /** What 蓮寶 proposed (or the quick-add sheet held), for the user to adjust. */
     private fun apply(p: Preview) {
         RecordType.of(p.type.orEmpty())?.takeIf { it.scheduled }?.let { kind = it }
         title = p.title

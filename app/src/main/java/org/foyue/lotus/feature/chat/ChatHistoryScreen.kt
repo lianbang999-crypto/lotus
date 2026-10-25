@@ -66,7 +66,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.chat_history), onBack = onBack) {
-            IconButton(onClick = { onOpen(null, Agent.Baolian) }) {
+            IconButton(onClick = { onOpen(null, Agent.Lotus) }) {
                 Icon(Icons.Outlined.Add, stringResource(R.string.chat_new))
             }
         }

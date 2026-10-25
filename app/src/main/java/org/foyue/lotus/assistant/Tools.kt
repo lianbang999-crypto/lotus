@@ -91,7 +91,7 @@ object Outcome {
 class ToolArgumentException(message: String) : Exception(message)
 
 /**
- * The tools 寶蓮 can use. Reading tools run at once; tools that change the
+ * The tools 蓮寶 can use. Reading tools run at once; tools that change the
  * user's records first [propose] what they would do, and run only after the user
  * confirms the card.
  */

@@ -36,7 +36,7 @@ import org.foyue.lotus.feature.journal.Occurrence
 
 enum class CallState { Running, Pending, Done, Declined, Failed }
 
-/** A tool 寶蓮 used, as a card under its answer. */
+/** A tool 蓮寶 used, as a card under its answer. */
 data class CallUi(
     val id: String,
     val name: String,
@@ -83,11 +83,11 @@ private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), s
 }
 
 /**
- * A conversation with 寶蓮 as shown: tool outcomes fold into the cards of the
+ * A conversation with 蓮寶 as shown: tool outcomes fold into the cards of the
  * answer that asked for them, and the sources a scripture lookup returned are
  * attached to the answers of that turn, so their [n] marks open the passages.
  */
-private fun baolianUi(list: List<ChatMessage>, live: Map<String, String>, busy: Set<String>, running: Boolean): List<MessageUi> {
+private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Set<String>, running: Boolean): List<MessageUi> {
     val outcomes = list.filter { it.toolCallId != null }.associate { it.toolCallId!! to it.text }
     val toolOf = list.flatMap { it.calls() }.associate { it.call.id to it.call.name }
     var turnSources = emptyList<Citation>()
@@ -158,8 +158,8 @@ class ChatViewModel(
     val messages: StateFlow<List<MessageUi>> = _thread
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else c.database.chat().messages(id) }
         .combine(combine(c.chat.live, c.assistant.live, c.assistant.busy, ::Triple)) { list, (live, assistantLive, busy) ->
-            if (_agent.value == Agent.Baolian) {
-                baolianUi(list, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true)
+            if (_agent.value == Agent.Lotus) {
+                lotusUi(list, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true)
             } else {
                 list.map { it.toUi(live[it.id]) }
             }
@@ -204,8 +204,8 @@ class ChatViewModel(
             val id = _thread.value ?: c.chat.newThread(_agent.value, q?.let { "《${it.title}》" + question } ?: question)
                 .also { _thread.value = it }
             _quote.value = null
-            if (_agent.value == Agent.Baolian) {
-                // 寶蓮 reads the passage as part of the message.
+            if (_agent.value == Agent.Lotus) {
+                // 蓮寶 reads the passage as part of the message.
                 c.assistant.send(id, q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n$question" } ?: question)
             } else {
                 c.chat.send(id, _agent.value, question, q)
@@ -213,7 +213,7 @@ class ChatViewModel(
         }
     }
 
-    /** The user's answer to one of 寶蓮's cards. */
+    /** The user's answer to one of 蓮寶's cards. */
     fun respond(callId: String, accept: Boolean) {
         _thread.value?.let { c.assistant.respond(it, callId, accept) }
     }
@@ -224,11 +224,11 @@ class ChatViewModel(
         val i = list.indexOfFirst { it.id == answerId }
         val asked = list.subList(0, i.coerceAtLeast(0)).lastOrNull { it.fromUser } ?: return
         val id = _thread.value ?: return
-        if (_agent.value == Agent.Baolian) c.assistant.resume(id) else c.chat.send(id, _agent.value, asked.text, asked.quote)
+        if (_agent.value == Agent.Lotus) c.assistant.resume(id) else c.chat.send(id, _agent.value, asked.text, asked.quote)
     }
 
     fun stop() {
         val id = _thread.value ?: return
-        if (_agent.value == Agent.Baolian) c.assistant.stop(id) else c.chat.stop(id)
+        if (_agent.value == Agent.Lotus) c.assistant.stop(id) else c.chat.stop(id)
     }
 }
