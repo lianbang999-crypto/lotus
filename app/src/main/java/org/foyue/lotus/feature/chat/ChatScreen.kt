@@ -98,6 +98,7 @@ import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
@@ -130,6 +131,7 @@ fun ChatScreen(
     val streaming = messages.any { it.status == MessageStatus.Streaming }
     val defaultQuestion = stringResource(R.string.chat_quote_default_question)
     val calls = messages.flatMap { it.calls }
+    val voice = rememberVoiceInput { spoken -> draft = if (draft.isBlank()) spoken else draft + spoken }
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
 
     CompositionLocalProvider(LocalCategories provides categories) {
@@ -202,6 +204,7 @@ fun ChatScreen(
                 },
                 onStop = vm::stop,
                 autoFocus = threadId == null && quote == null,
+                onVoice = voice,
             )
         }
 
@@ -501,6 +504,7 @@ private fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     autoFocus: Boolean,
+    onVoice: (() -> Unit)?,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
@@ -545,6 +549,11 @@ private fun Composer(
                 },
             )
             val canSend = draft.isNotBlank() || quote != null
+            if (onVoice != null && !streaming) {
+                IconButton(onClick = onVoice, modifier = Modifier.size(44.dp)) {
+                    Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
+                }
+            }
             Box(
                 Modifier
                     .padding(start = 8.dp)

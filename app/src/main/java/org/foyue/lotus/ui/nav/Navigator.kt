@@ -49,6 +49,7 @@ sealed interface Route {
     ) : Route
     data object Notes : Route { override val tab = Tab.Journal }
     data object Categories : Route { override val tab = Tab.Journal }
+    data object JournalSearch : Route { override val tab = Tab.Journal }
 
     // Screens reachable from several tabs open on the tab they were opened from,
     // so Back returns to where the user was.

@@ -63,6 +63,7 @@ import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
 
@@ -85,6 +86,7 @@ fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onDismiss: () -> U
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val voice = rememberVoiceInput { spoken -> text = if (text.isBlank()) spoken else text + spoken }
     val diary = kind == RecordType.Diary
     val canSave = text.isNotBlank()
 
@@ -162,6 +164,11 @@ fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onDismiss: () -> U
                         }
                     },
                 )
+                if (voice != null) {
+                    IconButton(onClick = voice, modifier = Modifier.size(40.dp)) {
+                        Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
+                    }
+                }
             }
             Hairline()
             SheetRow(Icons.Outlined.CalendarToday, dayTitle(date)) { pickDate = true }

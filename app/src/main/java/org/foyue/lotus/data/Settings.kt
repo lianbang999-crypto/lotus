@@ -34,10 +34,14 @@ enum class ScriptMode {
     }
 }
 
+/** The reading page's ground: the app's white, or a warm paper tone for long reading. */
+enum class ReaderPaper { White, Paper }
+
 data class ReaderSettings(
     val fontSize: Int = 19,
     val lineSpacing: Float = 1.75f,
     val mode: ReadingMode = ReadingMode.Paired,
+    val paper: ReaderPaper = ReaderPaper.White,
 ) {
     companion object {
         const val MIN_FONT = 15
@@ -79,6 +83,7 @@ class Settings(context: Context) {
             fontSize = p[FONT] ?: ReaderSettings().fontSize,
             lineSpacing = p[SPACING] ?: ReaderSettings().lineSpacing,
             mode = p[MODE]?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() } ?: ReaderSettings().mode,
+            paper = p[PAPER]?.let { runCatching { ReaderPaper.valueOf(it) }.getOrNull() } ?: ReaderSettings().paper,
         )
     }.distinctUntilChanged()
 
@@ -97,6 +102,7 @@ class Settings(context: Context) {
 
     suspend fun setLineSpacing(spacing: Float) = store.edit { it[SPACING] = spacing.coerceIn(1.4f, 2.2f) }
     suspend fun setReadingMode(mode: ReadingMode) = store.edit { it[MODE] = mode.name }
+    suspend fun setReaderPaper(paper: ReaderPaper) = store.edit { it[PAPER] = paper.name }
     suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
     suspend fun setDailyGoal(goal: Int) = store.edit { it[GOAL] = goal.coerceIn(0, 1_000_000) }
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
@@ -111,6 +117,7 @@ class Settings(context: Context) {
         val FONT = intPreferencesKey("reader.font")
         val SPACING = floatPreferencesKey("reader.spacing")
         val MODE = stringPreferencesKey("reader.mode")
+        val PAPER = stringPreferencesKey("reader.paper")
         val PHRASE = stringPreferencesKey("counter.phrase")
         val GOAL = intPreferencesKey("counter.goal")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")

@@ -129,6 +129,22 @@ class RecordToolsTest {
     }
 
     @Test
+    fun journalSearchFindsTitlesBodiesTagsAndEitherScript() = runTest {
+        val (_, agenda) = setup()
+        val day = java.time.LocalDate.of(2026, 10, 24)
+        agenda.save(agenda.create(RecordType.Event, day).copy(title = "陪媽媽看醫生"), listOf("家人"))
+        agenda.save(agenda.create(RecordType.Diary, day).copy(body = "今天讀到「敦倫盡分」，很受觸動"))
+        agenda.save(agenda.create(RecordType.Todo, day).copy(title = "完成 100% 的早課"))
+        // Typed in simplified, found in traditional; private diaries are the user's own to search.
+        assertEquals(listOf("陪媽媽看醫生"), agenda.search(listOf("医生", "醫生")).map { it.title })
+        assertEquals(1, agenda.search(listOf("敦倫")).size)
+        assertEquals(listOf("陪媽媽看醫生"), agenda.search(listOf("家人")).map { it.title })
+        // LIKE wildcards in the query are taken literally.
+        assertEquals(listOf("完成 100% 的早課"), agenda.search(listOf("100%")).map { it.title })
+        assertTrue(agenda.search(listOf("_")).isEmpty())
+    }
+
+    @Test
     fun aReminderNeedsATime() = runTest {
         val (tools, _) = setup()
         try {

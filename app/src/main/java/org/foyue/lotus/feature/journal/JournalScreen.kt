@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -87,6 +87,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+import java.time.temporal.WeekFields
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,6 +109,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.core.today
 import org.foyue.lotus.data.Category
@@ -112,16 +122,6 @@ import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
-import java.text.NumberFormat
-import java.time.DayOfWeek
-import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneOffset
-import java.time.temporal.WeekFields
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.floor
 
 enum class CalendarMode { Month, Week }
 
@@ -267,13 +267,16 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
                     }
                 }
             }
-            CalendarMode.Week -> WeekView(
+            CalendarMode.Week -> WeekGrid(
                 days = weekOf(anchor, vm.weekStart),
                 today = today,
                 summaries = summaries,
                 categories = categories,
                 onDay = { onOpen(Route.JournalDay(it.toString())) },
-                onDone = vm::setDone,
+                onItem = { o -> onOpen(Route.JournalItem(o.item.id, o.day.toString())) },
+                onNew = { d, minutes ->
+                    onOpen(Route.JournalItem(null, d.toString(), preset = Preview(Preview.Action.Create, type = RecordType.Event.id, date = d.toString(), time = minutes)))
+                },
                 modifier = Modifier.weight(1f).then(swipe),
             )
         }
@@ -288,6 +291,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             onJump = { menu = false; jump = true },
             onNotes = { menu = false; onOpen(Route.Notes) },
             onCategories = { menu = false; onOpen(Route.Categories) },
+            onSearch = { menu = false; onOpen(Route.JournalSearch) },
             onShowDaily = vm::setShowDaily,
             onDismiss = { menu = false },
         )
@@ -357,6 +361,7 @@ private fun ViewSheet(
     onJump: () -> Unit,
     onNotes: () -> Unit,
     onCategories: () -> Unit,
+    onSearch: () -> Unit,
     onShowDaily: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -365,6 +370,20 @@ private fun ViewSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
     ) {
+        Row(
+            Modifier
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Lotus.colors.accentSoft)
+                .clickable(role = Role.Button, onClick = onSearch)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.journal_search_hint), color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 10.dp))
+        }
         SheetOption(stringResource(R.string.journal_mode_month), { CalendarGlyph("31", null) }, mode == CalendarMode.Month) { onMode(CalendarMode.Month) }
         SheetOption(stringResource(R.string.journal_mode_week), { CalendarGlyph("7", null) }, mode == CalendarMode.Week) { onMode(CalendarMode.Week) }
         Hairline()
@@ -716,52 +735,4 @@ private fun cellDescription(day: LocalDate, summary: DaySummary?): String {
         if (summary.hasWriting) parts += stringResource(R.string.journal_has_records)
     }
     return parts.joinToString("，")
-}
-
-@Composable
-private fun WeekView(
-    days: List<LocalDate>,
-    today: LocalDate,
-    summaries: Map<LocalDate, DaySummary>,
-    categories: Map<String, Category>,
-    onDay: (LocalDate) -> Unit,
-    onDone: (Occurrence, Boolean) -> Unit,
-    modifier: Modifier,
-) {
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        items(days, key = { it.toString() }) { d ->
-            WeekDay(d, d == today, summaries[d], categories, onClick = { onDay(d) }, onDone = onDone)
-        }
-    }
-}
-
-@Composable
-private fun WeekDay(day: LocalDate, isToday: Boolean, summary: DaySummary?, categories: Map<String, Category>, onClick: () -> Unit, onDone: (Occurrence, Boolean) -> Unit) {
-    val number = NumberFormat.getIntegerInstance()
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                dayTitle(day),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = when {
-                    isToday -> Lotus.colors.paper
-                    day.dayOfWeek == DayOfWeek.SUNDAY -> Lotus.colors.sunday
-                    day.dayOfWeek == DayOfWeek.SATURDAY -> Lotus.colors.saturday
-                    else -> Lotus.colors.ink
-                },
-                modifier = if (isToday) Modifier.clip(RoundedCornerShape(4.dp)).background(Lotus.colors.accent).padding(horizontal = 6.dp, vertical = 1.dp) else Modifier,
-            )
-            Spacer(Modifier.weight(1f))
-            if (summary != null && summary.recited > 0) {
-                Text(stringResource(R.string.journal_stat_recited, number.format(summary.recited)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-            }
-        }
-        summary?.occurrences.orEmpty().forEach { o ->
-            ItemRow(o, categoryColor(o.item, categories), onDone, onClick)
-        }
-        Hairline()
-    }
 }

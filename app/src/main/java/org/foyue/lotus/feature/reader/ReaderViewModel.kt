@@ -15,11 +15,12 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.core.today
 import org.foyue.lotus.corpus.Article
 import org.foyue.lotus.corpus.Paragraph
+import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
 import org.foyue.lotus.data.ReadingMode
+import org.foyue.lotus.data.ReadingPosition
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
-import org.foyue.lotus.data.ReadingPosition
 import org.foyue.lotus.data.ScriptMode
 
 sealed interface ReaderState {
@@ -96,6 +97,10 @@ class ReaderViewModel(
 
     fun setMode(mode: ReadingMode) {
         viewModelScope.launch { c.settings.setReadingMode(mode) }
+    }
+
+    fun setPaper(paper: ReaderPaper) {
+        viewModelScope.launch { c.settings.setReaderPaper(paper) }
     }
 
     fun setFontSize(size: Int) {

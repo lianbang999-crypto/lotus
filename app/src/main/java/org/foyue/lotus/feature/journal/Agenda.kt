@@ -244,6 +244,16 @@ class Agenda(
         save(create(type, day).copy(title = text.trim()))
     }
 
+    /** Records whose title, body or tags contain any of [terms] (the query in each script), newest first. */
+    suspend fun search(terms: List<String>, limit: Int = 100): List<Record> {
+        val patterns = terms.filter { it.isNotBlank() }.distinct().take(3).map { t ->
+            "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        }
+        if (patterns.isEmpty()) return emptyList()
+        val (a, b, c) = (patterns + patterns.last() + patterns.last()).take(3)
+        return dao.search(a, b, c, limit)
+    }
+
     // Categories: what a record is filed under, shown by its colour.
 
     fun categories(): Flow<List<Category>> = db.categories().all()

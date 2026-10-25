@@ -169,6 +169,18 @@ interface RecordDao {
     )
     suspend fun readable(type: String?, from: String?, to: String?, pattern: String?, limit: Int): List<Record>
 
+    /**
+     * The user's own search over every record they wrote (private ones too: it is
+     * their phone), by title, body or tag. [a], [b] and [c] are LIKE patterns for
+     * the query in each script; repeat one when there are fewer spellings.
+     */
+    @Query(
+        "SELECT * FROM record WHERE title LIKE :a ESCAPE '\\' OR body LIKE :a ESCAPE '\\' OR title LIKE :b ESCAPE '\\' OR body LIKE :b ESCAPE '\\' OR title LIKE :c ESCAPE '\\' OR body LIKE :c ESCAPE '\\' " +
+            "OR id IN (SELECT recordId FROM record_tag WHERE tag LIKE :a ESCAPE '\\' OR tag LIKE :b ESCAPE '\\' OR tag LIKE :c ESCAPE '\\') " +
+            "ORDER BY date DESC, createdAt DESC LIMIT :limit",
+    )
+    suspend fun search(a: String, b: String, c: String, limit: Int): List<Record>
+
     @Query("SELECT * FROM record_done WHERE day BETWEEN :from AND :to")
     fun doneInRange(from: String, to: String): Flow<List<RecordDone>>
 

@@ -25,13 +25,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.AlertDialog
@@ -90,6 +90,7 @@ import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.corpus.Article
 import org.foyue.lotus.corpus.Paragraph
 import org.foyue.lotus.corpus.ParagraphKind
+import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
 import org.foyue.lotus.data.ReadingMode
 import org.foyue.lotus.data.Record
@@ -100,6 +101,7 @@ import org.foyue.lotus.ui.components.Message
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
@@ -122,7 +124,7 @@ fun ReaderScreen(
     val script = LocalScript.current
     var showSettings by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(paperColor(settings.paper))) {
         val ready = state as? ReaderState.Ready
         TopBar(title = script(ready?.article?.book?.title.orEmpty()), onBack = onBack) {
             if (ready?.article?.hasTrans == true) {
@@ -155,6 +157,7 @@ fun ReaderScreen(
             onFontSize = vm::setFontSize,
             onLineSpacing = vm::setLineSpacing,
             onScript = vm::setScript,
+            onPaper = vm::setPaper,
             onDismiss = { showSettings = false },
         )
     }
@@ -669,6 +672,7 @@ private fun ReaderSettingsSheet(
     onFontSize: (Int) -> Unit,
     onLineSpacing: (Float) -> Unit,
     onScript: (ScriptMode) -> Unit,
+    onPaper: (ReaderPaper) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
@@ -692,6 +696,14 @@ private fun ReaderSettingsSheet(
                     ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { onScript(m) } }
                 }
             }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.reader_paper))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReaderPaper.entries.forEach { p ->
+                        Choice(stringResource(if (p == ReaderPaper.White) R.string.reader_paper_white else R.string.reader_paper_warm), settings.paper == p) { onPaper(p) }
+                    }
+                }
+            }
             var spacing by remember(settings.lineSpacing) { mutableStateOf(settings.lineSpacing) }
             Column {
                 Text(stringResource(R.string.reader_line_spacing))
@@ -711,12 +723,19 @@ private fun ReaderSettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(paperColor(settings.paper))
                     .padding(16.dp),
             )
             Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+/** The reading ground: white like the rest of the app, or warm paper (a warm dark in dark mode). */
+@Composable
+private fun paperColor(paper: ReaderPaper): Color = when (paper) {
+    ReaderPaper.White -> MaterialTheme.colorScheme.background
+    ReaderPaper.Paper -> if (LocalDarkTheme.current) Color(0xFF1E1B16) else Color(0xFFF7F1E3)
 }
 
 fun ScriptMode.label(): Int = when (this) {

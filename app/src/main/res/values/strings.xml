@@ -78,6 +78,9 @@
     <string name="reader_mode_translation">白話</string>
     <string name="reader_settings">閱讀設定</string>
     <string name="reader_font_size">字號</string>
+    <string name="reader_paper">底色</string>
+    <string name="reader_paper_white">白紙</string>
+    <string name="reader_paper_warm">米黃紙</string>
     <string name="reader_line_spacing">行距</string>
     <string name="reader_smaller">縮小字號</string>
     <string name="reader_larger">放大字號</string>
@@ -185,6 +188,9 @@
     <string name="journal_view_menu">月曆、週曆與顯示設定</string>
     <string name="journal_jump_to_date">跳到日期</string>
     <string name="journal_categories">分類</string>
+    <string name="journal_search_hint">搜尋手帳</string>
+    <string name="journal_search_intro">找待辦、日程、日記、筆記和反省；標題、內容和標籤都會找，繁體簡體都可以。</string>
+    <string name="journal_search_none">沒有找到「%1$s」</string>
     <string name="journal_close_day">收起這一天</string>
     <string name="journal_expand_day">展開這一天</string>
     <string name="journal_add_on_day">在這天新增</string>
@@ -211,6 +217,8 @@
     <string name="quick_more">顯示更多：重複、提醒、備註</string>
     <string name="quick_ask">也可以直接跟寶蓮說，整理好再給你確認</string>
     <string name="quick_close">關閉</string>
+    <string name="voice_input">用說的</string>
+    <string name="voice_prompt">請說…</string>
     <string name="panel_open">打開寶蓮面板</string>
     <string name="panel_open_pending">打開寶蓮面板，%1$d 項等你確認</string>
     <string name="panel_pending">待確認</string>

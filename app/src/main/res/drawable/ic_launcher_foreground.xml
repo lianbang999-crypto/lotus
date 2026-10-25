@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The lotus mark on a paper ground: three petals over still water, inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.25"
+        android:scaleY="1.25"
+        android:translateX="24"
+        android:translateY="23.4">
+        <path
+            android:fillColor="#FFB04F5B"
+            android:pathData="M24,8c6,5.5 6.8,15 0,23c-6.8,-8 -6,-17.5 0,-23z" />
+        <path
+            android:fillColor="#C8B04F5B"
+            android:pathData="M21.5,31c-8,0 -14,-5 -16,-12c6,0 11.5,3 14.5,7.5z" />
+        <path
+            android:fillColor="#C8B04F5B"
+            android:pathData="M26.5,31c8,0 14,-5 16,-12c-6,0 -11.5,3 -14.5,7.5z" />
+        <path
+            android:strokeColor="#FFB04F5B"
+            android:strokeWidth="3"
+            android:strokeLineCap="round"
+            android:pathData="M11,37c8.5,4.2 17.5,4.2 26,0" />
+    </group>
+</vector>
