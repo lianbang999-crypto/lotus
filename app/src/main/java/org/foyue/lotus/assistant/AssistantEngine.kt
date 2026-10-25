@@ -18,6 +18,7 @@ import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.data.ChatDao
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.data.Record
 import java.util.UUID
 
 /**
@@ -70,6 +71,31 @@ class AssistantEngine(
         val outcome = if (accept) carryOut(call) else Outcome.declined("用戶選擇不要")
         saveOutcome(threadId, callId, outcome)
         // Go on once every card of that answer is settled.
+        if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
+    }
+
+    /**
+     * The user adjusted a card in the editor and saved [saved] there. That answers
+     * the card; the model hears what was actually written.
+     */
+    fun resolveEdited(threadId: String, callId: String, saved: Record, tags: List<String>) = launch(threadId) {
+        val history = dao.messagesNow(threadId)
+        if (history.any { it.toolCallId == callId }) return@launch
+        // The card shows what the editor wrote, not what was first proposed.
+        history.firstOrNull { m -> m.calls().any { it.call.id == callId } }?.let { m ->
+            val calls = m.calls().map { s -> if (s.call.id == callId) s.copy(preview = s.preview?.savedAs(saved, tags)) else s }
+            dao.save(m.copy(toolCalls = json.encodeToString(CALLS, calls)))
+        }
+        val outcome = Outcome.done(
+            "id" to saved.id,
+            "date" to saved.date,
+            "title" to saved.title,
+            "time" to (saved.time?.let { "%02d:%02d".format(it / 60, it % 60) } ?: ""),
+            "remind_before_minutes" to (saved.remindBefore?.toString() ?: ""),
+            "repeat" to saved.repeat.name.lowercase(),
+            "note" to "用戶在編輯頁修改後才保存，請以這些內容為準",
+        )
+        saveOutcome(threadId, callId, outcome)
         if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
     }
 

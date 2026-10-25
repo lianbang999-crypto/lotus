@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.Quote
+import org.foyue.lotus.assistant.AssistantDraft
 import java.util.UUID
 
 enum class Tab { Home, Read, Nianfo, Journal }
@@ -24,9 +25,25 @@ sealed interface Route {
     data object Nianfo : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }
     data class JournalDay(val date: String) : Route { override val tab = Tab.Journal }
-    data class JournalItem(val itemId: String?, val date: String) : Route { override val tab = Tab.Journal }
+    /**
+     * [draft] pre-fills the editor from one of 寶蓮's cards; saving answers that card.
+     * A draft opens on the chat's tab, so saving returns to the conversation.
+     */
+    data class JournalItem(
+        val itemId: String?,
+        val date: String,
+        val draft: AssistantDraft? = null,
+        override val tab: Tab = Tab.Journal,
+    ) : Route
     data class Reflection(val date: String) : Route { override val tab = Tab.Journal }
-    data class Diary(val recordId: String?, val date: String) : Route { override val tab = Tab.Journal }
+    /** A diary entry, or with [note] a free reading note (one not tied to a passage). */
+    data class Diary(
+        val recordId: String?,
+        val date: String,
+        val draft: AssistantDraft? = null,
+        val note: Boolean = false,
+        override val tab: Tab = Tab.Journal,
+    ) : Route
     data object Notes : Route { override val tab = Tab.Journal }
 
     // Screens reachable from several tabs open on the tab they were opened from,

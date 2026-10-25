@@ -22,16 +22,21 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import org.foyue.lotus.ui.components.drawLeftRule
 
 /** The small markdown subset the answering services produce. */
 sealed interface Block {
     data class Heading(val text: String) : Block
+
+    /** A quoted passage (`> …`), usually scripture. */
+    data class Quote(val text: String) : Block
     data class Item(val marker: String, val text: String) : Block
     data class Para(val text: String) : Block
 }
 
 object AnswerFormat {
     private val heading = Regex("^#{1,4}\\s+(.*)$")
+    private val quote = Regex("^>\\s?(.*)$")
     private val numbered = Regex("^(\\d{1,2})[.、．)]\\s*(.+)$")
     private val bullet = Regex("^[-•*]\\s+(.+)$")
     private val chineseHeading = Regex("^([一二三四五六七八九十]+、.{1,16})$")
@@ -41,6 +46,7 @@ object AnswerFormat {
         when {
             line.isEmpty() -> null
             heading.matches(line) -> Block.Heading(heading.find(line)!!.groupValues[1].trim('*', ' '))
+            quote.matches(line) -> quote.find(line)!!.groupValues[1].trim().takeIf { it.isNotEmpty() }?.let { Block.Quote(it) }
             chineseHeading.matches(line) -> Block.Heading(line)
             numbered.matches(line) -> numbered.find(line)!!.groupValues.let { Block.Item(it[1] + ".", it[2]) }
             bullet.matches(line) -> Block.Item("•", bullet.find(line)!!.groupValues[1])
@@ -74,6 +80,11 @@ fun AnswerText(
                     Text(inline(b.text, citeColor, onCite), style = style)
                 }
                 is Block.Para -> Text(inline(b.text, citeColor, onCite), style = style)
+                is Block.Quote -> Text(
+                    inline(b.text, citeColor, onCite),
+                    style = style.copy(color = style.color.copy(alpha = 0.8f)),
+                    modifier = Modifier.drawLeftRule(citeColor.copy(alpha = 0.6f), 3.dp).padding(start = 12.dp),
+                )
             }
         }
     }

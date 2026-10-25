@@ -27,6 +27,24 @@ class AnswerFormatTest {
     }
 
     @Test
+    fun quotedPassagesAreSetApart() {
+        val text = """
+            依《印光大師文鈔》：
+            > 念佛之法，唯在至誠懇切[1]。
+            >
+            這是說要用心。
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                Block.Para("依《印光大師文鈔》："),
+                Block.Quote("念佛之法，唯在至誠懇切[1]。"),
+                Block.Para("這是說要用心。"),
+            ),
+            AnswerFormat.blocks(text),
+        )
+    }
+
+    @Test
     fun recognisesCitationGroups() {
         val marks = AnswerFormat.inline.findAll("甲[1]乙[2，3]丙[4][5]").mapNotNull { it.groups[2]?.value }.toList()
         assertEquals(listOf("1", "2，3", "4", "5"), marks)

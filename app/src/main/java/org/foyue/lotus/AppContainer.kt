@@ -76,9 +76,9 @@ class AppContainer(context: Context) {
         )
     }
 
-    /** 寶蓮, on the user's own model key until the project's proxy exists. */
-    val assistant: AssistantEngine by lazy {
-        val model = OpenAiCompatModel(
+    /** 寶蓮's model, on the user's own key until the project's proxy exists. */
+    val model: OpenAiCompatModel by lazy {
+        OpenAiCompatModel(
             http,
             endpoint = {
                 ModelEndpoint(
@@ -88,6 +88,9 @@ class AppContainer(context: Context) {
                 )
             },
         )
+    }
+
+    val assistant: AssistantEngine by lazy {
         AssistantEngine(
             dao = database.chat(),
             model = model,

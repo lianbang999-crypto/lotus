@@ -39,6 +39,7 @@ import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
+import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.chat.ChatHistoryScreen
 import org.foyue.lotus.feature.chat.ChatScreen
@@ -140,6 +141,14 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             onHistory = { nav.push(Route.ChatHistory(r.tab)) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
             onOpenDay = { nav.push(Route.JournalDay(it)) },
+            onEditDraft = { d ->
+                val date = d.preview.date ?: java.time.LocalDate.now().toString()
+                when (RecordType.of(d.preview.type.orEmpty())) {
+                    RecordType.Diary, RecordType.Note ->
+                        nav.push(Route.Diary(d.preview.id, date, d, note = d.preview.type == RecordType.Note.id, tab = r.tab))
+                    else -> nav.push(Route.JournalItem(d.preview.id, date, d, tab = r.tab))
+                }
+            },
         )
         is Route.ChatHistory -> ChatHistoryScreen(
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
@@ -156,9 +165,9 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             onGoToDay = { nav.replace(Route.JournalDay(it.toString())) },
             onSelectTab = nav::select,
         )
-        is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() })
+        is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft)
         is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
-        is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() })
+        is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
         Route.Notes -> NotesScreen(onOpen = nav::push, onBack = { nav.back() })
     }
 }

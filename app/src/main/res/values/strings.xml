@@ -115,6 +115,7 @@
     <string name="nianfo_lifetime">累計 %1$s 聲</string>
     <string name="nianfo_goal">目標 %1$s</string>
     <string name="nianfo_round">本串 %1$d / 108</string>
+    <string name="nianfo_round_complete">第 %1$d 串圓滿</string>
     <string name="nianfo_tap_hint">輕點念一聲</string>
     <string name="nianfo_undo">撤銷一聲</string>
     <string name="nianfo_add">補記</string>
@@ -149,6 +150,8 @@
     <string name="journal_legend_read">閱讀</string>
     <string name="journal_legend_reflected">已反省</string>
     <string name="journal_legend_diary">日記</string>
+    <string name="journal_view_options">顯示選項</string>
+    <string name="journal_show_daily">月曆顯示每天重複的項目</string>
     <string name="journal_cell_items">%1$d 項安排</string>
     <string name="journal_cell_recited">念佛 %1$d 聲</string>
     <string name="journal_stat_recited">念佛 %1$s 聲</string>
@@ -216,6 +219,7 @@
 
     <!-- Journal: diary and shared record fields -->
     <string name="diary_title">日記 · %1$s</string>
+    <string name="note_title">筆記 · %1$s</string>
     <string name="diary_heading">標題（可不填）</string>
     <string name="diary_hint">今天的見聞、心得、想記下的事…</string>
     <string name="diary_delete_title">刪除這篇日記？</string>
@@ -308,6 +312,8 @@
     <string name="tool_confirm">確認</string>
     <string name="tool_confirm_delete">確認刪除</string>
     <string name="tool_cancel">不要</string>
+    <string name="tool_edit">修改</string>
+    <string name="tool_similar">那天已有：%1$s。確認前請看看是否重複。</string>
     <string name="tool_working">正在處理…</string>
     <string name="tool_done">已完成</string>
     <string name="tool_done_create">已記下</string>
@@ -324,6 +330,7 @@
     <string name="agent_daan_hint">依大安法師講記與問答作答，句句附出處</string>
     <string name="chat_input_hint">請教一個修行或生活上的問題…</string>
     <string name="chat_send">送出</string>
+    <string name="chat_to_latest">回到最新</string>
     <string name="chat_stop">停止</string>
     <string name="chat_history">對話記錄</string>
     <string name="chat_new">新對話</string>
@@ -382,6 +389,15 @@
     <string name="settings_model_url">服務地址（可不填）</string>
     <string name="settings_model_save">保存模型設定</string>
     <string name="settings_key_saved_short">已保存</string>
+    <string name="settings_model_test">測試連線</string>
+    <string name="settings_model_url_invalid">地址要以 https:// 或 http:// 開頭，例如 https://api.siliconflow.cn/v1</string>
+    <string name="settings_model_testing">正在連線…</string>
+    <string name="settings_model_ok">連線成功，可用的對話模型 %1$d 個；目前的模型可以使用。</string>
+    <string name="settings_model_missing">連線成功，可用的對話模型 %1$d 個；但目前填的模型不在其中，請從列表中選一個。</string>
+    <string name="settings_model_pick">從列表中選擇模型</string>
+    <string name="settings_model_need_key">請先保存模型密鑰。</string>
+    <string name="settings_model_bad_key">密鑰未被接受，請檢查是否填錯或已作廢。</string>
+    <string name="settings_model_failed">連線失敗，請檢查服務地址。</string>
     <string name="settings_about">關於</string>
     <string name="settings_about_text">寶蓮 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

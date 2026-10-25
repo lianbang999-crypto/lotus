@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.DropdownMenu
@@ -49,10 +50,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +84,7 @@ import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ask.Quote
+import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -97,6 +101,7 @@ fun ChatScreen(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onOpenDay: (String) -> Unit = {},
+    onEditDraft: (AssistantDraft) -> Unit = {},
 ) {
     val vm = lotusViewModel(key = "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
         ChatViewModel(it, threadId, agent, quote)
@@ -126,6 +131,7 @@ fun ChatScreen(
                 list.scrollToItem(messages.lastIndex)
             }
         }
+        val scope = rememberCoroutineScope()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty()) {
                 EmptyChat(currentAgent, onSuggest = { draft = it })
@@ -147,8 +153,19 @@ fun ChatScreen(
                             onSettings = onSettings,
                             onRespond = vm::respond,
                             onOpenDay = onOpenDay,
+                            onEdit = { call -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } } },
                         )
                     }
+                }
+                // Reading back through a conversation: a way down to the newest without losing the place by accident.
+                val behind by remember { derivedStateOf { list.canScrollForward } }
+                if (behind) {
+                    SmallFloatingActionButton(
+                        onClick = { scope.launch { list.animateScrollToItem(messages.lastIndex) } },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = Lotus.colors.inkSoft,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    ) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.chat_to_latest)) }
                 }
             }
         }
@@ -280,6 +297,7 @@ private fun AnswerMessage(
     onSettings: () -> Unit,
     onRespond: (callId: String, accept: Boolean) -> Unit,
     onOpenDay: (String) -> Unit,
+    onEdit: (CallUi) -> Unit,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -298,7 +316,7 @@ private fun AnswerMessage(
             AnswerText(m.text, style, Lotus.colors.lotus, onCite)
         }
         m.calls.forEach { call ->
-            ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay)
+            ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
         }
 
         // In 寶蓮's tool rounds the sources belong to the final answer, not to every step.

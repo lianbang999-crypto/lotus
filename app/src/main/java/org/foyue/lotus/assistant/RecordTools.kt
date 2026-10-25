@@ -127,19 +127,20 @@ class RecordTools(
     override suspend fun propose(call: ToolCall): Preview {
         val a = Args(call.arguments)
         return when (call.name) {
-            CREATE -> created(a).let { (r, tags) -> preview(r, tags, Preview.Action.Create) }
+            CREATE -> created(a).let { (r, tags) -> preview(r, tags, Preview.Action.Create).copy(similar = similarTo(r)) }
             UPDATE -> {
                 val before = readable(a.required("id"))
                 val beforeTags = agenda.tags(before.id)
                 val (after, tags) = updated(before, a)
-                preview(after, tags ?: beforeTags, Preview.Action.Update).copy(before = preview(before, beforeTags, Preview.Action.Update))
+                preview(after, tags ?: beforeTags, Preview.Action.Update)
+                    .copy(id = before.id, before = preview(before, beforeTags, Preview.Action.Update))
             }
             DONE -> {
                 val (todo, day, done) = completion(a)
                 preview(todo, agenda.tags(todo.id), if (done) Preview.Action.MarkDone else Preview.Action.MarkUndone)
-                    .copy(date = day.toString())
+                    .copy(id = todo.id, date = day.toString())
             }
-            DELETE -> readable(a.required("id")).let { preview(it, agenda.tags(it.id), Preview.Action.Delete) }
+            DELETE -> readable(a.required("id")).let { preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id) }
             else -> throw ToolArgumentException("${call.name} 不需要確認")
         }
     }
@@ -318,6 +319,22 @@ class RecordTools(
         val day = a.date("date") ?: throw ToolArgumentException("需要 date")
         if (!todo.schedule.occursOn(day)) throw ToolArgumentException("這個待辦在 $day 沒有安排")
         return Triple(todo, day, a.bool("done") ?: true)
+    }
+
+    /**
+     * To-dos and events already on [r]'s day whose titles look like its title
+     * (one contains the other), as "title HH:MM". Private records count too: the
+     * user sees the card, not the model.
+     */
+    private suspend fun similarTo(r: Record): List<String> {
+        if (r.kind?.scheduled != true) return emptyList()
+        val day = LocalDate.parse(r.date)
+        val want = r.title.filterNot(Char::isWhitespace)
+        if (want.length < 2) return emptyList()
+        return agenda.occurrences(day, day).first().map { it.item }.filter { o ->
+            val have = o.title.filterNot(Char::isWhitespace)
+            have.length >= 2 && (have.contains(want) || want.contains(have))
+        }.map { o -> o.title + (o.time?.let { " " + clock(it) } ?: "") }
     }
 
     /** A record the assistant may see; anything else is reported as not found. */

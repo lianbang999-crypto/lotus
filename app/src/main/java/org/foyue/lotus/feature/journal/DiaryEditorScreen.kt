@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.TopBar
@@ -37,7 +38,16 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
 import java.time.LocalDate
 
-class DiaryEditorViewModel(private val c: AppContainer, private val recordId: String?, val day: LocalDate) : ViewModel() {
+class DiaryEditorViewModel(
+    private val c: AppContainer,
+    private val recordId: String?,
+    val day: LocalDate,
+    private val draft: AssistantDraft? = null,
+    note: Boolean = false,
+) : ViewModel() {
+    /** A diary entry, or a free reading note: the same editor serves both. */
+    val type: RecordType = if (note || draft?.preview?.type == RecordType.Note.id) RecordType.Note else RecordType.Diary
+
     private var original: Record? = null
 
     var loaded by mutableStateOf(recordId == null)
@@ -53,16 +63,17 @@ class DiaryEditorViewModel(private val c: AppContainer, private val recordId: St
     var suggestions by mutableStateOf<List<String>>(emptyList())
 
     /** Diaries start private: the assistant reads one only when the writer allows it. */
-    var aiReadable by mutableStateOf(!RecordType.Diary.privateByDefault)
+    var aiReadable by mutableStateOf(!type.privateByDefault)
 
     val isNew: Boolean get() = recordId == null
+    val fromAssistant: Boolean get() = draft != null
     val canSave: Boolean get() = loaded && !saving && body.isNotBlank()
 
     init {
         viewModelScope.launch { suggestions = c.agenda.popularTags() }
         if (recordId != null) {
             viewModelScope.launch {
-                val r = c.agenda.get(recordId)?.takeIf { it.kind == RecordType.Diary }
+                val r = c.agenda.get(recordId)?.takeIf { it.kind == type }
                 if (r == null) {
                     missing = true
                 } else {
@@ -72,15 +83,25 @@ class DiaryEditorViewModel(private val c: AppContainer, private val recordId: St
                     aiReadable = r.aiReadable
                     tags = c.agenda.tags(r.id)
                 }
+                draft?.let(::apply)
                 loaded = true
             }
+        } else {
+            draft?.let(::apply)
         }
+    }
+
+    private fun apply(d: AssistantDraft) {
+        title = d.preview.title
+        body = d.preview.body
+        tags = d.preview.tags
+        aiReadable = d.preview.aiReadable
     }
 
     fun save(onSaved: () -> Unit) {
         if (!canSave) return
         saving = true
-        val record = (original ?: c.agenda.create(RecordType.Diary, day)).copy(
+        val record = (original ?: c.agenda.create(type, draft?.preview?.date?.let(LocalDate::parse) ?: day)).copy(
             title = title.trim(),
             body = body.trim(),
             aiReadable = aiReadable,
@@ -89,6 +110,7 @@ class DiaryEditorViewModel(private val c: AppContainer, private val recordId: St
         viewModelScope.launch {
             try {
                 withContext(NonCancellable) { c.agenda.save(record, tagList) }
+                draft?.let { c.assistant.resolveEdited(it.threadId, it.callId, record, tagList) }
                 onSaved()
             } finally {
                 saving = false
@@ -106,12 +128,15 @@ class DiaryEditorViewModel(private val c: AppContainer, private val recordId: St
 }
 
 @Composable
-fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit) {
-    val vm = lotusViewModel(key = "diary-$recordId-$date") { DiaryEditorViewModel(it, recordId, LocalDate.parse(date)) }
+fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, note: Boolean = false) {
+    val vm = lotusViewModel(key = "diary-$recordId-$date-${draft?.callId}-$note") {
+        DiaryEditorViewModel(it, recordId, LocalDate.parse(date), draft, note)
+    }
     var confirmDelete by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(R.string.diary_title, shortDate(vm.day)), onBack = onDone) {
+        val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
+        TopBar(stringResource(heading, shortDate(vm.day)), onBack = onDone) {
             TextButton(onClick = { vm.save(onDone) }, enabled = vm.canSave) {
                 Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.lotus else Lotus.colors.inkFaint)
             }
@@ -142,7 +167,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit) {
                 TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it })
             }
             AiReadableRow(vm.aiReadable, onChange = { vm.aiReadable = it })
-            if (!vm.isNew) {
+            if (!vm.isNew && !vm.fromAssistant) {
                 OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.item_delete), color = Lotus.colors.fault)
                 }

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.Repeat
 
 /** What a confirmation card shows: the record as it will be, and as it was for a change. */
@@ -24,9 +25,34 @@ data class Preview(
     val aiReadable: Boolean = true,
     /** The record before an update. */
     val before: Preview? = null,
+    /** The record changed, marked or deleted; null for a new one. */
+    val id: String? = null,
+    /** Items already on that day that look the same, so the user can avoid a duplicate. */
+    val similar: List<String> = emptyList(),
 ) {
     enum class Action { Create, Update, Delete, MarkDone, MarkUndone }
+
+    /** The card once the user adjusted it in the editor and saved: it shows what was written. */
+    fun savedAs(r: Record, tags: List<String>) = copy(
+        type = r.type,
+        title = r.title,
+        body = r.body,
+        date = r.date,
+        time = r.time,
+        repeat = r.repeat,
+        remindBefore = r.remindBefore,
+        tags = tags,
+        aiReadable = r.aiReadable,
+        id = r.id,
+        similar = emptyList(),
+    )
 }
+
+/**
+ * A card the user chose to adjust in the editor before saving. Saving there
+ * answers the card; leaving the editor keeps it open.
+ */
+data class AssistantDraft(val threadId: String, val callId: String, val preview: Preview)
 
 /** A tool call as kept with the answer that made it, with its card when it needs the user's yes. */
 @Serializable

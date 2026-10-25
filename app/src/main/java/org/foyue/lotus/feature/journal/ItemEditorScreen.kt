@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -74,7 +75,12 @@ import java.time.ZoneOffset
 /** Reminder choices, in minutes before the occurrence. */
 private val REMIND_OPTIONS = listOf(0, 5, 15, 30, 60, 1440)
 
-class ItemEditorViewModel(private val c: AppContainer, private val itemId: String?, val day: LocalDate) : ViewModel() {
+class ItemEditorViewModel(
+    private val c: AppContainer,
+    private val itemId: String?,
+    val day: LocalDate,
+    private val draft: AssistantDraft? = null,
+) : ViewModel() {
     private var original: Record? = null
 
     var loaded by mutableStateOf(itemId == null)
@@ -95,6 +101,9 @@ class ItemEditorViewModel(private val c: AppContainer, private val itemId: Strin
     var suggestions by mutableStateOf<List<String>>(emptyList())
 
     val isNew: Boolean get() = itemId == null
+
+    /** Opened from one of 寶蓮's cards: saving answers that card. */
+    val fromAssistant: Boolean get() = draft != null
     val repeats: Boolean get() = original?.repeat?.let { it != Repeat.None } == true
     val canSave: Boolean get() = loaded && !saving && title.isNotBlank()
 
@@ -116,9 +125,25 @@ class ItemEditorViewModel(private val c: AppContainer, private val itemId: Strin
                     repeat = item.repeat
                     remindBefore = item.remindBefore
                 }
+                draft?.let(::apply)
                 loaded = true
             }
+        } else {
+            draft?.let(::apply)
         }
+    }
+
+    /** What 寶蓮 proposed, for the user to adjust. */
+    private fun apply(d: AssistantDraft) {
+        val p = d.preview
+        RecordType.of(p.type.orEmpty())?.takeIf { it.scheduled }?.let { kind = it }
+        title = p.title
+        note = p.body
+        p.date?.let { date = LocalDate.parse(it) }
+        time = p.time
+        repeat = p.repeat
+        remindBefore = p.remindBefore
+        tags = p.tags
     }
 
     fun pickTime(minutes: Int?) {
@@ -146,6 +171,7 @@ class ItemEditorViewModel(private val c: AppContainer, private val itemId: Strin
         viewModelScope.launch {
             try {
                 withContext(NonCancellable) { c.agenda.save(item, tagList) }
+                draft?.let { c.assistant.resolveEdited(it.threadId, it.callId, item, tagList) }
                 onSaved()
             } finally {
                 saving = false
@@ -167,8 +193,8 @@ class ItemEditorViewModel(private val c: AppContainer, private val itemId: Strin
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit) {
-    val vm = lotusViewModel(key = "item-$itemId-$date") { ItemEditorViewModel(it, itemId, LocalDate.parse(date)) }
+fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null) {
+    val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -264,7 +290,7 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit) {
             Field(stringResource(R.string.record_tags)) {
                 TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it })
             }
-            if (!vm.isNew) {
+            if (!vm.isNew && !vm.fromAssistant) {
                 OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.item_delete), color = Lotus.colors.fault)
                 }

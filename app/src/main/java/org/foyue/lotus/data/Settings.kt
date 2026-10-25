@@ -12,13 +12,27 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 enum class ReadingMode { Original, Paired, Translation }
 
 /** How scripture is lettered on screen. [Source] shows each text in the script it was published in. */
-enum class ScriptMode { Source, Traditional, Simplified }
+enum class ScriptMode {
+    Source,
+    Traditional,
+    Simplified;
+
+    companion object {
+        /** Until the user chooses: traditional for Taiwan, Hong Kong and Macau, simplified for other Chinese. */
+        fun defaultFor(locale: Locale): ScriptMode = when {
+            locale.language != "zh" -> Source
+            locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO") -> Traditional
+            else -> Simplified
+        }
+    }
+}
 
 data class ReaderSettings(
     val fontSize: Int = 19,
@@ -47,12 +61,15 @@ class Settings(context: Context) {
     private val store = context.applicationContext.settingsStore
 
     val script: Flow<ScriptMode> = store.data
-        .map { p -> p[SCRIPT]?.let { runCatching { ScriptMode.valueOf(it) }.getOrNull() } ?: ScriptMode.Source }
+        .map { p -> p[SCRIPT]?.let { runCatching { ScriptMode.valueOf(it) }.getOrNull() } ?: ScriptMode.defaultFor(Locale.getDefault()) }
         .distinctUntilChanged()
 
     /** Where 寶蓮's model lives. Blank means the default (SiliconFlow and its default model). */
     val assistantBaseUrl: Flow<String> = store.data.map { it[ASSISTANT_URL].orEmpty() }.distinctUntilChanged()
     val assistantModel: Flow<String> = store.data.map { it[ASSISTANT_MODEL].orEmpty() }.distinctUntilChanged()
+
+    /** Whether the month view shows items that repeat every day (morning practice and the like). */
+    val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
     /** Whether the reflection page also keeps a traditional list of good deeds and faults. */
     val keepDeeds: Flow<Boolean> = store.data.map { it[DEEDS] ?: false }.distinctUntilChanged()
@@ -86,6 +103,7 @@ class Settings(context: Context) {
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
     suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
     suspend fun setKeepDeeds(on: Boolean) = store.edit { it[DEEDS] = on }
+    suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
     suspend fun setAssistantBaseUrl(url: String) = store.edit { it[ASSISTANT_URL] = url.trim() }
     suspend fun setAssistantModel(model: String) = store.edit { it[ASSISTANT_MODEL] = model.trim() }
 
@@ -99,6 +117,7 @@ class Settings(context: Context) {
         val HAPTICS = booleanPreferencesKey("counter.haptics")
         val SCRIPT = stringPreferencesKey("display.script")
         val DEEDS = booleanPreferencesKey("journal.deeds")
+        val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
     }

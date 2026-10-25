@@ -13,12 +13,17 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.withContext
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.LenientJson
+import org.foyue.lotus.ask.failureFor
+import java.io.IOException
 import org.foyue.lotus.ask.readSse
 import org.foyue.lotus.ask.str
 import org.foyue.lotus.ask.streamingCall
@@ -88,7 +93,7 @@ class OpenAiCompatModel(
             }
         }
         val request = Request.Builder()
-            .url(e.baseUrl.trimEnd('/') + "/chat/completions")
+            .url(endpointUrl(e.baseUrl, "/chat/completions"))
             .post(body.toString().toRequestBody(JSON))
             .header("Authorization", "Bearer $key")
             .header("Accept", "text/event-stream")
@@ -131,6 +136,30 @@ class OpenAiCompatModel(
         }.collect { emit(it) }
     }
 
+    /**
+     * The chat models the endpoint offers, to check a key and pick a model.
+     * SiliconFlow narrows the list with `sub_type=chat`; other services ignore it.
+     */
+    suspend fun listModels(): List<String> = withContext(io) {
+        val e = endpoint()
+        val key = e.key?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
+        val request = Request.Builder()
+            .url(endpointUrl(e.baseUrl, "/models?type=text&sub_type=chat"))
+            .header("Authorization", "Bearer $key")
+            .build()
+        val response = try {
+            http.newCall(request).execute()
+        } catch (ex: IOException) {
+            throw AskFailure(AskFailure.Kind.Network, ex.message, ex)
+        }
+        response.use {
+            if (!it.isSuccessful) throw failureFor(it)
+            val o = runCatching { LenientJson.parseToJsonElement(it.body.string()) as JsonObject }.getOrNull()
+                ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed model list")
+            (o["data"] as? JsonArray).orEmpty().mapNotNull { m -> (m as? JsonObject)?.get("id").str().takeIf { id -> id.isNotEmpty() } }.sorted()
+        }
+    }
+
     private class PartialCall {
         var id = ""
         var name = ""
@@ -139,6 +168,15 @@ class OpenAiCompatModel(
 
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
+
+        /** True for an address the client can call: http(s) with a host. */
+        fun isValidBaseUrl(url: String): Boolean =
+            url.trim().let { (it.startsWith("https://") || it.startsWith("http://")) && it.toHttpUrlOrNull() != null }
+
+        /** A mistyped address is the user's to fix, not a crash. */
+        private fun endpointUrl(base: String, path: String): HttpUrl =
+            (base.trim().trimEnd('/') + path).takeIf { isValidBaseUrl(base) }?.toHttpUrlOrNull()
+                ?: throw AskFailure(AskFailure.Kind.Protocol, "服務地址無效")
         const val SILICONFLOW = "https://api.siliconflow.cn/v1"
         const val DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3"
 

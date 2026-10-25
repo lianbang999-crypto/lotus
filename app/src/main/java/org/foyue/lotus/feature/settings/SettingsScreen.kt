@@ -5,6 +5,7 @@ import android.os.Build
 import android.provider.Settings as SystemSettings
 import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,13 +39,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.data.ScriptMode
@@ -72,6 +78,34 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun removeModelKey() {
         viewModelScope.launch { c.secrets.remove(SecretStore.MODEL_KEY) }
+    }
+
+    sealed interface Check {
+        data object Idle : Check
+        data object Running : Check
+
+        /** [current] is false when the chosen model is not among those offered. */
+        data class Ok(val models: List<String>, val current: Boolean) : Check
+        data class Failed(val kind: AskFailure.Kind, val words: String?) : Check
+    }
+
+    private val _check = MutableStateFlow<Check>(Check.Idle)
+    val check: StateFlow<Check> = _check.asStateFlow()
+
+    /** Asks the service for its models: proves the key and address work, and offers a list to pick from. */
+    fun testConnection() {
+        _check.value = Check.Running
+        viewModelScope.launch {
+            _check.value = try {
+                val models = c.model.listModels()
+                val chosen = model.value.ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                Check.Ok(models, chosen in models)
+            } catch (e: AskFailure) {
+                Check.Failed(e.kind, e.message)
+            } catch (e: Exception) {
+                Check.Failed(AskFailure.Kind.Protocol, null)
+            }
+        }
     }
 
     fun saveEndpoint(model: String, baseUrl: String, done: () -> Unit) {
@@ -273,20 +307,63 @@ private fun EndpointEditor(vm: SettingsViewModel) {
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+    val urlValid = urlInput.isBlank() || OpenAiCompatModel.isValidBaseUrl(urlInput)
     OutlinedTextField(
         value = urlInput,
         onValueChange = { urlInput = it; saved = false },
         label = { Text(stringResource(R.string.settings_model_url)) },
         placeholder = { Text(OpenAiCompatModel.SILICONFLOW) },
+        isError = !urlValid,
+        supportingText = if (urlValid) null else ({ Text(stringResource(R.string.settings_model_url_invalid)) }),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         modifier = Modifier.fillMaxWidth(),
     )
+    val check by vm.check.collectAsStateWithLifecycle()
+    var picking by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton(
             onClick = { vm.saveEndpoint(modelInput, urlInput) { saved = true } },
-            enabled = modelInput.trim() != model || urlInput.trim() != baseUrl,
+            enabled = urlValid && (modelInput.trim() != model || urlInput.trim() != baseUrl),
         ) { Text(stringResource(R.string.settings_model_save)) }
+        TextButton(onClick = vm::testConnection, enabled = check != SettingsViewModel.Check.Running) {
+            Text(stringResource(R.string.settings_model_test), color = Lotus.colors.lotus)
+        }
         if (saved) Text(stringResource(R.string.settings_key_saved_short), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
+    }
+    when (val c = check) {
+        SettingsViewModel.Check.Idle -> Unit
+        SettingsViewModel.Check.Running -> Text(stringResource(R.string.settings_model_testing), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        is SettingsViewModel.Check.Failed -> Text(
+            stringResource(
+                when (c.kind) {
+                    AskFailure.Kind.NeedsKey -> R.string.settings_model_need_key
+                    AskFailure.Kind.Unauthorized -> R.string.settings_model_bad_key
+                    AskFailure.Kind.Network -> R.string.chat_err_network
+                    else -> R.string.settings_model_failed
+                },
+            ) + (c.words?.let { "（$it）" } ?: ""),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.fault,
+        )
+        is SettingsViewModel.Check.Ok -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(if (c.current) R.string.settings_model_ok else R.string.settings_model_missing, c.models.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (c.current) Lotus.colors.good else Lotus.colors.fault,
+            )
+            Box {
+                TextButton(onClick = { picking = true }) { Text(stringResource(R.string.settings_model_pick), color = Lotus.colors.lotus) }
+                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                    c.models.forEach { id ->
+                        DropdownMenuItem(text = { Text(id, style = MaterialTheme.typography.bodyMedium) }, onClick = {
+                            modelInput = id
+                            saved = false
+                            picking = false
+                        })
+                    }
+                }
+            }
+        }
     }
 }

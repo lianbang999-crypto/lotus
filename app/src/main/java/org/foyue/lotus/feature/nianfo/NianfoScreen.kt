@@ -174,7 +174,7 @@ fun NianfoScreen() {
         ) {
             val diameter = min(maxWidth.value, maxHeight.value).dp * 0.82f
             Box(Modifier.width(diameter).aspectRatio(1f).scale(pulse.value), contentAlignment = Alignment.Center) {
-                GoalRing(today = shown, goal = settings.dailyGoal, round = shown % MALA)
+                GoalRing(today = shown, goal = settings.dailyGoal, round = if (shown > 0 && shown % MALA == 0) MALA else shown % MALA)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.nianfo_today), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
                     Text(
@@ -185,7 +185,9 @@ fun NianfoScreen() {
                     )
                     Text(settings.phrase, fontFamily = ReadingFont, fontSize = 20.sp, color = Lotus.colors.lotus)
                     Text(
-                        stringResource(R.string.nianfo_round, shown % MALA),
+                        // A full string of beads is a completion, not a fresh zero.
+                        if (shown > 0 && shown % MALA == 0) stringResource(R.string.nianfo_round_complete, shown / MALA)
+                        else stringResource(R.string.nianfo_round, shown % MALA),
                         style = MaterialTheme.typography.bodySmall,
                         color = Lotus.colors.inkFaint,
                     )

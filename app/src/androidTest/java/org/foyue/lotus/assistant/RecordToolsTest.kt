@@ -86,6 +86,16 @@ class RecordToolsTest {
     }
 
     @Test
+    fun aLikelyDuplicateIsPointedOutOnTheCard() = runTest {
+        val (tools, _) = setup()
+        tools.execute(call(RecordTools.CREATE, """{"type":"event","title":"陪媽媽看醫生","date":"2026-10-27","time":"15:00"}"""))
+        val again = tools.propose(call(RecordTools.CREATE, """{"type":"event","title":"看醫生","date":"2026-10-27","time":"15:30"}"""))
+        assertEquals(listOf("陪媽媽看醫生 15:00"), again.similar)
+        val otherDay = tools.propose(call(RecordTools.CREATE, """{"type":"event","title":"看醫生","date":"2026-10-28"}"""))
+        assertTrue(otherDay.similar.isEmpty())
+    }
+
+    @Test
     fun aReminderNeedsATime() = runTest {
         val (tools, _) = setup()
         try {
@@ -137,6 +147,7 @@ class RecordToolsTest {
         assertNull(p.time)
         assertEquals(Repeat.Weekly, p.repeat)
         assertEquals(19 * 60 + 30, p.before!!.time)
+        assertEquals(id, p.id)
         tools.execute(move)
         assertEquals("2026-11-01", agenda.get(id)!!.date)
 

@@ -26,6 +26,10 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,11 +68,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.core.today
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
@@ -119,6 +128,12 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setDone(o: Occurrence, done: Boolean) = c.agenda.setDone(o, done)
+
+    val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setShowDaily(on: Boolean) {
+        viewModelScope.launch { c.settings.setMonthShowsDaily(on) }
+    }
 }
 
 @Composable
@@ -128,6 +143,8 @@ fun JournalScreen(onOpen: (Route) -> Unit) {
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     val summaries by vm.summaries.collectAsStateWithLifecycle()
+    val showDaily by vm.showDaily.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -152,6 +169,18 @@ fun JournalScreen(onOpen: (Route) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ModeSwitch(mode, vm::setMode)
             Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Outlined.FilterList, stringResource(R.string.journal_view_options), tint = Lotus.colors.inkSoft)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.journal_show_daily)) },
+                        leadingIcon = { Checkbox(checked = showDaily, onCheckedChange = null) },
+                        onClick = { vm.setShowDaily(!showDaily); menu = false },
+                    )
+                }
+            }
             IconButton(onClick = { onOpen(Route.Notes) }) {
                 Icon(Icons.Outlined.EditNote, stringResource(R.string.notes_title), tint = Lotus.colors.inkSoft)
             }
@@ -174,7 +203,8 @@ fun JournalScreen(onOpen: (Route) -> Unit) {
                 month = YearMonth.from(anchor),
                 weekStart = vm.weekStart,
                 today = today,
-                summaries = summaries,
+                // Daily routines fill every cell; the week and day views still show them.
+                summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
                 onDay = { onOpen(Route.JournalDay(it.toString())) },
                 modifier = Modifier.weight(1f).then(swipe),
             )
@@ -306,19 +336,21 @@ private fun DayCell(day: LocalDate, inMonth: Boolean, isToday: Boolean, summary:
         }
         Spacer(Modifier.weight(1f))
         if (summary != null) {
+            // Marks and the count on separate lines, so a large font never cuts the number.
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (summary.read + summary.notes > 0) Dot(Lotus.colors.gold)
                 if (summary.diaries > 0) Dot(Lotus.colors.transInk)
                 if (summary.reflected) Dot(Lotus.colors.good)
-                if (summary.recited > 0) {
-                    Text(
-                        compactCount(summary.recited, stringResource(R.string.ten_thousand)),
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        color = Lotus.colors.lotus,
-                        maxLines = 1,
-                    )
-                }
+            }
+            if (summary.recited > 0) {
+                Text(
+                    compactCount(summary.recited, stringResource(R.string.ten_thousand)),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    color = Lotus.colors.lotus,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

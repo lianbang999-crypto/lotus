@@ -17,6 +17,7 @@ import org.foyue.lotus.data.ChatDao
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.ChatThread
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.data.Record
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,6 +97,29 @@ class AssistantEngineTest {
         e.respond(thread, "w1", accept = true)
         advanceUntilIdle()
         assertEquals(listOf("w1"), tools.executed)
+    }
+
+    @Test
+    fun savingAnAdjustedCardInTheEditorAnswersIt() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("好，改成四點了"))
+        e.send(thread, "明天三點看醫生")
+        advanceUntilIdle()
+        // The user moved it to 16:00 in the editor and saved there.
+        val saved = Record(id = "r9", type = "event", title = "看醫生", date = "2026-10-26", time = 16 * 60, remindBefore = 30, createdAt = 1, updatedAt = 1)
+        e.resolveEdited(thread, "w1", saved, listOf("家人"))
+        advanceUntilIdle()
+
+        // The tool itself never ran: the editor already wrote the record.
+        assertTrue(tools.executed.isEmpty())
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        assertTrue(model.seen[1].any { it is LlmMessage.Tool && it.result.contains("16:00") && it.result.contains("r9") })
+        // The card now shows what was saved, while the model's record of its own call is unchanged.
+        val card = dao.rows.flatMap { it.calls() }.single()
+        assertEquals(16 * 60, card.preview!!.time)
+        assertEquals(30, card.preview!!.remindBefore)
+        assertEquals(listOf("家人"), card.preview!!.tags)
+        assertEquals(write("w1"), card.call)
+        assertEquals("好，改成四點了", dao.rows.last().text)
     }
 
     @Test

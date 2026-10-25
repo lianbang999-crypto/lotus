@@ -107,6 +107,34 @@ class OpenAiCompatModelTest {
     }
 
     @Test
+    fun aMistypedAddressIsAnErrorNotACrash() = runBlocking {
+        val bad = OpenAiCompatModel(http, endpoint = { ModelEndpoint("次長陳：localhost", "m", "sk") }, io = Dispatchers.IO)
+        try {
+            bad.listModels()
+            fail("expected a failure")
+        } catch (e: AskFailure) {
+            assertEquals(AskFailure.Kind.Protocol, e.kind)
+        }
+        try {
+            bad.chat(listOf(LlmMessage.User("hi")), emptyList()).toList()
+            fail("expected a failure")
+        } catch (e: AskFailure) {
+            assertEquals(AskFailure.Kind.Protocol, e.kind)
+        }
+        assertEquals(false, OpenAiCompatModel.isValidBaseUrl("api.siliconflow.cn/v1"))
+        assertEquals(true, OpenAiCompatModel.isValidBaseUrl("https://api.siliconflow.cn/v1"))
+    }
+
+    @Test
+    fun listsTheChatModels() = runBlocking {
+        server.enqueue(MockResponse.Builder().body("""{"data":[{"id":"Qwen/Qwen3-32B"},{"id":"Pro/zai-org/GLM-5.1"}]}""").build())
+        assertEquals(listOf("Pro/zai-org/GLM-5.1", "Qwen/Qwen3-32B"), model().listModels())
+        val request = server.takeRequest()
+        assertEquals("/v1/models", request.url.encodedPath)
+        assertEquals("chat", request.url.queryParameter("sub_type"))
+    }
+
+    @Test
     fun noKeyFailsBeforeAnyRequest() = runBlocking {
         try {
             model(key = " ").chat(listOf(LlmMessage.User("hi")), emptyList()).toList()

@@ -53,8 +53,8 @@ import java.time.LocalDate
 
 /** A tool 寶蓮 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
 @Composable
-fun ToolCard(call: CallUi, onRespond: (accept: Boolean) -> Unit, onOpenDay: (String) -> Unit) {
-    if (call.preview == null) ReadingLine(call) else ChangeCard(call, call.preview, onRespond, onOpenDay)
+fun ToolCard(call: CallUi, onRespond: (accept: Boolean) -> Unit, onOpenDay: (String) -> Unit, onEdit: () -> Unit) {
+    if (call.preview == null) ReadingLine(call) else ChangeCard(call, call.preview, onRespond, onOpenDay, onEdit)
 }
 
 @Composable
@@ -96,7 +96,7 @@ private fun StateMark(state: CallState) {
 }
 
 @Composable
-private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, onOpenDay: (String) -> Unit) {
+private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, onOpenDay: (String) -> Unit, onEdit: () -> Unit) {
     val (icon, verb) = when (p.action) {
         Preview.Action.Create -> Icons.Outlined.EditNote to R.string.tool_create
         Preview.Action.Update -> Icons.Outlined.Edit to R.string.tool_update
@@ -141,6 +141,13 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
         if (p.action == Preview.Action.Delete && p.repeat != Repeat.None) {
             Text(stringResource(R.string.tool_delete_repeating), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
         }
+        if (p.similar.isNotEmpty() && call.state == CallState.Pending) {
+            Text(
+                stringResource(R.string.tool_similar, p.similar.joinToString("、")),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.fault,
+            )
+        }
         if (p.action == Preview.Action.Create && !p.aiReadable) {
             Text(stringResource(R.string.tool_private), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
         }
@@ -152,7 +159,11 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                     onClick = { onRespond(true) },
                     colors = ButtonDefaults.buttonColors(containerColor = accent),
                 ) { Text(stringResource(if (danger) R.string.tool_confirm_delete else R.string.tool_confirm)) }
-                OutlinedButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel)) }
+                // Adjusting happens in the real editor, so a time or tag can be changed before anything is written.
+                if (p.action == Preview.Action.Create || p.action == Preview.Action.Update) {
+                    OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.tool_edit)) }
+                }
+                TextButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
             }
             CallState.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
