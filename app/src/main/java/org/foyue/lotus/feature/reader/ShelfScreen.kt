@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +50,6 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.corpus.BookInfo
-import org.foyue.lotus.corpus.CollectionInfo
 import org.foyue.lotus.corpus.Shelf
 import org.foyue.lotus.ui.components.Loading
 import org.foyue.lotus.ui.components.Message
@@ -130,7 +127,7 @@ private fun ShelfContent(shelf: Shelf, recent: List<RecentArticle>, onOpen: (Rou
             val open = collection.id in expanded.value || collection.books.size <= COLLAPSE_OVER
             val visible = if (open) collection.books else collection.books.take(COLLAPSED_BOOKS)
             items(visible, key = { "b-" + it.id }) { book ->
-                BookRow(book, spine = collection.spineColor(), onClick = { onOpen(Route.Book(book.id)) })
+                BookRow(book, onClick = { onOpen(Route.Book(book.id)) })
             }
             if (collection.books.size > COLLAPSE_OVER) {
                 item(key = "more-" + collection.id) {
@@ -150,13 +147,6 @@ private fun ShelfContent(shelf: Shelf, recent: List<RecentArticle>, onOpen: (Rou
             }
         }
     }
-}
-
-@Composable
-private fun CollectionInfo.spineColor(): Color = when (id) {
-    "wenchao" -> Lotus.colors.accent
-    "jing" -> Lotus.colors.gold
-    else -> Lotus.colors.good
 }
 
 @Composable
@@ -198,7 +188,7 @@ private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BookRow(book: BookInfo, spine: Color, onClick: () -> Unit) {
+private fun BookRow(book: BookInfo, onClick: () -> Unit) {
     val script = LocalScript.current
     Row(
         Modifier
@@ -207,14 +197,6 @@ private fun BookRow(book: BookInfo, spine: Color, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .width(6.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(spine.copy(alpha = 0.75f)),
-        )
-        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(script(book.title), style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = listOf(script(book.subtitle), stringResource(R.string.shelf_articles, book.articleCount)).filter { it.isNotBlank() }

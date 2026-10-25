@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.text.NumberFormat
+import kotlin.math.min
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -84,8 +86,6 @@ import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
-import java.text.NumberFormat
-import kotlin.math.min
 
 class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<CounterSettings> =
@@ -241,17 +241,16 @@ private fun GoalRing(today: Int, goal: Int, round: Int) {
     val goalProgress by animateFloatAsState(if (goal > 0) (today.toFloat() / goal).coerceAtMost(1f) else 0f, label = "goal")
     val roundProgress = round / MALA.toFloat()
     val track = Lotus.colors.hairline
-    val lotus = Lotus.colors.accent
-    val gold = Lotus.colors.gold
-    val inner = Lotus.colors.accentSoft
+    val ink = Lotus.colors.accent
+    val mala = Lotus.colors.inkFaint
+    // The day's goal as the outer ring; the current mala of 108 as a fine line inside it.
     Canvas(Modifier.fillMaxSize()) {
         val outer = 10.dp.toPx()
-        val beads = 4.dp.toPx()
-        drawCircle(inner.copy(alpha = 0.45f), radius = size.minDimension / 2 - outer * 2)
+        val beads = 3.dp.toPx()
         drawArc(track, -90f, 360f, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
-        drawArc(lotus, -90f, 360f * goalProgress, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
+        drawArc(ink, -90f, 360f * goalProgress, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
         val inset = outer * 2.2f
-        drawArc(gold.copy(alpha = 0.85f), -90f, 360f * roundProgress, false, style = Stroke(beads, cap = StrokeCap.Round), topLeft = Offset(inset, inset), size = Size(size.width - inset * 2, size.height - inset * 2))
+        drawArc(mala.copy(alpha = 0.7f), -90f, 360f * roundProgress, false, style = Stroke(beads, cap = StrokeCap.Round), topLeft = Offset(inset, inset), size = Size(size.width - inset * 2, size.height - inset * 2))
     }
 }
 
