@@ -265,7 +265,8 @@ private fun VirtueRow(v: Virtue, state: VirtueState?, onMark: (VirtueState) -> U
     }
 }
 
-private fun Virtue.labels(): Pair<Int, Int> = when (this) {
+/** A deed's name and its short gloss. */
+internal fun Virtue.labels(): Pair<Int, Int> = when (this) {
     Virtue.NoKilling -> R.string.virtue_no_killing to R.string.virtue_no_killing_hint
     Virtue.NoStealing -> R.string.virtue_no_stealing to R.string.virtue_no_stealing_hint
     Virtue.NoSexualMisconduct -> R.string.virtue_no_sexual to R.string.virtue_no_sexual_hint

@@ -64,6 +64,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -101,6 +102,10 @@ import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.components.AnswerEnd
+import org.foyue.lotus.ui.components.LotusAvatar
+import org.foyue.lotus.ui.components.LotusMood
+import org.foyue.lotus.ui.components.rememberLotusMood
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
@@ -132,6 +137,16 @@ fun ChatScreen(
     val streaming = messages.any { it.status == MessageStatus.Streaming }
     val defaultQuestion = stringResource(R.string.chat_quote_default_question)
     val calls = messages.flatMap { it.calls }
+    val pendingCalls = calls.count { it.state == CallState.Pending }
+    val lastAnswer by rememberUpdatedState(messages.lastOrNull { !it.fromUser })
+    val mood = rememberLotusMood(pendingCalls, working = streaming || calls.any { it.state == CallState.Running }) {
+        when (lastAnswer?.status) {
+            MessageStatus.Done -> AnswerEnd.Done
+            MessageStatus.Failed -> AnswerEnd.Failed
+            MessageStatus.Stopped -> AnswerEnd.Stopped
+            else -> null
+        }
+    }
     val voice = rememberVoiceInput { spoken -> draft = if (draft.isBlank()) spoken else draft + spoken }
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
 
@@ -143,7 +158,8 @@ fun ChatScreen(
                 onSwitch = vm::chooseAgent,
                 onBack = onBack,
                 onHistory = onHistory,
-                pending = calls.count { it.state == CallState.Pending },
+                pending = pendingCalls,
+                mood = mood,
                 onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
             )
 
@@ -239,6 +255,7 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onHistory: () -> Unit,
     pending: Int,
+    mood: LotusMood,
     onAvatar: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -249,14 +266,13 @@ private fun ChatTopBar(
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
             Box {
-                Image(
-                    painterResource(R.drawable.lotus_child),
-                    contentDescription = null,
+                LotusAvatar(
+                    mood = mood,
+                    disc = true,
                     modifier = Modifier
                         .size(48.dp)
                         .shadow(3.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .then(
                             if (onAvatar != null) Modifier.clickable(onClick = onAvatar).semantics { contentDescription = panelLabel } else Modifier,
                         ),
@@ -334,7 +350,7 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(painterResource(R.drawable.lotus_child), null, Modifier.size(96.dp))
+        LotusAvatar(LotusMood.Idle, Modifier.size(96.dp))
         Spacer(Modifier.size(12.dp))
         Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)

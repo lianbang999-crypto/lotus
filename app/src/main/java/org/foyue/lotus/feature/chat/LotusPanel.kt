@@ -50,11 +50,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.clock
+import org.foyue.lotus.feature.journal.labels
 import org.foyue.lotus.feature.journal.shortDate
 import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
 
 private enum class PanelTab { Pending, Upcoming, Recent }
@@ -77,6 +81,7 @@ fun LotusPanel(
     val pending = calls.filter { it.state == CallState.Pending }
     val done = calls.filter { it.state == CallState.Done && it.preview != null }.reversed()
     var tab by rememberSaveable { mutableStateOf(if (pending.isNotEmpty()) PanelTab.Pending else PanelTab.Upcoming) }
+    var rules by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -85,11 +90,7 @@ fun LotusPanel(
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painterResource(R.drawable.lotus_child),
-                    null,
-                    Modifier.size(84.dp).clip(CircleShape).background(Lotus.colors.lotusSoft),
-                )
+                LotusAvatar(if (pending.isEmpty()) LotusMood.Idle else LotusMood.Waiting, Modifier.size(84.dp), disc = true)
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.agent_lotus), style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -160,12 +161,13 @@ fun LotusPanel(
                     Tile(
                         icon = { Icon(LotusIcons.Lotus, null, tint = Lotus.colors.lotus, modifier = Modifier.size(20.dp)) },
                         title = stringResource(R.string.panel_rules_title),
-                        text = stringResource(R.string.panel_rules),
+                        text = stringResource(if (rules) R.string.panel_rules_hide else R.string.panel_rules),
                         ground = Lotus.colors.quiet,
-                        onClick = null,
+                        onClick = { rules = !rules },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
+                if (rules) Rules()
             }
         }
     }
@@ -222,6 +224,39 @@ private fun Tile(icon: @Composable () -> Unit, title: String, text: String, grou
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(text, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
     }
+}
+
+/** 蓮寶's rules: the ten wholesome deeds, each with what keeping it means here. */
+@Composable
+private fun Rules() {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Text(
+            stringResource(R.string.panel_rules_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Lotus.colors.inkSoft,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Virtue.entries.forEach { v ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                Text(stringResource(v.labels().first), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(v.rule()), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+            }
+            Hairline()
+        }
+    }
+}
+
+private fun Virtue.rule(): Int = when (this) {
+    Virtue.NoKilling -> R.string.rule_no_killing
+    Virtue.NoStealing -> R.string.rule_no_stealing
+    Virtue.NoSexualMisconduct -> R.string.rule_no_sexual
+    Virtue.NoLying -> R.string.rule_no_lying
+    Virtue.NoDivisiveSpeech -> R.string.rule_no_divisive
+    Virtue.NoHarshSpeech -> R.string.rule_no_harsh
+    Virtue.NoIdleTalk -> R.string.rule_no_idle
+    Virtue.NoGreed -> R.string.rule_no_greed
+    Virtue.NoAnger -> R.string.rule_no_anger
+    Virtue.NoWrongView -> R.string.rule_no_wrong_view
 }
 
 @Composable

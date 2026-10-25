@@ -1,11 +1,5 @@
 package org.foyue.lotus.feature.home
 
-import android.provider.Settings as SystemSettings
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,11 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +62,8 @@ import org.foyue.lotus.ui.components.BeadsIcon
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
+import org.foyue.lotus.ui.components.LotusAvatar
+import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 import java.text.NumberFormat
@@ -125,7 +118,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Companion(Modifier.size(150.dp))
+            LotusAvatar(LotusMood.Idle, Modifier.size(150.dp))
             Spacer(Modifier.height(12.dp))
             Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
@@ -185,24 +178,6 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
         }
     }
-}
-
-/** The lotus child, breathing gently unless the system asks for reduced motion. */
-@Composable
-private fun Companion(modifier: Modifier) {
-    val context = LocalContext.current
-    val still = remember {
-        SystemSettings.Global.getFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
-    val scale = if (still) 1f else {
-        val t = rememberInfiniteTransition(label = "breath")
-        t.animateFloat(1f, 1.035f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "breath").value
-    }
-    Image(
-        painterResource(R.drawable.lotus_child),
-        contentDescription = null,
-        modifier = modifier.scale(scale),
-    )
 }
 
 @Composable

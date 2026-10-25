@@ -241,7 +241,24 @@
     <string name="about_me_hint">例如：早上六點做早課</string>
     <string name="about_me_from_lotus">蓮寶記下，你確認過</string>
     <string name="tool_type_memory">「關於我」</string>
-    <string name="panel_rules">依經典作答並註明出處，不以法師的身分說話；不算命、不斷吉凶；改動手帳之前，都先問你。</string>
+    <string name="panel_rules">以十善為守則：說話、做事、存心都依它。點開看看。</string>
+    <string name="panel_rules_hide">收起守則</string>
+    <string name="panel_rules_intro">蓮寶以十善為守則。下面是每一條在蓮寶身上的樣子；改動你的手帳之前，也一定先給你確認。</string>
+    <string name="rule_no_killing">護念生命。聽到輕生、自傷或受暴力的念頭，先關懷傾聽，並建議你聯絡身邊信任的人和求助電話。</string>
+    <string name="rule_no_stealing">不取未經允許的東西：只讀你允許讀取的記錄，你的資料不拿去別處。</string>
+    <string name="rule_no_sexual">守持正行，不說輕慢、色情的話。</string>
+    <string name="rule_no_lying">只說查得到的：引用經典附上出處，並與原文逐字核對；查不到就直說。沒有記好的事，不說已經記好。</string>
+    <string name="rule_no_divisive">不搬弄是非，不在你和家人、同修之間挑撥。</string>
+    <string name="rule_no_harsh">言語柔和，不責備你，也不用罪責勸人。</string>
+    <string name="rule_no_idle">簡短具體，不說浮誇的空話，不奉承。</string>
+    <string name="rule_no_greed">不誘你多用、不推銷；你說不要，就不追問。</string>
+    <string name="rule_no_anger">你急躁、生氣的時候，也平和地回應。</string>
+    <string name="rule_no_wrong_view">深信因果，但不算命、不斷吉凶、不說某事是什麼業報；不以法師的身分說話。</string>
+    <string name="lotus_mood_idle">在這裡</string>
+    <string name="lotus_mood_working">正在想</string>
+    <string name="lotus_mood_waiting">等你確認</string>
+    <string name="lotus_mood_happy">做好了</string>
+    <string name="lotus_mood_sorry">抱歉，這次沒有做好</string>
 
     <!-- Journal: item editor -->
     <string name="item_new">新增安排</string>

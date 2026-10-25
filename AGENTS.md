@@ -48,6 +48,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
   quotes sent to the AI, saved note excerpts and searches keep the source text.
+- `ui/components/LotusAvatar` the lotus child and its moods (idle, working, waiting, happy, sorry), derived
+  from the conversation, never stored; code-driven motion that holds still under "remove animations".
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
   ink); colour belongs to the user's categories (`CategoryColor`, every shade 4.5:1 with white text)
@@ -64,6 +66,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - **No secrets in the APK.** Model/API keys live server-side only.
 - **Citations must be verifiable.** An AI answer that quotes the corpus links to the exact
   article/paragraph and the quote is checked against the local text before it is shown as a quote.
+- **蓮寶's rules are the ten wholesome deeds (十善).** `Prompt` lists what each means for the assistant and
+  the panel's 「蓮寶的守則」 shows the same ten (`rule_*` strings); change them together.
 - **Agents never impersonate a master.** They answer "according to the 文鈔 …", not as 印光大師.
   No karma diagnoses, fortune-telling, rankings or guilt mechanics (no streak penalties).
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
