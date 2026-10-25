@@ -10,6 +10,9 @@ their own; the project's SiliconFlow key lives only here.
   `GLOBAL_DAILY_QUESTIONS` across everyone. The model is narrowed to `MODELS` in `src/rules.ts` and answers are
   capped at 2048 tokens.
 - `GET /v1/models`, `GET /v1/quota` (Bearer token).
+- `GET /v1/books/index.json` and `GET /v1/books/<id>-<version>.db.gz`: the book packs from
+  `tools/corpus/make_packs.py`, in R2 bucket `lotus-v2-books`. Public; a pack's name carries its version, so it
+  is cached as immutable. Publish with `sh scripts/publish-books.sh ../build/books` (packs first, index last).
 
 Nothing the user says is stored: only install id, day, a hash of the question and its round count, kept 31 days
 by the Durable Object `Quota` (SQLite). Days turn over at midnight UTC+8.

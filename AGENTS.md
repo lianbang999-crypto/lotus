@@ -15,13 +15,17 @@ export JAVA_HOME=/Users/lianbang/Downloads/baolian-toolchain/amazon-corretto-21.
 - SDK: `/Users/lianbang/Downloads/baolian-toolchain/sdk` (set in untracked `local.properties`).
 - Emulator: AVD `lotus-api35`, started headless on port 5570:
   `$SDK/emulator/emulator -avd lotus-api35 -no-window -no-audio -port 5570`
-- The corpus database is generated, not committed. Build it before the first app build:
+- The corpus database is generated, not committed. Build the whole corpus, then split it into what the
+  APK carries (`BUNDLED` in `make_packs.py`) and one download pack per other book:
 
 ```sh
 python3 -I tools/corpus/build_corpus.py \
   --wenchao "/Users/lianbang/Downloads/我的应用/wenchao/wenchao/site/data" \
   --daan /Users/lianbang/Downloads/foyue/foyue01/public \
-  --out app/src/main/assets/corpus/corpus.db
+  --out build/corpus/corpus.db
+python3 -I tools/corpus/make_packs.py --full build/corpus/corpus.db \
+  --base app/src/main/assets/corpus/corpus.db --packs build/books
+sh server/scripts/publish-books.sh build/books   # uploads to R2 lotus-v2-books, index last
 ```
 
 Toolchain: AGP 9.4 (built-in Kotlin), Kotlin 2.4, KSP 2.3, Compose BOM 2026.09, Room 2.8,
@@ -29,7 +33,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 
 ## Layout
 
-- `corpus/` read-only scripture DB (framework SQLite). Original text, existing vernacular
+- `corpus/` scripture DB (framework SQLite): the APK's books plus the packs the user downloaded
+  (`BookPacks`: index and packs from `server/`, checked by size and SHA-256, merged by `CorpusStore.addPack`
+  and merged again after every app update). Nothing but packs writes to it. Original text, existing vernacular
   and anything AI-generated are always kept apart; AI output never enters this DB.
 - `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
   writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per

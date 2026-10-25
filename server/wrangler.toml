@@ -29,3 +29,7 @@ crons = ["17 19 * * *"]
 [[routes]]
 pattern = "lotus-api.foyue.org"
 custom_domain = true
+
+[[r2_buckets]]
+binding = "BOOKS"
+bucket_name = "lotus-v2-books"

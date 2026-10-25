@@ -15,6 +15,7 @@ data class BookInfo(
     val title: String,
     val subtitle: String,
     val articleCount: Int,
+    val sort: Int = 0,
 )
 
 /** A row in a book's table of contents. [part] and [chapter] group rows; either may be blank. */

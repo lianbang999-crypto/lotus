@@ -7,3 +7,6 @@
 布施	布施
 流布	流布
 回归	回歸
+# 卷上、卷下 are volumes in these texts, not 捲上 "to roll up".
+卷上	卷上
+卷下	卷下

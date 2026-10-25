@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
+import androidx.core.database.sqlite.transaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -14,10 +15,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Read-only access to the bundled scripture corpus.
+ * The scripture corpus: the books bundled in the APK plus the book packs the
+ * user downloaded ([BookPacks]).
  *
- * The database ships compressed inside the APK and is expanded to app storage on
- * first use (and again after every app update, since the text may have changed).
+ * The bundled database ships compressed inside the APK and is expanded to app
+ * storage on first use, and again after every app update since the text may have
+ * changed; each downloaded pack, kept beside it in `books/`, is then merged in
+ * again. Only [addPack] and [removeBook] write; everything else reads.
  */
 class CorpusStore(
     private val context: Context,
@@ -36,12 +40,19 @@ class CorpusStore(
         database()
     }
 
+    private val dir: File get() = File(context.noBackupFilesDir, "corpus")
+
+    /** Where downloaded packs are kept, one `<book>.db` each, to merge again after an app update. */
+    val packDir: File get() = File(dir, "books").apply { mkdirs() }
+
     private fun install(): SQLiteDatabase {
-        val dir = File(context.noBackupFilesDir, "corpus").apply { mkdirs() }
+        val dir = dir.apply { mkdirs() }
         val target = File(dir, "corpus.db")
         val stamp = File(dir, "corpus.stamp")
         val key = installKey()
-        if (!target.exists() || !stamp.exists() || stamp.readText() != key) {
+        val fresh = !target.exists() || !stamp.exists() || stamp.readText() != key
+        if (fresh) {
+            stamp.delete()
             val tmp = File(dir, "corpus.db.tmp")
             context.assets.open(ASSET).use { input ->
                 tmp.outputStream().use { input.copyTo(it, bufferSize = 1 shl 16) }
@@ -50,13 +61,83 @@ class CorpusStore(
                 target.delete()
                 check(tmp.renameTo(target)) { "Could not install corpus" }
             }
-            stamp.writeText(key)
         }
-        return SQLiteDatabase.openDatabase(
+        val db = SQLiteDatabase.openDatabase(
             target.path,
             null,
-            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
         )
+        db.execSQL("CREATE TABLE IF NOT EXISTS pack (book_id TEXT PRIMARY KEY, version TEXT NOT NULL)")
+        if (fresh) {
+            // A pack that no longer fits (a newer schema in this version of the app) is dropped, to be downloaded again.
+            packDir.listFiles { f -> f.name.endsWith(".db") }.orEmpty().forEach { f ->
+                if (runCatching { db.merge(f, f.name.removeSuffix(".db")) }.isFailure) f.delete()
+            }
+            stamp.writeText(key)
+        }
+        return db
+    }
+
+    /**
+     * Merges a downloaded pack for [bookId] into the corpus, replacing an older
+     * version of that book. Only rows of that book are taken from the file.
+     */
+    suspend fun addPack(file: File, bookId: String) {
+        val db = database()
+        withContext(io) { db.merge(file, bookId) }
+    }
+
+    /** Takes a downloaded book out again. Bundled books stay. */
+    suspend fun removeBook(bookId: String) {
+        val db = database()
+        withContext(io) {
+            if (bookId in db.bundled()) return@withContext
+            db.transaction {
+                deleteBook(bookId)
+                execSQL("DELETE FROM pack WHERE book_id = ?", arrayOf(bookId))
+            }
+            File(packDir, "$bookId.db").delete()
+        }
+    }
+
+    /** The version of every downloaded book, by id. */
+    suspend fun packVersions(): Map<String, String> = query { db ->
+        db.rawQuery("SELECT book_id, version FROM pack", null).map { it.str(0) to it.str(1) }.toMap()
+    }
+
+    private fun SQLiteDatabase.bundled(): Set<String> =
+        rawQuery("SELECT value FROM meta WHERE key = 'bundled'", null).map { it.str(0) }.firstOrNull()
+            ?.removeSurrounding("[", "]")?.split(',')?.map { it.trim().removeSurrounding("\"") }?.toSet().orEmpty()
+
+    private fun SQLiteDatabase.deleteBook(bookId: String) {
+        val ids = arrayOf(bookId)
+        execSQL("DELETE FROM note WHERE article_id IN (SELECT id FROM article WHERE book_id = ?)", ids)
+        execSQL("DELETE FROM paragraph WHERE article_id IN (SELECT id FROM article WHERE book_id = ?)", ids)
+        execSQL("DELETE FROM article WHERE book_id = ?", ids)
+        execSQL("DELETE FROM book WHERE id = ?", ids)
+    }
+
+    private fun SQLiteDatabase.merge(file: File, bookId: String) {
+        execSQL("ATTACH DATABASE ? AS incoming", arrayOf(file.path))
+        try {
+            fun meta(schema: String, key: String) =
+                rawQuery("SELECT value FROM $schema.meta WHERE key = ?", arrayOf(key)).map { it.str(0) }.firstOrNull()
+            check(meta("incoming", "pack") == bookId) { "Pack is not $bookId" }
+            check(meta("incoming", "schema_version") == meta("main", "schema_version")) { "Pack schema differs" }
+            val version = meta("incoming", "pack_version").orEmpty()
+            val ids = arrayOf(bookId)
+            transaction {
+                deleteBook(bookId)
+                execSQL("INSERT OR IGNORE INTO collection SELECT * FROM incoming.collection")
+                execSQL("INSERT INTO book SELECT * FROM incoming.book WHERE id = ?", ids)
+                execSQL("INSERT INTO article SELECT * FROM incoming.article WHERE book_id = ?", ids)
+                execSQL("INSERT INTO paragraph SELECT * FROM incoming.paragraph WHERE article_id IN (SELECT id FROM incoming.article WHERE book_id = ?)", ids)
+                execSQL("INSERT INTO note SELECT * FROM incoming.note WHERE article_id IN (SELECT id FROM incoming.article WHERE book_id = ?)", ids)
+                execSQL("INSERT OR REPLACE INTO pack (book_id, version) VALUES (?, ?)", arrayOf(bookId, version))
+            }
+        } finally {
+            execSQL("DETACH DATABASE incoming")
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -67,8 +148,8 @@ class CorpusStore(
 
     suspend fun shelf(): Shelf = query { db ->
         val books = db.rawQuery(
-            "SELECT id, collection_id, title, subtitle, article_count FROM book ORDER BY sort", null,
-        ).map { BookInfo(it.str(0), it.str(1), it.str(2), it.str(3), it.getInt(4)) }
+            "SELECT id, collection_id, title, subtitle, article_count, sort FROM book ORDER BY sort", null,
+        ).map { BookInfo(it.str(0), it.str(1), it.str(2), it.str(3), it.getInt(4), it.getInt(5)) }
             .groupBy { it.collectionId }
         val collections = db.rawQuery("SELECT id, title, subtitle FROM collection ORDER BY sort", null)
             .map { CollectionInfo(it.str(0), it.str(1), it.str(2), books[it.str(0)].orEmpty()) }

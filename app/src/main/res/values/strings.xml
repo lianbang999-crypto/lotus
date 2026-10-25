@@ -66,6 +66,14 @@
     <string name="home_chat_soon">對話功能正在建設中</string>
 
     <!-- Reader: shelf -->
+    <string name="shelf_download_size">未下載 · %1$s</string>
+    <string name="shelf_update_size">有新版本 · %1$s</string>
+    <string name="shelf_downloading">下載中 %1$d%%</string>
+    <string name="shelf_download_cd">下載《%1$s》</string>
+    <string name="shelf_update_cd">更新《%1$s》</string>
+    <string name="shelf_download_failed">《%1$s》沒有下載成功，請稍後再試</string>
+    <string name="shelf_remove">從手機移除這本書</string>
+    <string name="shelf_offline">現在連不上網絡，只顯示手機裡的書；連上後可以下載更多。</string>
     <string name="shelf_title">閱讀</string>
     <string name="shelf_search_hint">搜尋篇名或原文</string>
     <string name="shelf_continue">繼續閱讀</string>

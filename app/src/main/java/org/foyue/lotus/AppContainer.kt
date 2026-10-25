@@ -21,6 +21,7 @@ import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.core.ChineseScript
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.corpus.BookPacks
 import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.data.AboutMe
 import org.foyue.lotus.data.LotusDatabase
@@ -40,6 +41,9 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val corpus = CorpusStore(appContext)
+
+    /** Books to download beyond those in the APK. */
+    val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir) }
     val database: LotusDatabase by lazy { LotusDatabase.open(appContext) }
     val settings = Settings(appContext)
     val secrets = SecretStore(appContext)

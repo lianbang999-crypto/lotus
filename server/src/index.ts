@@ -6,6 +6,8 @@ import { dayOf, deviceOf, MODELS, newDevice, sha256, turnOf, upstreamBody } from
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
+  /** Book packs and their index, from tools/corpus/make_packs.py. */
+  BOOKS: R2Bucket;
   /** The project's model key (`wrangler secret put SILICONFLOW_KEY`). */
   SILICONFLOW_KEY: string;
   /** Signs install tokens (`wrangler secret put DEVICE_SECRET`). */
@@ -138,6 +140,24 @@ async function chat(request: Request, env: Env, device: string): Promise<Respons
   });
 }
 
+/**
+ * A book pack or the index of them. Public: it is scripture, and a pack's name
+ * carries its version, so it never changes once published.
+ */
+async function book(env: Env, name: string): Promise<Response> {
+  if (name !== "index.json" && !/^[a-z0-9-]+-[0-9a-f]{16}\.db\.gz$/.test(name)) return failure(404, "not_found", "Not found");
+  const object = await env.BOOKS.get(name);
+  if (!object) return failure(404, "not_found", "Not found");
+  return new Response(object.body, {
+    headers: {
+      "content-type": name === "index.json" ? "application/json; charset=utf-8" : "application/gzip",
+      "content-length": String(object.size),
+      "cache-control": name === "index.json" ? "public, max-age=300" : "public, max-age=31536000, immutable",
+      etag: object.httpEtag,
+    },
+  });
+}
+
 async function quota(env: Env, device: string): Promise<Response> {
   const day = dayOf(Date.now());
   return json({ day, used: await quotaOf(env).used(device, day), limit: Number(env.DAILY_QUESTIONS) });
@@ -145,6 +165,9 @@ async function quota(env: Env, device: string): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
+    if (books && request.method === "GET") return book(env, books[1]);
+
     // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
     if (!env.DEVICE_SECRET || !env.SILICONFLOW_KEY) return failure(503, "not_ready", "服務尚未就緒");
     const { pathname } = new URL(request.url);

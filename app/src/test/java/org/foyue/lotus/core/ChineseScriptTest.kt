@@ -37,6 +37,9 @@ class ChineseScriptTest {
         assertEquals("默念佛號", t("默念佛号"))
         assertEquals("念經", t("念经"))
         assertEquals("布施", t("布施"))
+        // A book's volumes, not 捲上 "to roll up".
+        assertEquals("卷上 · 書", t("卷上 · 书"))
+        assertEquals("卷下 · 記", t("卷下 · 记"))
     }
 
     @Test
