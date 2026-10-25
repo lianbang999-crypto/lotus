@@ -138,7 +138,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
         val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
         TopBar(stringResource(heading, shortDate(vm.day)), onBack = onDone) {
             TextButton(onClick = { vm.save(onDone) }, enabled = vm.canSave) {
-                Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.lotus else Lotus.colors.inkFaint)
+                Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.accent else Lotus.colors.inkFaint)
             }
         }
         if (vm.missing) {

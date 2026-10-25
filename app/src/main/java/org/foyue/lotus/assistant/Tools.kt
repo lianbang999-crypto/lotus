@@ -29,6 +29,8 @@ data class Preview(
     val id: String? = null,
     /** Items already on that day that look the same, so the user can avoid a duplicate. */
     val similar: List<String> = emptyList(),
+    /** A category id; null for 未分類. */
+    val category: String? = null,
 ) {
     enum class Action { Create, Update, Delete, MarkDone, MarkUndone }
 
@@ -45,6 +47,7 @@ data class Preview(
         aiReadable = r.aiReadable,
         id = r.id,
         similar = emptyList(),
+        category = r.category,
     )
 }
 

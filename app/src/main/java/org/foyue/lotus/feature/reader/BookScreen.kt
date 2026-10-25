@@ -124,7 +124,7 @@ private fun PartHeader(text: String) {
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
-            color = Lotus.colors.lotus,
+            color = Lotus.colors.accent,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
         )
         Hairline()
@@ -151,7 +151,7 @@ private fun EntryRow(entry: ArticleEntry, isRead: Boolean, onClick: () -> Unit) 
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.padding(top = 9.dp).size(6.dp).clip(CircleShape).background(if (isRead) Lotus.colors.lotus else Lotus.colors.hairline))
+        Box(Modifier.padding(top = 9.dp).size(6.dp).clip(CircleShape).background(if (isRead) Lotus.colors.accent else Lotus.colors.hairline))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(script(entry.title), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)

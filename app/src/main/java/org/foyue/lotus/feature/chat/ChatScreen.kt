@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,13 +18,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,6 +58,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -66,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -73,7 +79,12 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,6 +97,7 @@ import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
@@ -112,77 +124,97 @@ fun ChatScreen(
     val thread by vm.thread.collectAsStateWithLifecycle()
     var draft by rememberSaveable { mutableStateOf("") }
     var openCitation by remember { mutableStateOf<Citation?>(null) }
+    var panel by rememberSaveable { mutableStateOf(false) }
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val upcoming by vm.upcoming.collectAsStateWithLifecycle()
     val streaming = messages.any { it.status == MessageStatus.Streaming }
     val defaultQuestion = stringResource(R.string.chat_quote_default_question)
+    val calls = messages.flatMap { it.calls }
+    val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-        ChatTopBar(
-            agent = currentAgent,
-            canSwitch = thread == null,
-            onSwitch = vm::chooseAgent,
-            onBack = onBack,
-            onHistory = onHistory,
-        )
+    CompositionLocalProvider(LocalCategories provides categories) {
+        Column(Modifier.fillMaxSize().background(Lotus.colors.ground).imePadding()) {
+            ChatTopBar(
+                agent = currentAgent,
+                canSwitch = thread == null,
+                onSwitch = vm::chooseAgent,
+                onBack = onBack,
+                onHistory = onHistory,
+                pending = calls.count { it.state == CallState.Pending },
+                onAvatar = if (currentAgent == Agent.Baolian) ({ panel = true }) else null,
+            )
 
-        val list = rememberLazyListState()
-        LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
-            // Follow the newest text only while the reader is already at the bottom.
-            if (messages.isNotEmpty() && (!list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
-                list.scrollToItem(messages.lastIndex)
+            val list = rememberLazyListState()
+            LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+                // Follow the newest text only while the reader is already at the bottom.
+                if (messages.isNotEmpty() && (!list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
+                    list.scrollToItem(messages.lastIndex)
+                }
             }
-        }
-        val scope = rememberCoroutineScope()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (messages.isEmpty()) {
-                EmptyChat(currentAgent, onSuggest = { draft = it })
-            } else {
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
-                        if (m.fromUser) UserMessage(m) else AnswerMessage(
-                            m = m,
-                            agent = currentAgent,
-                            // One header per run of answers, not one per tool round.
-                            showHeader = i == 0 || messages[i - 1].fromUser,
-                            onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
-                            onRetry = { vm.retry(m.id) },
-                            onSettings = onSettings,
-                            onRespond = vm::respond,
-                            onOpenDay = onOpenDay,
-                            onEdit = { call -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } } },
-                        )
+            val scope = rememberCoroutineScope()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (messages.isEmpty()) {
+                    EmptyChat(currentAgent, onSuggest = { draft = it })
+                } else {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
+                            if (m.fromUser) UserMessage(m) else AnswerMessage(
+                                m = m,
+                                agent = currentAgent,
+                                // One header per run of answers, not one per tool round.
+                                showHeader = i == 0 || messages[i - 1].fromUser,
+                                onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
+                                onRetry = { vm.retry(m.id) },
+                                onSettings = onSettings,
+                                onRespond = vm::respond,
+                                onOpenDay = onOpenDay,
+                                onEdit = editCall,
+                            )
+                        }
+                    }
+                    // Reading back through a conversation: a way down to the newest without losing the place by accident.
+                    val behind by remember { derivedStateOf { list.canScrollForward } }
+                    if (behind) {
+                        SmallFloatingActionButton(
+                            onClick = { scope.launch { list.animateScrollToItem(messages.lastIndex) } },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = Lotus.colors.inkSoft,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                        ) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.chat_to_latest)) }
                     }
                 }
-                // Reading back through a conversation: a way down to the newest without losing the place by accident.
-                val behind by remember { derivedStateOf { list.canScrollForward } }
-                if (behind) {
-                    SmallFloatingActionButton(
-                        onClick = { scope.launch { list.animateScrollToItem(messages.lastIndex) } },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = Lotus.colors.inkSoft,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                    ) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.chat_to_latest)) }
-                }
             }
+
+            Composer(
+                draft = draft,
+                onDraft = { draft = it },
+                quote = pendingQuote,
+                onClearQuote = vm::clearQuote,
+                streaming = streaming,
+                onSend = {
+                    vm.send(draft, defaultQuestion)
+                    draft = ""
+                },
+                onStop = vm::stop,
+                autoFocus = threadId == null && quote == null,
+            )
         }
 
-        Composer(
-            draft = draft,
-            onDraft = { draft = it },
-            quote = pendingQuote,
-            onClearQuote = vm::clearQuote,
-            streaming = streaming,
-            onSend = {
-                vm.send(draft, defaultQuestion)
-                draft = ""
-            },
-            onStop = vm::stop,
-            autoFocus = threadId == null && quote == null,
-        )
+        if (panel) {
+            BaolianPanel(
+                calls = calls,
+                upcoming = upcoming,
+                onRespond = vm::respond,
+                onEdit = { panel = false; editCall(it) },
+                onOpenDay = { panel = false; onOpenDay(it) },
+                onDismiss = { panel = false },
+            )
+        }
     }
 
     openCitation?.let { c ->
@@ -190,41 +222,104 @@ fun ChatScreen(
     }
 }
 
+/**
+ * Floating back and history buttons around the agent's avatar, with its name
+ * below. A badge counts changes waiting for the user; tapping 寶蓮 opens the panel.
+ */
 @Composable
-private fun ChatTopBar(agent: Agent, canSwitch: Boolean, onSwitch: (Agent) -> Unit, onBack: () -> Unit, onHistory: () -> Unit) {
+private fun ChatTopBar(
+    agent: Agent,
+    canSwitch: Boolean,
+    onSwitch: (Agent) -> Unit,
+    onBack: () -> Unit,
+    onHistory: () -> Unit,
+    pending: Int,
+    onAvatar: (() -> Unit)?,
+) {
     var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
-        Box(Modifier.weight(1f)) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = canSwitch) { menu = true }.padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (canSwitch) Icon(Icons.Outlined.ExpandMore, null, tint = Lotus.colors.inkFaint)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                Agent.entries.forEach { a ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(stringResource(a.nameRes()))
-                                Text(stringResource(a.hintRes()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-                            }
-                        },
-                        onClick = { onSwitch(a); menu = false },
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        FloatingButton(onClick = onBack, Modifier.align(Alignment.TopStart)) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+            val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
+            Box {
+                Image(
+                    painterResource(R.drawable.lotus_child),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .shadow(3.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .then(
+                            if (onAvatar != null) Modifier.clickable(onClick = onAvatar).semantics { contentDescription = panelLabel } else Modifier,
+                        ),
+                )
+                if (pending > 0) {
+                    Text(
+                        pending.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Lotus.colors.paper,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 4.dp, y = (-2).dp)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Lotus.colors.accent)
+                            .wrapContentHeight(),
                     )
                 }
             }
+            Spacer(Modifier.height(4.dp))
+            Box {
+                Row(
+                    Modifier
+                        .shadow(2.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable(enabled = canSwitch) { menu = true }
+                        .heightIn(min = 28.dp)
+                        .padding(horizontal = 12.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.labelLarge)
+                    if (canSwitch) Icon(Icons.Outlined.ExpandMore, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    Agent.entries.forEach { a ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(stringResource(a.nameRes()))
+                                    Text(stringResource(a.hintRes()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                                }
+                            },
+                            onClick = { onSwitch(a); menu = false },
+                        )
+                    }
+                }
+            }
         }
-        IconButton(onClick = onHistory) { Icon(Icons.Outlined.History, stringResource(R.string.chat_history)) }
+        FloatingButton(onClick = onHistory, Modifier.align(Alignment.TopEnd)) {
+            Icon(LotusIcons.History, stringResource(R.string.chat_history), modifier = Modifier.size(22.dp))
+        }
     }
+}
+
+/** A white circle that floats over the conversation. */
+@Composable
+private fun FloatingButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .size(44.dp)
+            .shadow(2.dp, CircleShape)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable
@@ -253,7 +348,8 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
                 modifier = Modifier
                     .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, Lotus.colors.hairline, RoundedCornerShape(18.dp))
                     .clickable { onSuggest(s) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
@@ -272,7 +368,7 @@ private fun UserMessage(m: MessageUi) {
                 color = Lotus.colors.inkFaint,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 300.dp).padding(bottom = 4.dp).drawLeftRule(Lotus.colors.lotus).padding(start = 8.dp),
+                modifier = Modifier.widthIn(max = 300.dp).padding(bottom = 4.dp).drawLeftRule(Lotus.colors.accent).padding(start = 8.dp),
             )
         }
         Text(
@@ -281,7 +377,7 @@ private fun UserMessage(m: MessageUi) {
             modifier = Modifier
                 .widthIn(max = 320.dp)
                 .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                .background(Lotus.colors.lotusSoft)
+                .background(Lotus.colors.accentSoft)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
@@ -313,7 +409,7 @@ private fun AnswerMessage(
         if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
             Thinking(stringResource(agent.thinkingRes()))
         } else if (m.text.isNotEmpty()) {
-            AnswerText(m.text, style, Lotus.colors.lotus, onCite)
+            AnswerText(m.text, style, Lotus.colors.accent, onCite)
         }
         m.calls.forEach { call ->
             ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
@@ -385,7 +481,7 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${c.n}", style = MaterialTheme.typography.labelMedium, color = Lotus.colors.lotus, modifier = Modifier.size(20.dp))
+                Text("${c.n}", style = MaterialTheme.typography.labelMedium, color = Lotus.colors.accent, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f)) {
                     Text(c.title, style = MaterialTheme.typography.bodyMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
@@ -408,17 +504,19 @@ private fun Composer(
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
+    val shape = RoundedCornerShape(28.dp)
     Column(
         Modifier
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .navigationBarsPadding()
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .shadow(6.dp, shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         quote?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
-                Icon(Icons.Outlined.FormatQuote, null, tint = Lotus.colors.lotus, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.FormatQuote, null, tint = Lotus.colors.accent, modifier = Modifier.size(18.dp))
                 Text(
                     stringResource(R.string.chat_quote_about) + "：" + q.text.replace('\n', ' '),
                     style = MaterialTheme.typography.bodySmall,
@@ -438,7 +536,7 @@ private fun Composer(
                 value = draft,
                 onValueChange = onDraft,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
-                cursorBrush = SolidColor(Lotus.colors.lotus),
+                cursorBrush = SolidColor(Lotus.colors.accent),
                 maxLines = 6,
                 modifier = Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 8.dp).focusRequester(focus),
                 decorationBox = { inner ->
@@ -449,17 +547,17 @@ private fun Composer(
             val canSend = draft.isNotBlank() || quote != null
             Box(
                 Modifier
-                    .padding(start = 8.dp, bottom = 2.dp)
-                    .size(40.dp)
+                    .padding(start = 8.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .background(if (streaming || canSend) Lotus.colors.lotus else Lotus.colors.hairline)
-                    .clickable(enabled = streaming || canSend) { if (streaming) onStop() else onSend() },
+                    .background(if (streaming || canSend) Lotus.colors.accent else Lotus.colors.accentSoft)
+                    .clickable(enabled = streaming || canSend, role = Role.Button) { if (streaming) onStop() else onSend() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (streaming) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward,
+                    if (streaming) Icons.Outlined.Stop else LotusIcons.ArrowUp,
                     contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = if (streaming || canSend) Lotus.colors.paper else Lotus.colors.inkFaint,
                 )
             }
         }
@@ -478,7 +576,7 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
                 style = MaterialTheme.typography.bodyLarge,
                 fontFamily = ReadingFont,
                 color = Lotus.colors.inkSoft,
-                modifier = Modifier.drawLeftRule(Lotus.colors.lotus).padding(start = 12.dp),
+                modifier = Modifier.drawLeftRule(Lotus.colors.accent).padding(start = 12.dp),
             )
             val status = when {
                 c.articleId == null -> R.string.chat_source_missing

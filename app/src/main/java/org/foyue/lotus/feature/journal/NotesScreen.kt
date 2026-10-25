@@ -60,7 +60,7 @@ fun NotesScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         Text(
                             dayTitle(LocalDate.parse(day)),
                             style = MaterialTheme.typography.titleSmall,
-                            color = Lotus.colors.lotus,
+                            color = Lotus.colors.accent,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
                         )
                     }

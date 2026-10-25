@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
+import org.foyue.lotus.assistant.Preview
 import java.util.UUID
 
 enum class Tab { Home, Read, Nianfo, Journal }
@@ -34,6 +35,8 @@ sealed interface Route {
         val date: String,
         val draft: AssistantDraft? = null,
         override val tab: Tab = Tab.Journal,
+        /** Values for a new item, e.g. from the quick-add sheet. */
+        val preset: Preview? = null,
     ) : Route
     data class Reflection(val date: String) : Route { override val tab = Tab.Journal }
     /** A diary entry, or with [note] a free reading note (one not tied to a passage). */
@@ -45,6 +48,7 @@ sealed interface Route {
         override val tab: Tab = Tab.Journal,
     ) : Route
     data object Notes : Route { override val tab = Tab.Journal }
+    data object Categories : Route { override val tab = Tab.Journal }
 
     // Screens reachable from several tabs open on the tab they were opened from,
     // so Back returns to where the user was.

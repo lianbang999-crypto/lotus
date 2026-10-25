@@ -143,7 +143,7 @@ private fun ShelfContent(shelf: Shelf, recent: List<RecentArticle>, onOpen: (Rou
                         Text(
                             if (open) stringResource(R.string.shelf_show_less)
                             else stringResource(R.string.shelf_show_all, collection.books.size),
-                            color = Lotus.colors.lotus,
+                            color = Lotus.colors.accent,
                         )
                     }
                 }
@@ -154,7 +154,7 @@ private fun ShelfContent(shelf: Shelf, recent: List<RecentArticle>, onOpen: (Rou
 
 @Composable
 private fun CollectionInfo.spineColor(): Color = when (id) {
-    "wenchao" -> Lotus.colors.lotus
+    "wenchao" -> Lotus.colors.accent
     "jing" -> Lotus.colors.gold
     else -> Lotus.colors.good
 }
@@ -188,7 +188,7 @@ private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Lotus.colors.lotus))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(Lotus.colors.accent))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(script(item.title), style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)

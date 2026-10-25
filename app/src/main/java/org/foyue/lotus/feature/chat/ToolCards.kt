@@ -3,12 +3,14 @@ package org.foyue.lotus.feature.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Button
@@ -30,28 +33,40 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.assistant.RecordTools
+import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.feature.journal.dayTitle
+import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
-import java.time.LocalDate
 
 /** A tool 寶蓮 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
+/** The user's categories, so a card can name the one a record is filed under. */
+val LocalCategories = compositionLocalOf<Map<String, Category>> { emptyMap() }
+
+@Composable
+private fun categoryOf(id: String?): Pair<String, Color>? =
+    id?.let { LocalCategories.current[it] }?.let { it.name to CategoryColor.of(it.color).color }
+
 @Composable
 fun ToolCard(call: CallUi, onRespond: (accept: Boolean) -> Unit, onOpenDay: (String) -> Unit, onEdit: () -> Unit) {
     if (call.preview == null) ReadingLine(call) else ChangeCard(call, call.preview, onRespond, onOpenDay, onEdit)
@@ -88,7 +103,7 @@ private fun ReadingLine(call: CallUi) {
 @Composable
 private fun StateMark(state: CallState) {
     when (state) {
-        CallState.Running, CallState.Pending -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Lotus.colors.lotus)
+        CallState.Running, CallState.Pending -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Lotus.colors.accent)
         CallState.Done -> Icon(Icons.Outlined.CheckCircle, stringResource(R.string.tool_done), tint = Lotus.colors.good, modifier = Modifier.size(16.dp))
         CallState.Declined -> Icon(Icons.Outlined.Block, stringResource(R.string.tool_declined), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
         CallState.Failed -> Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.tool_failed), tint = Lotus.colors.fault, modifier = Modifier.size(16.dp))
@@ -105,19 +120,25 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
         Preview.Action.MarkUndone -> Icons.Outlined.TaskAlt to R.string.tool_mark_undone
     }
     val danger = p.action == Preview.Action.Delete
-    val accent = if (danger) Lotus.colors.fault else Lotus.colors.lotus
+    val accent = if (danger) Lotus.colors.fault else Lotus.colors.accent
+    val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .border(1.dp, if (call.state == CallState.Pending) accent.copy(alpha = 0.5f) else Lotus.colors.hairline, RoundedCornerShape(14.dp))
-            .padding(14.dp),
+            .shadow(3.dp, shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, if (danger && call.state == CallState.Pending) accent.copy(alpha = 0.5f) else Lotus.colors.hairline, shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
-            Text(stringResource(verb, typeName(p.type)), style = MaterialTheme.typography.labelLarge, color = accent)
+            Icon(icon, null, tint = if (danger) accent else Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
+            Text(stringResource(verb, typeName(p.type)), style = MaterialTheme.typography.labelLarge, color = if (danger) accent else Lotus.colors.inkSoft)
+            categoryOf(p.category)?.let { (name, color) ->
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                Text(name, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkSoft)
+            }
         }
         val headline = p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() }
         Text(
@@ -142,11 +163,13 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
             Text(stringResource(R.string.tool_delete_repeating), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
         }
         if (p.similar.isNotEmpty() && call.state == CallState.Pending) {
-            Text(
-                stringResource(R.string.tool_similar, p.similar.joinToString("、")),
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.fault,
-            )
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lotus.colors.accentSoft).padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.Info, null, tint = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+                Text(stringResource(R.string.tool_similar, p.similar.joinToString("、")), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.ink)
+            }
         }
         if (p.action == Preview.Action.Create && !p.aiReadable) {
             Text(stringResource(R.string.tool_private), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
@@ -180,7 +203,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 }
                 Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.good, modifier = Modifier.weight(1f))
                 if (p.action != Preview.Action.Delete && p.date != null) {
-                    TextButton(onClick = { onOpenDay(p.date) }) { Text(stringResource(R.string.tool_open_day), color = Lotus.colors.lotus) }
+                    TextButton(onClick = { onOpenDay(p.date) }) { Text(stringResource(R.string.tool_open_day), color = Lotus.colors.accent) }
                 }
             }
             CallState.Declined -> Text(stringResource(R.string.tool_declined), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)

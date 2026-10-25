@@ -16,6 +16,7 @@ import kotlinx.serialization.json.long
 import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.data.DefaultCategories
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.RecitationSession
 import org.foyue.lotus.data.RecordType
@@ -93,6 +94,38 @@ class RecordToolsTest {
         assertEquals(listOf("陪媽媽看醫生 15:00"), again.similar)
         val otherDay = tools.propose(call(RecordTools.CREATE, """{"type":"event","title":"看醫生","date":"2026-10-28"}"""))
         assertTrue(otherDay.similar.isEmpty())
+    }
+
+    @Test
+    fun aRecordIsFiledUnderTheCategoryTheModelNames() = runTest {
+        val (tools, agenda) = setup()
+        DefaultCategories.seed(db.openHelper.writableDatabase)
+        val c = call(RecordTools.CREATE, """{"type":"event","title":"陪媽媽看醫生","date":"2026-10-27","category":"家人"}""")
+        assertEquals("family", tools.propose(c).category)
+        val id = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
+        assertEquals("family", agenda.get(id)!!.category)
+        // The model sees the name back, and can clear it.
+        assertEquals("家人", arr(tools.execute(call(RecordTools.QUERY, """{"text":"醫生"}"""))).single().jsonObject["category"]!!.jsonPrimitive.content)
+        tools.execute(call(RecordTools.UPDATE, """{"id":"$id","category":""}"""))
+        assertNull(agenda.get(id)!!.category)
+
+        try {
+            tools.propose(call(RecordTools.CREATE, """{"type":"todo","title":"x","date":"2026-10-27","category":"旅行"}"""))
+            fail("accepted an unknown category")
+        } catch (e: ToolArgumentException) {
+            assertTrue(e.message!!.contains("修行"))
+        }
+    }
+
+    @Test
+    fun removingACategoryKeepsItsRecords() = runTest {
+        val (_, agenda) = setup()
+        val trip = agenda.addCategory("旅行", "teal")
+        val r = agenda.create(RecordType.Event, java.time.LocalDate.of(2026, 11, 2)).copy(title = "朝山", category = trip.id)
+        agenda.save(r)
+        agenda.deleteCategory(trip.id)
+        assertNull(agenda.get(r.id)!!.category)
+        assertTrue(agenda.categoriesNow().none { it.id == trip.id })
     }
 
     @Test

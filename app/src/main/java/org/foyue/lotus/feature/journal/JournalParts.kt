@@ -72,7 +72,7 @@ fun OccurrenceLine(o: Occurrence, onDone: (Occurrence, Boolean) -> Unit, onClick
             Checkbox(
                 checked = o.done,
                 onCheckedChange = { onDone(o, it) },
-                colors = CheckboxDefaults.colors(checkedColor = Lotus.colors.lotus),
+                colors = CheckboxDefaults.colors(checkedColor = Lotus.colors.accent),
                 modifier = Modifier.semantics { stateDescription = doneLabel },
             )
         } else {
@@ -203,6 +203,6 @@ fun AiReadableRow(checked: Boolean, onChange: (Boolean) -> Unit) {
             Text(stringResource(R.string.record_ai_readable), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.record_ai_readable_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
         }
-        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.lotus))
+        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.accent))
     }
 }

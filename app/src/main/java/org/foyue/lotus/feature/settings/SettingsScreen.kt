@@ -250,7 +250,7 @@ private fun StatusRow(title: String, status: String, ok: Boolean, onFix: () -> U
             Text(status, style = MaterialTheme.typography.bodySmall, color = if (ok) Lotus.colors.good else Lotus.colors.inkFaint)
         }
         if (!ok) {
-            TextButton(onClick = onFix) { Text(stringResource(R.string.settings_open_system), color = Lotus.colors.lotus) }
+            TextButton(onClick = onFix) { Text(stringResource(R.string.settings_open_system), color = Lotus.colors.accent) }
         }
     }
 }
@@ -327,7 +327,7 @@ private fun EndpointEditor(vm: SettingsViewModel) {
             enabled = urlValid && (modelInput.trim() != model || urlInput.trim() != baseUrl),
         ) { Text(stringResource(R.string.settings_model_save)) }
         TextButton(onClick = vm::testConnection, enabled = check != SettingsViewModel.Check.Running) {
-            Text(stringResource(R.string.settings_model_test), color = Lotus.colors.lotus)
+            Text(stringResource(R.string.settings_model_test), color = Lotus.colors.accent)
         }
         if (saved) Text(stringResource(R.string.settings_key_saved_short), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
     }
@@ -353,7 +353,7 @@ private fun EndpointEditor(vm: SettingsViewModel) {
                 color = if (c.current) Lotus.colors.good else Lotus.colors.fault,
             )
             Box {
-                TextButton(onClick = { picking = true }) { Text(stringResource(R.string.settings_model_pick), color = Lotus.colors.lotus) }
+                TextButton(onClick = { picking = true }) { Text(stringResource(R.string.settings_model_pick), color = Lotus.colors.accent) }
                 DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
                     c.models.forEach { id ->
                         DropdownMenuItem(text = { Text(id, style = MaterialTheme.typography.bodyMedium) }, onClick = {

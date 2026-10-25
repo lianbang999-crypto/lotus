@@ -52,7 +52,7 @@ enum class Repeat { None, Daily, Weekly, Monthly, Yearly }
  */
 @Entity(
     tableName = "record",
-    indices = [Index("date"), Index("type", "date"), Index("refArticle")],
+    indices = [Index("date"), Index("type", "date"), Index("refArticle"), Index("category")],
 )
 data class Record(
     @PrimaryKey val id: String,
@@ -81,6 +81,8 @@ data class Record(
     val refHash: String? = null,
     /** Whether the assistant may read this record. */
     val aiReadable: Boolean = true,
+    /** A [Category.id]; null for 未分類. */
+    val category: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
 ) {

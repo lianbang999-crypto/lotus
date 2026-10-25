@@ -61,6 +61,8 @@ import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
+import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -80,6 +82,8 @@ class ItemEditorViewModel(
     private val itemId: String?,
     val day: LocalDate,
     private val draft: AssistantDraft? = null,
+    /** Values to start a new item with, e.g. what was typed in the quick-add sheet. */
+    private val preset: Preview? = null,
 ) : ViewModel() {
     private var original: Record? = null
 
@@ -99,6 +103,8 @@ class ItemEditorViewModel(
     var remindBefore by mutableStateOf<Int?>(null)
     var tags by mutableStateOf<List<String>>(emptyList())
     var suggestions by mutableStateOf<List<String>>(emptyList())
+    var category by mutableStateOf<String?>(null)
+    var categories by mutableStateOf<List<Category>>(emptyList())
 
     val isNew: Boolean get() = itemId == null
 
@@ -109,6 +115,7 @@ class ItemEditorViewModel(
 
     init {
         viewModelScope.launch { suggestions = c.agenda.popularTags() }
+        viewModelScope.launch { categories = c.agenda.categoriesNow() }
         if (itemId != null) {
             viewModelScope.launch {
                 val item = c.agenda.get(itemId)?.takeIf { it.kind?.scheduled == true }
@@ -124,18 +131,18 @@ class ItemEditorViewModel(
                     time = item.time
                     repeat = item.repeat
                     remindBefore = item.remindBefore
+                    category = item.category
                 }
-                draft?.let(::apply)
+                draft?.let { apply(it.preview) }
                 loaded = true
             }
         } else {
-            draft?.let(::apply)
+            (draft?.preview ?: preset)?.let(::apply)
         }
     }
 
-    /** What 寶蓮 proposed, for the user to adjust. */
-    private fun apply(d: AssistantDraft) {
-        val p = d.preview
+    /** What 寶蓮 proposed (or the quick-add sheet held), for the user to adjust. */
+    private fun apply(p: Preview) {
         RecordType.of(p.type.orEmpty())?.takeIf { it.scheduled }?.let { kind = it }
         title = p.title
         note = p.body
@@ -144,6 +151,7 @@ class ItemEditorViewModel(
         repeat = p.repeat
         remindBefore = p.remindBefore
         tags = p.tags
+        p.category?.let { category = it }
     }
 
     fun pickTime(minutes: Int?) {
@@ -166,6 +174,7 @@ class ItemEditorViewModel(
             // Changing how an item repeats starts its rule afresh.
             repeatUntil = if (base != null && base.repeat == repeat && base.date == date.toString()) base.repeatUntil else null,
             remindBefore = remindBefore.takeIf { time != null },
+            category = category,
         )
         val tagList = tags
         viewModelScope.launch {
@@ -193,8 +202,8 @@ class ItemEditorViewModel(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null) {
-    val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft) }
+fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, preset: Preview? = null) {
+    val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft, preset) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -211,7 +220,7 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = onDone) {
             TextButton(onClick = save, enabled = vm.canSave) {
-                Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.lotus else Lotus.colors.inkFaint)
+                Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.accent else Lotus.colors.inkFaint)
             }
         }
         if (vm.missing) {
@@ -234,6 +243,9 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Field(stringResource(R.string.item_category)) {
+                CategoryPicker(vm.categories, vm.category, onSelect = { vm.category = it })
+            }
 
             Field(stringResource(R.string.item_date)) {
                 PickerButton(Icons.Outlined.CalendarToday, dayTitle(vm.date)) { pickDate = true }
@@ -275,7 +287,7 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                                 context.startActivity(
                                     Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()),
                                 )
-                            }) { Text(stringResource(R.string.item_allow_exact), color = Lotus.colors.lotus) }
+                            }) { Text(stringResource(R.string.item_allow_exact), color = Lotus.colors.accent) }
                         }
                     }
                 }
@@ -331,7 +343,7 @@ private fun PickerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(icon, null, tint = Lotus.colors.lotus)
+        Icon(icon, null, tint = Lotus.colors.accent)
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
@@ -354,7 +366,7 @@ private fun remindLabel(minutes: Int): String = when {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     // The picker works in UTC midnights.
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
     DatePickerDialog(
@@ -372,7 +384,7 @@ private fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismis
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+internal fun TimeDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismiss,

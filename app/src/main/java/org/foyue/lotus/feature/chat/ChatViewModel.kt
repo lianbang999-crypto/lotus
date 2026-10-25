@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -19,16 +20,19 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.foyue.lotus.AppContainer
-import org.foyue.lotus.assistant.AssistantEngine.Companion.calls
-import org.foyue.lotus.assistant.Outcome
-import org.foyue.lotus.assistant.Preview
-import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ask.Quote
+import org.foyue.lotus.assistant.AssistantEngine.Companion.calls
+import org.foyue.lotus.assistant.Outcome
+import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.assistant.RecordTools
+import org.foyue.lotus.core.today
+import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.feature.journal.Occurrence
 
 enum class CallState { Running, Pending, Done, Declined, Failed }
 
@@ -159,6 +163,20 @@ class ChatViewModel(
             } else {
                 list.map { it.toUi(live[it.id]) }
             }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val categories: StateFlow<Map<String, Category>> = c.agenda.categories()
+        .map { list -> list.associateBy { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Timed items still ahead in the coming week, each at its next occurrence, for the panel's 「稍後」. */
+    val upcoming: StateFlow<List<Occurrence>> = c.agenda.occurrences(c.time.today(), c.time.today().plusDays(6))
+        .map { list ->
+            val now = c.time.now()
+            val minute = now.hour * 60 + now.minute
+            list.filter { o -> o.item.time != null && !o.done && (o.day > now.toLocalDate() || o.item.time >= minute) }
+                .distinctBy { it.item.id }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

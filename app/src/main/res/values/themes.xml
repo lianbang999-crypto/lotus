@@ -6,5 +6,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <color name="paper">#FAF7F0</color>
+    <color name="paper">#FFFFFF</color>
+    <!-- The launcher icon keeps a light ground in dark mode too. -->
+    <color name="icon_background">#FAF7F0</color>
 </resources>

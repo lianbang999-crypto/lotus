@@ -183,7 +183,7 @@ fun NianfoScreen() {
                         fontWeight = FontWeight.Light,
                         color = Lotus.colors.ink,
                     )
-                    Text(settings.phrase, fontFamily = ReadingFont, fontSize = 20.sp, color = Lotus.colors.lotus)
+                    Text(settings.phrase, fontFamily = ReadingFont, fontSize = 20.sp, color = Lotus.colors.accent)
                     Text(
                         // A full string of beads is a completion, not a fresh zero.
                         if (shown > 0 && shown % MALA == 0) stringResource(R.string.nianfo_round_complete, shown / MALA)
@@ -241,9 +241,9 @@ private fun GoalRing(today: Int, goal: Int, round: Int) {
     val goalProgress by animateFloatAsState(if (goal > 0) (today.toFloat() / goal).coerceAtMost(1f) else 0f, label = "goal")
     val roundProgress = round / MALA.toFloat()
     val track = Lotus.colors.hairline
-    val lotus = Lotus.colors.lotus
+    val lotus = Lotus.colors.accent
     val gold = Lotus.colors.gold
-    val inner = Lotus.colors.lotusSoft
+    val inner = Lotus.colors.accentSoft
     Canvas(Modifier.fillMaxSize()) {
         val outer = 10.dp.toPx()
         val beads = 4.dp.toPx()
@@ -339,7 +339,7 @@ private fun CounterSettingsSheet(settings: CounterSettings, vm: NianfoViewModel,
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(if (on) Lotus.colors.lotusSoft else MaterialTheme.colorScheme.surfaceContainer)
+                                .background(if (on) Lotus.colors.accentSoft else MaterialTheme.colorScheme.surfaceContainer)
                                 .clickable { vm.setGoal(g) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         )
@@ -363,7 +363,7 @@ private fun ToggleRow(title: String, hint: String?, checked: Boolean, onChange: 
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.lotus),
+            colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.accent),
         )
     }
 }

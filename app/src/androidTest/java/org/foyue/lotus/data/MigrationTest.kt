@@ -137,4 +137,34 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun v4ToV5KeepsRecordsUncategorizedAndAddsTheDefaultCategories() {
+        helper.createDatabase(name, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, time, repeat, remindBefore, aiReadable, createdAt, updatedAt) " +
+                    "VALUES ('r1', 'event', '陪媽媽看醫生', '帶病歷', '2026-10-27', 900, 'None', 60, 1, 1, 1)",
+            )
+            db.execSQL("INSERT INTO record_tag (recordId, tag) VALUES ('r1', '家人')")
+            db.execSQL("INSERT INTO record_done (recordId, day, doneAt) VALUES ('r1', '2026-10-27', 2)")
+        }
+        helper.runMigrationsAndValidate(name, 5, true).use { db ->
+            db.query("SELECT title, body, time, remindBefore, category FROM record WHERE id = 'r1'").use {
+                it.moveToFirst()
+                assertEquals("陪媽媽看醫生", it.getString(0))
+                assertEquals("帶病歷", it.getString(1))
+                assertEquals(900, it.getInt(2))
+                assertEquals(60, it.getInt(3))
+                assertTrue(it.isNull(4))
+            }
+            db.query("SELECT (SELECT COUNT(*) FROM record_tag) + (SELECT COUNT(*) FROM record_done)").use {
+                it.moveToFirst()
+                assertEquals(2, it.getInt(0))
+            }
+            db.query("SELECT id, name, color FROM category ORDER BY sortOrder").use {
+                val rows = buildList { while (it.moveToNext()) add(Triple(it.getString(0), it.getString(1), it.getString(2))) }
+                assertEquals(DefaultCategories.all.map { c -> Triple(c.id, c.name, c.color) }, rows)
+            }
+        }
+    }
 }

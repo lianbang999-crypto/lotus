@@ -32,8 +32,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `corpus/` read-only scripture DB (framework SQLite). Original text, existing vernacular
   and anything AI-generated are always kept apart; AI output never enters this DB.
 - `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
-  writes is a `Record` (type + date/time + content + tags + passage link, `aiReadable` per record);
-  recitation counts are not records and stay in `RecitationSession`.
+  writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
+  record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
+  user's own colour (家人, 修行…; defaults seeded on create and in the v5 migration); removing one
+  leaves its records uncategorized.
 - `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
 - `assistant/` 寶蓮: OpenAI-compatible streaming client with tool calling, the agent loop
@@ -46,6 +48,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
   quotes sent to the AI, saved note excerpts and searches keep the source text.
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
+  The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
+  ink); colour belongs to the user's categories (`CategoryColor`, every shade 4.5:1 with white text)
+  and to a few 寶蓮 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
+  event is a bar, a to-do a ring). Icons are our own line set in `LotusIcons`.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.
 
 ## Rules that are not negotiable

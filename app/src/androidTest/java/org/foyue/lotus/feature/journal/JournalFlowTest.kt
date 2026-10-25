@@ -26,8 +26,8 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Drives the real app on a device: add a to-do from the calendar, find it on its
- * day, tick it, and check the tick reached the database.
+ * Drives the real app on a device: add a to-do with the centre 「＋」, find it in
+ * today's cell, open the day drawer, tick it, and check the tick reached the database.
  */
 @RunWith(AndroidJUnit4::class)
 class JournalFlowTest {
@@ -50,16 +50,17 @@ class JournalFlowTest {
         rule.onNodeWithText("手帳").performClick()
         rule.onNodeWithContentDescription("新增").performClick()
 
-        rule.onNodeWithText("標題").performTextInput(title)
+        rule.onNodeWithContentDescription("待辦名稱").performTextInput(title)
         rule.onNodeWithText("保存").performClick()
 
-        // Back on the month view, the to-do shows in today's cell; open that day.
+        // The to-do shows in today's cell; tapping the day opens its drawer over the month.
         rule.waitUntil(5_000) { rule.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText(title, useUnmergedTree = true).onFirst().performClick()
 
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("日程與待辦").fetchSemanticsNodes().isNotEmpty() }
-        // The checkbox in this to-do's own row; the day may hold other to-dos.
-        val box = rule.onNode(isToggleable() and hasParent(hasText(title, substring = true)))
+        // The tick circle in this to-do's own row; the day may hold other to-dos.
+        val tick = isToggleable() and hasParent(hasText(title, substring = true))
+        rule.waitUntil(5_000) { rule.onAllNodes(tick).fetchSemanticsNodes().isNotEmpty() }
+        val box = rule.onNode(tick)
         box.assertIsOff()
         box.performClick()
         box.assertIsOn()

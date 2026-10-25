@@ -7,14 +7,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.feature.journal.QuickAddSheet
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -44,6 +57,7 @@ import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.chat.ChatHistoryScreen
 import org.foyue.lotus.feature.chat.ChatScreen
 import org.foyue.lotus.feature.home.HomeScreen
+import org.foyue.lotus.feature.journal.CategoriesScreen
 import org.foyue.lotus.feature.journal.DayScreen
 import org.foyue.lotus.feature.journal.DiaryEditorScreen
 import org.foyue.lotus.feature.journal.ItemEditorScreen
@@ -56,7 +70,6 @@ import org.foyue.lotus.feature.reader.ReaderScreen
 import org.foyue.lotus.feature.reader.SearchScreen
 import org.foyue.lotus.feature.reader.ShelfScreen
 import org.foyue.lotus.feature.settings.SettingsScreen
-import org.foyue.lotus.ui.components.BeadsIcon
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.nav.NavEntry
 import org.foyue.lotus.ui.nav.Navigator
@@ -92,6 +105,7 @@ fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Un
     }
 
     val entry = nav.current
+    var quickAdd by rememberSaveable { mutableStateOf(false) }
     CompositionLocalProvider(LocalScript provides script) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -109,8 +123,15 @@ fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Un
                 }
             }
             if (entry.route.showsTabBar) {
-                TabBar(nav.tab, nav::select)
+                TabBar(nav.tab, nav::select, onAdd = { quickAdd = true })
             }
+        }
+        if (quickAdd) {
+            QuickAddSheet(
+                onOpen = nav::push,
+                onAsk = { nav.push(Route.Chat(null, Agent.Baolian, tab = nav.tab)) },
+                onDismiss = { quickAdd = false },
+            )
         }
     }
 }
@@ -157,7 +178,7 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
         is Route.Settings -> SettingsScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> NianfoScreen()
-        Route.Journal -> JournalScreen(onOpen = nav::push)
+        Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select)
         is Route.JournalDay -> DayScreen(
             date = r.date,
             onBack = { nav.back() },
@@ -165,41 +186,63 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
             onGoToDay = { nav.replace(Route.JournalDay(it.toString())) },
             onSelectTab = nav::select,
         )
-        is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft)
+        is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
         is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
         Route.Notes -> NotesScreen(onOpen = nav::push, onBack = { nav.back() })
+        Route.Categories -> CategoriesScreen(onBack = { nav.back() })
     }
 }
 
+/** Four tabs with the 「＋」 for adding anything in the middle. Black and grey; no tinted pill. */
 @Composable
-private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
+    val addLabel = stringResource(R.string.quick_add)
+    @Composable
+    fun RowScope.Item(tab: Tab) {
+        val (icon, filled, label) = tab.look()
+        val on = tab == selected
+        NavigationBarItem(
+            selected = on,
+            onClick = { onSelect(tab) },
+            icon = { Icon(if (on) filled else icon, contentDescription = null) },
+            label = { Text(stringResource(label), style = MaterialTheme.typography.labelMedium, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
+            colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = Lotus.colors.ink,
+                selectedTextColor = Lotus.colors.ink,
+                indicatorColor = Color.Transparent,
+                unselectedIconColor = Lotus.colors.inkFaint,
+                unselectedTextColor = Lotus.colors.inkFaint,
+            ),
+        )
+    }
     Column {
         Hairline()
         NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
-            Tab.entries.forEach { tab ->
-                val (icon, label) = tab.look()
-                NavigationBarItem(
-                    selected = tab == selected,
-                    onClick = { onSelect(tab) },
-                    icon = { Icon(icon, contentDescription = null) },
-                    label = { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Lotus.colors.lotus,
-                        selectedTextColor = Lotus.colors.lotus,
-                        indicatorColor = Lotus.colors.lotusSoft,
-                        unselectedIconColor = Lotus.colors.inkFaint,
-                        unselectedTextColor = Lotus.colors.inkFaint,
-                    ),
-                )
+            Item(Tab.Home)
+            Item(Tab.Read)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Lotus.colors.accent)
+                        .clickable(role = Role.Button, onClick = onAdd)
+                        .semantics { contentDescription = addLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LotusIcons.Plus, null, tint = Lotus.colors.paper, modifier = Modifier.size(26.dp))
+                }
             }
+            Item(Tab.Nianfo)
+            Item(Tab.Journal)
         }
     }
 }
 
-private fun Tab.look(): Pair<ImageVector, Int> = when (this) {
-    Tab.Home -> Icons.Outlined.Spa to R.string.tab_home
-    Tab.Read -> Icons.AutoMirrored.Outlined.MenuBook to R.string.tab_read
-    Tab.Nianfo -> BeadsIcon to R.string.tab_nianfo
-    Tab.Journal -> Icons.Outlined.CalendarMonth to R.string.tab_journal
+private fun Tab.look(): Triple<ImageVector, ImageVector, Int> = when (this) {
+    Tab.Home -> Triple(LotusIcons.Lotus, LotusIcons.LotusSelected, R.string.tab_home)
+    Tab.Read -> Triple(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
+    Tab.Nianfo -> Triple(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_nianfo)
+    Tab.Journal -> Triple(LotusIcons.Notebook, LotusIcons.NotebookSelected, R.string.tab_journal)
 }

@@ -144,7 +144,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                     onValueChange = vm::onQuery,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
-                    cursorBrush = SolidColor(Lotus.colors.lotus),
+                    cursorBrush = SolidColor(Lotus.colors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     modifier = Modifier.weight(1f).focusRequester(focus),
@@ -165,7 +165,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         if (searching) {
             LinearProgressIndicator(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
-                color = Lotus.colors.lotus,
+                color = Lotus.colors.accent,
                 trackColor = Color.Transparent,
             )
         }
@@ -241,7 +241,7 @@ private fun HitRow(hit: SearchHit, terms: List<String>, onClick: () -> Unit) {
 
 @Composable
 private fun highlight(text: String, terms: List<String>): AnnotatedString {
-    val mark = SpanStyle(color = Lotus.colors.lotus, fontWeight = FontWeight.SemiBold)
+    val mark = SpanStyle(color = Lotus.colors.accent, fontWeight = FontWeight.SemiBold)
     val wanted = terms.filter { it.isNotEmpty() }
     return buildAnnotatedString {
         var from = 0

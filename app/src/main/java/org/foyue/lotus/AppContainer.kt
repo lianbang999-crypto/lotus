@@ -95,7 +95,7 @@ class AppContainer(context: Context) {
             dao = database.chat(),
             model = model,
             tools = RecordTools(agenda, database, scripture, CitationResolver(corpus), time),
-            systemPrompt = { Prompt.system(time.now(), agenda.popularTags()) },
+            systemPrompt = { Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }) },
             scope = appScope,
             time = time,
         )

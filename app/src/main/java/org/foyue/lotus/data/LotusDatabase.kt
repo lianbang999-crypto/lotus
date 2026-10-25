@@ -13,6 +13,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -24,21 +26,34 @@ import kotlinx.coroutines.flow.Flow
 @Database(
     entities = [
         ReadingPosition::class, RecitationSession::class, ChatThread::class, ChatMessage::class,
-        ReadingDay::class, Record::class, RecordTag::class, RecordDone::class,
+        ReadingDay::class, Record::class, RecordTag::class, RecordDone::class, Category::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5, spec = LotusDatabase.AddCategories::class),
+    ],
 )
 abstract class LotusDatabase : RoomDatabase() {
     abstract fun reading(): ReadingDao
     abstract fun recitation(): RecitationDao
     abstract fun chat(): ChatDao
     abstract fun records(): RecordDao
+    abstract fun categories(): CategoryDao
+
+    /** Version 5 adds categories; existing records start uncategorized and the defaults are filled in. */
+    class AddCategories : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) = DefaultCategories.seed(db)
+    }
 
     companion object {
         fun open(context: Context): LotusDatabase =
-            Room.databaseBuilder(context, LotusDatabase::class.java, "lotus.db").build()
+            Room.databaseBuilder(context, LotusDatabase::class.java, "lotus.db")
+                .addCallback(object : Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) = DefaultCategories.seed(db)
+                })
+                .build()
     }
 }
 

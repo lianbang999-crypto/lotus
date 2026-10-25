@@ -110,7 +110,7 @@ fun SectionHeader(title: String, subtitle: String? = null, modifier: Modifier = 
 fun Loading(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CircularProgressIndicator(strokeWidth = 2.dp, color = Lotus.colors.lotus)
+            CircularProgressIndicator(strokeWidth = 2.dp, color = Lotus.colors.accent)
             Text(stringResource(R.string.loading), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
         }
     }
@@ -128,7 +128,7 @@ fun Message(text: String, modifier: Modifier = Modifier) {
 fun Choice(
     label: String,
     selected: Boolean,
-    selectedColor: Color = Lotus.colors.lotusSoft,
+    selectedColor: Color = Lotus.colors.accentSoft,
     onClick: () -> Unit,
 ) {
     FilterChip(

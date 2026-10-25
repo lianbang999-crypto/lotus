@@ -212,7 +212,7 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
                 Switch(
                     checked = keepDeeds,
                     onCheckedChange = vm::setKeepDeeds,
-                    colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.lotus),
+                    colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.accent),
                 )
             }
             if (keepDeeds || deeds.isNotEmpty()) {

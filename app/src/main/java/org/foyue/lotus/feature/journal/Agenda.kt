@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.core.schedule
 import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.ChatThread
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Record
@@ -242,6 +243,25 @@ class Agenda(
         require(type == RecordType.Merit || type == RecordType.Fault)
         save(create(type, day).copy(title = text.trim()))
     }
+
+    // Categories: what a record is filed under, shown by its colour.
+
+    fun categories(): Flow<List<Category>> = db.categories().all()
+
+    suspend fun categoriesNow(): List<Category> = db.categories().allNow()
+
+    /** A new category placed after the existing ones. */
+    suspend fun addCategory(name: String, color: String): Category {
+        val order = (categoriesNow().maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val c = Category(UUID.randomUUID().toString(), name.trim().take(12), color, order, now())
+        db.categories().save(c)
+        return c
+    }
+
+    suspend fun saveCategory(category: Category) = db.categories().save(category.copy(name = category.name.trim().take(12)))
+
+    /** Removes the category; its records stay, uncategorized. */
+    suspend fun deleteCategory(id: String) = db.categories().delete(id)
 
     // Reading notes.
 

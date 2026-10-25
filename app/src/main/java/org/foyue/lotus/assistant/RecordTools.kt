@@ -88,6 +88,7 @@ class RecordTools(
                 "repeat" to string("重複", REPEATS.keys.toList()),
                 "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時；需要有 time"),
                 "tags" to stringArray("1–3 個簡短標籤"),
+                "category" to string("分類名稱，從用戶的分類中選一個；拿不準就不填"),
             ),
         ),
         ToolSpec(
@@ -103,6 +104,7 @@ class RecordTools(
                 "repeat" to string("重複", REPEATS.keys.toList()),
                 "remind_before_minutes" to integer("提前幾分鐘提醒；-1 表示不提醒"),
                 "tags" to stringArray("新的全部標籤"),
+                "category" to string("新的分類名稱；空字串表示改為未分類"),
             ),
         ),
         ToolSpec(
@@ -189,12 +191,14 @@ class RecordTools(
         val pattern = text?.let { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
         val records = db.records().readable(type, from?.toString(), to?.toString(), pattern, limit)
         val tags = agenda.tagsFor(records.map { it.id })
-        return buildJsonArray { records.forEach { add(it.toJson(tags[it.id].orEmpty())) } }.toString()
+        val names = categoryNames()
+        return buildJsonArray { records.forEach { add(it.toJson(tags[it.id].orEmpty(), names[it.category])) } }.toString()
     }
 
     private suspend fun agendaOf(a: Args): String {
         val (from, to) = range(a, 62)
         val occ = agenda.occurrences(from, to).first().filter { it.item.aiReadable }
+        val names = categoryNames()
         return buildJsonArray {
             occ.forEach { o ->
                 add(buildJsonObject {
@@ -206,6 +210,7 @@ class RecordTools(
                     if (o.item.kind == RecordType.Todo) put("done", o.done)
                     if (o.item.repeat != Repeat.None) put("repeat", o.item.repeat.name.lowercase())
                     if (o.item.body.isNotBlank()) put("note", o.item.body.take(120))
+                    names[o.item.category]?.let { put("category", it) }
                 })
             }
         }.toString()
@@ -287,11 +292,12 @@ class RecordTools(
             time = t,
             repeat = if (type.scheduled) a.repeat("repeat") ?: Repeat.None else Repeat.None,
             remindBefore = remind,
+            category = category(a),
         )
         return record to Agenda.normalizeTags(a.strings("tags").orEmpty()).take(MAX_TAGS)
     }
 
-    private fun updated(before: Record, a: Args): Pair<Record, List<String>?> {
+    private suspend fun updated(before: Record, a: Args): Pair<Record, List<String>?> {
         val kind = before.kind ?: throw ToolArgumentException("找不到這條記錄")
         if (kind == RecordType.Reflection) throw ToolArgumentException("功過格請用戶自己在手帳中填寫")
         var r = before
@@ -307,6 +313,7 @@ class RecordTools(
             a.int("remind_before_minutes")?.let { m -> r = r.copy(remindBefore = if (m < 0) null else m.coerceAtMost(10_080)) }
             if (r.time == null) r = r.copy(remindBefore = null)
         }
+        if (a.has("category")) r = r.copy(category = category(a))
         if (kind.scheduled && r.title.isBlank()) throw ToolArgumentException("待辦和日程需要 title")
         if (r == before && !a.has("tags")) throw ToolArgumentException("沒有要修改的欄位")
         val tags = a.strings("tags")?.let { Agenda.normalizeTags(it).take(MAX_TAGS) }
@@ -337,6 +344,16 @@ class RecordTools(
         }.map { o -> o.title + (o.time?.let { " " + clock(it) } ?: "") }
     }
 
+    /** The category id the model named (by name or id); null when it named none. */
+    private suspend fun category(a: Args): String? {
+        val wanted = a.optional("category")?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() } ?: return null
+        val all = agenda.categoriesNow()
+        return all.firstOrNull { it.name == wanted || it.id == wanted }?.id
+            ?: throw ToolArgumentException("沒有「$wanted」這個分類。用戶的分類有：${all.joinToString("、") { it.name }}；拿不準就不填")
+    }
+
+    private suspend fun categoryNames(): Map<String?, String> = agenda.categoriesNow().associate { it.id to it.name }
+
     /** A record the assistant may see; anything else is reported as not found. */
     private suspend fun readable(id: String): Record =
         agenda.get(id)?.takeIf { it.aiReadable && it.kind != null }
@@ -361,9 +378,10 @@ class RecordTools(
         remindBefore = r.remindBefore,
         tags = tags,
         aiReadable = r.aiReadable,
+        category = r.category,
     )
 
-    private fun Record.toJson(tags: List<String>) = buildJsonObject {
+    private fun Record.toJson(tags: List<String>, categoryName: String?) = buildJsonObject {
         put("id", id)
         put("type", type)
         if (title.isNotBlank()) put("title", title)
@@ -372,6 +390,7 @@ class RecordTools(
         time?.let { put("time", clock(it)) }
         if (repeat != Repeat.None) put("repeat", repeat.name.lowercase())
         if (tags.isNotEmpty()) put("tags", buildJsonArray { tags.forEach { add(JsonPrimitive(it)) } })
+        categoryName?.let { put("category", it) }
         refTitle?.let { put("passage", buildJsonObject { put("title", it); refQuote?.let { q -> put("quote", q.take(80)) } }) }
     }
 

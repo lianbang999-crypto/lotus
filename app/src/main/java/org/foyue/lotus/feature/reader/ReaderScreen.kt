@@ -175,7 +175,7 @@ private fun ModeSwitch(mode: ReadingMode, onMode: (ReadingMode) -> Unit) {
                 shape = SegmentedButtonDefaults.itemShape(i, modes.size),
                 icon = {},
                 colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = Lotus.colors.lotusSoft,
+                    activeContainerColor = Lotus.colors.accentSoft,
                     activeContentColor = Lotus.colors.ink,
                     inactiveContainerColor = Color.Transparent,
                     inactiveContentColor = Lotus.colors.inkSoft,
@@ -388,7 +388,7 @@ private fun ArticleHeader(article: Article, settings: ReaderSettings) {
 private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: Boolean, noteCount: Int, onClick: () -> Unit) {
     val script = LocalScript.current
     val bg by animateColorAsState(
-        if (highlighted) Lotus.colors.lotusSoft else Color.Transparent,
+        if (highlighted) Lotus.colors.accentSoft else Color.Transparent,
         animationSpec = tween(600),
         label = "highlight",
     )
@@ -441,7 +441,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(12.dp),
             ) {
-                Text(stringResource(R.string.reader_question), style = origStyle.copy(color = Lotus.colors.lotus, fontWeight = FontWeight.SemiBold))
+                Text(stringResource(R.string.reader_question), style = origStyle.copy(color = Lotus.colors.accent, fontWeight = FontWeight.SemiBold))
                 Spacer(Modifier.width(10.dp))
                 Text(script(p.orig.removePrefix("问：").removePrefix("問：")), style = origStyle.copy(color = Lotus.colors.inkSoft))
             }
@@ -650,12 +650,12 @@ private fun ParagraphSheet(
                         color = Lotus.colors.inkFaint,
                     )
                 },
-                leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.lotus) },
+                leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.accent) },
                 colors = itemColors,
                 modifier = Modifier.clickable(onClick = onAsk),
             )
             notice?.let {
-                Text(it, color = Lotus.colors.lotus, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                Text(it, color = Lotus.colors.accent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }
         }
     }

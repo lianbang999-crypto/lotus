@@ -224,7 +224,7 @@ private fun TodayCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Lotus.colors.lotus, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = null, tint = Lotus.colors.accent, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
             Text(value, style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -233,7 +233,7 @@ private fun TodayCard(
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
-                    color = Lotus.colors.lotus,
+                    color = Lotus.colors.accent,
                     trackColor = Lotus.colors.hairline,
                     strokeCap = StrokeCap.Round,
                     drawStopIndicator = {},
