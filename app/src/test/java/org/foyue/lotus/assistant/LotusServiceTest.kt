@@ -53,4 +53,37 @@ class LotusServiceTest {
         }
         assertEquals(null, saved)
     }
+
+    @Test
+    fun quotaIsAskedWithTheTokenAndKeptOnFailure() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().body("""{"day":"2026-10-26","used":8,"limit":10}""").build())
+        server.enqueue(MockResponse.Builder().code(503).body("""{"error":{"code":"not_ready"}}""").build())
+        val s = service()
+        s.refreshQuota()
+        assertEquals(Quota(8, 10), s.quota.value)
+        val request = server.takeRequest()
+        assertEquals("/v1/quota", request.url.encodedPath)
+        assertEquals("Bearer abc.sig", request.headers["Authorization"])
+        s.refreshQuota()
+        assertEquals(Quota(8, 10), s.quota.value)
+    }
+
+    @Test
+    fun quotaNeverRegistersAnInstall() = runBlocking {
+        val s = service()
+        s.refreshQuota()
+        assertEquals(null, s.quota.value)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun quotaThresholds() {
+        assertEquals(false, Quota(7, 10).nearlyUsed)
+        assertEquals(true, Quota(8, 10).nearlyUsed)
+        assertEquals(false, Quota(9, 10).usedUp)
+        assertEquals(true, Quota(10, 10).usedUp)
+        assertEquals(0, Quota(12, 10).left)
+        assertEquals(false, Quota(0, 0).nearlyUsed)
+    }
 }

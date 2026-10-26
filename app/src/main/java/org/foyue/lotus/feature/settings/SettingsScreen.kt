@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.assistant.OpenAiCompatModel
+import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.reader.label
@@ -63,6 +65,12 @@ import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
+
+/**
+ * Where to sign up with SiliconFlow for a key of one's own: the project's invite link. The project's
+ * invite credit pays for everyone's free questions, and the screen says so.
+ */
+private const val SILICONFLOW_INVITE = "https://cloud.siliconflow.cn/i/qnzpj5VH"
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val wenchaoKeySet: StateFlow<Boolean> = c.secrets.present
@@ -73,6 +81,14 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val model: StateFlow<String> = c.settings.assistantModel.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val baseUrl: StateFlow<String> = c.settings.assistantBaseUrl.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Today's allowance on the project's service; null with a key of one's own, or before the first question. */
+    val quota: StateFlow<Quota?> = combine(c.service.quota, modelKeySet) { q, own -> q.takeUnless { own } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init {
+        viewModelScope.launch { c.service.refreshQuota() }
+    }
 
     fun saveModelKey(key: String, done: () -> Unit) {
         viewModelScope.launch {
@@ -147,6 +163,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
     val vm = lotusViewModel { SettingsViewModel(it) }
     val keySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
+    val quota by vm.quota.collectAsStateWithLifecycle()
     val script by vm.script.collectAsStateWithLifecycle()
     var input by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
@@ -213,6 +230,19 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
             }
             KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
             Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            quota?.let { q ->
+                Text(
+                    stringResource(R.string.settings_quota_today, q.used, q.left, q.limit),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (q.usedUp) Lotus.colors.fault else Lotus.colors.inkSoft,
+                )
+            }
+            if (!modelKeySet) {
+                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, SILICONFLOW_INVITE.toUri())) }) {
+                    Text(stringResource(R.string.settings_get_key), color = Lotus.colors.accent)
+                }
+                Text(stringResource(R.string.settings_invite_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            }
             KeyEditor(isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
             EndpointEditor(vm)
 

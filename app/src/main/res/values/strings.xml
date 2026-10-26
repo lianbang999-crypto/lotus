@@ -509,7 +509,16 @@
     <string name="settings_open_system">前往系統設定</string>
     <string name="settings_lotus">蓮寶助手</string>
     <string name="settings_model_key">模型密鑰</string>
-    <string name="settings_model_hint">不填也可以：蓮寶會用專案提供的免費服務，每天可以問 20 個問題。填了自己的密鑰（預設為硅基流動），就直接連到你的服務，不受次數限制；密鑰只加密保存在這台手機上。下面的模型和服務地址只在填了密鑰時使用。</string>
+    <string name="settings_model_hint">不填也可以：蓮寶會用專案提供的免費服務，每天有一定的免費題數。填了自己的密鑰（預設為硅基流動），就直接連到你的服務，不受次數限制；密鑰只加密保存在這台手機上。下面的模型和服務地址只在填了密鑰時使用。</string>
+    <string name="settings_quota_today">今天已問 %1$d 題，還可以問 %2$d 題（每天 %3$d 題，午夜重新計算）。</string>
+    <string name="settings_get_key">去硅基流動申請自己的密鑰</string>
+    <string name="settings_invite_note">經這個連結註冊，你會得到硅基流動的贈金；專案也會得到一份，全部用來支付大家每天的免費題數。</string>
+    <string name="quota_used_up">今天的免費額度用完了，明天再來吧。</string>
+    <plurals name="quota_left">
+        <item quantity="other">今天的免費額度還剩 %d 題。</item>
+    </plurals>
+    <string name="quota_own_key">填自己的密鑰</string>
+    <string name="quota_dismiss">今天不再提醒</string>
     <string name="settings_model_name">模型（可不填）</string>
     <string name="settings_model_url">服務地址（可不填）</string>
     <string name="settings_model_save">保存模型設定</string>

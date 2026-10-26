@@ -20,6 +20,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.assistant.Quota
+import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.Citation
@@ -230,5 +232,21 @@ class ChatViewModel(
     fun stop() {
         val id = _thread.value ?: return
         if (_agent.value == Agent.Lotus) c.assistant.stop(id) else c.chat.stop(id)
+    }
+
+    /**
+     * Today's allowance, for the line above the input: only for 蓮寶 on the
+     * project's service, once four fifths are gone, until put away for the day.
+     */
+    val quotaNotice: StateFlow<Quota?> = combine(c.service.quota, c.secrets.present, c.settings.quotaNoticeDismissed, _agent) { q, keys, dismissed, a ->
+        q?.takeIf { a == Agent.Lotus && SecretStore.MODEL_KEY !in keys && it.nearlyUsed && dismissed != c.time.today().toString() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun refreshQuota() {
+        if (_agent.value == Agent.Lotus) viewModelScope.launch { c.service.refreshQuota() }
+    }
+
+    fun dismissQuotaNotice() {
+        viewModelScope.launch { c.settings.dismissQuotaNotice(c.time.today().toString()) }
     }
 }

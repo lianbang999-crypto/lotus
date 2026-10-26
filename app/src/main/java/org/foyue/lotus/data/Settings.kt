@@ -72,6 +72,11 @@ class Settings(context: Context) {
     val assistantBaseUrl: Flow<String> = store.data.map { it[ASSISTANT_URL].orEmpty() }.distinctUntilChanged()
     val assistantModel: Flow<String> = store.data.map { it[ASSISTANT_MODEL].orEmpty() }.distinctUntilChanged()
 
+    /** The day (yyyy-MM-dd) the user last put away the "allowance nearly used" line in chat. */
+    val quotaNoticeDismissed: Flow<String> = store.data.map { it[QUOTA_NOTICE].orEmpty() }.distinctUntilChanged()
+
+    suspend fun dismissQuotaNotice(day: String) = store.edit { it[QUOTA_NOTICE] = day }
+
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
@@ -127,5 +132,6 @@ class Settings(context: Context) {
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
+        val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
     }
 }
