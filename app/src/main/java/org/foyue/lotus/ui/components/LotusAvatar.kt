@@ -124,8 +124,7 @@ private fun stillOf(mood: LotusMood): Int = when (mood) {
     LotusMood.Waiting -> R.drawable.lotus_waiting
     LotusMood.Happy -> R.drawable.lotus_happy
     LotusMood.Sorry -> R.drawable.lotus_sorry
-    // Head bowed over the page; a picture of its own, brush in hand, is still to come.
-    LotusMood.Writing -> R.drawable.lotus_reading
+    LotusMood.Writing -> R.drawable.lotus_writing
     LotusMood.Greeting -> R.drawable.lotus_greeting
 }
 
