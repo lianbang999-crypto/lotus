@@ -9,7 +9,7 @@ workers_dev = true
 [vars]
 UPSTREAM = "https://api.siliconflow.cn/v1"
 # Questions per install per day; tool rounds within one question are free up to MAX_ROUNDS.
-DAILY_QUESTIONS = "30"
+DAILY_QUESTIONS = "10"
 MAX_ROUNDS = "8"
 # All installs together, per day: the ceiling on what the project pays.
 GLOBAL_DAILY_QUESTIONS = "3000"
