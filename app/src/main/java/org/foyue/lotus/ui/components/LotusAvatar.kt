@@ -3,7 +3,6 @@ package org.foyue.lotus.ui.components
 import android.provider.Settings as SystemSettings
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -23,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,7 +45,9 @@ import org.foyue.lotus.ui.theme.Lotus
 /**
  * What 蓮寶 is doing, shown by the lotus child. The set follows nanoMuse's (itself
  * after Muse's): at rest, working, waiting for you, pleased, sorry. Sorry is a small
- * bow, not a wince: nothing here should feel like blame.
+ * bow, not a wince: nothing here should feel like blame. Two more are moments, not
+ * states: writing, as a change the user confirmed goes into the journal, and the
+ * greeting, palms together, on the first open of the day (Muse's wave).
  */
 enum class LotusMood(@StringRes val label: Int) {
     Idle(R.string.lotus_mood_idle),
@@ -53,14 +55,18 @@ enum class LotusMood(@StringRes val label: Int) {
     Waiting(R.string.lotus_mood_waiting),
     Happy(R.string.lotus_mood_happy),
     Sorry(R.string.lotus_mood_sorry),
+    Writing(R.string.lotus_mood_writing),
+    Greeting(R.string.lotus_mood_greeting),
 }
 
 /**
- * The mood, by priority: a card waiting for the user's yes comes first, then an
- * answer in progress, then the short afterglow of the one that just ended.
+ * The mood, by priority: a card waiting for the user's yes comes first, then the
+ * moment a confirmed change is written, then an answer in progress, then the short
+ * afterglow of the one that just ended.
  */
-fun moodOf(pending: Int, working: Boolean, afterglow: LotusMood?): LotusMood = when {
+fun moodOf(pending: Int, working: Boolean, afterglow: LotusMood?, writing: Boolean = false): LotusMood = when {
     pending > 0 -> LotusMood.Waiting
+    writing -> LotusMood.Writing
     working -> LotusMood.Working
     else -> afterglow ?: LotusMood.Idle
 }
@@ -76,14 +82,25 @@ enum class AnswerEnd { Done, Failed, Stopped }
 
 private const val HAPPY_MS = 3_000L
 private const val SORRY_MS = 4_000L
+private const val WRITING_MS = 1_600L
+
+/** How long the greeting lasts on the first open of the day. */
+const val GREETING_MS = 2_400L
 
 /**
- * The mood of a conversation. Nothing new is stored: [pending] and [working] come
- * from the messages; only the afterglow, set when [working] turns off, is kept here.
+ * The mood of a conversation. Nothing new is stored: [pending], [working] and
+ * [written] (how many confirmed changes are done) come from the messages; only the
+ * afterglow, set when [working] turns off, and the moment after a write are kept here.
  * [ended] says how the last answer finished, read at that moment.
  */
 @Composable
-fun rememberLotusMood(pending: Int, working: Boolean, ended: () -> AnswerEnd?): LotusMood {
+fun rememberLotusMood(pending: Int, working: Boolean, written: Int = 0, ended: () -> AnswerEnd?): LotusMood {
+    // A newly written change shows the brush for a moment; another one keeps it up.
+    var shownWrites by remember { mutableIntStateOf(written) }
+    LaunchedEffect(written) {
+        if (written > shownWrites) delay(WRITING_MS)
+        shownWrites = written
+    }
     var afterglow by remember { mutableStateOf<LotusMood?>(null) }
     var wasWorking by remember { mutableStateOf(working) }
     LaunchedEffect(working) {
@@ -96,16 +113,19 @@ fun rememberLotusMood(pending: Int, working: Boolean, ended: () -> AnswerEnd?): 
         }
         wasWorking = working
     }
-    return moodOf(pending, working, afterglow)
+    return moodOf(pending, working, afterglow, writing = written > shownWrites)
 }
 
-/**
- * The still for a mood. One picture serves every mood for now; a posed picture
- * (reading a sutra while working, holding a lotus when pleased…) drops in here.
- */
+/** The still for a mood: one posed picture each (tools/art; drawn for 蓮寶, on transparency). */
 @DrawableRes
 private fun stillOf(mood: LotusMood): Int = when (mood) {
-    LotusMood.Idle, LotusMood.Working, LotusMood.Waiting, LotusMood.Happy, LotusMood.Sorry -> R.drawable.lotus_child
+    LotusMood.Idle -> R.drawable.lotus_idle
+    LotusMood.Working -> R.drawable.lotus_reading
+    LotusMood.Waiting -> R.drawable.lotus_waiting
+    LotusMood.Happy -> R.drawable.lotus_happy
+    LotusMood.Sorry -> R.drawable.lotus_sorry
+    LotusMood.Writing -> R.drawable.lotus_writing
+    LotusMood.Greeting -> R.drawable.lotus_greeting
 }
 
 /**
@@ -149,7 +169,8 @@ fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = 
                 pop.animateTo(1.1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
                 pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow))
             }
-            LotusMood.Sorry -> bow.animateTo(
+            // The greeting's bow is in the picture; the body only dips with it.
+            LotusMood.Sorry, LotusMood.Greeting -> bow.animateTo(
                 0f,
                 keyframes {
                     durationMillis = 1200
@@ -164,7 +185,7 @@ fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = 
 
     val ground by animateColorAsState(
         when (mood) {
-            LotusMood.Working, LotusMood.Waiting, LotusMood.Happy -> Lotus.colors.lotusSoft
+            LotusMood.Working, LotusMood.Waiting, LotusMood.Happy, LotusMood.Writing, LotusMood.Greeting -> Lotus.colors.lotusSoft
             else -> Lotus.colors.quiet
         },
         animationSpec = tween(400),
@@ -190,22 +211,39 @@ fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = 
             .semantics { stateDescription = label }
             .then(if (disc) Modifier.clip(CircleShape).background(ground) else Modifier),
     ) {
-        Crossfade(targetState = stillOf(mood), animationSpec = tween(260), label = "lotusStill") { res ->
-            Image(
-                painterResource(res),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        // Pivot low, at the lotus seat, so a bow and a tilt read as the body moving.
-                        transformOrigin = TransformOrigin(0.5f, 0.85f)
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = bobPx + bowPx
-                        rotationZ = rotation
-                    },
-            )
+        // The new pose fades in over the old one, which stays solid underneath: the poses share
+        // one outline, so a plain crossfade would leave a pale, see-through frame between them.
+        val target = stillOf(mood)
+        var shown by remember { mutableIntStateOf(target) }
+        var under by remember { mutableStateOf<Int?>(null) }
+        val fade = remember { Animatable(1f) }
+        LaunchedEffect(target, still) {
+            if (target == shown) return@LaunchedEffect
+            under = if (still) null else shown
+            shown = target
+            if (!still) {
+                fade.snapTo(0f)
+                fade.animateTo(1f, tween(260))
+            }
+            under = null
         }
+        val pose = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                // Pivot low, at the lotus seat, so a bow and a tilt read as the body moving.
+                transformOrigin = TransformOrigin(0.5f, 0.85f)
+                scaleX = scale
+                scaleY = scale
+                translationY = bobPx + bowPx
+                rotationZ = rotation
+            }
+        under?.let { Image(painterResource(it), contentDescription = null, contentScale = ContentScale.Fit, modifier = pose) }
+        Image(
+            painterResource(shown),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alpha = if (under == null) 1f else fade.value,
+            modifier = pose,
+        )
     }
 }

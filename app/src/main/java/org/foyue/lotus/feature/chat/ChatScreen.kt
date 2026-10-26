@@ -150,7 +150,12 @@ fun ChatScreen(
     val calls = messages.flatMap { it.calls }
     val pendingCalls = calls.count { it.state == CallState.Pending }
     val lastAnswer by rememberUpdatedState(messages.lastOrNull { !it.fromUser })
-    val mood = rememberLotusMood(pendingCalls, working = streaming || calls.any { it.state == CallState.Running }) {
+    val mood = rememberLotusMood(
+        pendingCalls,
+        working = streaming || calls.any { it.state == CallState.Running },
+        // Changes the user confirmed and that are now in the journal.
+        written = calls.count { it.state == CallState.Done && it.preview != null },
+    ) {
         when (lastAnswer?.status) {
             MessageStatus.Done -> AnswerEnd.Done
             MessageStatus.Failed -> AnswerEnd.Failed
@@ -478,7 +483,7 @@ private fun AnswerMessage(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showHeader) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.lotus_child), null, Modifier.size(26.dp))
+                Image(painterResource(R.drawable.lotus_idle), null, Modifier.size(26.dp))
                 Spacer(Modifier.size(6.dp))
                 Text(agent.label(), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
             }

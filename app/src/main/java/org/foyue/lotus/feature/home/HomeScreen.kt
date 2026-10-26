@@ -28,6 +28,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -62,6 +65,7 @@ import org.foyue.lotus.ui.components.BeadsIcon
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
+import org.foyue.lotus.ui.components.GREETING_MS
 import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
@@ -86,6 +90,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
+
+    /** True for the first open of the day, until the greeting has been shown; then it is noted. */
+    suspend fun greetToday(): Boolean {
+        val day = todayKey
+        if (c.settings.greetedOn.first() == day) return false
+        c.settings.greeted(day)
+        return true
+    }
 
     fun greeting(): Int = when (c.time.now().hour) {
         in 4..5 -> R.string.greet_dawn
@@ -118,7 +130,16 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LotusAvatar(LotusMood.Idle, Modifier.size(150.dp))
+            // Palms together on the first open of the day, as Muse waves; then at rest.
+            var greeting by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                if (vm.greetToday()) {
+                    greeting = true
+                    delay(GREETING_MS)
+                    greeting = false
+                }
+            }
+            LotusAvatar(if (greeting) LotusMood.Greeting else LotusMood.Idle, Modifier.size(150.dp))
             Spacer(Modifier.height(12.dp))
             Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)

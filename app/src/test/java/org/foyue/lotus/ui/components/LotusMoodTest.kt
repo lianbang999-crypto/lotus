@@ -17,6 +17,13 @@ class LotusMoodTest {
     }
 
     @Test
+    fun writingAConfirmedChangeShowsUntilItsMomentPasses() {
+        assertEquals(LotusMood.Writing, moodOf(pending = 0, working = true, afterglow = null, writing = true))
+        // A card still waiting comes first: the user's yes is what matters.
+        assertEquals(LotusMood.Waiting, moodOf(pending = 1, working = false, afterglow = null, writing = true))
+    }
+
+    @Test
     fun theAfterglowFadesToRest() {
         assertEquals(LotusMood.Happy, moodOf(pending = 0, working = false, afterglow = LotusMood.Happy))
         assertEquals(LotusMood.Idle, moodOf(pending = 0, working = false, afterglow = null))

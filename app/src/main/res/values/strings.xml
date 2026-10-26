@@ -312,6 +312,8 @@
     <string name="lotus_mood_waiting">等你確認</string>
     <string name="lotus_mood_happy">做好了</string>
     <string name="lotus_mood_sorry">抱歉，這次沒有做好</string>
+    <string name="lotus_mood_writing">正在記下</string>
+    <string name="lotus_mood_greeting">阿彌陀佛，你來了</string>
 
     <!-- Journal: item editor -->
     <string name="item_new">新增安排</string>

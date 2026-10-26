@@ -62,10 +62,15 @@ public class Cutout {
         ImageIO.write(png, "png", new File(args[1]));
     }
 
+    /**
+     * Grey enough to be ground. The darker a pixel, the more warmth it may carry: the
+     * shadow under the lotus is a warm grey, while the cream robe and the white of the
+     * petals are light and plainly coloured.
+     */
     private static boolean isGround(int rgb) {
         int r = r(rgb), g = g(rgb), b = b(rgb);
         int lo = Math.min(r, Math.min(g, b)), hi = Math.max(r, Math.max(g, b));
-        return hi - lo <= GREY && lo >= FLOOR;
+        return lo >= FLOOR && hi - lo <= GREY + (255 - lo) * 3 / 10;
     }
 
     /** Halves until close, then one last bicubic step: smoother than one big jump. */

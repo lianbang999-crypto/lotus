@@ -77,6 +77,11 @@ class Settings(context: Context) {
 
     suspend fun dismissQuotaNotice(day: String) = store.edit { it[QUOTA_NOTICE] = day }
 
+    /** The day 蓮寶 last greeted the user, palms together; once a day is enough. */
+    val greetedOn: Flow<String> = store.data.map { it[GREETED].orEmpty() }.distinctUntilChanged()
+
+    suspend fun greeted(day: String) = store.edit { it[GREETED] = day }
+
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
@@ -133,5 +138,6 @@ class Settings(context: Context) {
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
+        val GREETED = stringPreferencesKey("assistant.greeted_on")
     }
 }
