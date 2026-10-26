@@ -80,11 +80,24 @@ import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
 
 @Composable
-fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Unit = {}) {
+fun LotusRoot(
+    onExit: () -> Unit,
+    openDay: String? = null,
+    onDayOpened: () -> Unit = {},
+    askText: String? = null,
+    onAskOpened: () -> Unit = {},
+) {
     val nav: Navigator = viewModel()
     val saveable = rememberSaveableStateHolder()
     BackHandler { if (!nav.back()) onExit() }
 
+    // Text brought from another app opens a new conversation with 蓮寶, ready to ask about it.
+    LaunchedEffect(askText) {
+        if (askText != null) {
+            nav.openFresh(Route.Chat(null, Agent.Lotus, shared = askText))
+            onAskOpened()
+        }
+    }
     LaunchedEffect(openDay) {
         if (openDay != null) {
             nav.openFresh(Route.JournalDay(openDay))
@@ -161,6 +174,7 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
             threadId = r.threadId,
             agent = r.agent,
             quote = r.quote,
+            shared = r.shared,
             onBack = { nav.back() },
             onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
             onHistory = { nav.push(Route.ChatHistory(r.tab)) },

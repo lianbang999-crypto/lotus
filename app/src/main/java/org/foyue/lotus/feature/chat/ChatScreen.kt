@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -125,6 +127,7 @@ fun ChatScreen(
     threadId: String?,
     agent: Agent,
     quote: Quote?,
+    shared: String? = null,
     onBack: () -> Unit,
     onOpenSource: (articleId: String, paragraph: Int?) -> Unit,
     onHistory: () -> Unit,
@@ -141,7 +144,8 @@ fun ChatScreen(
     val pendingQuote by vm.quote.collectAsStateWithLifecycle()
     val quotaNotice by vm.quotaNotice.collectAsStateWithLifecycle()
     val thread by vm.thread.collectAsStateWithLifecycle()
-    var draft by rememberSaveable { mutableStateOf("") }
+    // Text from another app starts the input, quoted, for the user to ask about.
+    var draft by rememberSaveable { mutableStateOf(shared?.let { "「$it」\n" } ?: "") }
     var openCitation by remember { mutableStateOf<Citation?>(null) }
     var panel by rememberSaveable { mutableStateOf(false) }
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -606,9 +610,14 @@ private fun Composer(
             }
         }
         Row(verticalAlignment = Alignment.Bottom) {
+            // Text put in from outside (a suggestion, voice, another app) lands with the caret after it.
+            var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+            LaunchedEffect(draft) {
+                if (draft != field.text) field = TextFieldValue(draft, TextRange(draft.length))
+            }
             BasicTextField(
-                value = draft,
-                onValueChange = onDraft,
+                value = field,
+                onValueChange = { field = it; onDraft(it.text) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
                 cursorBrush = SolidColor(Lotus.colors.accent),
                 maxLines = 6,
