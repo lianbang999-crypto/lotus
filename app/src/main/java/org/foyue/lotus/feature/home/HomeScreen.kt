@@ -57,6 +57,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.feature.journal.clock
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.ui.semantics.stateDescription
+import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.foyue.lotus.assistant.AssistantDraft
@@ -105,6 +113,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
+
+    /** Marks a 定課 done for its day, or not; a tap on its ring. */
+    fun toggle(o: Occurrence) {
+        viewModelScope.launch { c.agenda.setDoneNow(o.item, o.day, !o.done) }
+    }
 
     private var passages: List<Passage>? = null
 
@@ -247,21 +260,44 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
                         onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
                     )
                     Hairline()
-                    val todos = agenda.filter { it.item.kind == RecordType.Todo }
-                    val events = agenda.count { it.item.kind == RecordType.Event }
+                    // 定課 have their own rows below; the day's other items are counted here.
+                    val others = agenda.filterNot { isPractice(it.item) }
+                    val todos = others.filter { it.item.kind == RecordType.Todo }
+                    val events = others.count { it.item.kind == RecordType.Event }
                     val open = todos.count { !it.done }
                     TodayRow(
                         icon = LotusIcons.CalendarPage,
                         title = stringResource(R.string.home_agenda),
                         value = when {
-                            agenda.isEmpty() -> null
+                            others.isEmpty() -> null
                             open == 0 && events == 0 -> stringResource(R.string.home_agenda_done)
                             else -> stringResource(R.string.home_agenda_value, open, events)
                         },
-                        caption = agenda.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
+                        caption = others.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
                         onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
                     )
                     Hairline()
+                    agenda.filter { isPractice(it.item) }.forEach { o ->
+                        PracticeRow(
+                            o,
+                            onToggle = { vm.toggle(o) },
+                            onOpen = { onOpen(Route.JournalItem(o.item.id, o.day.toString(), tab = Tab.Home)) },
+                        )
+                        Hairline()
+                    }
+                    TextButton(
+                        onClick = {
+                            onOpen(
+                                Route.JournalItem(
+                                    null,
+                                    vm.todayKey,
+                                    tab = Tab.Home,
+                                    preset = Preview(Preview.Action.Create, type = RecordType.Todo.id, repeat = Repeat.Daily, category = PRACTICE_CATEGORY),
+                                ),
+                            )
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) { Text(stringResource(R.string.home_practice_add), color = Lotus.colors.accent) }
                 }
             }
         },
@@ -322,6 +358,51 @@ private fun TodayRow(
                 )
             }
         }
+    }
+}
+
+/**
+ * One 定課: a ring to mark it done today (the calendar's sign for a to-do), its name and
+ * time. Done is shown quietly; there is no tally of days.
+ */
+@Composable
+private fun PracticeRow(o: Occurrence, onToggle: () -> Unit, onOpen: () -> Unit) {
+    val name = o.item.title
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val state = stringResource(if (o.done) R.string.home_practice_done else R.string.home_practice_open)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .toggleable(value = o.done, role = Role.Checkbox, onValueChange = { onToggle() })
+                .semantics { contentDescription = name; stateDescription = state },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (o.done) Modifier.background(Lotus.colors.accent)
+                        else Modifier.border(1.5.dp, Lotus.colors.inkSoft, CircleShape),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (o.done) Icon(Icons.Outlined.Check, null, tint = Lotus.colors.paper, modifier = Modifier.size(14.dp))
+            }
+        }
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        o.item.time?.let { t -> Text(clock(t), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint) }
     }
 }
 
