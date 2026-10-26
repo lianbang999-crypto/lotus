@@ -1,6 +1,9 @@
 package org.foyue.lotus.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -66,24 +69,26 @@ fun TopBar(
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    // As in Muse: no bar, a floating circle to go back and the title beside it.
     Row(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 4.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
+            FloatingCircle(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
             }
+            Spacer(Modifier.width(12.dp))
         } else {
-            Box(Modifier.padding(start = 12.dp))
+            Box(Modifier.padding(start = 8.dp))
         }
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

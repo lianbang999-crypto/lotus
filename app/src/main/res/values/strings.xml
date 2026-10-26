@@ -497,7 +497,7 @@
 
     <!-- Settings -->
     <string name="settings_title">設定</string>
-    <string name="settings_ai">AI 共讀</string>
+    <string name="settings_ai">文鈔與文庫共讀</string>
     <string name="settings_daan_status">文庫共讀（問法）：無需密鑰，可直接使用</string>
     <string name="settings_wenchao_key">文鈔共讀密鑰</string>
     <string name="settings_wenchao_hint">問文鈔服務要求接入密鑰。密鑰只加密保存在這台手機上，不會寫進安裝包。</string>
@@ -543,6 +543,17 @@
     <string name="settings_model_bad_key">密鑰未被接受，請檢查是否填錯或已作廢。</string>
     <string name="settings_model_failed">連線失敗，請檢查服務地址。</string>
     <string name="backup_title">備份與恢復</string>
+    <string name="settings_group_general">一般</string>
+    <string name="settings_group_data">資料</string>
+    <string name="settings_group_lotus">蓮寶</string>
+    <string name="settings_group_scripture">經典</string>
+    <string name="settings_backup_summary">每天自動快照，也可以匯出一個檔案</string>
+    <string name="settings_reminders_ok">已開啟</string>
+    <string name="settings_reminders_fix">需要開啟</string>
+    <string name="settings_lotus_own_key">自己的密鑰</string>
+    <string name="settings_wenchao_needs_key">文鈔未填密鑰</string>
+    <string name="settings_key_input">貼上密鑰</string>
+    <string name="settings_lotus_left">今天還可問 %1$d 題</string>
     <string name="backup_hint">這台手機每天自動保存一份快照。換手機、重裝或清除資料前，請匯出備份檔，存到雲端硬碟或電腦。備份包含手帳、念佛記錄、對話、關於我和設定；密鑰不會寫進去，恢復後要重新填。</string>
     <string name="backup_export">匯出備份</string>
     <string name="backup_restore_file">從備份檔恢復</string>

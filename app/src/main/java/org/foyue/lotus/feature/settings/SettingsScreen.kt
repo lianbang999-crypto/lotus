@@ -3,6 +3,17 @@ package org.foyue.lotus.feature.settings
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings as SystemSettings
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,16 +169,25 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val exactReminders: Boolean get() = c.reminders.exact
 }
 
+/** The pages behind the settings list; each holds what used to be one long section. */
+private enum class SettingsPage(@StringRes val title: Int) {
+    Display(R.string.settings_display),
+    Reminders(R.string.settings_reminders),
+    Backup(R.string.backup_title),
+    Assistant(R.string.settings_lotus),
+    Scripture(R.string.settings_ai),
+}
+
+/**
+ * Settings as Muse and Lifebear keep them: a short list of grouped rows, each
+ * saying where it stands, with the fields behind a second page. Keys and model
+ * addresses are never on the first page.
+ */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
     val vm = lotusViewModel { SettingsViewModel(it) }
-    val keySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
-    val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
-    val quota by vm.quota.collectAsStateWithLifecycle()
-    val script by vm.script.collectAsStateWithLifecycle()
-    var input by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    BackHandler(enabled = page != null) { page = null }
     // Permissions can change in system settings while we are away.
     var resumed by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -175,119 +195,176 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
         onPauseOrDispose {}
     }
     val notifications = remember(resumed) { vm.notificationsAllowed }
-    val exact = remember(resumed) { vm.exactReminders }
+    val exact = remember(resumed) { vm.exactReminders || Build.VERSION.SDK_INT < Build.VERSION_CODES.S }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(R.string.settings_title), onBack = onBack)
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(stringResource(R.string.settings_display), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_script), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { vm.setScript(m) } }
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            // Forward slides in from the side, back slides out to it; short, as a page turn.
+            if (targetState != null) {
+                (slideInHorizontally(tween(250)) { it / 4 } + fadeIn(tween(250))) togetherWith fadeOut(tween(150))
+            } else {
+                fadeIn(tween(250)) togetherWith (slideOutHorizontally(tween(250)) { it / 4 } + fadeOut(tween(150)))
             }
-            Text(stringResource(R.string.settings_script_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-
-            Hairline(Modifier.padding(vertical = 8.dp))
-            Text(stringResource(R.string.settings_reminders), style = MaterialTheme.typography.titleLarge)
-            StatusRow(
-                title = stringResource(R.string.settings_notifications),
-                status = stringResource(if (notifications) R.string.settings_notifications_on else R.string.settings_notifications_off),
-                ok = notifications,
-                onFix = {
-                    context.startActivity(
-                        Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
-                    )
-                },
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                StatusRow(
-                    title = stringResource(R.string.settings_exact),
-                    status = stringResource(if (exact) R.string.settings_exact_on else R.string.settings_exact_off),
-                    ok = exact,
-                    onFix = {
-                        context.startActivity(
-                            Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()),
-                        )
-                    },
-                )
-            }
-
-            Hairline(Modifier.padding(vertical = 8.dp))
-            BackupSection()
-
-            Hairline(Modifier.padding(vertical = 8.dp))
-            Text(stringResource(R.string.settings_lotus), style = MaterialTheme.typography.titleLarge)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onAboutMe),
-                verticalAlignment = Alignment.CenterVertically,
+        },
+        label = "settingsPage",
+    ) { p ->
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+            TopBar(stringResource(p?.title ?: R.string.settings_title), onBack = if (p == null) onBack else ({ page = null }))
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (p == null) 0.dp else 14.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.about_me), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.about_me_summary), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                when (p) {
+                    null -> SettingsList(vm, notifications && exact, onOpen = { page = it }, onAboutMe = onAboutMe)
+                    SettingsPage.Display -> DisplayPage(vm)
+                    SettingsPage.Reminders -> RemindersPage(notifications, exact)
+                    SettingsPage.Backup -> BackupSection()
+                    SettingsPage.Assistant -> AssistantPage(vm)
+                    SettingsPage.Scripture -> ScripturePage(vm)
                 }
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Lotus.colors.inkFaint)
             }
-            KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
-            Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-            quota?.let { q ->
-                Text(
-                    stringResource(R.string.settings_quota_today, q.used, q.left, q.limit),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (q.usedUp) Lotus.colors.fault else Lotus.colors.inkSoft,
-                )
-            }
-            if (!modelKeySet) {
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, SILICONFLOW_INVITE.toUri())) }) {
-                    Text(stringResource(R.string.settings_get_key), color = Lotus.colors.accent)
-                }
-                Text(stringResource(R.string.settings_invite_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-            }
-            KeyEditor(isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
-            EndpointEditor(vm)
-
-            Hairline(Modifier.padding(vertical = 8.dp))
-            Text(stringResource(R.string.settings_ai), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_daan_status), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.settings_wenchao_key), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(
-                    stringResource(if (keySet) R.string.settings_key_set else R.string.settings_key_unset),
-                    color = if (keySet) Lotus.colors.good else Lotus.colors.inkFaint,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            Text(stringResource(R.string.settings_wenchao_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it; saved = false },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(
-                    onClick = { vm.saveWenchaoKey(input) { input = ""; saved = true } },
-                    enabled = input.isNotBlank(),
-                ) { Text(stringResource(R.string.settings_key_save)) }
-                if (keySet) {
-                    TextButton(onClick = vm::removeWenchaoKey) {
-                        Text(stringResource(R.string.settings_key_remove), color = Lotus.colors.fault)
-                    }
-                }
-                if (saved) Text(stringResource(R.string.settings_key_saved), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
-            }
-
-            Hairline(Modifier.padding(vertical = 8.dp))
-            Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_about_text), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         }
     }
+}
+
+@Composable
+private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (SettingsPage) -> Unit, onAboutMe: () -> Unit) {
+    val script by vm.script.collectAsStateWithLifecycle()
+    val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
+    val wenchaoKeySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
+    val quota by vm.quota.collectAsStateWithLifecycle()
+
+    Group(stringResource(R.string.settings_group_general))
+    SettingRow(stringResource(R.string.settings_display), value = stringResource(script.label())) { onOpen(SettingsPage.Display) }
+    Hairline()
+    SettingRow(
+        stringResource(R.string.settings_reminders),
+        value = stringResource(if (remindersOk) R.string.settings_reminders_ok else R.string.settings_reminders_fix),
+        warn = !remindersOk,
+    ) { onOpen(SettingsPage.Reminders) }
+
+    Group(stringResource(R.string.settings_group_data))
+    SettingRow(stringResource(R.string.backup_title), subtitle = stringResource(R.string.settings_backup_summary)) { onOpen(SettingsPage.Backup) }
+
+    Group(stringResource(R.string.settings_group_lotus))
+    SettingRow(stringResource(R.string.about_me), subtitle = stringResource(R.string.about_me_summary), onClick = onAboutMe)
+    Hairline()
+    SettingRow(
+        stringResource(R.string.settings_lotus),
+        value = when {
+            modelKeySet -> stringResource(R.string.settings_lotus_own_key)
+            quota != null -> stringResource(R.string.settings_lotus_left, quota!!.left)
+            else -> null
+        },
+    ) { onOpen(SettingsPage.Assistant) }
+
+    Group(stringResource(R.string.settings_group_scripture))
+    SettingRow(
+        stringResource(R.string.settings_ai),
+        // Only the 文鈔 agent needs a key; say so plainly when it is missing.
+        value = if (wenchaoKeySet) null else stringResource(R.string.settings_wenchao_needs_key),
+    ) { onOpen(SettingsPage.Scripture) }
+
+    Text(
+        stringResource(R.string.settings_about_text),
+        style = MaterialTheme.typography.bodySmall,
+        color = Lotus.colors.inkFaint,
+        modifier = Modifier.padding(top = 32.dp),
+    )
+}
+
+@Composable
+private fun Group(title: String) {
+    Text(title, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 24.dp, bottom = 4.dp))
+}
+
+/** One line of the list: what it is, where it stands, and an arrow to its page. */
+@Composable
+private fun SettingRow(title: String, value: String? = null, subtitle: String? = null, warn: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        }
+        if (value != null) {
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = if (warn) Lotus.colors.fault else Lotus.colors.inkSoft, modifier = Modifier.padding(start = 12.dp))
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
+private fun DisplayPage(vm: SettingsViewModel) {
+    val script by vm.script.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.settings_script), style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { vm.setScript(m) } }
+    }
+    Text(stringResource(R.string.settings_script_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+}
+
+@Composable
+private fun RemindersPage(notifications: Boolean, exact: Boolean) {
+    val context = LocalContext.current
+    StatusRow(
+        title = stringResource(R.string.settings_notifications),
+        status = stringResource(if (notifications) R.string.settings_notifications_on else R.string.settings_notifications_off),
+        ok = notifications,
+        onFix = {
+            context.startActivity(
+                Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        },
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        StatusRow(
+            title = stringResource(R.string.settings_exact),
+            status = stringResource(if (exact) R.string.settings_exact_on else R.string.settings_exact_off),
+            ok = exact,
+            onFix = {
+                context.startActivity(Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
+            },
+        )
+    }
+}
+
+@Composable
+private fun AssistantPage(vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
+    val quota by vm.quota.collectAsStateWithLifecycle()
+    quota?.let { q ->
+        Text(
+            stringResource(R.string.settings_quota_today, q.used, q.left, q.limit),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (q.usedUp) Lotus.colors.fault else Lotus.colors.ink,
+        )
+    }
+    KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
+    Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    if (!modelKeySet) {
+        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, SILICONFLOW_INVITE.toUri())) }) {
+            Text(stringResource(R.string.settings_get_key), color = Lotus.colors.accent)
+        }
+        Text(stringResource(R.string.settings_invite_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    }
+    KeyEditor(stringResource(R.string.settings_key_input), isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
+    Hairline(Modifier.padding(vertical = 8.dp))
+    EndpointEditor(vm)
+}
+
+@Composable
+private fun ScripturePage(vm: SettingsViewModel) {
+    val keySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.settings_daan_status), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+    Hairline(Modifier.padding(vertical = 8.dp))
+    KeyRow(stringResource(R.string.settings_wenchao_key), keySet)
+    Text(stringResource(R.string.settings_wenchao_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    KeyEditor(stringResource(R.string.settings_key_input), isSet = keySet, onSave = vm::saveWenchaoKey, onRemove = vm::removeWenchaoKey)
 }
 
 @Composable
@@ -317,12 +394,13 @@ private fun KeyRow(title: String, isSet: Boolean) {
 
 /** A key field that never shows the stored key: it only replaces or removes it. */
 @Composable
-private fun KeyEditor(isSet: Boolean, onSave: (String, () -> Unit) -> Unit, onRemove: () -> Unit) {
+private fun KeyEditor(label: String, isSet: Boolean, onSave: (String, () -> Unit) -> Unit, onRemove: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = input,
         onValueChange = { input = it; saved = false },
+        label = { Text(label) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),

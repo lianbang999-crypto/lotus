@@ -111,7 +111,7 @@ class BackupViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-/** 備份與恢復: export to a file, restore from one or from the phone's own snapshots. */
+/** 備份與恢復, a page of settings: export to a file, restore from one or from the phone's own snapshots. */
 @Composable
 fun BackupSection() {
     val vm = lotusViewModel { BackupViewModel(it) }
@@ -127,7 +127,6 @@ fun BackupSection() {
     }
     val working = state == BackupViewModel.State.Working
 
-    Text(stringResource(R.string.backup_title), style = MaterialTheme.typography.titleLarge)
     Text(stringResource(R.string.backup_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton(onClick = { exporter.launch("lotus-backup-$today.zip") }, enabled = !working) {
