@@ -1,5 +1,16 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.StickerArt
+import org.foyue.lotus.data.Sticker
+import org.foyue.lotus.assistant.Preview
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,6 +90,8 @@ fun LazyListScope.dayEntries(
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
     tab: Tab = Tab.Journal,
+    onAddSticker: (() -> Unit)? = null,
+    onRemoveSticker: ((Sticker) -> Unit)? = null,
 ) {
     val date = day.toString()
     if (d.occurrences.isEmpty()) {
@@ -87,6 +100,14 @@ fun LazyListScope.dayEntries(
     d.occurrences.forEach { o ->
         item(key = "o-" + o.item.id) {
             ItemRow(o, categoryColor(o.item, categories), onDone) { onOpen(Route.JournalItem(o.item.id, date)) }
+        }
+    }
+
+    if (d.stickers.isNotEmpty() || onAddSticker != null) {
+        item(key = "stickers") {
+            StickerRow(d.stickers, onAddSticker, onRemoveSticker) { art ->
+                onOpen(Route.JournalItem(null, date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = art, date = date)))
+            }
         }
     }
 
@@ -299,6 +320,51 @@ private fun DayRow(
             }
             if (onClick != null) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+            }
+        }
+        Hairline(Modifier.padding(start = 16.dp))
+    }
+}
+
+/** The day's stickers; tapping one offers to remove it or to make a record of it. */
+@Composable
+private fun StickerRow(stickers: List<Sticker>, onAdd: (() -> Unit)?, onRemove: ((Sticker) -> Unit)?, onNote: (String) -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.stickers), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(44.dp))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                stickers.forEach { st ->
+                    val art = StickerArt.of(st.key) ?: return@forEach
+                    var menu by remember { mutableStateOf(false) }
+                    val label = stringResource(art.label)
+                    Box {
+                        Image(
+                            painterResource(art.image),
+                            contentDescription = label,
+                            modifier = Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.padding(4.dp),
+                        )
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.sticker_note)) }, onClick = { menu = false; onNote(label) })
+                            if (onRemove != null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.sticker_remove), color = Lotus.colors.fault) }, onClick = { menu = false; onRemove(st) })
+                            }
+                        }
+                    }
+                }
+                if (onAdd != null) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onAdd),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(36.dp).border(1.5.dp, Lotus.colors.inkFaint, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(LotusIcons.Plus, stringResource(R.string.stickers), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
+                    }
+                }
             }
         }
         Hairline(Modifier.padding(start = 16.dp))

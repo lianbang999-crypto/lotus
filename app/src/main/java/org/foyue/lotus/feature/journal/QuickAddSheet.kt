@@ -74,7 +74,7 @@ import org.foyue.lotus.ui.theme.Lotus
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onDismiss: () -> Unit) {
+fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onStickers: () -> Unit, onDismiss: () -> Unit) {
     val c = LocalAppContainer.current
     val scope = rememberCoroutineScope()
     val categories by produceState(emptyList<Category>()) { value = c.agenda.categoriesNow() }
@@ -113,6 +113,7 @@ fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onDismiss: () -> U
                     KindTab(stringResource(R.string.item_kind_todo), kind == RecordType.Todo) { kind = RecordType.Todo }
                     KindTab(stringResource(R.string.item_kind_event), kind == RecordType.Event) { kind = RecordType.Event }
                     KindTab(stringResource(R.string.journal_section_diary), diary) { kind = RecordType.Diary }
+                    KindTab(stringResource(R.string.stickers), false) { onDismiss(); onStickers() }
                 }
                 Spacer(Modifier.weight(1f))
                 Text(

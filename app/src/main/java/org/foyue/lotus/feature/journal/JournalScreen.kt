@@ -3,6 +3,7 @@ package org.foyue.lotus.feature.journal
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Today
@@ -50,27 +52,39 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -115,8 +129,10 @@ import org.foyue.lotus.core.today
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.data.Sticker
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.StickerArt
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
@@ -124,6 +140,27 @@ import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
 
 enum class CalendarMode { Month, Week }
+
+private val TRAY_HEIGHT = 264.dp
+
+/** Where tapped stickers go in a cell, in turn, so a second one does not cover the first. */
+private val SPOTS = listOf(0.74f to 0.3f, 0.3f to 0.72f, 0.74f to 0.72f, 0.3f to 0.34f)
+
+/** The month's cells on screen, in root coordinates, to find the day a sticker is dropped on. */
+data class GridGeometry(val bounds: Rect, val days: List<LocalDate>, val rows: Int) {
+    /** The day under [p] and where in its cell (0–1, kept off the edges), or null outside the grid. */
+    fun hit(p: Offset): Triple<LocalDate, Float, Float>? {
+        if (!bounds.contains(p) || rows == 0) return null
+        val cw = bounds.width / 7
+        val ch = bounds.height / rows
+        val col = ((p.x - bounds.left) / cw).toInt().coerceIn(0, 6)
+        val row = ((p.y - bounds.top) / ch).toInt().coerceIn(0, rows - 1)
+        val day = days.getOrNull(row * 7 + col) ?: return null
+        val fx = ((p.x - bounds.left) - col * cw) / cw
+        val fy = ((p.y - bounds.top) - row * ch) / ch
+        return Triple(day, fx.coerceIn(0.18f, 0.82f), fy.coerceIn(0.25f, 0.82f))
+    }
+}
 
 class JournalViewModel(private val c: AppContainer) : ViewModel() {
     val weekStart: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
@@ -186,6 +223,19 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setDone(o: Occurrence, done: Boolean) = c.agenda.setDone(o, done)
 
+    val recentStickers: StateFlow<List<String>> = c.agenda.recentStickers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun addSticker(day: LocalDate, art: StickerArt, x: Float, y: Float): Sticker = c.agenda.addSticker(day, art.key, x, y)
+
+    fun removeSticker(id: String) {
+        viewModelScope.launch { c.agenda.removeSticker(id) }
+    }
+
+    fun restoreSticker(sticker: Sticker) {
+        viewModelScope.launch { c.agenda.restoreSticker(sticker) }
+    }
+
     val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     fun setShowDaily(on: Boolean) {
@@ -194,7 +244,7 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
+fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStickers: Boolean = false, onStickersOpened: () -> Unit = {}) {
     val vm = lotusViewModel { JournalViewModel(it) }
     val mode by vm.mode.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
@@ -207,79 +257,149 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var jump by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
+    var tray by rememberSaveable { mutableStateOf(false) }
+    var drag by remember { mutableStateOf<StickerDrag?>(null) }
+    var grid by remember { mutableStateOf<GridGeometry?>(null) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val recent by vm.recentStickers.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    // The lifted sticker floats this far above the finger, and lands where it is drawn.
+    val lift = with(density) { 64.dp.toPx() }
 
-    BackHandler(enabled = selected != null) {
-        if (full) full = false else vm.select(null)
+    LaunchedEffect(openStickers) {
+        if (openStickers) {
+            vm.setMode(CalendarMode.Month)
+            tray = true
+            onStickersOpened()
+        }
+    }
+    BackHandler(enabled = selected != null || tray) {
+        when {
+            tray -> tray = false
+            full -> full = false
+            else -> vm.select(null)
+        }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Header(mode, anchor, vm.weekStart, onShift = vm::shift, onMenu = { menu = true })
-
-        val density = LocalDensity.current
-        val swipe = Modifier.pointerInput(mode) {
-            val threshold = with(density) { 72.dp.toPx() }
-            var dragged = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { dragged = 0f },
-                onDragEnd = { if (abs(dragged) > threshold) vm.shift(if (dragged < 0) 1 else -1) },
-            ) { _, dx -> dragged += dx }
+    fun place(day: LocalDate, art: StickerArt, x: Float, y: Float) {
+        scope.launch {
+            val s = vm.addSticker(day, art, x, y)
+            val r = snackbar.showSnackbar(
+                context.getString(R.string.sticker_placed, context.getString(art.label)),
+                context.getString(R.string.sticker_undo),
+                duration = SnackbarDuration.Short,
+            )
+            if (r == SnackbarResult.ActionPerformed) vm.removeSticker(s.id)
         }
-        when (mode) {
-            CalendarMode.Month -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val total = maxHeight
-                val open = selected
-                val drawer by animateDpAsState(
-                    when {
-                        open == null -> 0.dp
-                        full -> total - 132.dp
-                        else -> total * 0.56f
-                    },
-                    label = "drawer",
-                )
-                Column(Modifier.fillMaxSize()) {
-                    MonthView(
-                        month = YearMonth.from(anchor),
-                        weekStart = vm.weekStart,
-                        today = today,
-                        selected = open,
-                        onlySelectedWeek = open != null && full,
-                        categories = categories,
-                        // Daily routines fill every cell; the week view and the day drawer still show them.
-                        summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
-                        onDay = { d -> vm.select(if (d == open) null else d) },
-                        onNew = { d -> onOpen(Route.JournalItem(null, d.toString())) },
-                        modifier = Modifier.height(total - drawer).then(swipe),
+    }
+
+    fun remove(s: Sticker) {
+        vm.removeSticker(s.id)
+        scope.launch {
+            val name = StickerArt.of(s.key)?.let { context.getString(it.label) }.orEmpty()
+            val r = snackbar.showSnackbar(context.getString(R.string.sticker_removed, name), context.getString(R.string.sticker_undo), duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) vm.restoreSticker(s)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Header(mode, anchor, vm.weekStart, onShift = vm::shift, onMenu = { menu = true })
+
+            val swipe = Modifier.pointerInput(mode) {
+                val threshold = with(density) { 72.dp.toPx() }
+                var dragged = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (abs(dragged) > threshold) vm.shift(if (dragged < 0) 1 else -1) },
+                ) { _, dx -> dragged += dx }
+            }
+            when (mode) {
+                CalendarMode.Month -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val total = maxHeight
+                    val open = selected
+                    val drawer by animateDpAsState(
+                        when {
+                            tray -> TRAY_HEIGHT
+                            open == null -> 0.dp
+                            full -> total - 132.dp
+                            else -> total * 0.56f
+                        },
+                        label = "drawer",
                     )
-                    if (open != null && drawer > 0.dp) {
-                        DayDrawer(
-                            day = open,
-                            detail = detail,
-                            isToday = open == today,
+                    Column(Modifier.fillMaxSize()) {
+                        MonthView(
+                            month = YearMonth.from(anchor),
+                            weekStart = vm.weekStart,
+                            today = today,
+                            selected = open,
+                            onlySelectedWeek = open != null && full,
                             categories = categories,
-                            full = full,
-                            onFull = { full = it },
-                            onClose = { full = false; vm.select(null) },
-                            onDone = vm::setDone,
-                            onOpen = onOpen,
-                            onSelectTab = onSelectTab,
-                            modifier = Modifier.height(drawer),
+                            // Daily routines fill every cell; the week view and the day drawer still show them.
+                            summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
+                            onDay = { d -> vm.select(if (d == open) null else d) },
+                            onNew = { d -> onOpen(Route.JournalItem(null, d.toString())) },
+                            onGeometry = { grid = it },
+                            modifier = Modifier.height(total - drawer).then(swipe),
                         )
+                        if (tray) {
+                            StickerTray(
+                                recent = recent,
+                                hasDay = open != null,
+                                onTap = { art ->
+                                    val day = open ?: today
+                                    val (x, y) = SPOTS[(summaries[day]?.stickers?.size ?: 0) % SPOTS.size]
+                                    place(day, art, x, y)
+                                },
+                                onDrag = { drag = it },
+                                onDrop = {
+                                    drag?.let { d -> grid?.hit(d.finger - Offset(0f, lift))?.let { (day, x, y) -> place(day, d.art, x, y) } }
+                                    drag = null
+                                },
+                                onClose = { tray = false },
+                                modifier = Modifier.height(drawer),
+                            )
+                        } else if (open != null && drawer > 0.dp) {
+                            DayDrawer(
+                                day = open,
+                                detail = detail,
+                                isToday = open == today,
+                                categories = categories,
+                                full = full,
+                                onFull = { full = it },
+                                onClose = { full = false; vm.select(null) },
+                                onDone = vm::setDone,
+                                onOpen = onOpen,
+                                onSelectTab = onSelectTab,
+                                onAddSticker = { full = false; tray = true },
+                                onRemoveSticker = ::remove,
+                                modifier = Modifier.height(drawer),
+                            )
+                        }
                     }
                 }
+                CalendarMode.Week -> WeekGrid(
+                    days = weekOf(anchor, vm.weekStart),
+                    today = today,
+                    summaries = summaries,
+                    categories = categories,
+                    onDay = { onOpen(Route.JournalDay(it.toString())) },
+                    onItem = { o -> onOpen(Route.JournalItem(o.item.id, o.day.toString())) },
+                    onNew = { d, minutes ->
+                        onOpen(Route.JournalItem(null, d.toString(), preset = Preview(Preview.Action.Create, type = RecordType.Event.id, date = d.toString(), time = minutes)))
+                    },
+                    modifier = Modifier.weight(1f).then(swipe),
+                )
             }
-            CalendarMode.Week -> WeekGrid(
-                days = weekOf(anchor, vm.weekStart),
-                today = today,
-                summaries = summaries,
-                categories = categories,
-                onDay = { onOpen(Route.JournalDay(it.toString())) },
-                onItem = { o -> onOpen(Route.JournalItem(o.item.id, o.day.toString())) },
-                onNew = { d, minutes ->
-                    onOpen(Route.JournalItem(null, d.toString(), preset = Preview(Preview.Action.Create, type = RecordType.Event.id, date = d.toString(), time = minutes)))
-                },
-                modifier = Modifier.weight(1f).then(swipe),
-            )
         }
+        drag?.let { d ->
+            val center = d.finger - Offset(0f, lift)
+            DraggedSticker(d.art, center - origin, valid = grid?.hit(center) != null)
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tray) TRAY_HEIGHT + 8.dp else 16.dp))
     }
 
     if (menu) {
@@ -292,6 +412,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             onNotes = { menu = false; onOpen(Route.Notes) },
             onCategories = { menu = false; onOpen(Route.Categories) },
             onSearch = { menu = false; onOpen(Route.JournalSearch) },
+            onStickers = { menu = false; vm.setMode(CalendarMode.Month); tray = true },
             onShowDaily = vm::setShowDaily,
             onDismiss = { menu = false },
         )
@@ -362,6 +483,7 @@ private fun ViewSheet(
     onNotes: () -> Unit,
     onCategories: () -> Unit,
     onSearch: () -> Unit,
+    onStickers: () -> Unit,
     onShowDaily: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -389,6 +511,7 @@ private fun ViewSheet(
         Hairline()
         SheetOption(stringResource(R.string.journal_today), { Icon(Icons.Outlined.Today, null) }, onClick = onToday)
         SheetOption(stringResource(R.string.journal_jump_to_date), { Icon(Icons.Outlined.Event, null) }, onClick = onJump)
+        SheetOption(stringResource(R.string.stickers), { Icon(Icons.Outlined.EmojiEmotions, null) }, onClick = onStickers)
         SheetOption(stringResource(R.string.notes_title), { Icon(Icons.Outlined.EditNote, null) }, onClick = onNotes)
         SheetOption(stringResource(R.string.journal_categories), { Icon(Icons.AutoMirrored.Outlined.Label, null) }, onClick = onCategories)
         Hairline()
@@ -451,6 +574,7 @@ private fun MonthView(
     summaries: Map<LocalDate, DaySummary>,
     onDay: (LocalDate) -> Unit,
     onNew: (LocalDate) -> Unit,
+    onGeometry: (GridGeometry) -> Unit,
     modifier: Modifier,
 ) {
     val all = monthWeeks(month, weekStart)
@@ -468,7 +592,7 @@ private fun MonthView(
             }
         }
         Hairline()
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { onGeometry(GridGeometry(it.boundsInRoot(), weeks.flatten(), weeks.size)) }) {
             val fontScale = LocalDensity.current.fontScale
             val line = 17.dp * fontScale.coerceAtLeast(1f)
             val rowHeight = maxHeight / weeks.size
@@ -524,7 +648,7 @@ private fun DayCell(
     // When some must be left out, the last line gives way to "+N".
     val shown = if (dots) emptyList() else if (occ.size > capacity) occ.take((capacity - 1).coerceAtLeast(0)) else occ
     val hidden = if (dots) 0 else occ.size - shown.size
-    Column(
+    Box(
         modifier
             .background(if (inMonth) Color.Transparent else Lotus.colors.quiet)
             .drawBehind {
@@ -534,71 +658,77 @@ private fun DayCell(
             }
             .then(if (isSelected) Modifier.border(2.dp, Lotus.colors.accent) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics(mergeDescendants = true) { contentDescription = describe; this.selected = isSelected }
-            .padding(horizontal = 2.dp, vertical = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .semantics(mergeDescendants = true) { contentDescription = describe; this.selected = isSelected },
     ) {
-        Box(
-            Modifier
-                .padding(start = 1.dp)
-                .heightIn(min = 20.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (isToday) Lotus.colors.accent else Color.Transparent)
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                day.dayOfMonth.toString(),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                color = when {
-                    isToday -> Lotus.colors.paper
-                    !inMonth -> Lotus.colors.inkFaint
-                    day.dayOfWeek == DayOfWeek.SUNDAY -> Lotus.colors.sunday
-                    day.dayOfWeek == DayOfWeek.SATURDAY -> Lotus.colors.saturday
-                    else -> Lotus.colors.ink
-                },
-            )
-        }
-        shown.forEach { o -> CellLine(o, categoryColor(o.item, categories), line) }
-        if (dots && occ.isNotEmpty()) {
-            Row(Modifier.padding(start = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                occ.take(5).forEach { o ->
-                    val color = categoryColor(o.item, categories)
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (o.done) Color.Transparent else color).border(1.dp, color, CircleShape))
+        Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(
+                Modifier
+                    .padding(start = 1.dp)
+                    .heightIn(min = 20.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isToday) Lotus.colors.accent else Color.Transparent)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    day.dayOfMonth.toString(),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        isToday -> Lotus.colors.paper
+                        !inMonth -> Lotus.colors.inkFaint
+                        day.dayOfWeek == DayOfWeek.SUNDAY -> Lotus.colors.sunday
+                        day.dayOfWeek == DayOfWeek.SATURDAY -> Lotus.colors.saturday
+                        else -> Lotus.colors.ink
+                    },
+                )
+            }
+            shown.forEach { o -> CellLine(o, categoryColor(o.item, categories), line) }
+            if (dots && occ.isNotEmpty()) {
+                Row(Modifier.padding(start = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    occ.take(5).forEach { o ->
+                        val color = categoryColor(o.item, categories)
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (o.done) Color.Transparent else color).border(1.dp, color, CircleShape))
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (summary != null && (summary.recited > 0 || hidden > 0 || summary.hasWriting)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (summary.recited > 0) {
+                        Text(
+                            compactCount(summary.recited, stringResource(R.string.ten_thousand)),
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            color = Lotus.colors.inkFaint,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    if (summary.hasWriting) {
+                        Box(Modifier.padding(start = 3.dp).size(5.dp).clip(CircleShape).background(Lotus.colors.inkFaint))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (hidden > 0) {
+                        Text(
+                            "+$hidden",
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Lotus.colors.paper,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Lotus.colors.inkFaint).padding(horizontal = 3.dp),
+                        )
+                    }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        if (summary != null && (summary.recited > 0 || hidden > 0 || summary.hasWriting)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (summary.recited > 0) {
-                    Text(
-                        compactCount(summary.recited, stringResource(R.string.ten_thousand)),
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        color = Lotus.colors.inkFaint,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                if (summary.hasWriting) {
-                    Box(Modifier.padding(start = 3.dp).size(5.dp).clip(CircleShape).background(Lotus.colors.inkFaint))
-                }
-                Spacer(Modifier.weight(1f))
-                if (hidden > 0) {
-                    Text(
-                        "+$hidden",
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Lotus.colors.paper,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Lotus.colors.inkFaint).padding(horizontal = 3.dp),
-                    )
-                }
+        // Stickers sit where they were put, over the cell like on paper.
+        summary?.stickers.orEmpty().take(3).forEach { st ->
+            StickerArt.of(st.key)?.let { art ->
+                Image(painterResource(art.image), null, Modifier.align(BiasAlignment(st.x * 2 - 1, st.y * 2 - 1)).size(if (dots) 16.dp else 26.dp))
             }
         }
     }
@@ -667,6 +797,8 @@ private fun DayDrawer(
     onDone: (Occurrence, Boolean) -> Unit,
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
+    onAddSticker: () -> Unit,
+    onRemoveSticker: (Sticker) -> Unit,
     modifier: Modifier,
 ) {
     var dragged by remember { mutableFloatStateOf(0f) }
@@ -720,7 +852,7 @@ private fun DayDrawer(
         Hairline()
         if (detail != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab)
+                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab, onAddSticker = onAddSticker, onRemoveSticker = onRemoveSticker)
             }
         }
     }
@@ -733,6 +865,7 @@ private fun cellDescription(day: LocalDate, summary: DaySummary?): String {
         if (summary.occurrences.isNotEmpty()) parts += summary.occurrences.joinToString("、") { it.item.title }
         if (summary.recited > 0) parts += stringResource(R.string.journal_cell_recited, summary.recited)
         if (summary.hasWriting) parts += stringResource(R.string.journal_has_records)
+        summary.stickers.mapNotNull { StickerArt.of(it.key) }.forEach { parts += stringResource(it.label) }
     }
     return parts.joinToString("，")
 }

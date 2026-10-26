@@ -190,4 +190,27 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun v6ToV7KeepsEverythingAndAddsStickers() {
+        helper.createDatabase(name, 6).use { db ->
+            db.execSQL("INSERT INTO memory (id, text, source, createdAt, updatedAt) VALUES ('m1', '早上六點做早課', 'user', 1, 1)")
+            db.execSQL(
+                "INSERT INTO recitation_session (id, day, phrase, count, startedAt, updatedAt) " +
+                    "VALUES ('s1', '2026-10-25', '南無阿彌陀佛', 540, 1, 2)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 7, true).use { db ->
+            db.query("SELECT (SELECT COUNT(*) FROM memory) + (SELECT SUM(count) FROM recitation_session)").use {
+                it.moveToFirst()
+                assertEquals(541, it.getInt(0))
+            }
+            db.execSQL("INSERT INTO sticker (id, date, `key`, x, y, createdAt) VALUES ('st1', '2026-10-25', 'mala', 0.8, 0.2, 3)")
+            db.query("SELECT `key`, x FROM sticker WHERE date = '2026-10-25'").use {
+                it.moveToFirst()
+                assertEquals("mala", it.getString(0))
+                assertEquals(0.8f, it.getFloat(1), 0.001f)
+            }
+        }
+    }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -165,6 +166,26 @@ class RecordToolsTest {
         } catch (e: ToolArgumentException) {
             assertTrue(e.message!!.contains("text"))
         }
+    }
+
+    @Test
+    fun stickersStayWhereTheyArePutAndCountNothing() = runTest {
+        val (_, agenda) = setup()
+        val day = java.time.LocalDate.of(2026, 10, 22)
+        val s = agenda.addSticker(day, "mala", 1.4f, 0.3f)
+        assertEquals(1f, s.x) // kept inside the cell
+        val month = agenda.summaries(day.withDayOfMonth(1), day.withDayOfMonth(31)).first()
+        assertEquals(listOf("mala"), month[day]!!.stickers.map { it.key })
+        // A sticker is only a mark: no recitation, no record.
+        assertEquals(0, month[day]!!.recited)
+        assertTrue(month[day]!!.occurrences.isEmpty())
+
+        agenda.moveSticker(s.id, day.plusDays(1), 0.5f, 0.5f)
+        assertEquals(listOf("mala"), agenda.day(day.plusDays(1)).first().stickers.map { it.key })
+        agenda.removeSticker(s.id)
+        assertTrue(agenda.day(day.plusDays(1)).first().stickers.isEmpty())
+        agenda.restoreSticker(s)
+        assertEquals(listOf("mala"), agenda.recentStickers().first())
     }
 
     @Test

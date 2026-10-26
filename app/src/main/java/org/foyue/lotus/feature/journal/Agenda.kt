@@ -21,6 +21,7 @@ import org.foyue.lotus.data.RecordTag
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.RecitationSession
 import org.foyue.lotus.data.ReflectionData
+import org.foyue.lotus.data.Sticker
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.data.VirtueState
@@ -34,6 +35,7 @@ data class Occurrence(val item: Record, val day: LocalDate, val done: Boolean)
 /** What a calendar cell shows for one day. */
 data class DaySummary(
     val occurrences: List<Occurrence> = emptyList(),
+    val stickers: List<Sticker> = emptyList(),
     val recited: Int = 0,
     val read: Int = 0,
     val notes: Int = 0,
@@ -53,6 +55,7 @@ data class DayDetail(
     val notes: List<Record>,
     val read: List<ReadEntry>,
     val chats: List<ChatThread>,
+    val stickers: List<Sticker> = emptyList(),
 ) {
     val reflected: Boolean get() = reflection != null || deeds.isNotEmpty()
 }
@@ -103,13 +106,15 @@ class Agenda(
                 dated.groupBy { LocalDate.parse(it.date) },
             )
         }
-        return combine(occurrences(from, to), activity) { occ, a ->
+        return combine(occurrences(from, to), activity, db.stickers().between(f, t)) { occ, a, stickers ->
             val byDay = occ.groupBy { it.day }
-            val days = byDay.keys + a.recited.keys + a.read.keys + a.dated.keys
+            val stuck = stickers.groupBy { LocalDate.parse(it.date) }
+            val days = byDay.keys + a.recited.keys + a.read.keys + a.dated.keys + stuck.keys
             days.associateWith { d ->
                 val records = a.dated[d].orEmpty()
                 DaySummary(
                     occurrences = byDay[d].orEmpty(),
+                    stickers = stuck[d].orEmpty(),
                     recited = a.recited[d] ?: 0,
                     read = a.read[d] ?: 0,
                     notes = records.count { it.kind == RecordType.Note },
@@ -129,7 +134,7 @@ class Agenda(
             val titles = corpus.titles(entries.map { it.articleId })
             entries.mapNotNull { e -> titles[e.articleId]?.let { ReadEntry(e.articleId, it.first, it.second) } }
         }
-        return combine(occurrences(day, day), db.recitation().sessionsOn(d), dao.dated(d, d), read, db.chat().startedBetween(start, end)) {
+        val parts = combine(occurrences(day, day), db.recitation().sessionsOn(d), dao.dated(d, d), read, db.chat().startedBetween(start, end)) {
                 occ, sessions, records, r, chats ->
             DayDetail(
                 occurrences = occ,
@@ -142,6 +147,7 @@ class Agenda(
                 chats = chats,
             )
         }
+        return combine(parts, db.stickers().between(d, d)) { detail, stickers -> detail.copy(stickers = stickers) }
     }
 
     /** A fresh record of [type] on [day], private if the type starts private. */
@@ -253,6 +259,26 @@ class Agenda(
         val (a, b, c) = (patterns + patterns.last() + patterns.last()).take(3)
         return dao.search(a, b, c, limit)
     }
+
+    // Stickers: marks on a day, kept where the user put them.
+
+    fun recentStickers(limit: Int = 10): Flow<List<String>> = db.stickers().recentKeys(limit)
+
+    suspend fun addSticker(day: LocalDate, key: String, x: Float, y: Float): Sticker {
+        val s = Sticker(UUID.randomUUID().toString(), day.toString(), key, x.coerceIn(0f, 1f), y.coerceIn(0f, 1f), now())
+        db.stickers().save(s)
+        return s
+    }
+
+    /** Moves a sticker to another day or spot; it keeps its picture and when it was first put down. */
+    suspend fun moveSticker(id: String, day: LocalDate, x: Float, y: Float) {
+        db.stickers().get(id)?.let { db.stickers().save(it.copy(date = day.toString(), x = x.coerceIn(0f, 1f), y = y.coerceIn(0f, 1f))) }
+    }
+
+    suspend fun removeSticker(id: String) = db.stickers().delete(id)
+
+    /** Puts back a sticker that was just removed (撤銷). */
+    suspend fun restoreSticker(sticker: Sticker) = db.stickers().save(sticker)
 
     // Categories: what a record is filed under, shown by its colour.
 

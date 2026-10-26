@@ -108,6 +108,7 @@ fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Un
 
     val entry = nav.current
     var quickAdd by rememberSaveable { mutableStateOf(false) }
+    var stickerRequest by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalScript provides script) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -119,7 +120,7 @@ fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Un
                 ) { e ->
                     saveable.SaveableStateProvider(e.key) {
                         CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
-                            Screen(e, nav)
+                            Screen(e, nav, stickerRequest, onStickersOpened = { stickerRequest = false })
                         }
                     }
                 }
@@ -132,6 +133,7 @@ fun LotusRoot(onExit: () -> Unit, openDay: String? = null, onDayOpened: () -> Un
             QuickAddSheet(
                 onOpen = nav::push,
                 onAsk = { nav.push(Route.Chat(null, Agent.Lotus, tab = nav.tab)) },
+                onStickers = { nav.openFresh(Route.Journal); stickerRequest = true },
                 onDismiss = { quickAdd = false },
             )
         }
@@ -143,7 +145,7 @@ private val Route.showsTabBar: Boolean
         this is Route.Journal || this is Route.JournalDay
 
 @Composable
-private fun Screen(entry: NavEntry, nav: Navigator) {
+private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onStickersOpened: () -> Unit) {
     when (val r = entry.route) {
         Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select)
         Route.Shelf -> ShelfScreen(onOpen = nav::push)
@@ -182,7 +184,7 @@ private fun Screen(entry: NavEntry, nav: Navigator) {
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> NianfoScreen()
-        Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select)
+        Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select, openStickers = stickerRequest, onStickersOpened = onStickersOpened)
         is Route.JournalDay -> DayScreen(
             date = r.date,
             onBack = { nav.back() },
