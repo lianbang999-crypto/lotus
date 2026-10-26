@@ -474,6 +474,8 @@
     <string name="chat_to_latest">回到最新</string>
     <string name="chat_stop">停止</string>
     <string name="chat_history">對話記錄</string>
+    <string name="chat_side_chats">旁聊</string>
+    <string name="chat_main_title">主對話</string>
     <string name="chat_new">新對話</string>
     <string name="chat_empty_history">還沒有對話</string>
     <string name="chat_delete">刪除對話</string>

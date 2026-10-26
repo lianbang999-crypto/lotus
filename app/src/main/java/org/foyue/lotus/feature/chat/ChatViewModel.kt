@@ -20,6 +20,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.R
+import kotlinx.coroutines.flow.first
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.ask.Agent
@@ -146,6 +148,8 @@ class ChatViewModel(
     threadId: String?,
     agent: Agent,
     quote: Quote?,
+    /** The 蓮寶 tab's one long conversation: found again each time, made on the first word. */
+    private val main: Boolean = false,
 ) : ViewModel() {
     private val _thread = MutableStateFlow(threadId)
     val thread: StateFlow<String?> = _thread.asStateFlow()
@@ -183,6 +187,13 @@ class ChatViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
+        if (main) {
+            viewModelScope.launch {
+                // A main thread the user deleted from the side chats is simply begun again.
+                val id = c.settings.mainThread.first().takeIf { it.isNotBlank() }
+                if (id != null && c.database.chat().thread(id).first() != null) _thread.value = id
+            }
+        }
         // An existing thread keeps the agent it was started with.
         if (threadId != null) {
             viewModelScope.launch {
@@ -203,8 +214,13 @@ class ChatViewModel(
         val q = _quote.value
         val question = text.trim().ifEmpty { if (q != null) defaultQuestion else return }
         viewModelScope.launch {
-            val id = _thread.value ?: c.chat.newThread(_agent.value, q?.let { "《${it.title}》" + question } ?: question)
-                .also { _thread.value = it }
+            val id = _thread.value ?: run {
+                val title = if (main) c.appContext.getString(R.string.chat_main_title) else q?.let { "《${it.title}》" + question } ?: question
+                c.chat.newThread(_agent.value, title).also { id ->
+                    _thread.value = id
+                    if (main) c.settings.setMainThread(id)
+                }
+            }
             _quote.value = null
             if (_agent.value == Agent.Lotus) {
                 // 蓮寶 reads the passage as part of the message.

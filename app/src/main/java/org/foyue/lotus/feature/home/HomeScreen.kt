@@ -58,6 +58,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.foyue.lotus.AppContainer
+import androidx.compose.runtime.saveable.rememberSaveable
+import org.foyue.lotus.assistant.AssistantDraft
+import org.foyue.lotus.feature.chat.ChatScreen
 import androidx.compose.material3.TextButton
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.LocalAppContainer
@@ -137,12 +140,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * 蓮寶's page, after Muse: the lotus child and a greeting, today's practice as
- * plain rows, and the same input pill as the conversation. Tapping 蓮寶 or the
- * pill opens the conversation.
+ * The 蓮寶 tab: one long conversation with 蓮寶 (Muse's main chat), opening on today's page.
+ * Above the talk: 蓮寶 and a greeting, 今日一則 and today's practice; they scroll away as
+ * the conversation goes on, and 蓮寶 shrinks into the bar. The first open of each day starts
+ * at the top of the page, other opens at the latest words.
  */
 @Composable
-fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
+fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft: (AssistantDraft) -> Unit) {
     val vm = lotusViewModel { HomeViewModel(it) }
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
@@ -150,107 +154,122 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     val passage by vm.passage.collectAsStateWithLifecycle()
     val agenda by vm.agenda.collectAsStateWithLifecycle()
     val script = LocalScript.current
-    val openChat = { onOpen(Route.Chat(null, Agent.Lotus)) }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            FloatingCircle(onClick = { onOpen(Route.ChatHistory()) }) {
-                Icon(LotusIcons.History, stringResource(R.string.chat_history), modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            FloatingCircle(onClick = { onOpen(Route.Settings()) }) {
-                Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title), modifier = Modifier.size(22.dp))
-            }
+
+    // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
+    // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
+    var opening by remember { mutableStateOf<Opening?>(null) }
+    var startAtTop by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        val o = vm.opening()
+        if (startAtTop == null) startAtTop = o != Opening.None
+        opening = o
+        if (o == Opening.Greeting) {
+            delay(GREETING_MS)
+            opening = Opening.None
         }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
-            // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest.
-            var opening by remember { mutableStateOf<Opening?>(null) }
-            LaunchedEffect(Unit) {
-                val o = vm.opening()
-                opening = o
-                if (o == Opening.Greeting) {
-                    delay(GREETING_MS)
-                    opening = Opening.None
+    }
+    // A moment of nothing while the setting is read, rather than a flash of the wrong place.
+    val top = startAtTop ?: return Box(Modifier.fillMaxSize())
+
+    val agents = LocalAppContainer.current.agents
+    val lotusName = stringResource(R.string.agent_lotus)
+    val talkToLotus = stringResource(R.string.panel_open)
+    ChatScreen(
+        threadId = null,
+        agent = Agent.Lotus,
+        quote = null,
+        onBack = {},
+        onOpenSource = { id, p -> onOpen(Route.Reader(id, p, tab = Tab.Home)) },
+        onHistory = { onOpen(Route.ChatHistory()) },
+        onSettings = { onOpen(Route.Settings()) },
+        onOpenDay = { onOpen(Route.JournalDay(it)) },
+        onEditDraft = onEditDraft,
+        onAboutMe = { onOpen(Route.AboutMe()) },
+        main = true,
+        startAtTop = top,
+        headerItems = HEADER_ITEMS,
+        header = { mood, openPanel ->
+            item(key = "lotus") {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    when (opening) {
+                        null -> Box(Modifier.size(128.dp))
+                        Opening.Birth -> LotusBirth(Modifier.size(128.dp)) { opening = Opening.None }
+                        else -> LotusAvatar(
+                            // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
+                            if (opening == Opening.Greeting) LotusMood.Greeting else mood,
+                            Modifier
+                                .size(128.dp)
+                                .clip(CircleShape)
+                                .clickable(onClickLabel = talkToLotus, role = Role.Button, onClick = openPanel)
+                                .semantics { contentDescription = lotusName },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
                 }
             }
-            val talk = stringResource(R.string.home_talk)
-            val lotusName = stringResource(R.string.agent_lotus)
-            when (opening) {
-                // A moment of nothing while the setting is read, rather than a flash of the wrong picture.
-                null -> Box(Modifier.size(128.dp))
-                Opening.Birth -> LotusBirth(Modifier.size(128.dp)) { opening = Opening.None }
-                else -> LotusAvatar(
-                    if (opening == Opening.Greeting) LotusMood.Greeting else LotusMood.Idle,
-                    Modifier
-                        .size(128.dp)
-                        .clip(CircleShape)
-                        .clickable(onClickLabel = talk, role = Role.Button, onClick = openChat)
-                        .semantics { contentDescription = lotusName },
-                )
+            item(key = "daily") {
+                passage?.let { p ->
+                    val asker = agents.forCollection(p.collectionId)
+                    DailyPassage(
+                        p,
+                        onOpen = { onOpen(Route.Reader(p.articleId, p.paragraph)) },
+                        // The question carries the source text, as the reader's 問這一段 does, so the answer's quotes stay checkable.
+                        onAsk = asker?.let { a -> { onOpen(Route.Chat(null, a.agent, Quote(p.articleId, p.sourceRef, p.paragraph, p.articleTitle, p.text))) } },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-            Spacer(Modifier.height(32.dp))
-
-            passage?.let { p ->
-                val asker = LocalAppContainer.current.agents.forCollection(p.collectionId)
-                DailyPassage(
-                    p,
-                    onOpen = { onOpen(Route.Reader(p.articleId, p.paragraph)) },
-                    // The question carries the source text, as the reader's 問這一段 does, so the answer's quotes stay checkable.
-                    onAsk = asker?.let { a -> { onOpen(Route.Chat(null, a.agent, Quote(p.articleId, p.sourceRef, p.paragraph, p.articleTitle, p.text))) } },
-                )
-                Spacer(Modifier.height(28.dp))
+            item(key = "today") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    Text(
+                        stringResource(R.string.home_today),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Lotus.colors.inkFaint,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    )
+                    TodayRow(
+                        icon = LotusIcons.Mala,
+                        title = stringResource(R.string.home_nianfo_today),
+                        value = NumberFormat.getIntegerInstance().format(today) + " " + stringResource(R.string.home_nianfo_unit),
+                        progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
+                        onClick = { onSelectTab(Tab.Nianfo) },
+                    )
+                    Hairline()
+                    val read = lastRead
+                    TodayRow(
+                        icon = LotusIcons.Book,
+                        title = stringResource(if (read != null) R.string.home_continue else R.string.home_start_reading),
+                        caption = read?.title?.let { script(it) } ?: stringResource(R.string.home_start_reading_hint),
+                        captionIsText = true,
+                        onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
+                    )
+                    Hairline()
+                    val todos = agenda.filter { it.item.kind == RecordType.Todo }
+                    val events = agenda.count { it.item.kind == RecordType.Event }
+                    val open = todos.count { !it.done }
+                    TodayRow(
+                        icon = LotusIcons.CalendarPage,
+                        title = stringResource(R.string.home_agenda),
+                        value = when {
+                            agenda.isEmpty() -> null
+                            open == 0 && events == 0 -> stringResource(R.string.home_agenda_done)
+                            else -> stringResource(R.string.home_agenda_value, open, events)
+                        },
+                        caption = agenda.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
+                        onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
+                    )
+                    Hairline()
+                }
             }
-
-            Text(
-                stringResource(R.string.home_today),
-                style = MaterialTheme.typography.labelLarge,
-                color = Lotus.colors.inkFaint,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            )
-            TodayRow(
-                icon = LotusIcons.Mala,
-                title = stringResource(R.string.home_nianfo_today),
-                value = NumberFormat.getIntegerInstance().format(today) + " " + stringResource(R.string.home_nianfo_unit),
-                progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
-                onClick = { onSelectTab(Tab.Nianfo) },
-            )
-            Hairline()
-            val read = lastRead
-            TodayRow(
-                icon = LotusIcons.Book,
-                title = stringResource(if (read != null) R.string.home_continue else R.string.home_start_reading),
-                caption = read?.title?.let { script(it) } ?: stringResource(R.string.home_start_reading_hint),
-                captionIsText = true,
-                onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
-            )
-            Hairline()
-            val todos = agenda.filter { it.item.kind == RecordType.Todo }
-            val events = agenda.count { it.item.kind == RecordType.Event }
-            val open = todos.count { !it.done }
-            TodayRow(
-                icon = LotusIcons.CalendarPage,
-                title = stringResource(R.string.home_agenda),
-                value = when {
-                    agenda.isEmpty() -> null
-                    open == 0 && events == 0 -> stringResource(R.string.home_agenda_done)
-                    else -> stringResource(R.string.home_agenda_value, open, events)
-                },
-                caption = agenda.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
-                onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
-            )
-            Spacer(Modifier.height(24.dp))
-        }
-
-        AskPill(onClick = openChat)
-    }
+        },
+    )
 }
+
+/** The page's own items above the conversation: 蓮寶 and the greeting, 今日一則, today's practice. */
+private const val HEADER_ITEMS = 3
 
 /**
  * One line of today's practice: a thin icon, what it is, how far along. No card
@@ -311,9 +330,9 @@ private fun TodayRow(
  * place and a way to ask about it. No card behind it, only a thin rule at its side.
  */
 @Composable
-private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?) {
+private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, modifier: Modifier = Modifier) {
     val script = LocalScript.current
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Text(
             stringResource(R.string.home_daily),
             style = MaterialTheme.typography.labelLarge,
@@ -341,31 +360,6 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?) {
                 Text(stringResource(R.string.reader_ask), color = Lotus.colors.accent)
             }
         }
-    }
-}
-
-/** The conversation's input pill, here a door to it: the same shape, shadow and send key. */
-@Composable
-private fun AskPill(onClick: () -> Unit) {
-    val shape = RoundedCornerShape(28.dp)
-    Row(
-        Modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .shadow(6.dp, shape)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(start = 20.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Icon(LotusIcons.Microphone, contentDescription = null, tint = Lotus.colors.inkSoft, modifier = Modifier.padding(horizontal = 10.dp).size(22.dp))
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(Lotus.colors.accentSoft),
-            contentAlignment = Alignment.Center,
-        ) { Icon(LotusIcons.ArrowUp, contentDescription = null, tint = Lotus.colors.inkFaint) }
     }
 }
 

@@ -37,6 +37,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -135,9 +137,15 @@ fun ChatScreen(
     onOpenDay: (String) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
     onAboutMe: () -> Unit = {},
+    main: Boolean = false,
+    startAtTop: Boolean = false,
+    headerItems: Int = 0,
+    header: (LazyListScope.(mood: LotusMood, openPanel: () -> Unit) -> Unit)? = null,
 ) {
-    val vm = lotusViewModel(key = "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
-        ChatViewModel(it, threadId, agent, quote)
+    // [main]: the 蓮寶 tab itself, one long conversation (Muse's main chat). [header] puts the
+    // page's own items ([headerItems] of them) above the messages; they scroll away as the talk goes on.
+    val vm = lotusViewModel(key = if (main) "chat-main" else "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
+        ChatViewModel(it, threadId, agent, quote, main)
     }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val currentAgent by vm.agent.collectAsStateWithLifecycle()
@@ -173,28 +181,55 @@ fun ChatScreen(
 
     CompositionLocalProvider(LocalCategories provides categories) {
         Column(Modifier.fillMaxSize().background(Lotus.colors.ground).imePadding()) {
-            ChatTopBar(
-                agent = currentAgent,
-                canSwitch = thread == null,
-                onSwitch = vm::chooseAgent,
-                onBack = onBack,
-                onHistory = onHistory,
-                pending = pendingCalls,
-                working = streaming,
-                mood = mood,
-                onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
-            )
-
             val list = rememberLazyListState()
+            // Where the messages begin in the list, after the page's own items.
+            val first = if (main) headerItems else 0
+            if (main) {
+                // The big 蓮寶 at the top of the page scrolls away; then a small one appears in the bar.
+                val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+                MainTopBar(
+                    collapsed = collapsed,
+                    pending = pendingCalls,
+                    working = streaming,
+                    mood = mood,
+                    onHistory = onHistory,
+                    onSettings = onSettings,
+                    onAvatar = { panel = true },
+                )
+            } else {
+                ChatTopBar(
+                    agent = currentAgent,
+                    canSwitch = thread == null,
+                    onSwitch = vm::chooseAgent,
+                    onBack = onBack,
+                    onHistory = onHistory,
+                    pending = pendingCalls,
+                    working = streaming,
+                    mood = mood,
+                    onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
+                )
+            }
+
+            // After the user sends, follow the answer even from the top of the page.
+            var follow by remember { mutableStateOf(false) }
             LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
                 // Follow the newest text only while the reader is already at the bottom.
-                if (messages.isNotEmpty() && (!list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
-                    list.scrollToItem(messages.lastIndex)
+                if (messages.isNotEmpty() && (follow || !list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
+                    list.scrollToItem(first + messages.lastIndex)
+                    follow = false
+                }
+            }
+            // The main conversation opens on today's page the first time each day, else on the latest words.
+            var placed by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(messages.isNotEmpty()) {
+                if (main && !placed && messages.isNotEmpty()) {
+                    placed = true
+                    if (!startAtTop) list.scrollToItem(first + messages.lastIndex)
                 }
             }
             val scope = rememberCoroutineScope()
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (messages.isEmpty()) {
+                if (!main && messages.isEmpty()) {
                     // Inside a Box: the plain AnimatedVisibility, not the Column one.
                     androidx.compose.animation.AnimatedVisibility(draft.isEmpty(), enter = fadeIn(tween(250)), exit = fadeOut(tween(150))) {
                         EmptyChat(currentAgent, onSuggest = { draft = it })
@@ -206,6 +241,10 @@ fun ChatScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
+                        header?.invoke(this, mood) { panel = true }
+                        if (main && messages.isEmpty() && draft.isEmpty()) {
+                            item(key = "suggestions") { Suggestions(currentAgent, onSuggest = { draft = it }) }
+                        }
                         itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
                             if (m.fromUser) UserMessage(m) else AnswerMessage(
                                 m = m,
@@ -223,9 +262,9 @@ fun ChatScreen(
                     }
                     // Reading back through a conversation: a way down to the newest without losing the place by accident.
                     val behind by remember { derivedStateOf { list.canScrollForward } }
-                    if (behind) {
+                    if (behind && messages.isNotEmpty()) {
                         SmallFloatingActionButton(
-                            onClick = { scope.launch { list.animateScrollToItem(messages.lastIndex) } },
+                            onClick = { scope.launch { list.animateScrollToItem(first + messages.lastIndex) } },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = Lotus.colors.inkSoft,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -245,11 +284,13 @@ fun ChatScreen(
                 onClearQuote = vm::clearQuote,
                 streaming = streaming,
                 onSend = {
+                    follow = true
                     vm.send(draft, defaultQuestion)
                     draft = ""
                 },
                 onStop = vm::stop,
-                autoFocus = threadId == null && quote == null,
+                // The 蓮寶 tab is a page to look at first; the keyboard waits for a tap.
+                autoFocus = !main && threadId == null && quote == null,
                 onVoice = voice,
             )
         }
@@ -272,6 +313,61 @@ fun ChatScreen(
 
     openCitation?.let { c ->
         CitationSheet(c, onOpen = { id, p -> openCitation = null; onOpenSource(id, p) }, onDismiss = { openCitation = null })
+    }
+}
+
+/**
+ * The 蓮寶 tab's bar: side chats on the left, settings on the right. While the page's big
+ * 蓮寶 is in view the middle stays empty; once it scrolls away a small one takes its place
+ * (Muse's collapsing avatar), and opens the panel when tapped. What 蓮寶 is doing shows below.
+ */
+@Composable
+private fun MainTopBar(
+    collapsed: Boolean,
+    pending: Int,
+    working: Boolean,
+    mood: LotusMood,
+    onHistory: () -> Unit,
+    onSettings: () -> Unit,
+    onAvatar: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        FloatingCircle(onClick = onHistory, Modifier.align(Alignment.TopStart)) {
+            Icon(LotusIcons.History, stringResource(R.string.chat_side_chats), modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.animation.AnimatedVisibility(collapsed, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+                val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
+                LotusAvatar(
+                    mood = mood,
+                    disc = true,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .shadow(3.dp, CircleShape)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAvatar)
+                        .semantics { contentDescription = panelLabel },
+                )
+            }
+            val status = when {
+                pending > 0 -> stringResource(R.string.panel_status_pending, pending)
+                working -> stringResource(R.string.chat_thinking_lotus)
+                else -> null
+            }
+            AnimatedContent(status, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "status") { s ->
+                if (s != null) {
+                    Text(
+                        s,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Lotus.colors.inkFaint,
+                        modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        }
+        FloatingCircle(onClick = onSettings, Modifier.align(Alignment.TopEnd)) {
+            Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title), modifier = Modifier.size(22.dp))
+        }
     }
 }
 
@@ -409,6 +505,14 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
     ) {
         Text(agent.hint(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
         Spacer(Modifier.size(16.dp))
+        Suggestions(agent, onSuggest)
+    }
+}
+
+/** A few questions to start with, each put into the input with a tap. */
+@Composable
+private fun Suggestions(agent: Agent, onSuggest: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val suggestions = if (agent == Agent.Lotus) {
             listOf(R.string.chat_suggest_lotus_1, R.string.chat_suggest_lotus_2, R.string.chat_suggest_lotus_3)
         } else {

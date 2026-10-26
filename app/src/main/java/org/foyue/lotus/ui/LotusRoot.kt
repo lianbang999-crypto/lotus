@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.feature.journal.QuickAddSheet
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.layout.Box
@@ -160,7 +161,7 @@ private val Route.showsTabBar: Boolean
 @Composable
 private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onStickersOpened: () -> Unit) {
     when (val r = entry.route) {
-        Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select)
+        Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select, onEditDraft = { nav.push(draftRoute(it, Tab.Home)) })
         Route.Shelf -> ShelfScreen(onOpen = nav::push)
         is Route.Book -> BookScreen(r.bookId, onOpen = nav::push, onBack = { nav.back() })
         is Route.Reader -> ReaderScreen(
@@ -181,14 +182,7 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
             onSettings = { nav.push(Route.Settings(r.tab)) },
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { nav.push(Route.JournalDay(it)) },
-            onEditDraft = { d ->
-                val date = d.preview.date ?: java.time.LocalDate.now().toString()
-                when (RecordType.of(d.preview.type.orEmpty())) {
-                    RecordType.Diary, RecordType.Note ->
-                        nav.push(Route.Diary(d.preview.id, date, d, note = d.preview.type == RecordType.Note.id, tab = r.tab))
-                    else -> nav.push(Route.JournalItem(d.preview.id, date, d, tab = r.tab))
-                }
-            },
+            onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
         is Route.ChatHistory -> ChatHistoryScreen(
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
@@ -266,4 +260,13 @@ private fun Tab.look(): Triple<ImageVector, ImageVector, Int> = when (this) {
     Tab.Read -> Triple(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
     Tab.Nianfo -> Triple(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_nianfo)
     Tab.Journal -> Triple(LotusIcons.Notebook, LotusIcons.NotebookSelected, R.string.tab_journal)
+}
+
+/** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */
+private fun draftRoute(d: AssistantDraft, tab: Tab): Route {
+    val date = d.preview.date ?: java.time.LocalDate.now().toString()
+    return when (RecordType.of(d.preview.type.orEmpty())) {
+        RecordType.Diary, RecordType.Note -> Route.Diary(d.preview.id, date, d, note = d.preview.type == RecordType.Note.id, tab = tab)
+        else -> Route.JournalItem(d.preview.id, date, d, tab = tab)
+    }
 }

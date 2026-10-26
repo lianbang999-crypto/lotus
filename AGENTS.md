@@ -49,7 +49,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   leaves its records uncategorized. `Backups` writes all of it (database + settings, never keys) to one zip, keeps a
   daily snapshot on the phone and one before every restore; a restore is staged and moved into place at the next start. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind, sent
   with every assistant request; the user edits them, 蓮寶 only adds one through a confirmed card.
-- `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
+- `feature/<name>/` one package per feature: screen + ViewModel together. The 蓮寶 tab (`feature/home`) is the
+  main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
+  (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
 - `ask/` the scripture agents. `AgentRegistry` is the one list of who answers (蓮寶, 文鈔, 大安, plus any the
   book index lists from `tools/corpus/agents.json`); the prompt, `ask_scripture`, the reader and the menus follow it.

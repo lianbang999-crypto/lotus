@@ -82,6 +82,11 @@ class Settings(context: Context) {
 
     suspend fun greeted(day: String) = store.edit { it[GREETED] = day }
 
+    /** 蓮寶's one long conversation (Muse's main chat), the 蓮寶 tab itself; blank until the first word. */
+    val mainThread: Flow<String> = store.data.map { it[MAIN_THREAD].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setMainThread(id: String) = store.edit { it[MAIN_THREAD] = id }
+
     /** Whether 蓮寶 has been born on this phone: the lotus birth plays once, on the first open. */
     val born: Flow<Boolean> = store.data.map { it[BORN] ?: false }.distinctUntilChanged()
 
@@ -145,5 +150,6 @@ class Settings(context: Context) {
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")
+        val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
     }
 }
