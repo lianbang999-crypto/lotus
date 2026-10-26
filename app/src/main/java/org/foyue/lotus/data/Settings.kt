@@ -82,6 +82,11 @@ class Settings(context: Context) {
 
     suspend fun greeted(day: String) = store.edit { it[GREETED] = day }
 
+    /** Whether 蓮寶 has been born on this phone: the lotus birth plays once, on the first open. */
+    val born: Flow<Boolean> = store.data.map { it[BORN] ?: false }.distinctUntilChanged()
+
+    suspend fun markBorn() = store.edit { it[BORN] = true }
+
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
@@ -139,5 +144,6 @@ class Settings(context: Context) {
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
+        val BORN = booleanPreferencesKey("assistant.born")
     }
 }

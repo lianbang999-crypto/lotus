@@ -7,23 +7,29 @@ import javax.imageio.ImageIO;
 /**
  * Lifts a pose drawn on a white ground onto transparency, for 蓮寶's mood images.
  *
- *   java tools/art/Cutout.java <in.png> <out.png> [size]
+ *   java tools/art/Cutout.java <in.png> <out.png> [size] [grey] [warmth]
  *
  * From the edges inwards, every grey-white pixel joined to the ground (no colour
  * of its own) is turned into black at the strength of its greyness: pure white
  * goes clear, the soft shadow under the lotus stays as a faint shadow. The
  * figure itself has colour (skin, cream, pink), so the fill stops at it.
- * The result is scaled to [size] (default 512) square.
+ * The result is scaled to [size] (default 512) square. A picture whose petals are very
+ * pale can lose their edges to the ground; give it a smaller [grey] (default 6) and
+ * [warmth] (default 0.3, how much colour a darker grey may carry).
  */
 public class Cutout {
     /** How far apart the channels may be for a pixel to count as grey. */
-    private static final int GREY = 6;
+    private static int GREY = 6;
+    /** How much more colour a darker grey may carry and still be ground. */
+    private static double WARMTH = 0.3;
     /** Darker than this is never ground, however grey. */
     private static final int FLOOR = 170;
 
     public static void main(String[] args) throws Exception {
         BufferedImage in = ImageIO.read(new File(args[0]));
         int size = args.length > 2 ? Integer.parseInt(args[2]) : 512;
+        if (args.length > 3) GREY = Integer.parseInt(args[3]);
+        if (args.length > 4) WARMTH = Double.parseDouble(args[4]);
         int w = in.getWidth(), h = in.getHeight();
         // Premultiplied, so scaling does not drag the clear (black) ground into the edges.
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
@@ -70,7 +76,7 @@ public class Cutout {
     private static boolean isGround(int rgb) {
         int r = r(rgb), g = g(rgb), b = b(rgb);
         int lo = Math.min(r, Math.min(g, b)), hi = Math.max(r, Math.max(g, b));
-        return lo >= FLOOR && hi - lo <= GREY + (255 - lo) * 3 / 10;
+        return lo >= FLOOR && hi - lo <= GREY + (255 - lo) * WARMTH;
     }
 
     /** Halves until close, then one last bicubic step: smoother than one big jump. */

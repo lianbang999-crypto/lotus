@@ -7,6 +7,10 @@ import javax.imageio.ImageIO;
  * Registers 蓮寶's poses on the master, so that changing pose never makes the figure jump.
  *
  *   java tools/art/Align.java <master.png> <pose.png>... [--write]
+ *   java tools/art/Align.java --apply <scale> <dx> <dy> <pose.png>
+ *
+ * The second form moves a picture whose lotus is not the open one (the closed bud of the
+ * lotus birth) exactly as its neighbour frame was moved, so the two still line up.
  *
  * The lotus is the one part every pose shares, so it is the reference: its width, its
  * centre line and its base (the lowest solid row). Each pose is scaled and moved until its
@@ -26,6 +30,11 @@ public class Align {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("--apply")) {
+            File f = new File(args[4]);
+            ImageIO.write(transform(ImageIO.read(f), Double.parseDouble(args[1]), Double.parseDouble(args[2]), Double.parseDouble(args[3])), "png", f);
+            return;
+        }
         boolean write = false;
         java.util.List<String> files = new java.util.ArrayList<>();
         for (String a : args) if (a.equals("--write")) write = true; else files.add(a);
@@ -39,9 +48,9 @@ public class Align {
             double dy = master.base() - l.base() * s;
             BufferedImage out = transform(img, s, dx, dy);
             Lotus after = measure(out);
-            System.out.printf("%-22s before: scale %+5.1f%%  x %+5.1f  y %+5.1f   after: width %+4.1f  x %+4.1f  y %+4.1f px%n",
+            System.out.printf("%-22s before: scale %+5.1f%%  x %+5.1f  y %+5.1f   after: width %+4.1f  x %+4.1f  y %+4.1f px   (--apply %.5f %.2f %.2f)%n",
                 new File(f).getName(), (s - 1) * 100, master.centre() - l.centre(), master.base() - l.base(),
-                after.width() - master.width(), after.centre() - master.centre(), after.base() - master.base());
+                after.width() - master.width(), after.centre() - master.centre(), after.base() - master.base(), s, dx, dy);
             if (write) ImageIO.write(out, "png", new File(f));
         }
     }

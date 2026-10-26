@@ -5,6 +5,8 @@ import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.FloatingCircle
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
@@ -69,6 +71,7 @@ import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.components.GREETING_MS
 import org.foyue.lotus.ui.components.LotusAvatar
+import org.foyue.lotus.ui.components.LotusBirth
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
@@ -93,12 +96,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
 
-    /** True for the first open of the day, until the greeting has been shown; then it is noted. */
-    suspend fun greetToday(): Boolean {
+    /** How 蓮寶 appears as the page opens; noted at once, so it happens only the once. */
+    suspend fun opening(): Opening {
         val day = todayKey
-        if (c.settings.greetedOn.first() == day) return false
-        c.settings.greeted(day)
-        return true
+        val o = openingOf(born = c.settings.born.first(), greetedToday = c.settings.greetedOn.first() == day)
+        if (o == Opening.Birth) c.settings.markBorn()
+        if (o != Opening.None) c.settings.greeted(day)
+        return o
     }
 
     fun greeting(): Int = when (c.time.now().hour) {
@@ -139,23 +143,32 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Palms together on the first open of the day, as Muse waves; then at rest.
-            var greeting by remember { mutableStateOf(false) }
+            // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
+            // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest.
+            var opening by remember { mutableStateOf<Opening?>(null) }
             LaunchedEffect(Unit) {
-                if (vm.greetToday()) {
-                    greeting = true
+                val o = vm.opening()
+                opening = o
+                if (o == Opening.Greeting) {
                     delay(GREETING_MS)
-                    greeting = false
+                    opening = Opening.None
                 }
             }
             val talk = stringResource(R.string.home_talk)
-            LotusAvatar(
-                if (greeting) LotusMood.Greeting else LotusMood.Idle,
-                Modifier
-                    .size(128.dp)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = talk, role = Role.Button, onClick = openChat),
-            )
+            val lotusName = stringResource(R.string.agent_lotus)
+            when (opening) {
+                // A moment of nothing while the setting is read, rather than a flash of the wrong picture.
+                null -> Box(Modifier.size(128.dp))
+                Opening.Birth -> LotusBirth(Modifier.size(128.dp)) { opening = Opening.None }
+                else -> LotusAvatar(
+                    if (opening == Opening.Greeting) LotusMood.Greeting else LotusMood.Idle,
+                    Modifier
+                        .size(128.dp)
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = talk, role = Role.Button, onClick = openChat)
+                        .semantics { contentDescription = lotusName },
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
@@ -283,4 +296,14 @@ private fun AskPill(onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { Icon(LotusIcons.ArrowUp, contentDescription = null, tint = Lotus.colors.inkFaint) }
     }
+}
+
+/** How 蓮寶 appears when the home page opens. */
+enum class Opening { Birth, Greeting, None }
+
+/** Born once on the first open of all; greets on the first open of each day after. */
+fun openingOf(born: Boolean, greetedToday: Boolean): Opening = when {
+    !born -> Opening.Birth
+    !greetedToday -> Opening.Greeting
+    else -> Opening.None
 }

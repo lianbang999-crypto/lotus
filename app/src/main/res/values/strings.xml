@@ -317,6 +317,8 @@
     <string name="lotus_mood_sorry">抱歉，這次沒有做好</string>
     <string name="lotus_mood_writing">正在記下</string>
     <string name="lotus_mood_greeting">阿彌陀佛，你來了</string>
+    <string name="lotus_birth">蓮花開了，蓮寶從花中化生，合掌問候</string>
+    <string name="lotus_birth_skip">跳過</string>
 
     <!-- Journal: item editor -->
     <string name="item_new">新增安排</string>
