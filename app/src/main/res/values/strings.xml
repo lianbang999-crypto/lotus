@@ -273,6 +273,8 @@
     <string name="panel_upcoming">稍後</string>
     <string name="panel_recent">近況</string>
     <string name="panel_status_idle">在這裡</string>
+    <string name="panel_status_working">正在替你處理…</string>
+    <string name="panel_accept_all">全部確認（%1$d 項）</string>
     <string name="panel_status_pending">%1$d 項等你確認</string>
     <string name="panel_nothing_pending">沒有等你確認的事</string>
     <string name="panel_nothing_upcoming">接下來七天沒有定時的安排</string>

@@ -75,6 +75,15 @@ class AssistantEngine(
     }
 
     /**
+     * The user's yes to every card still open, given where all of them are shown.
+     * Each change is carried out on its own, in order; the answer goes on once.
+     */
+    fun acceptAll(threadId: String) = launch(threadId) {
+        openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, carryOut(s.call)) }
+        if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
+    }
+
+    /**
      * The user adjusted a card in the editor and saved [saved] there. That answers
      * the card; the model hears what was actually written.
      */

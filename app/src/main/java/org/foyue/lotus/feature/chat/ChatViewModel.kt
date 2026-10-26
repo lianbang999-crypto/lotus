@@ -220,6 +220,10 @@ class ChatViewModel(
         _thread.value?.let { c.assistant.respond(it, callId, accept) }
     }
 
+    fun acceptAll() {
+        _thread.value?.let { c.assistant.acceptAll(it) }
+    }
+
     /** Asks the failed or stopped answer's question again. */
     fun retry(answerId: String) {
         val list = messages.value

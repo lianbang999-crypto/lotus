@@ -1,6 +1,10 @@
 package org.foyue.lotus.feature.chat
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -81,8 +85,10 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -164,6 +170,7 @@ fun ChatScreen(
                 onBack = onBack,
                 onHistory = onHistory,
                 pending = pendingCalls,
+                working = streaming,
                 mood = mood,
                 onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
             )
@@ -178,7 +185,10 @@ fun ChatScreen(
             val scope = rememberCoroutineScope()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (messages.isEmpty()) {
-                    EmptyChat(currentAgent, onSuggest = { draft = it })
+                    // Inside a Box: the plain AnimatedVisibility, not the Column one.
+                    androidx.compose.animation.AnimatedVisibility(draft.isEmpty(), enter = fadeIn(tween(250)), exit = fadeOut(tween(150))) {
+                        EmptyChat(currentAgent, onSuggest = { draft = it })
+                    }
                 } else {
                     LazyColumn(
                         state = list,
@@ -238,7 +248,10 @@ fun ChatScreen(
             LotusPanel(
                 calls = calls,
                 upcoming = upcoming,
+                working = streaming || calls.any { it.state == CallState.Running },
                 onRespond = vm::respond,
+                onAcceptAll = vm::acceptAll,
+                onStop = vm::stop,
                 onEdit = { panel = false; editCall(it) },
                 onOpenDay = { panel = false; onOpenDay(it) },
                 onAboutMe = { panel = false; onAboutMe() },
@@ -264,6 +277,7 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onHistory: () -> Unit,
     pending: Int,
+    working: Boolean,
     mood: LotusMood,
     onAvatar: (() -> Unit)?,
 ) {
@@ -332,6 +346,22 @@ private fun ChatTopBar(
                     }
                 }
             }
+            // One quiet line under the name: what the agent is doing now, as in Muse.
+            val status = when {
+                pending > 0 -> stringResource(R.string.panel_status_pending, pending)
+                working -> agent.thinking()
+                else -> null
+            }
+            AnimatedContent(status, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "status") { s ->
+                if (s != null) {
+                    Text(
+                        s,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Lotus.colors.inkFaint,
+                        modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
         }
         FloatingButton(onClick = onHistory, Modifier.align(Alignment.TopEnd)) {
             Icon(LotusIcons.History, stringResource(R.string.chat_history), modifier = Modifier.size(22.dp))
@@ -375,16 +405,14 @@ private fun FloatingButton(onClick: () -> Unit, modifier: Modifier = Modifier, c
 
 @Composable
 private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
+    // As in Muse, an empty conversation is nearly empty: the agent is already at the top.
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        LotusAvatar(LotusMood.Idle, Modifier.size(96.dp))
-        Spacer(Modifier.size(12.dp))
-        Text(agent.label(), style = MaterialTheme.typography.titleLarge)
-        Text(agent.hint(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-        Spacer(Modifier.size(24.dp))
+        Text(agent.hint(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
+        Spacer(Modifier.size(16.dp))
         val suggestions = if (agent == Agent.Lotus) {
             listOf(R.string.chat_suggest_lotus_1, R.string.chat_suggest_lotus_2, R.string.chat_suggest_lotus_3)
         } else {
@@ -394,12 +422,11 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
             val s = stringResource(res)
             Text(
                 s,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier
                     .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .border(1.dp, Lotus.colors.hairline, RoundedCornerShape(18.dp))
                     .clickable { onSuggest(s) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),

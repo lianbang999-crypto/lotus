@@ -26,6 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +76,10 @@ private enum class PanelTab { Pending, Upcoming, Recent }
 fun LotusPanel(
     calls: List<CallUi>,
     upcoming: List<Occurrence>,
+    working: Boolean,
     onRespond: (callId: String, accept: Boolean) -> Unit,
+    onAcceptAll: () -> Unit,
+    onStop: () -> Unit,
     onEdit: (CallUi) -> Unit,
     onOpenDay: (String) -> Unit,
     onAboutMe: () -> Unit,
@@ -90,14 +97,31 @@ fun LotusPanel(
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                LotusAvatar(if (pending.isEmpty()) LotusMood.Idle else LotusMood.Waiting, Modifier.size(84.dp), disc = true)
+                val mood = when {
+                    pending.isNotEmpty() -> LotusMood.Waiting
+                    working -> LotusMood.Working
+                    else -> LotusMood.Idle
+                }
+                LotusAvatar(mood, Modifier.size(84.dp), disc = true)
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.agent_lotus), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (pending.isEmpty()) stringResource(R.string.panel_status_idle) else stringResource(R.string.panel_status_pending, pending.size),
+                    when {
+                        pending.isNotEmpty() -> stringResource(R.string.panel_status_pending, pending.size)
+                        working -> stringResource(R.string.panel_status_working)
+                        else -> stringResource(R.string.panel_status_idle)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Lotus.colors.inkFaint,
                 )
+                // What is running can be stopped from here, as from the input.
+                if (working) {
+                    OutlinedButton(onClick = onStop, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.Stop, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.chat_stop))
+                    }
+                }
             }
             Row(
                 Modifier
@@ -117,6 +141,14 @@ fun LotusPanel(
                     PanelTab.Pending -> if (pending.isEmpty()) {
                         Empty(stringResource(R.string.panel_nothing_pending))
                     } else {
+                        // Every card stays in view above the one yes; each can still be changed or declined on its own.
+                        if (pending.size > 1) {
+                            Button(
+                                onClick = onAcceptAll,
+                                colors = ButtonDefaults.buttonColors(containerColor = Lotus.colors.accent, contentColor = Lotus.colors.paper),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) { Text(stringResource(R.string.panel_accept_all, pending.size)) }
+                        }
                         pending.forEach { call ->
                             ToolCard(call, onRespond = { onRespond(call.id, it) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
                         }

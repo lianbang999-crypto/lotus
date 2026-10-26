@@ -88,6 +88,30 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun acceptingAllMakesEachChangeInOrderThenGoesOnOnce() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            LlmMessage.Assistant("", listOf(write("w1"), write("w2", """{"title":"早課（第二天）"}"""))),
+            LlmMessage.Assistant("兩項都記好了"),
+        )
+        e.send(thread, "早晚課都提醒我")
+        advanceUntilIdle()
+        assertTrue(tools.executed.isEmpty())
+
+        e.acceptAll(thread)
+        advanceUntilIdle()
+        assertEquals(listOf("w1", "w2"), tools.executed)
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        assertEquals(Outcome.DONE, outcomes()["w2"])
+        assertEquals(2, model.seen.size)
+        assertEquals("兩項都記好了", dao.rows.last().text)
+
+        // Nothing is left to accept a second time.
+        e.acceptAll(thread)
+        advanceUntilIdle()
+        assertEquals(listOf("w1", "w2"), tools.executed)
+    }
+
+    @Test
     fun answeringTwiceDoesNotWriteTwice() = runTest(UnconfinedTestDispatcher()) {
         val (e, _) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("記好了"))
         e.send(thread, "記一下")
