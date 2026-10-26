@@ -533,6 +533,21 @@
     <string name="settings_model_need_key">請先保存模型密鑰。</string>
     <string name="settings_model_bad_key">密鑰未被接受，請檢查是否填錯或已作廢。</string>
     <string name="settings_model_failed">連線失敗，請檢查服務地址。</string>
+    <string name="backup_title">備份與恢復</string>
+    <string name="backup_hint">這台手機每天自動保存一份快照。換手機、重裝或清除資料前，請匯出備份檔，存到雲端硬碟或電腦。備份包含手帳、念佛記錄、對話、關於我和設定；密鑰不會寫進去，恢復後要重新填。</string>
+    <string name="backup_export">匯出備份</string>
+    <string name="backup_restore_file">從備份檔恢復</string>
+    <string name="backup_working">處理中…</string>
+    <string name="backup_exported">已匯出，共 %d 條記錄。</string>
+    <string name="backup_err_not_backup">這不是蓮寶的備份檔。</string>
+    <string name="backup_err_newer">這份備份來自較新版本的蓮寶，請先更新 App 再恢復。</string>
+    <string name="backup_err_damaged">這份備份已損壞，無法恢復。</string>
+    <string name="backup_err_io">讀寫檔案時出錯了，資料沒有改動。請再試一次。</string>
+    <string name="backup_snapshots">手機上的快照</string>
+    <string name="backup_counts">%1$d 條記錄 · %2$d 條關於我 · %3$d 段對話</string>
+    <string name="backup_restore">恢復</string>
+    <string name="backup_confirm_title">恢復 %s 的資料？</string>
+    <string name="backup_confirm_text">現在手機上的資料會先存成一份快照，之後仍可恢復回來。恢復後蓮寶會重新開啟。</string>
     <string name="settings_about">關於</string>
     <string name="settings_about_text">蓮寶 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

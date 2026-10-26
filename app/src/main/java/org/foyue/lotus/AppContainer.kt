@@ -26,6 +26,7 @@ import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.BookPacks
 import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.data.AboutMe
+import org.foyue.lotus.data.Backups
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Settings
 import org.foyue.lotus.feature.chat.ChatEngine
@@ -59,6 +60,7 @@ class AppContainer(context: Context) {
     val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope) }
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
+    val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()

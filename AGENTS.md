@@ -41,7 +41,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
   record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
   user's own colour (家人, 修行…; defaults seeded on create and in the v5 migration); removing one
-  leaves its records uncategorized. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind, sent
+  leaves its records uncategorized. `Backups` writes all of it (database + settings, never keys) to one zip, keeps a
+  daily snapshot on the phone and one before every restore; a restore is staged and moved into place at the next start. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind, sent
   with every assistant request; the user edits them, 蓮寶 only adds one through a confirmed card.
 - `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).

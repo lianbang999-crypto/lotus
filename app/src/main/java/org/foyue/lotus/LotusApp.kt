@@ -2,6 +2,7 @@ package org.foyue.lotus
 
 import android.app.Application
 import kotlinx.coroutines.launch
+import org.foyue.lotus.data.Backups
 import org.foyue.lotus.reminder.Reminders
 
 class LotusApp : Application() {
@@ -10,6 +11,8 @@ class LotusApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // A restore the user confirmed goes into place before anything opens the database.
+        Backups.applyStaged(this)
         container = AppContainer(this)
         // Expand the scripture database in the background so the shelf opens instantly.
         container.appScope.launch { runCatching { container.corpus.prepare() } }
@@ -18,5 +21,7 @@ class LotusApp : Application() {
         container.appScope.launch { runCatching { container.reminders.rescheduleAll() } }
         // The scripture agents the last book list named, before anyone asks for them.
         container.appScope.launch { runCatching { container.books.loadAgents() } }
+        // Today's snapshot of the user's data, kept on the phone.
+        container.appScope.launch { runCatching { container.backups.snapshotIfDue() } }
     }
 }

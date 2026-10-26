@@ -52,8 +52,8 @@ abstract class LotusDatabase : RoomDatabase() {
     }
 
     companion object {
-        fun open(context: Context): LotusDatabase =
-            Room.databaseBuilder(context, LotusDatabase::class.java, "lotus.db")
+        fun open(context: Context, name: String = "lotus.db"): LotusDatabase =
+            Room.databaseBuilder(context, LotusDatabase::class.java, name)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = DefaultCategories.seed(db)
                 })
