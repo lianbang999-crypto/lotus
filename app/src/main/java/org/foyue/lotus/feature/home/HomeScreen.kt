@@ -58,6 +58,13 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.foyue.lotus.AppContainer
+import androidx.compose.material3.TextButton
+import org.foyue.lotus.ui.components.drawLeftRule
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.ask.Quote
+import org.foyue.lotus.corpus.dailyIndex
+import org.foyue.lotus.corpus.dailyWorthy
+import org.foyue.lotus.corpus.Passage
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.core.LocalScript
@@ -96,6 +103,20 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
 
+    private var passages: List<Passage>? = null
+
+    /**
+     * 今日一則: a short passage of the 嘉言錄, the same all day, read from the book on the
+     * phone. No model is asked, so the words and where they are from are always exact.
+     */
+    val passage: StateFlow<Passage?> = c.time.dates()
+        .map { day ->
+            val all = passages ?: runCatching { c.corpus.shortPassages(DAILY_BOOK, 24, 120).filter(::dailyWorthy) }
+                .getOrDefault(emptyList()).also { passages = it }
+            all.takeIf { it.isNotEmpty() }?.let { it[dailyIndex(day, it.size)] }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** How 蓮寶 appears as the page opens; noted at once, so it happens only the once. */
     suspend fun opening(): Opening {
         val day = todayKey
@@ -126,6 +147,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
     val lastRead by vm.lastRead.collectAsStateWithLifecycle()
+    val passage by vm.passage.collectAsStateWithLifecycle()
     val agenda by vm.agenda.collectAsStateWithLifecycle()
     val script = LocalScript.current
     val openChat = { onOpen(Route.Chat(null, Agent.Lotus)) }
@@ -174,6 +196,17 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
             Spacer(Modifier.height(32.dp))
+
+            passage?.let { p ->
+                val asker = LocalAppContainer.current.agents.forCollection(p.collectionId)
+                DailyPassage(
+                    p,
+                    onOpen = { onOpen(Route.Reader(p.articleId, p.paragraph)) },
+                    // The question carries the source text, as the reader's 問這一段 does, so the answer's quotes stay checkable.
+                    onAsk = asker?.let { a -> { onOpen(Route.Chat(null, a.agent, Quote(p.articleId, p.sourceRef, p.paragraph, p.articleTitle, p.text))) } },
+                )
+                Spacer(Modifier.height(28.dp))
+            }
 
             Text(
                 stringResource(R.string.home_today),
@@ -273,6 +306,44 @@ private fun TodayRow(
     }
 }
 
+/**
+ * 今日一則: the day's passage in the reading face, where it is from, a tap to read it in
+ * place and a way to ask about it. No card behind it, only a thin rule at its side.
+ */
+@Composable
+private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?) {
+    val script = LocalScript.current
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.home_daily),
+            style = MaterialTheme.typography.labelLarge,
+            color = Lotus.colors.inkFaint,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(R.string.home_daily_open), onClick = onOpen)
+                .drawLeftRule(Lotus.colors.lotus)
+                .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val (words, origin) = p.shown()
+            Text(script(words), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, color = Lotus.colors.ink)
+            Text(
+                "——《${script(p.bookTitle)}》〈${script(p.articleTitle)}〉" + (origin?.let { "\n" + script(it) } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+            )
+        }
+        if (onAsk != null) {
+            TextButton(onClick = onAsk, modifier = Modifier.padding(start = 4.dp)) {
+                Text(stringResource(R.string.reader_ask), color = Lotus.colors.accent)
+            }
+        }
+    }
+}
+
 /** The conversation's input pill, here a door to it: the same shape, shadow and send key. */
 @Composable
 private fun AskPill(onClick: () -> Unit) {
@@ -307,3 +378,6 @@ fun openingOf(born: Boolean, greetedToday: Boolean): Opening = when {
     !greetedToday -> Opening.Greeting
     else -> Opening.None
 }
+
+/** The book 今日一則 is drawn from: 印光大師嘉言錄, which the app always carries. */
+private const val DAILY_BOOK = "jy"

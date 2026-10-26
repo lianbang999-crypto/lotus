@@ -233,6 +233,22 @@ class CorpusStore(
         )
     }
 
+    /**
+     * Passages of [bookId] short enough to read at a glance, for 今日一則: plain text
+     * paragraphs of [minChars]–[maxChars] characters, in book order. An article whose title
+     * opens with 《 is an editor's note about the book, not the master's words, and is left out.
+     */
+    suspend fun shortPassages(bookId: String, minChars: Int, maxChars: Int): List<Passage> = query { db ->
+        db.rawQuery(
+            "SELECT a.id, p.idx, p.orig, a.title, b.title, a.source_ref, b.collection_id, p.source FROM paragraph p " +
+                "JOIN article a ON a.id = p.article_id JOIN book b ON b.id = a.book_id " +
+                // Bound values arrive as text; cast them, or SQLite compares a number with text and nothing matches.
+                "WHERE a.book_id = ? AND p.kind = 'text' AND length(p.orig) BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER) AND a.title NOT LIKE '《%' " +
+                "ORDER BY a.sort, p.idx",
+            arrayOf(bookId, minChars.toString(), maxChars.toString()),
+        ).map { Passage(it.str(0), it.getInt(1), it.str(2), it.str(3), it.str(4), it.str(5), it.str(6), it.strOrNull(7)) }
+    }
+
     /** Maps the id a source site uses (wenchao article id, foyue text path) to ours. */
     suspend fun articleIdForSource(sourceRef: String): String? = if (sourceRef.isBlank()) null else query { db ->
         db.rawQuery("SELECT id FROM article WHERE source_ref = ?", arrayOf(sourceRef)).map { it.str(0) }.firstOrNull()
