@@ -211,22 +211,6 @@ fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = 
             .semantics { stateDescription = label }
             .then(if (disc) Modifier.clip(CircleShape).background(ground) else Modifier),
     ) {
-        // The new pose fades in over the old one, which stays solid underneath: the poses share
-        // one outline, so a plain crossfade would leave a pale, see-through frame between them.
-        val target = stillOf(mood)
-        var shown by remember { mutableIntStateOf(target) }
-        var under by remember { mutableStateOf<Int?>(null) }
-        val fade = remember { Animatable(1f) }
-        LaunchedEffect(target, still) {
-            if (target == shown) return@LaunchedEffect
-            under = if (still) null else shown
-            shown = target
-            if (!still) {
-                fade.snapTo(0f)
-                fade.animateTo(1f, tween(260))
-            }
-            under = null
-        }
         val pose = Modifier
             .fillMaxSize()
             .graphicsLayer {
@@ -237,13 +221,38 @@ fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = 
                 translationY = bobPx + bowPx
                 rotationZ = rotation
             }
-        under?.let { Image(painterResource(it), contentDescription = null, contentScale = ContentScale.Fit, modifier = pose) }
+        PoseFade(stillOf(mood), still, pose)
+    }
+}
+
+/**
+ * Shows [target], fading a new picture in over the old one, which stays solid underneath:
+ * 蓮寶's pictures share one outline, so a plain crossfade would leave a pale, see-through
+ * frame between them. Under [still] it simply switches.
+ */
+@Composable
+fun PoseFade(@DrawableRes target: Int, still: Boolean, modifier: Modifier, fadeMs: Int = 260) {
+    var shown by remember { mutableIntStateOf(target) }
+    var under by remember { mutableStateOf<Int?>(null) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(target, still) {
+        if (target == shown) return@LaunchedEffect
+        under = if (still) null else shown
+        shown = target
+        if (!still) {
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(fadeMs))
+        }
+        under = null
+    }
+    Box {
+        under?.let { Image(painterResource(it), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier) }
         Image(
             painterResource(shown),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             alpha = if (under == null) 1f else fade.value,
-            modifier = pose,
+            modifier = modifier,
         )
     }
 }
