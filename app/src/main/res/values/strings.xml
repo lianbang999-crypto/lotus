@@ -257,6 +257,10 @@
     <string name="category_color">顏色 %1$d</string>
     <string name="category_hint">分類以顏色在月曆上區分；類型看形狀：日程是色條，待辦是圓圈。刪除分類不會刪除記錄。</string>
     <string name="item_category">分類</string>
+    <string name="item_remind_add">加提醒</string>
+    <string name="item_tags_add">加標籤</string>
+    <string name="virtue_unmarked">未記</string>
+    <string name="virtue_cycle_hint">輕點一條切換：做到了 → 有疏失 → 未記</string>
     <string name="quick_add">新增</string>
     <string name="quick_kinds">新增的類型</string>
     <string name="quick_todo_hint">待辦名稱</string>

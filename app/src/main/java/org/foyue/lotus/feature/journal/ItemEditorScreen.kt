@@ -7,38 +7,50 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,13 +60,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,12 +90,11 @@ import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.ui.components.Choice
+import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** Reminder choices, in minutes before the occurrence. */
 private val REMIND_OPTIONS = listOf(0, 5, 15, 30, 60, 1440)
@@ -200,12 +222,14 @@ class ItemEditorViewModel(
     val exactReminders: Boolean get() = c.reminders.exact
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * A to-do or event, Lifebear-style: a large title, then one line per field.
+ * Unset fields read as grey prompts; tapping a line opens a small sheet.
+ */
 @Composable
 fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, preset: Preview? = null) {
     val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft, preset) }
-    var pickDate by remember { mutableStateOf(false) }
-    var pickTime by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<EditorSheet?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Saved either way; without the permission the reminder simply cannot be shown.
@@ -216,103 +240,136 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onDone)
     }
+    val color = CategoryColor.of(vm.categories.firstOrNull { it.id == vm.category }?.color).color
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = onDone) {
-            TextButton(onClick = save, enabled = vm.canSave) {
-                Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.accent else Lotus.colors.inkFaint)
-            }
+            SavePill(enabled = vm.canSave, onClick = save)
         }
         if (vm.missing) {
             Faint(stringResource(R.string.not_found), Modifier.padding(16.dp))
             return@Column
         }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice(stringResource(R.string.item_kind_todo), vm.kind == RecordType.Todo) { vm.kind = RecordType.Todo }
                 Choice(stringResource(R.string.item_kind_event), vm.kind == RecordType.Event) { vm.kind = RecordType.Event }
             }
-            OutlinedTextField(
-                value = vm.title,
-                onValueChange = { vm.title = it.take(200) },
-                label = { Text(stringResource(R.string.item_title)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Field(stringResource(R.string.item_category)) {
-                CategoryPicker(vm.categories, vm.category, onSelect = { vm.category = it })
-            }
-
-            Field(stringResource(R.string.item_date)) {
-                PickerButton(Icons.Outlined.CalendarToday, dayTitle(vm.date)) { pickDate = true }
-            }
-            Field(stringResource(R.string.item_time)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PickerButton(Icons.Outlined.Schedule, vm.time?.let(::clock) ?: stringResource(R.string.item_no_time)) { pickTime = true }
-                    if (vm.time != null) {
-                        TextButton(onClick = { vm.pickTime(null) }) { Text(stringResource(R.string.item_clear_time), color = Lotus.colors.inkSoft) }
-                    }
-                }
-            }
-            Field(stringResource(R.string.item_repeat)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Repeat.entries.forEach { r -> Choice(stringResource(r.label()), vm.repeat == r) { vm.repeat = r } }
-                }
-            }
-            Field(stringResource(R.string.item_remind)) {
-                if (vm.time == null) {
-                    Text(stringResource(R.string.item_remind_needs_time), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Choice(stringResource(R.string.item_remind_none), vm.remindBefore == null) { vm.remindBefore = null }
-                        REMIND_OPTIONS.forEach { m -> Choice(remindLabel(m), vm.remindBefore == m) { vm.remindBefore = m } }
-                    }
-                    if (vm.remindBefore != null && !vm.notificationsAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                        Text(stringResource(R.string.item_notifications_off), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
-                    }
-                    if (vm.remindBefore != null && !vm.exactReminders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val context = LocalContext.current
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(R.string.item_inexact),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Lotus.colors.inkFaint,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = {
-                                context.startActivity(
-                                    Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()),
-                                )
-                            }) { Text(stringResource(R.string.item_allow_exact), color = Lotus.colors.accent) }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape)
+                        .background(if (vm.kind == RecordType.Event) color else Color.Transparent)
+                        .border(1.8.dp, color, CircleShape),
+                )
+                val hint = stringResource(R.string.item_title)
+                BasicTextField(
+                    value = vm.title,
+                    onValueChange = { vm.title = it.take(200) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium, color = Lotus.colors.ink),
+                    cursorBrush = SolidColor(Lotus.colors.accent),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.weight(1f).padding(start = 14.dp).semantics { contentDescription = hint },
+                    decorationBox = { inner ->
+                        Box {
+                            if (vm.title.isEmpty()) Text(hint, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium), color = Lotus.colors.inkFaint)
+                            inner()
                         }
-                    }
-                }
+                    },
+                )
             }
-            OutlinedTextField(
-                value = vm.note,
-                onValueChange = { vm.note = it.take(2_000) },
-                label = { Text(stringResource(R.string.item_note)) },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Field(stringResource(R.string.record_tags)) {
-                TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it })
+            Hairline()
+            EditorRow(Icons.Outlined.CalendarToday, dayTitle(vm.date)) { sheet = EditorSheet.Date }
+            EditorRow(
+                Icons.Outlined.Schedule,
+                vm.time?.let(::clock) ?: stringResource(R.string.item_no_time),
+                set = vm.time != null,
+                trailing = if (vm.time != null) ({
+                    TextButton(onClick = { vm.pickTime(null) }) { Text(stringResource(R.string.item_clear_time), color = Lotus.colors.inkSoft) }
+                }) else null,
+            ) { sheet = EditorSheet.Time }
+            EditorRow(Icons.Outlined.Repeat, stringResource(vm.repeat.label()), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
+            EditorRow(
+                Icons.Outlined.NotificationsNone,
+                when {
+                    vm.time == null -> stringResource(R.string.item_remind_needs_time)
+                    vm.remindBefore == null -> stringResource(R.string.item_remind_add)
+                    else -> remindLabel(vm.remindBefore!!)
+                },
+                set = vm.time != null && vm.remindBefore != null,
+                enabled = vm.time != null,
+            ) { sheet = EditorSheet.Remind }
+            if (vm.time != null && vm.remindBefore != null) ReminderHints(vm)
+            EditorRow(
+                Icons.AutoMirrored.Outlined.Label,
+                vm.categories.firstOrNull { it.id == vm.category }?.name ?: stringResource(R.string.category_none),
+                set = vm.category != null,
+                leading = { Box(Modifier.size(10.dp).clip(CircleShape).background(color)) },
+            ) { sheet = EditorSheet.Category }
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.AutoMirrored.Outlined.Notes, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+                val hint = stringResource(R.string.item_note)
+                BasicTextField(
+                    value = vm.note,
+                    onValueChange = { vm.note = it.take(2_000) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
+                    cursorBrush = SolidColor(Lotus.colors.accent),
+                    modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { contentDescription = hint },
+                    decorationBox = { inner ->
+                        Box {
+                            if (vm.note.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkFaint)
+                            inner()
+                        }
+                    },
+                )
             }
+            Hairline(Modifier.padding(start = 52.dp))
+            EditorRow(
+                Icons.Outlined.Tag,
+                if (vm.tags.isEmpty()) stringResource(R.string.item_tags_add) else vm.tags.joinToString("  ") { "#$it" },
+                set = vm.tags.isNotEmpty(),
+            ) { sheet = EditorSheet.Tags }
             if (!vm.isNew && !vm.fromAssistant) {
-                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.item_delete), color = Lotus.colors.fault)
-                }
+                Text(
+                    stringResource(R.string.item_delete),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Lotus.colors.fault,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) { confirmDelete = true }
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                )
             }
-            Spacer(Modifier.navigationBarsPadding())
+            Spacer(Modifier.navigationBarsPadding().height(24.dp))
         }
     }
 
-    if (pickDate) DateDialog(vm.date, onPick = { vm.date = it; pickDate = false }, onDismiss = { pickDate = false })
-    if (pickTime) TimeDialog(vm.time ?: (8 * 60), onPick = { vm.pickTime(it); pickTime = false }, onDismiss = { pickTime = false })
+    when (sheet) {
+        EditorSheet.Date -> DateDialog(vm.date, onPick = { vm.date = it; sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.Time -> TimeDialog(vm.time ?: (8 * 60), onPick = { vm.pickTime(it); sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.Repeat -> OptionSheet(
+            stringResource(R.string.item_repeat),
+            Repeat.entries.map { it to stringResource(it.label()) },
+            vm.repeat,
+            onPick = { vm.repeat = it; sheet = null },
+            onDismiss = { sheet = null },
+        )
+        EditorSheet.Remind -> OptionSheet(
+            stringResource(R.string.item_remind),
+            listOf<Int?>(null).plus(REMIND_OPTIONS).map { m -> m to (m?.let { remindLabel(it) } ?: stringResource(R.string.item_remind_none)) },
+            vm.remindBefore,
+            onPick = { vm.remindBefore = it; sheet = null },
+            onDismiss = { sheet = null },
+        )
+        EditorSheet.Category -> EditorBottomSheet(stringResource(R.string.item_category), onDismiss = { sheet = null }) {
+            CategoryPicker(vm.categories, vm.category, onSelect = { vm.category = it; sheet = null }, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        EditorSheet.Tags -> EditorBottomSheet(stringResource(R.string.record_tags), onDismiss = { sheet = null }) {
+            Box(Modifier.padding(horizontal = 16.dp)) { TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it }) }
+        }
+        null -> Unit
+    }
     if (confirmDelete) {
         DeleteDialog(
             repeats = vm.repeats,
@@ -323,28 +380,125 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
     }
 }
 
+private enum class EditorSheet { Date, Time, Repeat, Remind, Category, Tags }
+
+/** Why a reminder may not show, right under the reminder line. */
+@Composable
+private fun ReminderHints(vm: ItemEditorViewModel) {
+    if (!vm.notificationsAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Text(
+            stringResource(R.string.item_notifications_off),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.fault,
+            modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 8.dp),
+        )
+    }
+    if (!vm.exactReminders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        Row(Modifier.padding(start = 52.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.item_inexact), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                context.startActivity(Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
+            }) { Text(stringResource(R.string.item_allow_exact), color = Lotus.colors.accent) }
+        }
+    }
+}
+
+/** One field as one line: an icon, its value (or a grey prompt), and room for an action. */
+@Composable
+internal fun EditorRow(
+    icon: ImageVector,
+    text: String,
+    set: Boolean = true,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(16.dp))
+            leading?.let { it(); Spacer(Modifier.width(8.dp)) }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (set) Lotus.colors.ink else Lotus.colors.inkFaint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+            )
+            trailing?.invoke()
+        }
+        Hairline(Modifier.padding(start = 52.dp))
+    }
+}
+
+/** The black 保存 pill in the top bar; grey until there is something to save. */
+@Composable
+internal fun SavePill(enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        stringResource(R.string.item_save),
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+        color = if (enabled) Lotus.colors.paper else Lotus.colors.inkFaint,
+        modifier = Modifier
+            .padding(end = 8.dp)
+            .clip(CircleShape)
+            .background(if (enabled) Lotus.colors.accent else Lotus.colors.accentSoft)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EditorBottomSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, bottom = 12.dp))
+        content()
+        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+    }
+}
+
+/** A short list of choices in a bottom sheet, the chosen one ticked. */
+@Composable
+private fun <T> OptionSheet(title: String, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, onDismiss: () -> Unit) {
+    EditorBottomSheet(title, onDismiss) {
+        Column(Modifier.selectableGroup()) {
+            options.forEach { (value, label) ->
+                val on = value == selected
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .selectable(selected = on, role = Role.RadioButton) { onPick(value) }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                    if (on) Icon(Icons.Outlined.Check, null)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun Field(label: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall, color = Lotus.colors.inkSoft)
         content()
-    }
-}
-
-@Composable
-private fun PickerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, tint = Lotus.colors.accent)
-        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

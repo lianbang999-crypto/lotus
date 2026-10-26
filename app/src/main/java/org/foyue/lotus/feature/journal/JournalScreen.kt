@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -68,11 +69,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -232,6 +235,10 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.agenda.removeSticker(id) }
     }
 
+    fun moveSticker(id: String, day: LocalDate, x: Float, y: Float) {
+        viewModelScope.launch { c.agenda.moveSticker(id, day, x, y) }
+    }
+
     fun restoreSticker(sticker: Sticker) {
         viewModelScope.launch { c.agenda.restoreSticker(sticker) }
     }
@@ -305,6 +312,16 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
         }
     }
 
+    /** Where the lifted sticker lands: a new one is placed, a moved one goes there; outside the grid nothing changes. */
+    fun drop() {
+        drag?.let { d ->
+            grid?.hit(d.finger - Offset(0f, lift))?.let { (day, x, y) ->
+                if (d.moving != null) vm.moveSticker(d.moving.id, day, x, y) else place(day, d.art, x, y)
+            }
+        }
+        drag = null
+    }
+
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Header(mode, anchor, vm.weekStart, onShift = vm::shift, onMenu = { menu = true })
@@ -343,6 +360,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
                             onDay = { d -> vm.select(if (d == open) null else d) },
                             onNew = { d -> onOpen(Route.JournalItem(null, d.toString())) },
                             onGeometry = { grid = it },
+                            // In sticker mode a placed sticker can be held and dragged elsewhere.
+                            stickers = if (tray) StickerMoves(lifted = drag?.moving?.id, onDrag = { drag = it }, onDrop = ::drop) else null,
                             modifier = Modifier.height(total - drawer).then(swipe),
                         )
                         if (tray) {
@@ -355,10 +374,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
                                     place(day, art, x, y)
                                 },
                                 onDrag = { drag = it },
-                                onDrop = {
-                                    drag?.let { d -> grid?.hit(d.finger - Offset(0f, lift))?.let { (day, x, y) -> place(day, d.art, x, y) } }
-                                    drag = null
-                                },
+                                onDrop = { drop() },
                                 onClose = { tray = false },
                                 modifier = Modifier.height(drawer),
                             )
@@ -575,6 +591,7 @@ private fun MonthView(
     onDay: (LocalDate) -> Unit,
     onNew: (LocalDate) -> Unit,
     onGeometry: (GridGeometry) -> Unit,
+    stickers: StickerMoves?,
     modifier: Modifier,
 ) {
     val all = monthWeeks(month, weekStart)
@@ -613,7 +630,8 @@ private fun MonthView(
                                 capacity = capacity,
                                 line = line,
                                 onClick = { onDay(d) },
-                                onLongClick = { onNew(d) },
+                                onLongClick = if (stickers == null) ({ onNew(d) }) else null,
+                                stickers = stickers,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -637,7 +655,8 @@ private fun DayCell(
     capacity: Int,
     line: Dp,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    stickers: StickerMoves?,
     modifier: Modifier,
 ) {
     val describe = cellDescription(day, summary)
@@ -728,10 +747,47 @@ private fun DayCell(
         // Stickers sit where they were put, over the cell like on paper.
         summary?.stickers.orEmpty().take(3).forEach { st ->
             StickerArt.of(st.key)?.let { art ->
-                Image(painterResource(art.image), null, Modifier.align(BiasAlignment(st.x * 2 - 1, st.y * 2 - 1)).size(if (dots) 16.dp else 26.dp))
+                PlacedSticker(
+                    st,
+                    art,
+                    size = if (dots) 16.dp else 26.dp,
+                    moves = stickers,
+                    modifier = Modifier.align(BiasAlignment(st.x * 2 - 1, st.y * 2 - 1)),
+                )
             }
         }
     }
+}
+
+/** What a month cell needs to let its stickers be lifted and moved (sticker mode only). */
+class StickerMoves(val lifted: String?, val onDrag: (StickerDrag?) -> Unit, val onDrop: () -> Unit)
+
+/** A sticker on a day. In sticker mode, press and hold to lift it; it hides while it is carried. */
+@Composable
+private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: StickerMoves?, modifier: Modifier) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val drag by rememberUpdatedState(moves?.onDrag)
+    val drop by rememberUpdatedState(moves?.onDrop)
+    Image(
+        painterResource(art.image),
+        null,
+        modifier
+            // A 48dp touch area around the small picture while it can be moved.
+            .then(if (moves != null) Modifier.size(48.dp).padding((48.dp - size) / 2) else Modifier.size(size))
+            .alpha(if (moves?.lifted == st.id) 0f else 1f)
+            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
+            .then(
+                if (moves == null) Modifier else Modifier.pointerInput(st.id) {
+                    var finger = Offset.Zero
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { at -> finger = origin + at; drag?.invoke(StickerDrag(art, finger, moving = st)) },
+                        onDrag = { change, delta -> change.consume(); finger += delta; drag?.invoke(StickerDrag(art, finger, moving = st)) },
+                        onDragEnd = { drop?.invoke() },
+                        onDragCancel = { drag?.invoke(null) },
+                    )
+                },
+            ),
+    )
 }
 
 private val DaySummary.hasWriting: Boolean get() = read + notes + diaries > 0 || reflected

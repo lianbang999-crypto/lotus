@@ -111,18 +111,12 @@ fun OccurrenceLine(o: Occurrence, onDone: (Occurrence, Boolean) -> Unit, onClick
     }
 }
 
-/** A titled block on the day page, with an optional action at its right. */
+/** A titled group: a small grey label (and an optional action), then its rows. No box around it. */
 @Composable
 fun DaySection(title: String, action: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
             action?.invoke()
         }
         content()

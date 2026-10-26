@@ -1,16 +1,23 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -30,11 +37,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -50,11 +65,11 @@ import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.data.VirtueState
-import org.foyue.lotus.ui.components.Choice
+import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
-import java.time.LocalDate
+import org.foyue.lotus.ui.theme.ReadingFont
 
 enum class NoteStatus { Idle, Saving, Saved, Failed }
 
@@ -171,23 +186,33 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
                 stringResource(R.string.reflection_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Lotus.colors.inkSoft,
-                modifier = Modifier.padding(horizontal = 4.dp),
             )
+            Text(stringResource(R.string.virtue_cycle_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             GROUPS.forEach { g ->
                 DaySection(stringResource(g.title)) {
                     g.virtues.forEach { v -> VirtueRow(v, marks[v], onMark = { vm.mark(v, it) }) }
                 }
+                Spacer(Modifier.height(4.dp))
             }
 
             DaySection(stringResource(R.string.reflection_note_title)) {
-                OutlinedTextField(
+                val hint = stringResource(R.string.reflection_note_hint)
+                BasicTextField(
                     value = vm.draft,
                     onValueChange = vm::edit,
                     enabled = vm.noteLoaded,
-                    placeholder = { Text(stringResource(R.string.reflection_note_hint)) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont, lineHeight = 28.sp, color = Lotus.colors.ink),
+                    cursorBrush = SolidColor(Lotus.colors.accent),
                     minLines = 4,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { contentDescription = hint },
+                    decorationBox = { inner ->
+                        Box {
+                            if (vm.draft.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont), color = Lotus.colors.inkFaint)
+                            inner()
+                        }
+                    },
                 )
+                Hairline()
                 val statusText = when (vm.status) {
                     NoteStatus.Idle -> null
                     NoteStatus.Saving -> stringResource(R.string.reflection_saving)
@@ -245,23 +270,52 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
     }
 }
 
+/**
+ * One deed as one row. Tapping cycles 未記 → 做到了 → 有疏失 → 未記; the state
+ * shows as a small pill. Nothing is scored.
+ */
 @Composable
 private fun VirtueRow(v: Virtue, state: VirtueState?, onMark: (VirtueState) -> Unit) {
     val (name, hint) = v.labels()
-    Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Choice(stringResource(R.string.virtue_kept), state == VirtueState.Kept) { onMark(VirtueState.Kept) }
-            Choice(stringResource(R.string.virtue_slipped), state == VirtueState.Slipped, selectedColor = Lotus.colors.gold.copy(alpha = 0.22f)) {
-                onMark(VirtueState.Slipped)
+    val stateText = stringResource(
+        when (state) {
+            VirtueState.Kept -> R.string.virtue_kept
+            VirtueState.Slipped -> R.string.virtue_slipped
+            null -> R.string.virtue_unmarked
+        },
+    )
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                // Marking the state already shown clears it, so Slipped → 未記.
+                .clickable(role = Role.Button) { onMark(if (state == VirtueState.Kept) VirtueState.Slipped else state ?: VirtueState.Kept) }
+                .semantics { stateDescription = stateText }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            }
+            when (state) {
+                VirtueState.Kept -> Text(
+                    stateText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Lotus.colors.paper,
+                    modifier = Modifier.clip(CircleShape).background(Lotus.colors.accent).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                VirtueState.Slipped -> Text(
+                    stateText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Lotus.colors.inkSoft,
+                    modifier = Modifier.clip(CircleShape).border(1.dp, Lotus.colors.inkFaint, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                null -> Text("—", style = MaterialTheme.typography.labelLarge, color = Lotus.colors.hairline, modifier = Modifier.padding(horizontal = 12.dp))
             }
         }
+        Hairline()
     }
 }
 

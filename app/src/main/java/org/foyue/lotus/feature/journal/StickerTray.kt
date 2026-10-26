@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -57,14 +57,18 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import org.foyue.lotus.R
+import org.foyue.lotus.data.Sticker
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.StickerArt
 import org.foyue.lotus.ui.components.StickerPack
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
 
-/** A sticker being dragged from the tray: where the finger is, in root coordinates. */
-data class StickerDrag(val art: StickerArt, val finger: Offset)
+/**
+ * A sticker being dragged: from the tray, or [moving] one already on a day.
+ * [finger] is in root coordinates.
+ */
+data class StickerDrag(val art: StickerArt, val finger: Offset, val moving: Sticker? = null)
 
 /**
  * The sticker tray, rising from the bottom like the day drawer while the month

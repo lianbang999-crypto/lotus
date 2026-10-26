@@ -1,30 +1,41 @@
 package org.foyue.lotus.feature.journal
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,10 +44,11 @@ import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
-import java.time.LocalDate
+import org.foyue.lotus.ui.theme.ReadingFont
 
 class DiaryEditorViewModel(
     private val c: AppContainer,
@@ -133,49 +145,64 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
         DiaryEditorViewModel(it, recordId, LocalDate.parse(date), draft, note)
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    var tagsOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
         TopBar(stringResource(heading, shortDate(vm.day)), onBack = onDone) {
-            TextButton(onClick = { vm.save(onDone) }, enabled = vm.canSave) {
-                Text(stringResource(R.string.item_save), color = if (vm.canSave) Lotus.colors.accent else Lotus.colors.inkFaint)
-            }
+            SavePill(enabled = vm.canSave, onClick = { vm.save(onDone) })
         }
         if (vm.missing) {
             Faint(stringResource(R.string.not_found), Modifier.padding(16.dp))
             return@Column
         }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            OutlinedTextField(
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Like writing on paper: no boxes, the reading serif, room to breathe.
+            Plain(
                 value = vm.title,
-                onValueChange = { vm.title = it.take(200) },
-                label = { Text(stringResource(R.string.diary_heading)) },
+                onChange = { vm.title = it.take(200) },
+                hint = stringResource(R.string.diary_heading),
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = ReadingFont, fontWeight = FontWeight.SemiBold),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
             )
-            OutlinedTextField(
+            Plain(
                 value = vm.body,
-                onValueChange = { vm.body = it.take(20_000) },
-                placeholder = { Text(stringResource(R.string.diary_hint)) },
-                minLines = 8,
-                modifier = Modifier.fillMaxWidth(),
+                onChange = { vm.body = it.take(20_000) },
+                hint = stringResource(R.string.diary_hint),
+                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont, lineHeight = 30.sp),
+                singleLine = false,
+                modifier = Modifier.heightIn(min = 240.dp).padding(horizontal = 20.dp, vertical = 16.dp),
             )
-            Field(stringResource(R.string.record_tags)) {
-                TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it })
-            }
-            AiReadableRow(vm.aiReadable, onChange = { vm.aiReadable = it })
+            Hairline()
+            EditorRow(
+                Icons.Outlined.Tag,
+                if (vm.tags.isEmpty()) stringResource(R.string.item_tags_add) else vm.tags.joinToString("  ") { "#$it" },
+                set = vm.tags.isNotEmpty(),
+            ) { tagsOpen = true }
+            Box(Modifier.padding(horizontal = 16.dp)) { AiReadableRow(vm.aiReadable, onChange = { vm.aiReadable = it }) }
+            Hairline()
             if (!vm.isNew && !vm.fromAssistant) {
-                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.item_delete), color = Lotus.colors.fault)
-                }
+                Text(
+                    stringResource(R.string.item_delete),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Lotus.colors.fault,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) { confirmDelete = true }
+                        .padding(16.dp),
+                )
             }
-            Spacer(Modifier.navigationBarsPadding())
+            Spacer(Modifier.navigationBarsPadding().height(24.dp))
         }
     }
 
+    if (tagsOpen) {
+        EditorBottomSheet(stringResource(R.string.record_tags), onDismiss = { tagsOpen = false }) {
+            Box(Modifier.padding(horizontal = 16.dp)) { TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it }) }
+        }
+    }
     if (confirmDelete) {
         DeleteDialog(
             repeats = false,
@@ -185,4 +212,23 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
             title = R.string.diary_delete_title,
         )
     }
+}
+
+/** A borderless text field with a grey prompt, for writing rather than filling in. */
+@Composable
+private fun Plain(value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, singleLine: Boolean, modifier: Modifier) {
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        textStyle = style.copy(color = Lotus.colors.ink),
+        cursorBrush = SolidColor(Lotus.colors.accent),
+        singleLine = singleLine,
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = hint },
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty()) Text(hint, style = style, color = Lotus.colors.inkFaint)
+                inner()
+            }
+        },
+    )
 }
