@@ -4,6 +4,11 @@ Native Android practice-and-life assistant for Pure Land practitioners. Brand-ne
 no code, API or account system is shared with any older project (baolian-android, foyue01,
 wenchao, Looka, 小蓮). Only scripture *text* is imported from them, via `tools/corpus`.
 
+**What the app stands for:** 蓮寶 is an agent whose rule in the world is the ten wholesome deeds (十善).
+Every feature, line of copy, interaction and price (allowance, credits, membership) is weighed against
+them before it ships: no overstated claims, nothing read that the user did not allow, no nudging to use
+more or pay more, no blame, no fortune-telling or ranking. See the rules below and `docs/PLAN.md`.
+
 ## Build and run
 
 ```sh

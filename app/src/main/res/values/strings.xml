@@ -558,5 +558,5 @@
     <string name="backup_confirm_title">恢復 %s 的資料？</string>
     <string name="backup_confirm_text">現在手機上的資料會先存成一份快照，之後仍可恢復回來。恢復後蓮寶會重新開啟。</string>
     <string name="settings_about">關於</string>
-    <string name="settings_about_text">蓮寶 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
+    <string name="settings_about_text">蓮寶 · 以十善為準則的淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>
