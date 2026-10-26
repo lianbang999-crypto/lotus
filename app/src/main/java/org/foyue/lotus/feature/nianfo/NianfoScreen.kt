@@ -79,6 +79,19 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.delay
+import org.foyue.lotus.ui.components.LotusAvatar
+import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalVolumeKeys
@@ -107,6 +120,16 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
 
 private const val MALA = 108
 
+/** How long 蓮寶 rejoices when the day's goal is reached. */
+private const val GOAL_MOMENT_MS = 2_400L
+
+/**
+ * Whether this count, made by the user just now, is the one that reaches the day's goal.
+ * Counts loaded from the record never are: the moment belongs to the reciting.
+ */
+fun reachesGoal(before: Int, after: Int, goal: Int, byUser: Boolean): Boolean =
+    byUser && goal > 0 && before < goal && after >= goal
+
 @Composable
 fun NianfoScreen() {
     val vm = lotusViewModel { NianfoViewModel(it) }
@@ -124,7 +147,24 @@ fun NianfoScreen() {
     // The database is the only source of the count; a write is visible within a frame or two.
     val shown = today
 
+    // 蓮寶 rejoices once, quietly, when the user's own counting reaches the day's goal:
+    // no streak, no comparison, nothing kept.
+    var counting by remember { mutableStateOf(false) }
+    var before by remember { mutableIntStateOf(shown) }
+    var rejoicing by remember { mutableStateOf(false) }
+    LaunchedEffect(shown) {
+        val reached = reachesGoal(before, shown, settings.dailyGoal, counting)
+        before = shown
+        if (reached) {
+            if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            rejoicing = true
+            delay(GOAL_MOMENT_MS)
+            rejoicing = false
+        }
+    }
+
     val tap: () -> Unit = {
+        counting = true
         vm.recite()
         if (settings.haptics) {
             haptic.performHapticFeedback(
@@ -176,7 +216,22 @@ fun NianfoScreen() {
             Box(Modifier.width(diameter).aspectRatio(1f).scale(pulse.value), contentAlignment = Alignment.Center) {
                 GoalRing(today = shown, goal = settings.dailyGoal, round = if (shown > 0 && shown % MALA == 0) MALA else shown % MALA)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.nianfo_today), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+                    // The day's label gives way to a pleased 蓮寶 for a moment when the goal is reached.
+                    AnimatedContent(rejoicing, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) }, label = "goalMoment") { glad ->
+                        if (glad) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                LotusAvatar(LotusMood.Happy, Modifier.size(72.dp))
+                                Text(
+                                    stringResource(R.string.nianfo_goal_reached),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Lotus.colors.lotus,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                        } else {
+                            Text(stringResource(R.string.nianfo_today), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+                        }
+                    }
                     Text(
                         number.format(shown),
                         fontSize = 64.sp,
@@ -229,7 +284,7 @@ fun NianfoScreen() {
     }
 
     if (showAdd) {
-        AddDialog(onAdd = { vm.add(it); showAdd = false }, onDismiss = { showAdd = false })
+        AddDialog(onAdd = { counting = true; vm.add(it); showAdd = false }, onDismiss = { showAdd = false })
     }
     if (showSettings) {
         CounterSettingsSheet(settings, vm, onDismiss = { showSettings = false })

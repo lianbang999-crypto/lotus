@@ -129,6 +129,7 @@
     <string name="nianfo_goal">目標 %1$s</string>
     <string name="nianfo_round">本串 %1$d / 108</string>
     <string name="nianfo_round_complete">第 %1$d 串圓滿</string>
+    <string name="nianfo_goal_reached">今日目標圓滿 · 隨喜</string>
     <string name="nianfo_tap_hint">輕點念一聲</string>
     <string name="nianfo_undo">撤銷一聲</string>
     <string name="nianfo_add">補記</string>
