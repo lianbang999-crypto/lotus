@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.foyue.lotus.ask.RemoteAgent
 import java.io.File
 import java.io.IOException
 import java.security.DigestInputStream
@@ -38,12 +39,14 @@ data class RemoteBook(
 )
 
 @Serializable
-private data class PackIndex(val format: Int, val books: List<RemoteBook>)
+private data class PackIndex(val format: Int, val books: List<RemoteBook>, val agents: List<RemoteAgent> = emptyList())
 
 /**
  * The books beyond those in the APK: the list of them from the project's
  * service, and downloading one into the [corpus]. A pack is checked against the
- * size and SHA-256 the list gives before it touches the corpus.
+ * size and SHA-256 the list gives before it touches the corpus. The same list
+ * names the scripture agents beyond those the app ships with; each time it is
+ * read they go to [onAgents].
  */
 class BookPacks(
     private val http: OkHttpClient,
@@ -51,6 +54,7 @@ class BookPacks(
     private val cacheDir: File,
     private val baseUrl: String = BASE_URL,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val onAgents: (List<RemoteAgent>) -> Unit = {},
 ) {
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
 
@@ -70,11 +74,19 @@ class BookPacks(
                 r.body.string()
             }
         }.getOrNull()?.let { text -> parse(text)?.also { indexFile.writeText(text) } }
-        fresh ?: indexFile.takeIf { it.exists() }?.let { parse(it.readText()) }
+        (fresh ?: cached())?.books
     }
 
-    private fun parse(text: String): List<RemoteBook>? =
-        runCatching { json.decodeFromString<PackIndex>(text) }.getOrNull()?.takeIf { it.format == FORMAT }?.books
+    /** The agents from the last list seen, without going to the network; for app start. */
+    suspend fun loadAgents() {
+        withContext(io) { cached() }
+    }
+
+    private fun cached(): PackIndex? = indexFile.takeIf { it.exists() }?.let { parse(it.readText()) }
+
+    private fun parse(text: String): PackIndex? =
+        runCatching { json.decodeFromString<PackIndex>(text) }.getOrNull()?.takeIf { it.format == FORMAT }
+            ?.also { onAgents(it.agents) }
 
     /** Downloads [book], checks it and merges it into the corpus. Throws when any step fails. */
     suspend fun install(book: RemoteBook) {

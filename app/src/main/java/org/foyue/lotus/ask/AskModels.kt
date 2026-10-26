@@ -3,29 +3,6 @@ package org.foyue.lotus.ask
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
-/**
- * Who answers in a chat. [Lotus] is the life and practice assistant, which can
- * act on the journal and consult the other two; those are the corpus-grounded
- * question-answering services, each answering only from its own texts.
- */
-enum class Agent(val id: String) {
-    // The id stays "baolian": it is stored in every existing chat thread.
-    Lotus("baolian"),
-
-    /** 印光大師文鈔, served by wenchao.foyue.org. */
-    Wenchao("wenchao"),
-
-    /** 大安法師講記與問答 (and the five Pure Land sutras), served by foyue.org. */
-    Daan("daan");
-
-    companion object {
-        fun of(id: String): Agent = entries.firstOrNull { it.id == id } ?: Wenchao
-
-        /** Which agent can answer about an article, by the collection it belongs to. */
-        fun forCollection(collectionId: String): Agent = if (collectionId == "wenchao") Wenchao else Daan
-    }
-}
-
 /** A passage the reader asked about. [sourceRef] is the id the answering service knows it by. */
 @Serializable
 data class Quote(

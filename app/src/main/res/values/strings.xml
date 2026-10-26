@@ -463,6 +463,7 @@
     <string name="chat_delete">刪除對話</string>
     <string name="chat_thinking_wenchao">正在查閱文鈔…</string>
     <string name="chat_thinking_daan">正在查閱文庫…</string>
+    <string name="chat_thinking">正在查閱…</string>
     <string name="chat_sources">出處</string>
     <string name="chat_open_source">打開原文</string>
     <string name="chat_source_located">已在本機原文中找到這一段</string>

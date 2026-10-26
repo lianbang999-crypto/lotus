@@ -13,6 +13,11 @@ database with the same schema holding that book alone, listed in
 `<packs>/index.json` with its size and the SHA-256 of the uncompressed file.
 A pack's version is the hash of its articles' content hashes, so it changes
 only when the text does.
+
+The index also lists the scripture agents the app does not ship with, from
+`tools/corpus/agents.json` (a list of {id, name, hint, thinking, source,
+collections, service, url}; service is "wenchao" or "foyue", url is https).
+The app adds them to its agent registry; an empty list means none.
 """
 
 import argparse
@@ -114,8 +119,13 @@ def main():
         })
 
     content_version = full.execute("SELECT value FROM meta WHERE key = 'content_version'").fetchone()[0]
+    agents_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agents.json")
+    with open(agents_file, encoding="utf-8") as f:
+        agents = json.load(f)
+    for a in agents:
+        assert a["service"] in ("wenchao", "foyue") and a["url"].startswith("https://"), a["id"]
     with open(os.path.join(args.packs, "index.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": PACK_FORMAT, "content_version": content_version, "books": index}, f, ensure_ascii=False, indent=1)
+        json.dump({"format": PACK_FORMAT, "content_version": content_version, "books": index, "agents": agents}, f, ensure_ascii=False, indent=1)
     total = sum(b["bytes"] for b in index)
     print(f"packs: {len(index)} books, {total / 1e6:.1f} MB compressed -> {args.packs}")
 

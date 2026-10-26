@@ -36,7 +36,7 @@ import java.util.UUID
  */
 class ChatEngine(
     private val dao: ChatDao,
-    private val clients: Map<Agent, AskClient>,
+    private val clients: (Agent) -> AskClient?,
     private val resolver: CitationResolver,
     private val scope: CoroutineScope,
     private val time: TimeSource,
@@ -106,7 +106,8 @@ class ChatEngine(
         var citations: List<Citation> = emptyList()
         var lastSaved = 0L
         try {
-            clients.getValue(agent).ask(AskRequest(question, history, quote)).collect { e ->
+            val client = clients(agent) ?: throw AskFailure(AskFailure.Kind.Unavailable, "No service for ${agent.id}")
+            client.ask(AskRequest(question, history, quote)).collect { e ->
                 when (e) {
                     is AskEvent.Sources -> {
                         citations = resolver.resolve(e.sources)

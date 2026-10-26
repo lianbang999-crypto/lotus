@@ -16,5 +16,7 @@ class LotusApp : Application() {
         Reminders.createChannel(this)
         // Cheap, and repairs alarms the system dropped (e.g. after a force stop).
         container.appScope.launch { runCatching { container.reminders.rescheduleAll() } }
+        // The scripture agents the last book list named, before anyone asks for them.
+        container.appScope.launch { runCatching { container.books.loadAgents() } }
     }
 }

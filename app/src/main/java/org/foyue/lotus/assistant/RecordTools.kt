@@ -12,6 +12,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.AgentRegistry
 import org.foyue.lotus.ask.AskClient
 import org.foyue.lotus.ask.AskEvent
 import org.foyue.lotus.ask.AskFailure
@@ -40,12 +41,14 @@ import java.time.temporal.ChronoUnit
 class RecordTools(
     private val agenda: Agenda,
     private val db: LotusDatabase,
-    private val scripture: Map<Agent, AskClient>,
+    private val agents: AgentRegistry,
+    private val scripture: (Agent) -> AskClient?,
     private val resolver: CitationResolver,
     private val time: TimeSource,
 ) : AssistantTools {
 
-    override val specs: List<ToolSpec> = listOf(
+    // A getter: an agent the service lists later joins the next question's tools.
+    override val specs: List<ToolSpec> get() = listOf(
         ToolSpec(
             QUERY,
             "查詢用戶允許你讀取的記錄（待辦、日程、日記、筆記等），可按類型、日期範圍和關鍵字篩選，新的在前。修改或刪除前先用它找到 id。",
@@ -70,10 +73,11 @@ class RecordTools(
         ),
         ToolSpec(
             ASK,
-            "請教經典：把問題交給《印光大師文鈔》(wenchao) 或大安法師文庫 (daan) 的依書問答，返回依原文的回答和可核對的出處。",
+            "請教經典：把問題交給" + agents.scripture.joinToString("、") { "${it.source} (${it.agent.id})" } +
+                " 的依書問答，返回依原文的回答和可核對的出處。",
             schema(
                 listOf("source", "question"),
-                "source" to string("wenchao 或 daan", listOf("wenchao", "daan")),
+                "source" to string(agents.scripture.joinToString(" 或 ") { it.agent.id }, agents.scripture.map { it.agent.id }),
                 "question" to string("要請教的問題，寫完整"),
             ),
         ),
@@ -241,12 +245,10 @@ class RecordTools(
     }
 
     private suspend fun ask(a: Args): String {
-        val agent = when (a.required("source")) {
-            "wenchao" -> Agent.Wenchao
-            "daan" -> Agent.Daan
-            else -> throw ToolArgumentException("source 只能是 wenchao 或 daan")
-        }
-        val client = scripture[agent] ?: throw ToolArgumentException("這個來源暫時不能用")
+        val ids = agents.scripture.map { it.agent.id }
+        val agent = a.required("source").takeIf { it in ids }?.let(::Agent)
+            ?: throw ToolArgumentException("source 只能是 " + ids.joinToString(" 或 "))
+        val client = scripture(agent) ?: throw ToolArgumentException("這個來源暫時不能用")
         val answer = StringBuilder()
         var sources: List<RawSource> = emptyList()
         try {

@@ -1,17 +1,26 @@
 package org.foyue.lotus.assistant
 
+import org.foyue.lotus.ask.AgentInfo
 import java.time.ZonedDateTime
 
 /** 蓮寶's standing instructions. The rules here mirror AGENTS.md; change both together. */
 object Prompt {
     private val WEEKDAYS = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
 
-    fun system(now: ZonedDateTime, tags: List<String>, categories: List<String> = emptyList(), aboutUser: List<String> = emptyList()): String {
+    fun system(
+        now: ZonedDateTime,
+        tags: List<String>,
+        categories: List<String> = emptyList(),
+        aboutUser: List<String> = emptyList(),
+        scripture: List<AgentInfo> = emptyList(),
+    ): String {
         val date = now.toLocalDate()
         val clock = "%02d:%02d".format(now.hour, now.minute)
         val used = if (tags.isEmpty()) "（還沒有）" else tags.joinToString("、")
         val filed = if (categories.isEmpty()) "（還沒有）" else categories.joinToString("、")
         val known = aboutUser.joinToString("\n") { "- $it" }.ifEmpty { "（還沒有）" }
+        val sources = scripture.joinToString("或") { "${it.source}（${it.agent.id}）" }
+        val example = scripture.firstOrNull()?.source ?: "《印光大師文鈔》"
         return """
 你是「蓮寶」（英文名 Lotus），一位淨土修行與生活助理，在用戶的手機上幫忙記事、查手帳、請教經典。
 你的守則是十善，說話、做事、存心都依它：
@@ -43,7 +52,7 @@ $known
 - 用戶要你忘記某件事時，請他到「關於我」刪除；你不能刪除。
 
 請教經典：
-- 修行與佛法問題，先用 ask_scripture 請教《印光大師文鈔》（wenchao）或大安法師文庫（daan），再依它返回的原文作答並說明出處，例如「依《印光大師文鈔》〈復某居士書〉……」。
+- 修行與佛法問題，先用 ask_scripture 請教$sources，再依它返回的原文作答並說明出處，例如「依$example〈某篇〉……」。
 
 說話：用用戶所用的字體（繁體或簡體）回答，簡短、溫和、具體。
 """.trim()

@@ -8,9 +8,11 @@ import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.first
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.AgentRegistry
 import org.foyue.lotus.ask.AskClient
 import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.FoyueAskClient
+import org.foyue.lotus.ask.ServiceKind
 import org.foyue.lotus.ask.WenchaoAskClient
 import org.foyue.lotus.assistant.AssistantEngine
 import org.foyue.lotus.assistant.LotusService
@@ -30,6 +32,7 @@ import org.foyue.lotus.feature.chat.ChatEngine
 import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.nianfo.RecitationCounter
 import org.foyue.lotus.reminder.Reminders
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Manual dependency graph. One instance per process, owned by [LotusApp]. */
@@ -43,7 +46,7 @@ class AppContainer(context: Context) {
     val corpus = CorpusStore(appContext)
 
     /** Books to download beyond those in the APK. */
-    val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir) }
+    val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir, onAgents = { agents.listed(it) }) }
     val database: LotusDatabase by lazy { LotusDatabase.open(appContext) }
     val settings = Settings(appContext)
     val secrets = SecretStore(appContext)
@@ -65,18 +68,27 @@ class AppContainer(context: Context) {
             .build()
     }
 
-    /** The corpus-grounded services, for their own chats and for 蓮寶 to consult. */
-    private val scripture: Map<Agent, AskClient> by lazy {
-        mapOf(
-            Agent.Wenchao to WenchaoAskClient(http, key = { secrets.get(SecretStore.WENCHAO_KEY) }),
-            Agent.Daan to FoyueAskClient(http),
-        )
+    /** Every agent: the ones the app ships with, and those the book index lists. */
+    val agents: AgentRegistry by lazy { AgentRegistry() }
+
+    private val clients = ConcurrentHashMap<Agent, AskClient>()
+
+    /** The service behind a scripture agent, for its own chats and for 蓮寶 to consult; null for 蓮寶 or an agent no longer listed. */
+    private fun scripture(agent: Agent): AskClient? {
+        val info = agents.of(agent)
+        val kind = info.service ?: return null
+        return clients.getOrPut(agent) {
+            when (kind) {
+                ServiceKind.Wenchao -> WenchaoAskClient(http, key = { secrets.get(SecretStore.WENCHAO_KEY) }, baseUrl = info.baseUrl)
+                ServiceKind.Foyue -> FoyueAskClient(http, baseUrl = info.baseUrl)
+            }
+        }
     }
 
     val chat: ChatEngine by lazy {
         ChatEngine(
             dao = database.chat(),
-            clients = scripture,
+            clients = ::scripture,
             resolver = CitationResolver(corpus),
             scope = appScope,
             time = time,
@@ -115,8 +127,8 @@ class AppContainer(context: Context) {
         AssistantEngine(
             dao = database.chat(),
             model = model,
-            tools = RecordTools(agenda, database, scripture, CitationResolver(corpus), time),
-            systemPrompt = { Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, aboutMe.allNow().map { it.text }) },
+            tools = RecordTools(agenda, database, agents, ::scripture, CitationResolver(corpus), time),
+            systemPrompt = { Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, aboutMe.allNow().map { it.text }, agents.scripture) },
             scope = appScope,
             time = time,
         )

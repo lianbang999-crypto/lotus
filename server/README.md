@@ -10,7 +10,7 @@ their own; the project's SiliconFlow key lives only here.
   `GLOBAL_DAILY_QUESTIONS` across everyone. The model is narrowed to `MODELS` in `src/rules.ts` and answers are
   capped at 2048 tokens.
 - `GET /v1/models`, `GET /v1/quota` (Bearer token).
-- `GET /v1/books/index.json` and `GET /v1/books/<id>-<version>.db.gz`: the book packs from
+- `GET /v1/books/index.json` (which also lists scripture agents beyond those the app ships with) and `GET /v1/books/<id>-<version>.db.gz`: the book packs from
   `tools/corpus/make_packs.py`, in R2 bucket `lotus-v2-books`. Public; a pack's name carries its version, so it
   is cached as immutable. Publish with `sh scripts/publish-books.sh ../build/books` (packs first, index last).
 

@@ -76,7 +76,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
             LazyColumn(Modifier.fillMaxSize()) {
                 items(threads, key = { it.id }) { t ->
                     var menu by remember { mutableStateOf(false) }
-                    val agent = Agent.of(t.agent)
+                    val agent = Agent(t.agent)
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -87,7 +87,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
                         Column(Modifier.weight(1f)) {
                             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                stringResource(agent.nameRes()) + " · " +
+                                agent.label() + " · " +
                                     dateFormat.format(Instant.ofEpochMilli(t.updatedAt).atZone(ZoneId.systemDefault())),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Lotus.colors.inkFaint,

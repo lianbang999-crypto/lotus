@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.foyue.lotus.ask.AgentRegistry
 import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.CorpusStore
@@ -55,7 +56,7 @@ class RecordToolsTest {
     private fun TestScope.setup(): Pair<RecordTools, Agenda> {
         val corpus = CorpusStore(context)
         val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
-        return RecordTools(agenda, db, emptyMap(), CitationResolver(corpus), time) to agenda
+        return RecordTools(agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time) to agenda
     }
 
     private fun call(name: String, args: String) = ToolCall("c", name, args)

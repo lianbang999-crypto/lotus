@@ -59,7 +59,7 @@ import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
-import org.foyue.lotus.feature.chat.nameRes
+import org.foyue.lotus.feature.chat.label
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.nav.Route
@@ -157,9 +157,9 @@ fun LazyListScope.dayEntries(
 
     d.chats.forEach { t ->
         item(key = "chat-" + t.id) {
-            val agent = Agent.of(t.agent)
+            val agent = Agent(t.agent)
             val at = Instant.ofEpochMilli(t.createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
-            DayRow(stringResource(R.string.journal_section_chats), Icons.Outlined.ChatBubbleOutline, t.title, stringResource(agent.nameRes()) + " · " + clock(at.hour * 60 + at.minute)) {
+            DayRow(stringResource(R.string.journal_section_chats), Icons.Outlined.ChatBubbleOutline, t.title, agent.label() + " · " + clock(at.hour * 60 + at.minute)) {
                 onOpen(Route.Chat(t.id, agent, tab = tab))
             }
         }

@@ -82,8 +82,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.AgentInfo
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
@@ -101,6 +103,7 @@ import org.foyue.lotus.ui.components.Message
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.components.text
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
@@ -261,16 +264,19 @@ private fun ArticleBody(
         }
     }
 
+    val agents = LocalAppContainer.current.agents
     selected?.let { p ->
+        val asker = agents.forCollection(article.book.collectionId)
         ParagraphSheet(
             article,
             p,
             notes = notes[p.index].orEmpty(),
+            asker = asker,
             onAsk = {
                 selected = null
                 // The question carries the source text, never the display conversion, so citations stay checkable.
                 val quote = Quote(article.id, article.sourceRef, p.index, article.title, p.orig)
-                onAsk(quote, Agent.forCollection(article.book.collectionId))
+                asker?.let { onAsk(quote, it.agent) }
             },
             onWrite = { existing ->
                 selected = null
@@ -570,6 +576,7 @@ private fun ParagraphSheet(
     article: Article,
     p: Paragraph,
     notes: List<Record>,
+    asker: AgentInfo?,
     onAsk: () -> Unit,
     onWrite: (Record?) -> Unit,
     onRemove: (Record) -> Unit,
@@ -645,18 +652,15 @@ private fun ParagraphSheet(
                 colors = itemColors,
                 modifier = Modifier.clickable { onWrite(null) },
             )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.reader_ask)) },
-                supportingContent = {
-                    Text(
-                        stringResource(if (article.book.collectionId == "wenchao") R.string.agent_wenchao_hint else R.string.agent_daan_hint),
-                        color = Lotus.colors.inkFaint,
-                    )
-                },
-                leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.accent) },
-                colors = itemColors,
-                modifier = Modifier.clickable(onClick = onAsk),
-            )
+            if (asker != null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.reader_ask)) },
+                    supportingContent = { Text(asker.hint.text(), color = Lotus.colors.inkFaint) },
+                    leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.accent) },
+                    colors = itemColors,
+                    modifier = Modifier.clickable(onClick = onAsk),
+                )
+            }
             notice?.let {
                 Text(it, color = Lotus.colors.accent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }

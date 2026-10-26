@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
@@ -104,6 +105,7 @@ import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.components.text
 import org.foyue.lotus.ui.components.AnswerEnd
 import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusMood
@@ -312,16 +314,17 @@ private fun ChatTopBar(
                         .padding(horizontal = 12.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.labelLarge)
+                    Text(agent.label(), style = MaterialTheme.typography.labelLarge)
                     if (canSwitch) Icon(Icons.Outlined.ExpandMore, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    Agent.entries.forEach { a ->
+                    val agents by LocalAppContainer.current.agents.all.collectAsStateWithLifecycle()
+                    agents.map { it.agent }.forEach { a ->
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(stringResource(a.nameRes()))
-                                    Text(stringResource(a.hintRes()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                                    Text(a.label())
+                                    Text(a.hint(), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                                 }
                             },
                             onClick = { onSwitch(a); menu = false },
@@ -379,8 +382,8 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
     ) {
         LotusAvatar(LotusMood.Idle, Modifier.size(96.dp))
         Spacer(Modifier.size(12.dp))
-        Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(agent.hintRes()), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        Text(agent.label(), style = MaterialTheme.typography.titleLarge)
+        Text(agent.hint(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         Spacer(Modifier.size(24.dp))
         val suggestions = if (agent == Agent.Lotus) {
             listOf(R.string.chat_suggest_lotus_1, R.string.chat_suggest_lotus_2, R.string.chat_suggest_lotus_3)
@@ -450,12 +453,12 @@ private fun AnswerMessage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.lotus_child), null, Modifier.size(26.dp))
                 Spacer(Modifier.size(6.dp))
-                Text(stringResource(agent.nameRes()), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
+                Text(agent.label(), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
             }
         }
         val style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink)
         if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
-            Thinking(stringResource(agent.thinkingRes()))
+            Thinking(agent.thinking())
         } else if (m.text.isNotEmpty()) {
             AnswerText(m.text, style, Lotus.colors.accent, onCite)
         }
@@ -652,23 +655,15 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
     }
 }
 
-fun Agent.nameRes(): Int = when (this) {
-    Agent.Lotus -> R.string.agent_lotus
-    Agent.Wenchao -> R.string.agent_wenchao
-    Agent.Daan -> R.string.agent_daan
-}
+/** The agent's name, as its registry entry gives it. */
+@Composable
+fun Agent.label(): String = LocalAppContainer.current.agents.of(this).name.text()
 
-fun Agent.hintRes(): Int = when (this) {
-    Agent.Lotus -> R.string.agent_lotus_hint
-    Agent.Wenchao -> R.string.agent_wenchao_hint
-    Agent.Daan -> R.string.agent_daan_hint
-}
+@Composable
+private fun Agent.hint(): String = LocalAppContainer.current.agents.of(this).hint.text()
 
-private fun Agent.thinkingRes(): Int = when (this) {
-    Agent.Lotus -> R.string.chat_thinking_lotus
-    Agent.Wenchao -> R.string.chat_thinking_wenchao
-    Agent.Daan -> R.string.chat_thinking_daan
-}
+@Composable
+private fun Agent.thinking(): String = LocalAppContainer.current.agents.of(this).thinking.text()
 
 private fun AskFailure.Kind?.messageRes(agent: Agent): Int = when (this) {
     AskFailure.Kind.NeedsKey -> if (agent == Agent.Lotus) R.string.chat_err_needs_model_key else R.string.chat_err_needs_key

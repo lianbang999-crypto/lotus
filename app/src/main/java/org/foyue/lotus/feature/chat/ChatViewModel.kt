@@ -186,7 +186,7 @@ class ChatViewModel(
         // An existing thread keeps the agent it was started with.
         if (threadId != null) {
             viewModelScope.launch {
-                c.database.chat().thread(threadId).collect { t -> t?.let { _agent.value = Agent.of(it.agent) } }
+                c.database.chat().thread(threadId).collect { t -> t?.let { _agent.value = Agent(it.agent) } }
             }
         }
     }

@@ -45,6 +45,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   with every assistant request; the user edits them, 蓮寶 only adds one through a confirmed card.
 - `feature/<name>/` one package per feature: screen + ViewModel together. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
+- `ask/` the scripture agents. `AgentRegistry` is the one list of who answers (蓮寶, 文鈔, 大安, plus any the
+  book index lists from `tools/corpus/agents.json`); the prompt, `ask_scripture`, the reader and the menus follow it.
+  A thread stores the agent's id, so an id never changes (蓮寶's stays "baolian").
 - `assistant/` 蓮寶: OpenAI-compatible streaming client with tool calling, the agent loop
   (`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
   every tool that changes records `propose`s a card first and runs only after the user confirms.
