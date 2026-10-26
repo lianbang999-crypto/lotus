@@ -1,6 +1,13 @@
 package org.foyue.lotus.feature.home
 
 import androidx.compose.foundation.Image
+import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.components.FloatingCircle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,7 +64,6 @@ import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.reader.RecentArticle
-import org.foyue.lotus.ui.components.BeadsIcon
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
@@ -109,6 +111,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
+/**
+ * 蓮寶's page, after Muse: the lotus child and a greeting, today's practice as
+ * plain rows, and the same input pill as the conversation. Tapping 蓮寶 or the
+ * pill opens the conversation.
+ */
 @Composable
 fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     val vm = lotusViewModel { HomeViewModel(it) }
@@ -117,17 +124,19 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
     val lastRead by vm.lastRead.collectAsStateWithLifecycle()
     val agenda by vm.agenda.collectAsStateWithLifecycle()
     val script = LocalScript.current
+    val openChat = { onOpen(Route.Chat(null, Agent.Lotus)) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = { onOpen(Route.ChatHistory()) }) {
-                Icon(Icons.Outlined.History, stringResource(R.string.chat_history), tint = Lotus.colors.inkSoft)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            FloatingCircle(onClick = { onOpen(Route.ChatHistory()) }) {
+                Icon(LotusIcons.History, stringResource(R.string.chat_history), modifier = Modifier.size(22.dp))
             }
-            IconButton(onClick = { onOpen(Route.Settings()) }) {
-                Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title), tint = Lotus.colors.inkSoft)
+            Spacer(Modifier.weight(1f))
+            FloatingCircle(onClick = { onOpen(Route.Settings()) }) {
+                Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title), modifier = Modifier.size(22.dp))
             }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Palms together on the first open of the day, as Muse waves; then at rest.
@@ -139,96 +148,108 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit) {
                     greeting = false
                 }
             }
-            LotusAvatar(if (greeting) LotusMood.Greeting else LotusMood.Idle, Modifier.size(150.dp))
-            Spacer(Modifier.height(12.dp))
+            val talk = stringResource(R.string.home_talk)
+            LotusAvatar(
+                if (greeting) LotusMood.Greeting else LotusMood.Idle,
+                Modifier
+                    .size(128.dp)
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = talk, role = Role.Button, onClick = openChat),
+            )
+            Spacer(Modifier.height(8.dp))
             Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+            Spacer(Modifier.height(32.dp))
 
             Text(
                 stringResource(R.string.home_today),
-                style = MaterialTheme.typography.titleMedium,
-                color = Lotus.colors.inkSoft,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             )
-            TodayCard(
-                icon = BeadsIcon,
+            TodayRow(
+                icon = LotusIcons.Mala,
                 title = stringResource(R.string.home_nianfo_today),
                 value = NumberFormat.getIntegerInstance().format(today) + " " + stringResource(R.string.home_nianfo_unit),
                 progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
                 onClick = { onSelectTab(Tab.Nianfo) },
             )
-            Spacer(Modifier.height(12.dp))
+            Hairline()
             val read = lastRead
-            TodayCard(
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
+            TodayRow(
+                icon = LotusIcons.Book,
                 title = stringResource(if (read != null) R.string.home_continue else R.string.home_start_reading),
-                value = read?.title?.let { script(it) } ?: stringResource(R.string.home_start_reading_hint),
-                caption = read?.bookTitle?.let { script(it) },
+                caption = read?.title?.let { script(it) } ?: stringResource(R.string.home_start_reading_hint),
+                captionIsText = true,
                 onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
             )
-            Spacer(Modifier.height(12.dp))
+            Hairline()
             val todos = agenda.filter { it.item.kind == RecordType.Todo }
             val events = agenda.count { it.item.kind == RecordType.Event }
             val open = todos.count { !it.done }
-            TodayCard(
-                icon = Icons.Outlined.CalendarMonth,
+            TodayRow(
+                icon = LotusIcons.CalendarPage,
                 title = stringResource(R.string.home_agenda),
                 value = when {
-                    agenda.isEmpty() -> stringResource(R.string.home_agenda_empty)
+                    agenda.isEmpty() -> null
                     open == 0 && events == 0 -> stringResource(R.string.home_agenda_done)
                     else -> stringResource(R.string.home_agenda_value, open, events)
                 },
-                caption = agenda.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_hint),
+                caption = agenda.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
                 onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
             )
             Spacer(Modifier.height(24.dp))
         }
 
-        Row(
-            Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .clickable { onOpen(Route.Chat(null, Agent.Lotus)) }
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, modifier = Modifier.weight(1f))
-        }
+        AskPill(onClick = openChat)
     }
 }
 
+/**
+ * One line of today's practice: a thin icon, what it is, how far along. No card
+ * behind it; rows are parted by hairlines, as in Muse's lists.
+ */
 @Composable
-private fun TodayCard(
+private fun TodayRow(
     icon: ImageVector,
     title: String,
-    value: String,
+    value: String? = null,
     caption: String? = null,
+    captionIsText: Boolean = false,
     progress: Float? = null,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .heightIn(min = 64.dp)
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Lotus.colors.accent, modifier = Modifier.size(28.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+            }
+            if (caption != null) {
+                Text(
+                    caption,
+                    style = MaterialTheme.typography.bodySmall,
+                    // A title from the scripture reads in the reading face.
+                    fontFamily = if (captionIsText) ReadingFont else null,
+                    color = Lotus.colors.inkFaint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (progress != null) {
                 LinearProgressIndicator(
                     progress = { progress },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(2.dp).clip(RoundedCornerShape(1.dp)),
                     color = Lotus.colors.accent,
                     trackColor = Lotus.colors.hairline,
                     strokeCap = StrokeCap.Round,
@@ -236,5 +257,30 @@ private fun TodayCard(
                 )
             }
         }
+    }
+}
+
+/** The conversation's input pill, here a door to it: the same shape, shadow and send key. */
+@Composable
+private fun AskPill(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        Modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .shadow(6.dp, shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(start = 20.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Icon(LotusIcons.Microphone, contentDescription = null, tint = Lotus.colors.inkSoft, modifier = Modifier.padding(horizontal = 10.dp).size(22.dp))
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Lotus.colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) { Icon(LotusIcons.ArrowUp, contentDescription = null, tint = Lotus.colors.inkFaint) }
     }
 }

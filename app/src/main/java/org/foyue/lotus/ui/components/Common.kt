@@ -1,6 +1,12 @@
 package org.foyue.lotus.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +95,24 @@ fun TopBar(
 /** A thin vertical rule along the left edge, used to set translation apart from the original. */
 fun Modifier.drawLeftRule(color: Color, width: Dp = 2.dp): Modifier = drawBehind {
     drawRect(color, size = Size(width.toPx(), size.height))
+}
+
+/**
+ * A white circle floating over the page (Muse's back and side buttons): 48dp to touch,
+ * with a soft shadow instead of a bar.
+ */
+@Composable
+fun FloatingCircle(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .size(48.dp)
+            .padding(2.dp)
+            .shadow(2.dp, CircleShape)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable

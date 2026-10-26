@@ -107,6 +107,7 @@ import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.components.drawLeftRule
@@ -288,7 +289,7 @@ private fun ChatTopBar(
 ) {
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        FloatingButton(onClick = onBack, Modifier.align(Alignment.TopStart)) {
+        FloatingCircle(onClick = onBack, Modifier.align(Alignment.TopStart)) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -368,7 +369,7 @@ private fun ChatTopBar(
                 }
             }
         }
-        FloatingButton(onClick = onHistory, Modifier.align(Alignment.TopEnd)) {
+        FloatingCircle(onClick = onHistory, Modifier.align(Alignment.TopEnd)) {
             Icon(LotusIcons.History, stringResource(R.string.chat_history), modifier = Modifier.size(22.dp))
         }
     }
@@ -392,20 +393,6 @@ private fun QuotaNotice(quota: Quota, onSettings: () -> Unit, onDismiss: () -> U
             Icon(Icons.Outlined.Close, stringResource(R.string.quota_dismiss), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
         }
     }
-}
-
-/** A white circle that floats over the conversation. */
-@Composable
-private fun FloatingButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .size(44.dp)
-            .shadow(2.dp, CircleShape)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content() }
 }
 
 @Composable
