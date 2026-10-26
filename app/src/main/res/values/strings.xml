@@ -17,6 +17,7 @@
     <string name="confirm">確定</string>
     <string name="copy">複製</string>
     <string name="share">分享</string>
+    <string name="reader_copy_translation">複製白話</string>
     <string name="copied">已複製</string>
     <string name="loading">正在準備…</string>
     <string name="not_found">找不到這篇內容</string>

@@ -6,6 +6,12 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import org.foyue.lotus.ui.components.Hairline
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -607,32 +613,36 @@ private fun ParagraphSheet(
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
-            val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.copy) + " · " + stringResource(R.string.reader_mode_original)) },
-                leadingContent = { Icon(Icons.Outlined.ContentCopy, null) },
-                colors = itemColors,
-                modifier = Modifier.clickable { copy(p.orig) },
-            )
-            if (p.trans != null) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.copy) + " · " + stringResource(R.string.reader_mode_translation)) },
-                    leadingContent = { Icon(Icons.Outlined.ContentCopy, null) },
-                    colors = itemColors,
-                    modifier = Modifier.clickable { copy(p.trans) },
-                )
-            }
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.share)) },
-                leadingContent = { Icon(Icons.Outlined.Share, null) },
-                colors = itemColors,
-                modifier = Modifier.clickable {
+            // One row of actions, as in Muse's sheets: asking first, then a note, copying and sharing.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                if (asker != null) {
+                    SheetAction(Icons.Outlined.Forum, stringResource(R.string.reader_ask), primary = true, onClick = onAsk)
+                }
+                SheetAction(Icons.Outlined.EditNote, stringResource(R.string.reader_write_note)) { onWrite(null) }
+                SheetAction(Icons.Outlined.ContentCopy, stringResource(R.string.copy)) { copy(p.orig) }
+                if (p.trans != null) {
+                    SheetAction(Icons.Outlined.ContentCopy, stringResource(R.string.reader_copy_translation)) { copy(p.trans) }
+                }
+                SheetAction(Icons.Outlined.Share, stringResource(R.string.share)) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, "${script(p.orig)}\n$citation")
                     context.startActivity(Intent.createChooser(send, null))
                     onDismiss()
-                },
-            )
+                }
+            }
+            if (asker != null) {
+                Text(
+                    asker.hint.text(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+            if (notes.isNotEmpty()) Hairline(Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            val itemColors = ListItemDefaults.colors(containerColor = Color.Transparent)
             notes.forEach { n ->
                 ListItem(
                     headlineContent = { Text(n.body, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
@@ -646,25 +656,28 @@ private fun ParagraphSheet(
                     colors = itemColors,
                 )
             }
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.reader_write_note)) },
-                leadingContent = { Icon(Icons.Outlined.EditNote, null, tint = Lotus.colors.gold) },
-                colors = itemColors,
-                modifier = Modifier.clickable { onWrite(null) },
-            )
-            if (asker != null) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.reader_ask)) },
-                    supportingContent = { Text(asker.hint.text(), color = Lotus.colors.inkFaint) },
-                    leadingContent = { Icon(Icons.Outlined.Forum, null, tint = Lotus.colors.accent) },
-                    colors = itemColors,
-                    modifier = Modifier.clickable(onClick = onAsk),
-                )
-            }
             notice?.let {
                 Text(it, color = Lotus.colors.accent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }
         }
+    }
+}
+
+/** One action in a sheet's row: a round button with its name under it, 64dp wide to touch. */
+@Composable
+private fun RowScope.SheetAction(icon: ImageVector, label: String, primary: Boolean = false, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(if (primary) Lotus.colors.accent else MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (primary) Lotus.colors.paper else Lotus.colors.ink, modifier = Modifier.size(22.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkSoft, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
