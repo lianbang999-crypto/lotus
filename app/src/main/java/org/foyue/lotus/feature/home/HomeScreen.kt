@@ -72,6 +72,7 @@ import org.foyue.lotus.feature.chat.ChatScreen
 import androidx.compose.material3.TextButton
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.LocalLaunchReady
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.corpus.dailyIndex
 import org.foyue.lotus.corpus.dailyWorthy
@@ -181,8 +182,10 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
             opening = Opening.None
         }
     }
-    // A moment of nothing while the setting is read, rather than a flash of the wrong place.
+    // The launch screen stays while the setting is read, rather than a flash of the wrong place.
     val top = startAtTop ?: return Box(Modifier.fillMaxSize())
+    val launched = LocalLaunchReady.current
+    LaunchedEffect(Unit) { launched() }
 
     val agents = LocalAppContainer.current.agents
     val lotusName = stringResource(R.string.agent_lotus)
