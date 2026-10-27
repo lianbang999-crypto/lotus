@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -340,7 +339,7 @@ private fun DeedList(title: Int, kind: RecordType, deeds: List<Record>, onAdd: (
         deeds.filter { it.kind == kind }.forEach { d ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(d.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onDelete(d) }) { Icon(Icons.Outlined.Close, stringResource(R.string.delete), tint = Lotus.colors.inkFaint) }
+                IconButton(onClick = { onDelete(d) }) { Icon(LotusIcons.Close, stringResource(R.string.delete), tint = Lotus.colors.inkFaint) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

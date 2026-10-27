@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.theme.outline
+import org.foyue.lotus.ui.theme.onShade
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,25 +28,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -91,6 +84,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -99,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -124,6 +119,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.foyue.lotus.ui.components.LocalShell
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
@@ -183,6 +179,14 @@ data class GridGeometry(val bounds: Rect, val days: List<LocalDate>, val rows: I
         val fx = ((p.x - bounds.left) - col * cw) / cw
         val fy = ((p.y - bounds.top) - row * ch) / ch
         return Triple(day, fx.coerceIn(0.18f, 0.82f), fy.coerceIn(0.25f, 0.82f))
+    }
+
+    /** Where on screen [x], [y] of [day]'s cell is (as [hit] gives them), or null when that is not showing. */
+    fun at(day: LocalDate, x: Float, y: Float): Offset? {
+        val i = days.indexOf(day)
+        if (i < 0 || rows == 0) return null
+        val p = Offset(bounds.left + (i % 7 + x) * bounds.width / 7, bounds.top + (i / 7 + y) * bounds.height / rows)
+        return p.takeIf { clip.contains(it) }
     }
 }
 
@@ -331,6 +335,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
     var drag by remember { mutableStateOf<StickerDrag?>(null) }
     var grid by remember { mutableStateOf<GridGeometry?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // A sticker just put down and where it is, for the small menu beside it.
+    var placed by remember { mutableStateOf<Pair<Sticker, Offset>?>(null) }
     val recent by vm.recentStickers.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -357,6 +363,12 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
     fun place(day: LocalDate, art: StickerArt, x: Float, y: Float) {
         scope.launch {
             val s = vm.addSticker(day, art, x, y)
+            // As in Lifebear, a small menu where it landed: make a record of it, or take it off again.
+            val at = grid?.at(day, x, y)
+            if (at != null) {
+                placed = s to at
+                return@launch
+            }
             val r = snackbar.showSnackbar(
                 context.getString(R.string.sticker_placed, context.getString(art.label)),
                 context.getString(R.string.sticker_undo),
@@ -386,8 +398,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
     }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Header(mode, anchor, vm.weekStart, onShift = vm::shift, onMenu = { menu = true }, onAdd = onAdd)
+        Column(Modifier.fillMaxSize()) {
+            JournalBar(mode, anchor, vm.weekStart, onShift = vm::shift, onAdd = onAdd, onMenu = { menu = true })
 
             val swipe = Modifier.pointerInput(mode) {
                 val threshold = with(density) { 72.dp.toPx() }
@@ -519,6 +531,25 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
             val center = d.finger - Offset(0f, lift)
             DraggedSticker(d.art, center - origin, valid = grid?.hit(center) != null)
         }
+        placed?.let { (st, at) ->
+            val label = StickerArt.of(st.key)?.let { stringResource(it.label) }.orEmpty()
+            // Anchored just under the sticker, so the menu opens beside what it is about.
+            Box(Modifier.offset { (at - origin + Offset(0f, 14.dp.toPx())).round() }.size(1.dp)) {
+                DropdownMenu(expanded = true, onDismissRequest = { placed = null }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sticker_note)) },
+                        onClick = {
+                            placed = null
+                            onOpen(Route.JournalItem(null, st.date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = label, date = st.date)))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sticker_remove), color = Lotus.colors.fault) },
+                        onClick = { placed = null; vm.removeSticker(st.id) },
+                    )
+                }
+            }
+        }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tray) TRAY_HEIGHT + 8.dp else 16.dp))
     }
 
@@ -546,11 +577,26 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
     }
 }
 
+/**
+ * The journal's one bar, as Lifebear's: the year small over the month, and on the right
+ * ＋ and the calendar page that holds the views, today, search and the rest. The month
+ * scrolls, so it has no arrows; the week, which turns a page at a time, keeps them.
+ * It takes the place of the bar with 蓮寶 on it, to leave the month its height; ≡ stays
+ * where it is on every tab.
+ */
 @Composable
-private fun Header(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, onShift: (Long) -> Unit, onMenu: () -> Unit, onAdd: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+private fun JournalBar(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, onShift: (Long) -> Unit, onAdd: () -> Unit, onMenu: () -> Unit) {
+    val shell = LocalShell.current
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = shell.openSidePanel) {
+            Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(22.dp))
+        }
         val days = weekOf(anchor, weekStart)
-        Column(Modifier.widthIn(max = 240.dp)) {
+        // The title takes what the buttons leave, so the week's arrows sit by ＋ and a long range is not cut short.
+        Column(Modifier.padding(start = 4.dp).weight(1f).semantics(mergeDescendants = true) { heading() }) {
             Text(
                 (if (mode == CalendarMode.Month) anchor.year else days.last().year).toString(),
                 style = MaterialTheme.typography.bodySmall,
@@ -563,31 +609,32 @@ private fun Header(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { onShift(-1) }) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.journal_previous), tint = Lotus.colors.inkFaint)
+        if (mode == CalendarMode.Week) {
+            IconButton(onClick = { onShift(-1) }) {
+                Icon(LotusIcons.ChevronLeft, stringResource(R.string.journal_previous), tint = Lotus.colors.inkFaint)
+            }
+            IconButton(onClick = { onShift(1) }) {
+                Icon(LotusIcons.ChevronRight, stringResource(R.string.journal_next), tint = Lotus.colors.inkFaint)
+            }
         }
-        IconButton(onClick = { onShift(1) }) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.journal_next), tint = Lotus.colors.inkFaint)
-        }
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onAdd, modifier = Modifier.size(52.dp)) {
+        IconButton(onClick = onAdd) {
             Icon(LotusIcons.Plus, stringResource(R.string.quick_add), tint = Lotus.colors.ink)
         }
-        IconButton(onClick = onMenu, modifier = Modifier.size(52.dp)) {
-            CalendarGlyph(if (mode == CalendarMode.Month) "31" else "7", contentDescription = stringResource(R.string.journal_view_menu))
+        IconButton(onClick = onMenu) {
+            CalendarGlyph(if (mode == CalendarMode.Month) "31" else "7", contentDescription = stringResource(R.string.journal_view_menu), size = 28.dp)
         }
     }
 }
 
 /** A desk-calendar page with the view's number on it (31 for the month, 7 for the week). */
 @Composable
-private fun CalendarGlyph(number: String, contentDescription: String?) {
+private fun CalendarGlyph(number: String, contentDescription: String?, size: Dp = 30.dp) {
     Box(
-        Modifier.size(30.dp).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+        Modifier.size(size).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(LotusIcons.CalendarPage, null, tint = Lotus.colors.ink, modifier = Modifier.size(30.dp))
-        Text(number, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, color = Lotus.colors.ink, modifier = Modifier.padding(top = 6.dp))
+        Icon(LotusIcons.CalendarPage, null, tint = Lotus.colors.ink, modifier = Modifier.size(size))
+        Text(number, fontSize = 10.sp * (size / 30.dp), lineHeight = 10.sp * (size / 30.dp), fontWeight = FontWeight.Bold, color = Lotus.colors.ink, modifier = Modifier.padding(top = size / 5))
     }
 }
 
@@ -634,17 +681,17 @@ private fun ViewSheet(
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+            Icon(LotusIcons.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
             Text(stringResource(R.string.journal_search_hint), color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 10.dp))
         }
         SheetOption(stringResource(R.string.journal_mode_month), { CalendarGlyph("31", null) }, mode == CalendarMode.Month) { onMode(CalendarMode.Month) }
         SheetOption(stringResource(R.string.journal_mode_week), { CalendarGlyph("7", null) }, mode == CalendarMode.Week) { onMode(CalendarMode.Week) }
         Hairline()
-        SheetOption(stringResource(R.string.journal_today), { Icon(Icons.Outlined.Today, null) }, onClick = onToday)
-        SheetOption(stringResource(R.string.journal_jump_to_date), { Icon(Icons.Outlined.Event, null) }, onClick = onJump)
-        SheetOption(stringResource(R.string.stickers), { Icon(Icons.Outlined.EmojiEmotions, null) }, onClick = onStickers)
-        SheetOption(stringResource(R.string.notes_title), { Icon(Icons.Outlined.EditNote, null) }, onClick = onNotes)
-        SheetOption(stringResource(R.string.journal_categories), { Icon(Icons.AutoMirrored.Outlined.Label, null) }, onClick = onCategories)
+        SheetOption(stringResource(R.string.journal_today), { Icon(LotusIcons.CalendarDue, null) }, onClick = onToday)
+        SheetOption(stringResource(R.string.journal_jump_to_date), { Icon(LotusIcons.CalendarSearch, null) }, onClick = onJump)
+        SheetOption(stringResource(R.string.stickers), { Icon(LotusIcons.MoodSmile, null) }, onClick = onStickers)
+        SheetOption(stringResource(R.string.notes_title), { Icon(LotusIcons.FilePencil, null) }, onClick = onNotes)
+        SheetOption(stringResource(R.string.journal_categories), { Icon(LotusIcons.Tag, null) }, onClick = onCategories)
         Hairline()
         ListItem(
             headlineContent = { Text(stringResource(R.string.journal_show_daily)) },
@@ -678,7 +725,7 @@ private fun SheetOption(text: String, icon: @Composable () -> Unit, selected: Bo
     ListItem(
         headlineContent = { Text(text, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
         leadingContent = icon,
-        trailingContent = if (selected) ({ Icon(Icons.Outlined.Check, null) }) else null,
+        trailingContent = if (selected) ({ Icon(LotusIcons.Check, null) }) else null,
         colors = ListItemDefaults.colors(containerColor = if (selected) Lotus.colors.accentSoft else Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick).semantics { this.selected = selected },
     )
@@ -853,7 +900,8 @@ private fun DayCell(
     val hidden = if (dots) 0 else occ.size - shown.size
     Box(
         modifier
-            .background(if (shaded) Lotus.colors.quiet else Color.Transparent)
+            // The open day is filled grey inside its ink frame, as in Lifebear.
+            .background(if (isSelected) Lotus.colors.hairline else if (shaded) Lotus.colors.quiet else Color.Transparent)
             .drawBehind {
                 val w = 0.5.dp.toPx()
                 drawLine(rule, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
@@ -919,7 +967,7 @@ private fun DayCell(
                 Row(Modifier.padding(start = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     occ.take(5).forEach { o ->
                         val color = categoryColor(o.item, categories)
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (o.done) Color.Transparent else color).border(1.dp, color, CircleShape))
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (o.done) Color.Transparent else color).border(1.dp, outline(color), CircleShape))
                     }
                 }
             }
@@ -1012,7 +1060,7 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
             fontSize = 11.sp,
             lineHeight = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = onShade(color),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
@@ -1030,7 +1078,7 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(if (o.done) color else Color.Transparent)
-                    .border(1.4.dp, color, CircleShape),
+                    .border(1.4.dp, outline(color), CircleShape),
             )
             Text(
                 o.item.title,
@@ -1115,7 +1163,7 @@ private fun DayDrawer(
                 Icon(LotusIcons.Plus, stringResource(R.string.journal_add_on_day))
             }
             IconButton(onClick = onClose) {
-                Icon(Icons.Outlined.Close, stringResource(R.string.journal_close_day), tint = Lotus.colors.inkFaint)
+                Icon(LotusIcons.Close, stringResource(R.string.journal_close_day), tint = Lotus.colors.inkFaint)
             }
         }
         if (lunar != null) {

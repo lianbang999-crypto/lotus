@@ -22,11 +22,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -117,7 +112,7 @@ fun LotusPanel(
                 // What is running can be stopped from here, as from the input.
                 if (working) {
                     OutlinedButton(onClick = onStop, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
-                        Icon(Icons.Outlined.Stop, null, modifier = Modifier.size(18.dp))
+                        Icon(LotusIcons.StopFilled, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.chat_stop))
                     }
@@ -159,7 +154,7 @@ fun LotusPanel(
                         Column {
                             upcoming.take(10).forEach { o ->
                                 PanelRow(
-                                    icon = { Icon(Icons.Outlined.NotificationsNone, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
+                                    icon = { Icon(LotusIcons.Bell, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
                                     title = o.item.title,
                                     subtitle = shortDate(o.day) + " " + (o.item.time?.let(::clock) ?: ""),
                                 ) { onOpenDay(o.day.toString()) }
@@ -173,7 +168,7 @@ fun LotusPanel(
                             done.take(10).forEach { call ->
                                 val p = call.preview!!
                                 PanelRow(
-                                    icon = { Icon(Icons.Outlined.CheckCircle, null, tint = Lotus.colors.good, modifier = Modifier.size(20.dp)) },
+                                    icon = { Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.good, modifier = Modifier.size(20.dp)) },
                                     title = p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() },
                                     subtitle = stringResource(doneLabel(p.action)) + (p.date?.let { " · " + shortDate(java.time.LocalDate.parse(it)) } ?: ""),
                                 ) { p.date?.let(onOpenDay) }
@@ -183,7 +178,7 @@ fun LotusPanel(
                 }
                 Row(Modifier.padding(top = 8.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Tile(
-                        icon = { Icon(Icons.Outlined.PersonOutline, null, modifier = Modifier.size(20.dp)) },
+                        icon = { Icon(LotusIcons.User, null, modifier = Modifier.size(20.dp)) },
                         title = stringResource(R.string.about_me),
                         text = stringResource(R.string.about_me_summary),
                         ground = Lotus.colors.lotusSoft,

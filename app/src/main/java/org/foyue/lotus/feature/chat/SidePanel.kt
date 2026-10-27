@@ -1,17 +1,9 @@
 package org.foyue.lotus.feature.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,8 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,10 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -69,10 +53,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -85,7 +65,10 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.data.ChatThread
+import org.foyue.lotus.ui.TabOrder
 import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.look
+import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
@@ -112,86 +95,25 @@ class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * The 蓮寶 tab's side panel, as in Muse: the main chat on top, the side chats below, and a row
- * at the foot with settings, a search over the side chats and a new side chat. It slides in from
- * the left over the whole screen; a tap outside, a swipe back or the back key closes it.
+ * The side panel, as in Muse: the tabs on top (the one in view on a pale pill), the side chats
+ * below, and a row at the foot with settings, a search over the side chats and a new side chat.
+ * [org.foyue.lotus.ui.LotusRoot] lays it under the page, which slides aside to show it.
  */
 @Composable
-fun SidePanel(onDismiss: () -> Unit, onOpen: (threadId: String?, agent: Agent) -> Unit, onSettings: () -> Unit) {
+fun SidePanel(
+    current: Tab,
+    onTab: (Tab) -> Unit,
+    onOpen: (threadId: String?, agent: Agent) -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val vm = lotusViewModel { SidePanelViewModel(it) }
     val threads by vm.threads.collectAsStateWithLifecycle()
-    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
-    // What to do once the panel has slid away: nothing, or open what was tapped.
-    var then by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val close = { after: () -> Unit -> then = after; shown.targetState = false }
-    LaunchedEffect(shown.isIdle, shown.currentState) {
-        if (shown.isIdle && !shown.currentState && !shown.targetState) {
-            onDismiss()
-            then?.invoke()
-        }
-    }
-
-    Dialog(
-        onDismissRequest = { close {} },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        // The panel brings its own shade, which fades with it.
-        // and keeps the status bar's icons readable on the light page.
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val light = Lotus.colors.ground.luminance() > 0.5f
-        SideEffect {
-            window?.let { w ->
-                w.setDimAmount(0f)
-                WindowCompat.getInsetsController(w, w.decorView).apply {
-                    isAppearanceLightStatusBars = light
-                    isAppearanceLightNavigationBars = light
-                }
-            }
-        }
-        Box(Modifier.fillMaxSize()) {
-            AnimatedVisibility(shown, enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close {} },
-                )
-            }
-            AnimatedVisibility(
-                shown,
-                enter = slideInHorizontally(tween(250)) { -it },
-                exit = slideOutHorizontally(tween(200)) { -it },
-            ) {
-                val width = (LocalConfiguration.current.screenWidthDp * 0.84f).dp.coerceAtMost(360.dp)
-                Panel(
-                    threads = threads,
-                    modifier = Modifier.width(width),
-                    onMain = { close {} },
-                    onOpen = { id, agent -> close { onOpen(id, agent) } },
-                    onSettings = { close(onSettings) },
-                    onDelete = vm::delete,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Panel(
-    threads: List<ChatThread>,
-    modifier: Modifier,
-    onMain: () -> Unit,
-    onOpen: (String?, Agent) -> Unit,
-    onSettings: () -> Unit,
-    onDelete: (String) -> Unit,
-) {
     var query by remember { mutableStateOf("") }
     val shown = remember(threads, query) { sideChats(threads, "", query) }
     Column(
         modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
-            .background(Lotus.colors.ground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp),
@@ -199,16 +121,24 @@ private fun Panel(
         Text(
             stringResource(R.string.panel_side_title),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
+            modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         )
-        NavRow(stringResource(R.string.panel_side_main), LotusIcons.Lotus, selected = true, onClick = onMain)
+        SectionLabel(stringResource(R.string.panel_side_tabs))
+        Column(Modifier.selectableGroup()) {
+            for (tab in TabOrder) {
+                val look = tab.look()
+                val on = tab == current
+                // The 蓮寶 tab is the main conversation, as Muse names its first tab.
+                NavRow(
+                    if (tab == Tab.Home) stringResource(R.string.panel_side_main) else stringResource(look.label),
+                    if (on) look.selected else look.icon,
+                    selected = on,
+                    onClick = { onTab(tab) },
+                )
+            }
+        }
         Hairline(Modifier.padding(vertical = 10.dp))
-        Text(
-            stringResource(R.string.chat_side_chats),
-            style = MaterialTheme.typography.labelLarge,
-            color = Lotus.colors.inkFaint,
-            modifier = Modifier.padding(start = 12.dp, bottom = 4.dp).semantics { heading() },
-        )
+        SectionLabel(stringResource(R.string.chat_side_chats))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (shown.isEmpty()) {
                 Text(
@@ -219,17 +149,27 @@ private fun Panel(
                 )
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(shown, key = { it.id }) { t -> SideChatRow(t, onOpen = { onOpen(t.id, Agent(t.agent)) }, onDelete = { onDelete(t.id) }) }
+                    items(shown, key = { it.id }) { t -> SideChatRow(t, onOpen = { onOpen(t.id, Agent(t.agent)) }, onDelete = { vm.delete(t.id) }) }
                 }
             }
         }
         // As in Muse: settings, search, a new side chat.
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Outlined.Settings, stringResource(R.string.settings_title), onSettings)
+            RoundButton(LotusIcons.Settings, stringResource(R.string.settings_title), onSettings)
             SearchPill(query, onQuery = { query = it }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
             RoundButton(LotusIcons.Compose, stringResource(R.string.panel_side_new)) { onOpen(null, Agent.Lotus) }
         }
     }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = Lotus.colors.inkFaint,
+        modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp).semantics { heading() },
+    )
 }
 
 @Composable
@@ -239,7 +179,7 @@ private fun NavRow(label: String, icon: ImageVector, selected: Boolean, onClick:
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = 12.dp),
@@ -298,7 +238,7 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -311,11 +251,11 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
         modifier
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+        Icon(LotusIcons.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         val hint = stringResource(R.string.panel_side_search)
         BasicTextField(
@@ -334,7 +274,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
             Box(
                 Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { onQuery("") },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Close, stringResource(R.string.panel_side_clear), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
+            ) { Icon(LotusIcons.Close, stringResource(R.string.panel_side_clear), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
         }
     }
 }

@@ -10,8 +10,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -156,27 +159,72 @@ object Lotus {
 }
 
 /**
- * The colours a category can take. Each shade carries white text at 4.5:1 or
- * better, so a calendar bar stays readable in both themes. Stored by [key].
+ * The colours a category can take: the 48 of Lifebear's colour picker, in its order
+ * (eight rows of six), stored by [key]. Most shades are too light for white words, so a
+ * bar's words are [onColor], black or white, whichever reads at 4.5:1.
  */
-enum class CategoryColor(val key: String, val color: Color) {
-    Rose("rose", Color(0xFFB5485A)),
-    Purple("purple", Color(0xFF7A5BA6)),
-    Blue("blue", Color(0xFF3B6E96)),
-    Green("green", Color(0xFF3F7A55)),
-    Brown("brown", Color(0xFF8A6347)),
-    Slate("slate", Color(0xFF5F6B75)),
-    Orange("orange", Color(0xFFB35A1F)),
-    Teal("teal", Color(0xFF2F7A7A)),
-    Indigo("indigo", Color(0xFF4A55A2)),
-    Pink("pink", Color(0xFFB0457E)),
-    Olive("olive", Color(0xFF6B7330)),
-    Gold("gold", Color(0xFF8A6825));
+@Immutable
+class CategoryColor private constructor(val key: String, val color: Color) {
+    val onColor: Color get() = onShade(color)
+
+    override fun equals(other: Any?) = other is CategoryColor && other.key == key
+    override fun hashCode() = key.hashCode()
 
     companion object {
-        /** The colour of records with no category. */
-        val Uncategorized = Slate
+        val palette: List<CategoryColor> = listOf(
+            0xFF000000, 0xFF86939D, 0xFF81665C, 0xFFAE968B, 0xFFF6B7A1, 0xFFF79D8E,
+            0xFFF0808D, 0xFFED4E60, 0xFFE60922, 0xFF9F0012, 0xFF6C000C, 0xFFB04B00,
+            0xFFEC6F00, 0xFFF7941F, 0xFFFFBD0C, 0xFFFFD52D, 0xFFE2E033, 0xFFC2D307,
+            0xFF9AA615, 0xFF2A772D, 0xFF50A954, 0xFF53CD87, 0xFF0EAE95, 0xFF009570,
+            0xFF005E66, 0xFF06869E, 0xFF09A4C1, 0xFF58C8DF, 0xFF8AD8F9, 0xFF4CBFEF,
+            0xFF1780C9, 0xFF032891, 0xFF234CAD, 0xFF425FC9, 0xFF6883E5, 0xFF81A6F1,
+            0xFFB0A7F2, 0xFF877BDE, 0xFF6E4EE3, 0xFF5426BC, 0xFF9017C9, 0xFFC863EE,
+            0xFFED65EC, 0xFFE015DE, 0xFFAF005E, 0xFFD41485, 0xFFFE74C3, 0xFFFF97D1,
+        ).mapIndexed { i, argb -> CategoryColor(keyOf(i + 1), Color(argb)) }
 
-        fun of(key: String?): CategoryColor = entries.firstOrNull { it.key == key } ?: Uncategorized
+        /** How many to a row in the picker, as in Lifebear. */
+        const val COLUMNS = 6
+
+        /** Lifebear's 未分類 grey, for records with no category. */
+        val Uncategorized: CategoryColor = palette[1]
+
+        /** The muted colours before the palette, still the colour of categories saved with them, each shown as one of the 48. */
+        private val earlier = mapOf(
+            "rose" to 46, "purple" to 39, "blue" to 34, "green" to 20, "brown" to 3, "slate" to 2,
+            "orange" to 12, "teal" to 25, "indigo" to 33, "pink" to 47, "olive" to 19, "gold" to 15,
+        )
+
+        fun keyOf(n: Int): String = "c" + n.toString().padStart(2, '0')
+
+        fun of(key: String?): CategoryColor =
+            palette.firstOrNull { it.key == key } ?: earlier[key]?.let { palette[it - 1] } ?: Uncategorized
     }
+}
+
+/** How far apart two colours read, from 1 (the same) to 21 (black on white), as WCAG counts it. */
+fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance()
+    val y = b.luminance()
+    return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+}
+
+/** Words on [shade]: white where they read at 4.5:1, otherwise black (every colour has one of the two at 4.5:1 or better). */
+fun onShade(shade: Color): Color = if (contrast(Color.White, shade) >= 4.5f) Color.White else Color.Black
+
+/** [shade] as a ring or a dot on [ground]: itself where it shows at 3:1, otherwise drawn toward [ink] until it does. */
+fun outlineOn(shade: Color, ground: Color, ink: Color): Color {
+    var t = 0f
+    var c = shade
+    while (contrast(c, ground) < 3f && t < 1f) {
+        t += 0.1f
+        c = lerp(shade, ink, t)
+    }
+    return c
+}
+
+/** [shade] as a ring on the page, so a pale yellow to-do still shows its circle. */
+@Composable
+fun outline(shade: Color): Color {
+    val c = Lotus.colors
+    return remember(shade, c) { outlineOn(shade, c.paper, c.ink) }
 }

@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -67,7 +65,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.chat_history), onBack = onBack) {
             IconButton(onClick = { onOpen(null, Agent.Lotus) }) {
-                Icon(Icons.Outlined.Add, stringResource(R.string.chat_new))
+                Icon(LotusIcons.Plus, stringResource(R.string.chat_new))
             }
         }
         if (threads.isEmpty()) {
@@ -94,7 +92,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
                             )
                         }
                         Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, null, tint = Lotus.colors.inkFaint) }
+                            IconButton(onClick = { menu = true }) { Icon(LotusIcons.DotsVertical, null, tint = Lotus.colors.inkFaint) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.chat_delete), color = Lotus.colors.fault) },

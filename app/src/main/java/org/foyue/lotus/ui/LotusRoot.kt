@@ -1,6 +1,23 @@
 package org.foyue.lotus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import org.foyue.lotus.feature.chat.SidePanel
+import org.foyue.lotus.ui.components.LocalShell
+import org.foyue.lotus.ui.components.Shell
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,13 +91,13 @@ import org.foyue.lotus.feature.journal.JournalSearchScreen
 import org.foyue.lotus.feature.journal.NotesScreen
 import org.foyue.lotus.feature.journal.ReflectionScreen
 import org.foyue.lotus.feature.nianfo.NianfoScreen
+import org.foyue.lotus.feature.nianfo.PracticeScreen
 import org.foyue.lotus.feature.reader.BookScreen
 import org.foyue.lotus.feature.reader.ReaderScreen
 import org.foyue.lotus.feature.reader.SearchScreen
 import org.foyue.lotus.feature.reader.ShelfScreen
 import org.foyue.lotus.feature.settings.AboutMeScreen
 import org.foyue.lotus.feature.settings.SettingsScreen
-import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.nav.NavEntry
 import org.foyue.lotus.ui.nav.Navigator
 import org.foyue.lotus.ui.nav.Route
@@ -130,24 +147,86 @@ fun LotusRoot(
     val entry = nav.current
     var quickAdd by rememberSaveable { mutableStateOf(false) }
     var stickerRequest by remember { mutableStateOf(false) }
-    CompositionLocalProvider(LocalScript provides script) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                AnimatedContent(
-                    targetState = entry,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                    contentKey = { it.key },
-                    label = "screen",
-                ) { e ->
-                    saveable.SaveableStateProvider(e.key) {
-                        CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
-                            Screen(e, nav, stickerRequest, onStickersOpened = { stickerRequest = false }, onAdd = { quickAdd = true })
+    // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
+    var lotusRequest by remember { mutableStateOf(false) }
+
+    // The side panel, as in Muse: the page slides aside to show it beneath.
+    var sideOpen by rememberSaveable { mutableStateOf(false) }
+    val side = remember { Animatable(if (sideOpen) 1f else 0f) }
+    val scope = rememberCoroutineScope()
+    val settle = { open: Boolean ->
+        sideOpen = open
+        scope.launch { side.animateTo(if (open) 1f else 0f, tween(if (open) 280 else 220, easing = FastOutSlowInEasing)) }
+        Unit
+    }
+    BackHandler(sideOpen) { settle(false) }
+    val shell = remember { Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }) }
+
+    CompositionLocalProvider(LocalScript provides script, LocalShell provides shell) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
+            val panelWidth = (maxWidth * 0.84f).coerceAtMost(360.dp)
+            val panelPx = with(LocalDensity.current) { panelWidth.toPx() }
+            if (side.value > 0f) {
+                SidePanel(
+                    current = nav.tab,
+                    onTab = { settle(false); nav.select(it) },
+                    onOpen = { id, agent -> settle(false); nav.push(Route.Chat(id, agent, tab = nav.tab)) },
+                    onSettings = { settle(false); nav.push(Route.Settings(nav.tab)) },
+                    modifier = Modifier
+                        .width(panelWidth)
+                        // It comes out from a little behind the page, not from the screen's edge.
+                        .graphicsLayer { translationX = -(1f - side.value) * panelPx * 0.25f },
+                )
+            }
+            val corner = 28.dp * side.value
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = side.value * panelPx
+                        if (side.value > 0f) {
+                            shape = RoundedCornerShape(corner)
+                            clip = true
+                            shadowElevation = 8.dp.toPx() * side.value
+                        }
+                    },
+            ) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        AnimatedContent(
+                            targetState = entry,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                            contentKey = { it.key },
+                            label = "screen",
+                        ) { e ->
+                            saveable.SaveableStateProvider(e.key) {
+                                CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
+                                    Screen(
+                                        e, nav, stickerRequest, onStickersOpened = { stickerRequest = false }, onAdd = { quickAdd = true },
+                                        lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
+                                    )
+                                }
+                            }
                         }
                     }
+                    if (entry.route.showsTabBar) {
+                        TabBar(nav.tab, nav::select)
+                    }
                 }
-            }
-            if (entry.route.showsTabBar) {
-                TabBar(nav.tab, nav::select)
+                // While the panel is out the page only takes it back: a tap, or a swipe to the left.
+                if (side.value > 0f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.06f * side.value))
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { settle(false) }
+                            .draggable(
+                                rememberDraggableState { dx -> scope.launch { side.snapTo((side.value + dx / panelPx).coerceIn(0f, 1f)) } },
+                                Orientation.Horizontal,
+                                onDragStopped = { v -> settle(v > 0f || (v == 0f && side.value > 0.6f)) },
+                            ),
+                    )
+                }
             }
         }
         if (quickAdd) {
@@ -162,13 +241,28 @@ fun LotusRoot(
 }
 
 private val Route.showsTabBar: Boolean
-    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo ||
+    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo || this is Route.Counter ||
         this is Route.Journal || this is Route.JournalDay
 
 @Composable
-private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onStickersOpened: () -> Unit, onAdd: () -> Unit) {
+private fun Screen(
+    entry: NavEntry,
+    nav: Navigator,
+    stickerRequest: Boolean,
+    onStickersOpened: () -> Unit,
+    onAdd: () -> Unit,
+    lotusRequest: Boolean,
+    onLotusOpened: () -> Unit,
+) {
     when (val r = entry.route) {
-        Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select, onEditDraft = { nav.push(draftRoute(it, Tab.Home)) }, onAdd = onAdd)
+        Route.Home -> HomeScreen(
+            onOpen = nav::push,
+            onSelectTab = nav::select,
+            onEditDraft = { nav.push(draftRoute(it, Tab.Home)) },
+            onAdd = onAdd,
+            openPanel = lotusRequest,
+            onPanelOpened = onLotusOpened,
+        )
         Route.Shelf -> ShelfScreen(onOpen = nav::push)
         is Route.Book -> BookScreen(r.bookId, onOpen = nav::push, onBack = { nav.back() })
         is Route.Reader -> ReaderScreen(
@@ -199,7 +293,8 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
-        Route.Nianfo -> NianfoScreen()
+        Route.Nianfo -> PracticeScreen(onOpen = nav::push)
+        Route.Counter -> NianfoScreen(onBack = { nav.back() })
         Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select, onAdd = onAdd, openStickers = stickerRequest, onStickersOpened = onStickersOpened)
         is Route.JournalDay -> DayScreen(
             date = r.date,
@@ -218,14 +313,14 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
 }
 
 /**
- * Four icons and no words, as in Muse: 蓮寶, 念佛, 手帳, 經藏. Each says its name to TalkBack and
- * shows it on a long press. Adding anything moved to the 「＋」 in the composer and the journal header.
+ * Four icons and no words, as in Muse: 蓮寶, 功課, 手帳, 經藏. The one in view is solid, the others
+ * outlined. Each says its name to TalkBack and shows it on a long press. Adding anything moved to
+ * the 「＋」 in the composer and the journal header.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     Column {
-        Hairline()
         Row(
             Modifier
                 .fillMaxWidth()
@@ -236,9 +331,9 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (tab in TabOrder) {
-                val (icon, filled, labelRes) = tab.look()
+                val look = tab.look()
                 val on = tab == selected
-                val label = stringResource(labelRes)
+                val label = stringResource(look.label)
                 val tip = rememberTooltipState()
                 val scope = rememberCoroutineScope()
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -259,7 +354,7 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 .semantics { contentDescription = label; this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(if (on) filled else icon, null, tint = if (on) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(26.dp))
+                            Icon(if (on) look.selected else look.icon, null, tint = if (on) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(26.dp))
                         }
                     }
                 }
@@ -268,14 +363,17 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     }
 }
 
-/** The bar's order: the conversation first, then what 蓮寶 keeps for you. */
-private val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read)
+/** The bar's order, and the side panel's: the conversation first, then what 蓮寶 keeps for you. */
+internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read)
 
-private fun Tab.look(): Triple<ImageVector, ImageVector, Int> = when (this) {
-    Tab.Home -> Triple(LotusIcons.Lotus, LotusIcons.LotusSelected, R.string.tab_home)
-    Tab.Read -> Triple(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
-    Tab.Nianfo -> Triple(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_nianfo)
-    Tab.Journal -> Triple(LotusIcons.Notebook, LotusIcons.NotebookSelected, R.string.tab_journal)
+/** A tab's outlined and solid icons and its name. */
+internal class TabLook(val icon: ImageVector, val selected: ImageVector, @StringRes val label: Int)
+
+internal fun Tab.look(): TabLook = when (this) {
+    Tab.Home -> TabLook(LotusIcons.Lotus, LotusIcons.LotusSelected, R.string.tab_home)
+    Tab.Read -> TabLook(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
+    Tab.Nianfo -> TabLook(LotusIcons.Practice, LotusIcons.PracticeSelected, R.string.tab_practice)
+    Tab.Journal -> TabLook(LotusIcons.Notebook, LotusIcons.NotebookSelected, R.string.tab_journal)
 }
 
 /** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */

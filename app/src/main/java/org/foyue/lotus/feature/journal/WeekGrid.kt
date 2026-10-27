@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.theme.outline
+import org.foyue.lotus.ui.theme.onShade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -266,7 +268,7 @@ private fun GridChip(o: Occurrence, color: Color, modifier: Modifier, showTime: 
     ) {
         Column {
             if (showTime && o.item.time != null) {
-                Text(clock(o.item.time), fontSize = 10.sp, lineHeight = 12.sp, color = if (event) Color.White.copy(alpha = 0.85f) else Lotus.colors.inkSoft, maxLines = 1)
+                Text(clock(o.item.time), fontSize = 10.sp, lineHeight = 12.sp, color = if (event) onShade(color) else Lotus.colors.inkSoft, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!event) {
@@ -276,7 +278,7 @@ private fun GridChip(o: Occurrence, color: Color, modifier: Modifier, showTime: 
                             .size(7.dp)
                             .clip(CircleShape)
                             .background(if (o.done) color else Color.Transparent)
-                            .border(1.2.dp, color, CircleShape),
+                            .border(1.2.dp, outline(color), CircleShape),
                     )
                 }
                 Text(
@@ -284,7 +286,7 @@ private fun GridChip(o: Occurrence, color: Color, modifier: Modifier, showTime: 
                     fontSize = 11.sp,
                     lineHeight = 13.sp,
                     fontWeight = if (event) FontWeight.Bold else FontWeight.Medium,
-                    color = if (event) Color.White else if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
+                    color = if (event) onShade(color) else if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
                     textDecoration = if (o.done) TextDecoration.LineThrough else null,
                     maxLines = if (showTime) 2 else 1,
                     overflow = TextOverflow.Clip,

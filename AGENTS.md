@@ -53,6 +53,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
   (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
+  The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛, 功過格)
+  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`.
 - `ask/` the scripture agents. `AgentRegistry` is the one list of who answers (蓮寶, 文鈔, 大安, plus any the
   book index lists from `tools/corpus/agents.json`); the prompt, `ask_scripture`, the reader and the menus follow it.
   A thread stores the agent's id, so an id never changes (蓮寶's stays "baolian").
@@ -80,10 +82,16 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   a blink frame for the open-eyed poses (`*_blink`, only the eyes differ, `tools/art/Patch.java`) and code-driven
   motion that holds still under "remove animations".
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
+  Every tab wears `TabTopBar` (≡ for the side panel, 蓮寶 on its pill, one action) over a `PageTitle`, except the
+  journal, whose one Lifebear bar (≡, year over month, ＋, the calendar menu) leaves the month its height; the side
+  panel lives in `LotusRoot`, which slides the page aside for it, and `LocalShell` lets any bar open it or 蓮寶's panel.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
-  ink); colour belongs to the user's categories (`CategoryColor`, every shade 4.5:1 with white text)
-  and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
-  event is a bar, a to-do a ring). Icons are our own line set in `LotusIcons`.
+  ink); colour belongs to the user's categories (`CategoryColor`: Lifebear's 48, six to a row; words on a bar
+  are `onShade`, black or white at 4.5:1, and a pale shade's ring is drawn darker by `outline` to show at 3:1;
+  the 12 earlier keys still resolve, each to one of the 48) and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
+  event is a bar, a to-do a ring). Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
+  solid): Tabler Icons (MIT) written in by `tools/icons/tabler.py` from `tools/icons/tabler/`, plus our own lotus
+  (`LOTUS_LINE`, also the launcher mark), mala and 經冊. Add a Tabler icon there and rerun the script; no Material icons.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.
 
 ## Rules that are not negotiable

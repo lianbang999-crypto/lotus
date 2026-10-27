@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -73,10 +70,10 @@ fun DayScreen(
                 Icon(LotusIcons.Plus, stringResource(R.string.journal_add_on_day))
             }
             IconButton(onClick = { onGoToDay(day.minusDays(1)) }) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.journal_previous_day))
+                Icon(LotusIcons.ChevronLeft, stringResource(R.string.journal_previous_day))
             }
             IconButton(onClick = { onGoToDay(day.plusDays(1)) }) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.journal_next_day))
+                Icon(LotusIcons.ChevronRight, stringResource(R.string.journal_next_day))
             }
         }
         if (lunar) {

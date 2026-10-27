@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.nianfo
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,16 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -90,6 +86,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.delay
+import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.AppContainer
@@ -131,7 +128,7 @@ fun reachesGoal(before: Int, after: Int, goal: Int, byUser: Boolean): Boolean =
     byUser && goal > 0 && before < goal && after >= goal
 
 @Composable
-fun NianfoScreen() {
+fun NianfoScreen(onBack: () -> Unit) {
     val vm = lotusViewModel { NianfoViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
@@ -194,12 +191,20 @@ fun NianfoScreen() {
 
     val number = remember { NumberFormat.getIntegerInstance() }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        // Opened from the 功課 page: back on the left, the phrase being recited, its settings on the right.
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FloatingCircle(onClick = onBack) {
+                Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
             PhrasePicker(settings.phrase, vm::setPhrase)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { showSettings = true }) {
-                Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.nianfo_settings))
+            FloatingCircle(onClick = { showSettings = true }) {
+                Icon(LotusIcons.Adjustments, contentDescription = stringResource(R.string.nianfo_settings), modifier = Modifier.size(22.dp))
             }
         }
 
@@ -272,11 +277,11 @@ fun NianfoScreen() {
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            ActionButton(Icons.AutoMirrored.Outlined.Undo, R.string.nianfo_undo, enabled = shown > 0) {
+            ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0) {
                 vm.undo()
             }
-            ActionButton(Icons.Outlined.Add, R.string.nianfo_add) { showAdd = true }
-            ActionButton(Icons.Outlined.CheckCircle, R.string.nianfo_finish) {
+            ActionButton(LotusIcons.Plus, R.string.nianfo_add) { showAdd = true }
+            ActionButton(LotusIcons.CircleCheck, R.string.nianfo_finish) {
                 vm.finish()
                 notice = R.string.nianfo_finished
             }
@@ -338,7 +343,7 @@ private fun PhrasePicker(phrase: String, onPick: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(phrase, fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall)
-            Icon(Icons.Outlined.ExpandMore, contentDescription = stringResource(R.string.nianfo_phrase), tint = Lotus.colors.inkFaint)
+            Icon(LotusIcons.ChevronDown, contentDescription = stringResource(R.string.nianfo_phrase), tint = Lotus.colors.inkFaint)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             CounterSettings.PHRASES.forEach { p ->

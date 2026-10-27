@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.reader
 
+import org.foyue.lotus.ui.components.LotusIcons
 import android.os.CancellationSignal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,9 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -128,7 +126,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
+                Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back))
             }
             Row(
                 Modifier
@@ -157,7 +155,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                 )
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { vm.onQuery("") }) {
-                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close), tint = Lotus.colors.inkFaint)
+                        Icon(LotusIcons.Close, contentDescription = stringResource(R.string.close), tint = Lotus.colors.inkFaint)
                     }
                 }
             }

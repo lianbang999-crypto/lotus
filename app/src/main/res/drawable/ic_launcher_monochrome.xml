@@ -1,28 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The lotus mark alone, for themed icons on Android 13 and later; the launcher picks the colours. -->
+<!-- The one-line lotus for themed icons; the launcher colours it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="1.25"
-        android:scaleY="1.25"
-        android:translateX="24"
-        android:translateY="23.4">
+        android:scaleX="2.8"
+        android:scaleY="2.8"
+        android:translateX="20.4"
+        android:translateY="20.4">
         <path
-            android:fillColor="#FF000000"
-            android:pathData="M24,8c6,5.5 6.8,15 0,23c-6.8,-8 -6,-17.5 0,-23z" />
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M21.5,31c-8,0 -14,-5 -16,-12c6,0 11.5,3 14.5,7.5z" />
-        <path
-            android:fillColor="#FF000000"
-            android:pathData="M26.5,31c8,0 14,-5 16,-12c-6,0 -11.5,3 -14.5,7.5z" />
-        <path
-            android:strokeColor="#FF000000"
-            android:strokeWidth="3"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.7"
             android:strokeLineCap="round"
-            android:pathData="M11,37c8.5,4.2 17.5,4.2 26,0" />
+            android:strokeLineJoin="round"
+            android:pathData="M12,19c-4.2,0 -7.6,-3.1 -8.2,-8.2c3.1,0.2 5.6,1.6 7,3.9c-1.2,-3.5 -0.6,-7.4 1.2,-9.7c1.8,2.3 2.4,6.2 1.2,9.7c1.4,-2.3 3.9,-3.7 7,-3.9c-0.6,5.1 -4,8.2 -8.2,8.2z" />
     </group>
 </vector>

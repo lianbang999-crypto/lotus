@@ -23,7 +23,9 @@ sealed interface Route {
     data object Shelf : Route { override val tab = Tab.Read }
     data class Book(val bookId: String) : Route { override val tab = Tab.Read }
     data object Search : Route { override val tab = Tab.Read }
+    /** The 功課 tab's page; the counter opens from it. */
     data object Nianfo : Route { override val tab = Tab.Nianfo }
+    data object Counter : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }
     data class JournalDay(val date: String) : Route { override val tab = Tab.Journal }
     /**
@@ -38,7 +40,7 @@ sealed interface Route {
         /** Values for a new item, e.g. from the quick-add sheet. */
         val preset: Preview? = null,
     ) : Route
-    data class Reflection(val date: String) : Route { override val tab = Tab.Journal }
+    data class Reflection(val date: String, override val tab: Tab = Tab.Journal) : Route
     /** A diary entry, or with [note] a free reading note (one not tied to a passage). */
     data class Diary(
         val recordId: String?,

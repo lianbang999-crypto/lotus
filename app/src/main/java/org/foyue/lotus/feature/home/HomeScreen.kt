@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +60,6 @@ import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.journal.clock
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.ui.semantics.stateDescription
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
@@ -162,7 +159,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
  * at the top of the page, other opens at the latest words.
  */
 @Composable
-fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft: (AssistantDraft) -> Unit, onAdd: (() -> Unit)? = null) {
+fun HomeScreen(
+    onOpen: (Route) -> Unit,
+    onSelectTab: (Tab) -> Unit,
+    onEditDraft: (AssistantDraft) -> Unit,
+    onAdd: (() -> Unit)? = null,
+    openPanel: Boolean = false,
+    onPanelOpened: () -> Unit = {},
+) {
     val vm = lotusViewModel { HomeViewModel(it) }
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
@@ -200,12 +204,13 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
         onBack = {},
         onOpenSource = { id, p -> onOpen(Route.Reader(id, p, tab = Tab.Home)) },
         onHistory = { onOpen(Route.ChatHistory()) },
-        onOpenThread = { id, agent -> onOpen(Route.Chat(id, agent)) },
         onSettings = { onOpen(Route.Settings()) },
         onOpenDay = { onOpen(Route.JournalDay(it)) },
         onEditDraft = onEditDraft,
         onAboutMe = { onOpen(Route.AboutMe()) },
         onAdd = onAdd,
+        openPanel = openPanel,
+        onPanelOpened = onPanelOpened,
         main = true,
         startAtTop = top,
         headerItems = HEADER_ITEMS,
@@ -263,7 +268,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
                         title = stringResource(R.string.home_nianfo_today),
                         value = NumberFormat.getIntegerInstance().format(today) + " " + stringResource(R.string.home_nianfo_unit),
                         progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
-                        onClick = { onSelectTab(Tab.Nianfo) },
+                        onClick = { onOpen(Route.Counter) },
                     )
                     Hairline()
                     val read = lastRead
@@ -406,7 +411,7 @@ private fun PracticeRow(o: Occurrence, onToggle: () -> Unit, onOpen: () -> Unit)
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (o.done) Icon(Icons.Outlined.Check, null, tint = Lotus.colors.paper, modifier = Modifier.size(14.dp))
+                if (o.done) Icon(LotusIcons.Check, null, tint = Lotus.colors.paper, modifier = Modifier.size(14.dp))
             }
         }
         Text(

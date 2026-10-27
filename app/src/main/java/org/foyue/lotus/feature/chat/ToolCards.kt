@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,18 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +50,6 @@ import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -85,15 +73,15 @@ fun ToolCard(call: CallUi, onRespond: (accept: Boolean) -> Unit, onOpenDay: (Str
 private fun ReadingLine(call: CallUi) {
     val args = argsOf(call.arguments)
     val (icon, label) = when (call.name) {
-        RecordTools.QUERY -> Icons.Outlined.Search to stringResource(R.string.tool_query, args["text"] ?: args["type"]?.let { typeName(it) } ?: stringResource(R.string.tool_records))
-        RecordTools.AGENDA -> Icons.Outlined.CalendarMonth to stringResource(R.string.tool_agenda, span(args["from"], args["to"]))
-        RecordTools.LUNAR -> Icons.Outlined.CalendarMonth to stringResource(R.string.tool_lunar, span(args["from"], args["to"]))
-        RecordTools.STATS -> Icons.Outlined.TaskAlt to stringResource(R.string.tool_stats, span(args["from"], args["to"]))
-        RecordTools.ASK -> Icons.AutoMirrored.Outlined.MenuBook to stringResource(
+        RecordTools.QUERY -> LotusIcons.Search to stringResource(R.string.tool_query, args["text"] ?: args["type"]?.let { typeName(it) } ?: stringResource(R.string.tool_records))
+        RecordTools.AGENDA -> LotusIcons.CalendarMonth to stringResource(R.string.tool_agenda, span(args["from"], args["to"]))
+        RecordTools.LUNAR -> LotusIcons.CalendarMonth to stringResource(R.string.tool_lunar, span(args["from"], args["to"]))
+        RecordTools.STATS -> LotusIcons.CircleCheck to stringResource(R.string.tool_stats, span(args["from"], args["to"]))
+        RecordTools.ASK -> LotusIcons.Book to stringResource(
             if (args["source"] == "daan") R.string.tool_ask_daan else R.string.tool_ask_wenchao,
             args["question"].orEmpty(),
         )
-        else -> Icons.Outlined.Search to call.name
+        else -> LotusIcons.Search to call.name
     }
     Row(
         Modifier
@@ -114,20 +102,20 @@ private fun ReadingLine(call: CallUi) {
 private fun StateMark(state: CallState) {
     when (state) {
         CallState.Running, CallState.Pending -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Lotus.colors.accent)
-        CallState.Done -> Icon(Icons.Outlined.CheckCircle, stringResource(R.string.tool_done), tint = Lotus.colors.good, modifier = Modifier.size(16.dp))
-        CallState.Declined -> Icon(Icons.Outlined.Block, stringResource(R.string.tool_declined), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
-        CallState.Failed -> Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.tool_failed), tint = Lotus.colors.fault, modifier = Modifier.size(16.dp))
+        CallState.Done -> Icon(LotusIcons.CircleCheck, stringResource(R.string.tool_done), tint = Lotus.colors.good, modifier = Modifier.size(16.dp))
+        CallState.Declined -> Icon(LotusIcons.Ban, stringResource(R.string.tool_declined), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+        CallState.Failed -> Icon(LotusIcons.Alert, stringResource(R.string.tool_failed), tint = Lotus.colors.fault, modifier = Modifier.size(16.dp))
     }
 }
 
 @Composable
 private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, onOpenDay: (String) -> Unit, onEdit: () -> Unit) {
     val (icon, verb) = when (p.action) {
-        Preview.Action.Create -> Icons.Outlined.EditNote to R.string.tool_create
-        Preview.Action.Update -> Icons.Outlined.Edit to R.string.tool_update
-        Preview.Action.Delete -> Icons.Outlined.DeleteOutline to R.string.tool_delete
-        Preview.Action.MarkDone -> Icons.Outlined.TaskAlt to R.string.tool_mark_done
-        Preview.Action.MarkUndone -> Icons.Outlined.TaskAlt to R.string.tool_mark_undone
+        Preview.Action.Create -> LotusIcons.FilePencil to R.string.tool_create
+        Preview.Action.Update -> LotusIcons.Pencil to R.string.tool_update
+        Preview.Action.Delete -> LotusIcons.Trash to R.string.tool_delete
+        Preview.Action.MarkDone -> LotusIcons.CircleCheck to R.string.tool_mark_done
+        Preview.Action.MarkUndone -> LotusIcons.CircleCheck to R.string.tool_mark_undone
     }
     val danger = p.action == Preview.Action.Delete
     val accent = if (danger) Lotus.colors.fault else Lotus.colors.accent
@@ -177,7 +165,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lotus.colors.accentSoft).padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Outlined.Info, null, tint = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+                Icon(LotusIcons.Info, null, tint = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 1.dp).size(16.dp))
                 Text(stringResource(R.string.tool_similar, p.similar.joinToString("、")), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.ink)
             }
         }
@@ -203,7 +191,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 Text(stringResource(R.string.tool_working), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             }
             CallState.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = Lotus.colors.good, modifier = Modifier.size(18.dp))
+                Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.good, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 val doneLabel = when (p.action) {
                     Preview.Action.Create -> R.string.tool_done_create
@@ -299,7 +287,7 @@ fun ChoiceCard(call: CallUi, showQuestion: Boolean, answered: String?, onChoose:
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(o, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                if (chosen) Icon(Icons.Outlined.Check, null, tint = Lotus.colors.accent, modifier = Modifier.size(20.dp))
+                if (chosen) Icon(LotusIcons.Check, null, tint = Lotus.colors.accent, modifier = Modifier.size(20.dp))
             }
         }
     }

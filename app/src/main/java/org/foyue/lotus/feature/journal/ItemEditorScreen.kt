@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.LotusIcons
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -30,15 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.automirrored.outlined.Notes
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -279,18 +271,18 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                 )
             }
             Hairline()
-            EditorRow(Icons.Outlined.CalendarToday, dayTitle(vm.date)) { sheet = EditorSheet.Date }
+            EditorRow(LotusIcons.Calendar, dayTitle(vm.date)) { sheet = EditorSheet.Date }
             EditorRow(
-                Icons.Outlined.Schedule,
+                LotusIcons.Clock,
                 vm.time?.let(::clock) ?: stringResource(R.string.item_no_time),
                 set = vm.time != null,
                 trailing = if (vm.time != null) ({
                     TextButton(onClick = { vm.pickTime(null) }) { Text(stringResource(R.string.item_clear_time), color = Lotus.colors.inkSoft) }
                 }) else null,
             ) { sheet = EditorSheet.Time }
-            EditorRow(Icons.Outlined.Repeat, repeatText(vm.repeat, vm.date), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
+            EditorRow(LotusIcons.Repeat, repeatText(vm.repeat, vm.date), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
             EditorRow(
-                Icons.Outlined.NotificationsNone,
+                LotusIcons.Bell,
                 when {
                     vm.time == null -> stringResource(R.string.item_remind_needs_time)
                     vm.remindBefore == null -> stringResource(R.string.item_remind_add)
@@ -301,13 +293,13 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
             ) { sheet = EditorSheet.Remind }
             if (vm.time != null && vm.remindBefore != null) ReminderHints(vm)
             EditorRow(
-                Icons.AutoMirrored.Outlined.Label,
+                LotusIcons.Tag,
                 vm.categories.firstOrNull { it.id == vm.category }?.name ?: stringResource(R.string.category_none),
                 set = vm.category != null,
                 leading = { Box(Modifier.size(10.dp).clip(CircleShape).background(color)) },
             ) { sheet = EditorSheet.Category }
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.AutoMirrored.Outlined.Notes, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+                Icon(LotusIcons.Notes, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
                 val hint = stringResource(R.string.item_note)
                 BasicTextField(
                     value = vm.note,
@@ -325,7 +317,7 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
             }
             Hairline(Modifier.padding(start = 52.dp))
             EditorRow(
-                Icons.Outlined.Tag,
+                LotusIcons.Hash,
                 if (vm.tags.isEmpty()) stringResource(R.string.item_tags_add) else vm.tags.joinToString("  ") { "#$it" },
                 set = vm.tags.isNotEmpty(),
             ) { sheet = EditorSheet.Tags }
@@ -487,7 +479,7 @@ private fun <T> OptionSheet(title: String, options: List<Pair<T, String>>, selec
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
-                    if (on) Icon(Icons.Outlined.Check, null)
+                    if (on) Icon(LotusIcons.Check, null)
                 }
             }
         }

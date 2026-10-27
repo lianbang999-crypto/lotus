@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,8 +25,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -109,7 +108,7 @@ fun StickerTray(
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(start = 10.dp),
             )
-            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
+            IconButton(onClick = onClose) { Icon(LotusIcons.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
         }
         LazyHorizontalGrid(
             rows = GridCells.Fixed(2),

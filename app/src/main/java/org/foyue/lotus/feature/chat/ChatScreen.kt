@@ -38,22 +38,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.FormatQuote
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -115,6 +102,7 @@ import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TabTopBar
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -139,9 +127,11 @@ fun ChatScreen(
     onOpenDay: (String) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
     onAboutMe: () -> Unit = {},
-    onOpenThread: (threadId: String?, agent: Agent) -> Unit = { _, _ -> },
     /** The composer's 「＋」: add a to-do, event, diary or sticker without asking. */
     onAdd: (() -> Unit)? = null,
+    /** Open 蓮寶's panel on arrival: its avatar was tapped on another tab. */
+    openPanel: Boolean = false,
+    onPanelOpened: () -> Unit = {},
     main: Boolean = false,
     startAtTop: Boolean = false,
     headerItems: Int = 0,
@@ -165,7 +155,12 @@ fun ChatScreen(
     var follow by remember { mutableStateOf(false) }
     var openCitation by remember { mutableStateOf<Citation?>(null) }
     var panel by rememberSaveable { mutableStateOf(false) }
-    var sidePanel by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openPanel) {
+        if (openPanel) {
+            panel = true
+            onPanelOpened()
+        }
+    }
     val categories by vm.categories.collectAsStateWithLifecycle()
     val upcoming by vm.upcoming.collectAsStateWithLifecycle()
     val streaming = messages.any { it.status == MessageStatus.Streaming }
@@ -199,15 +194,22 @@ fun ChatScreen(
             if (main) {
                 // The big 蓮寶 at the top of the page scrolls away; then a small one appears in the bar.
                 val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
-                MainTopBar(
-                    collapsed = collapsed,
-                    pending = pendingCalls,
-                    working = streaming,
+                TabTopBar(
                     mood = mood,
-                    // In the main chat the side chats live in a side panel, as in Muse.
-                    onSidePanel = { sidePanel = true },
-                    onSettings = onSettings,
-                    onAvatar = { panel = true },
+                    lotusShown = collapsed,
+                    overlay = true,
+                    pending = pendingCalls,
+                    status = when {
+                        pendingCalls > 0 -> stringResource(R.string.panel_status_pending, pendingCalls)
+                        streaming -> stringResource(R.string.chat_thinking_lotus)
+                        else -> null
+                    },
+                    onLotus = { panel = true },
+                    action = {
+                        FloatingCircle(onClick = onSettings) {
+                            Icon(LotusIcons.Settings, stringResource(R.string.settings_title), modifier = Modifier.size(22.dp))
+                        }
+                    },
                 )
             } else {
                 ChatTopBar(
@@ -286,7 +288,7 @@ fun ChatScreen(
                             contentColor = Lotus.colors.inkSoft,
                             // Centred above the input, as in Muse.
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-                        ) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.chat_to_latest)) }
+                        ) { Icon(LotusIcons.ChevronDown, stringResource(R.string.chat_to_latest)) }
                     }
                 }
             }
@@ -315,9 +317,6 @@ fun ChatScreen(
             )
         }
 
-        if (sidePanel) {
-            SidePanel(onDismiss = { sidePanel = false }, onOpen = onOpenThread, onSettings = onSettings)
-        }
         if (panel) {
             LotusPanel(
                 calls = calls,
@@ -340,61 +339,6 @@ fun ChatScreen(
 }
 
 /**
- * The 蓮寶 tab's bar: the side panel on the left, settings on the right. While the page's big
- * 蓮寶 is in view the middle stays empty; once it scrolls away a small one takes its place
- * (Muse's collapsing avatar), and opens the panel when tapped. What 蓮寶 is doing shows below.
- */
-@Composable
-private fun MainTopBar(
-    collapsed: Boolean,
-    pending: Int,
-    working: Boolean,
-    mood: LotusMood,
-    onSidePanel: () -> Unit,
-    onSettings: () -> Unit,
-    onAvatar: () -> Unit,
-) {
-    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        FloatingCircle(onClick = onSidePanel, Modifier.align(Alignment.TopStart)) {
-            Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.animation.AnimatedVisibility(collapsed, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
-                val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
-                LotusAvatar(
-                    mood = mood,
-                    disc = true,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAvatar)
-                        .semantics { contentDescription = panelLabel },
-                )
-            }
-            val status = when {
-                pending > 0 -> stringResource(R.string.panel_status_pending, pending)
-                working -> stringResource(R.string.chat_thinking_lotus)
-                else -> null
-            }
-            AnimatedContent(status, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "status") { s ->
-                if (s != null) {
-                    Text(
-                        s,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Lotus.colors.inkFaint,
-                        modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-            }
-        }
-        FloatingCircle(onClick = onSettings, Modifier.align(Alignment.TopEnd)) {
-            Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title), modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
-/**
  * Floating back and history buttons around the agent's avatar, with its name
  * below. A badge counts changes waiting for the user; tapping 蓮寶 opens the panel.
  */
@@ -413,7 +357,7 @@ private fun ChatTopBar(
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
         FloatingCircle(onClick = onBack, Modifier.align(Alignment.TopStart)) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), modifier = Modifier.size(22.dp))
+            Icon(LotusIcons.ArrowLeft, stringResource(R.string.back), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
@@ -458,7 +402,7 @@ private fun ChatTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(agent.label(), style = MaterialTheme.typography.labelLarge)
-                    if (canSwitch) Icon(Icons.Outlined.ExpandMore, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+                    if (canSwitch) Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     val agents by LocalAppContainer.current.agents.all.collectAsStateWithLifecycle()
@@ -513,7 +457,7 @@ private fun QuotaNotice(quota: Quota, onSettings: () -> Unit, onDismiss: () -> U
         )
         TextButton(onClick = onSettings) { Text(stringResource(R.string.quota_own_key), color = Lotus.colors.accent) }
         IconButton(onClick = onDismiss) {
-            Icon(Icons.Outlined.Close, stringResource(R.string.quota_dismiss), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+            Icon(LotusIcons.Close, stringResource(R.string.quota_dismiss), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -649,7 +593,7 @@ private fun AnswerMessage(
                         FilledTonalButton(onClick = onSettings) { Text(stringResource(R.string.chat_go_settings)) }
                     } else {
                         FilledTonalButton(onClick = onRetry) {
-                            Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                            Icon(LotusIcons.Refresh, null, Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
                             Text(stringResource(R.string.chat_retry))
                         }
@@ -663,7 +607,7 @@ private fun AnswerMessage(
             MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
-                }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
+                }) { Icon(LotusIcons.Copy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
                 Text(
                     stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
                     style = MaterialTheme.typography.bodySmall,
@@ -732,19 +676,19 @@ private fun Composer(
     val keyboard = LocalSoftwareKeyboardController.current
     // The field may still hold focus with the keyboard put away; bring the keyboard back too.
     LaunchedEffect(focusKey) { if (focusKey > 0) { focus.requestFocus(); keyboard?.show() } }
+    // A grey pill lying flat on the page, as in Muse.
     val shape = RoundedCornerShape(28.dp)
     Column(
         Modifier
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .navigationBarsPadding()
-            .shadow(6.dp, shape)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(start = if (onAdd != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         quote?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
-                Icon(Icons.Outlined.FormatQuote, null, tint = Lotus.colors.accent, modifier = Modifier.size(18.dp))
+                Icon(LotusIcons.Quote, null, tint = Lotus.colors.accent, modifier = Modifier.size(18.dp))
                 Text(
                     stringResource(R.string.chat_quote_about) + "：" + q.text.replace('\n', ' '),
                     style = MaterialTheme.typography.bodySmall,
@@ -755,7 +699,7 @@ private fun Composer(
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
                 IconButton(onClick = onClearQuote, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+                    Icon(LotusIcons.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -801,7 +745,7 @@ private fun Composer(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (streaming) Icons.Outlined.Stop else LotusIcons.ArrowUp,
+                        if (streaming) LotusIcons.StopFilled else LotusIcons.ArrowUp,
                         contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
                         tint = if (streaming || canSend) Lotus.colors.paper else Lotus.colors.inkFaint,
                     )
@@ -833,7 +777,7 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
             Text(stringResource(status), style = MaterialTheme.typography.bodySmall, color = if (c.exact) Lotus.colors.good else Lotus.colors.inkFaint)
             if (c.articleId != null) {
                 FilledTonalButton(onClick = { onOpen(c.articleId, c.paragraph) }) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                    Icon(LotusIcons.ExternalLink, null, Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.chat_open_source))
                 }

@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.components.LotusIcons
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -11,11 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Reply
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,10 +114,10 @@ fun MessageActions(
     ) {
         content()
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = at) {
-            Action(replyLabel, Icons.AutoMirrored.Outlined.Reply) { menu = false; reply() }
-            Action(copyLabel, Icons.Outlined.ContentCopy) { menu = false; copy() }
-            Action(selectLabel, Icons.Outlined.SelectAll) { menu = false; selecting = true }
-            Action(shareLabel, Icons.Outlined.Share) { menu = false; share() }
+            Action(replyLabel, LotusIcons.Reply) { menu = false; reply() }
+            Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
+            Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }
+            Action(shareLabel, LotusIcons.Share) { menu = false; share() }
         }
     }
     if (selecting) SelectSheet(plain(), onDismiss = { selecting = false })

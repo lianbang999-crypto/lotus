@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.settings
 
+import org.foyue.lotus.ui.components.LotusIcons
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings as SystemSettings
@@ -31,8 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -407,7 +406,7 @@ private fun SettingRow(title: String, value: String? = null, subtitle: String? =
         if (value != null) {
             Text(value, style = MaterialTheme.typography.bodyMedium, color = if (warn) Lotus.colors.fault else Lotus.colors.inkSoft, modifier = Modifier.padding(start = 12.dp))
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
+        Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

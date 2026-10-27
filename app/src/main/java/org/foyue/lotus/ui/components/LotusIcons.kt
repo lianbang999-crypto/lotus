@@ -1,6 +1,7 @@
 package org.foyue.lotus.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -9,81 +10,148 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * 蓮寶's own line icons: a 24 grid, round ends, one stroke weight. The selected
- * variant of a tab icon adds a faint fill to its main shape. Tint them like any
- * other icon.
+ * 蓮寶's one icon set: a 24 grid, a 2px line with round ends and joins. Most icons are
+ * Tabler Icons (MIT, tools/icons/tabler/LICENSE), written in by tools/icons/tabler.py;
+ * the lotus, the mala, the open 經冊 and a few others are drawn here to the same
+ * rules. A tab's selected icon is solid, as Muse's are: its shape filled, inner lines left
+ * as gaps in the fill. Tint them like any other icon.
  */
 object LotusIcons {
-    private const val STROKE = 1.75f
+    private const val STROKE = 2f
 
     private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
 
-    private fun icon(name: String, strokes: List<String>, fills: List<String> = emptyList(), width: Float = STROKE): ImageVector =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            fills.forEach { d -> addPath(addPathNodes(d), fill = SolidColor(Color.Black), fillAlpha = 0.18f) }
+    /** [fills] are solid; with [holes], a fill's inner subpaths are cut out of it (even-odd). [mirrored] flips in right-to-left layouts. */
+    private fun icon(
+        name: String,
+        strokes: List<String>,
+        fills: List<String> = emptyList(),
+        holes: Boolean = false,
+        mirrored: Boolean = false,
+    ): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirrored).apply {
+            fills.forEach { d ->
+                addPath(addPathNodes(d), fill = SolidColor(Color.Black), pathFillType = if (holes) PathFillType.EvenOdd else PathFillType.NonZero)
+            }
             strokes.forEach { d ->
                 addPath(
                     addPathNodes(d),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = width,
+                    strokeLineWidth = STROKE,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
             }
         }.build()
 
-    private const val PETAL = "M12 4.5c2.3 2.2 2.6 6.4 0 9.5c-2.6-3.1-2.3-7.3 0-9.5z"
-    private val lotusLines = listOf(
-        PETAL,
-        "M10.6 13.6C7.6 13.4 5 11.4 4.3 8.4c2.6-.1 5 1.1 6.3 3",
-        "M13.4 13.6c3-.2 5.6-2.2 6.3-5.2c-2.6-.1-5 1.1-6.3 3",
-        "M5 17.2c4.4 2.4 9.6 2.4 14 0",
-    )
-    val Lotus: ImageVector by lazy { icon("Lotus", lotusLines) }
-    val LotusSelected: ImageVector by lazy { icon("LotusSelected", lotusLines, fills = listOf(PETAL)) }
+    // ── Drawn for 蓮寶 ────────────────────────────────────────────────────────────
 
-    private const val PAGES = "M3.5 6.2c2.9-1 5.8-.8 8.5.9c2.7-1.7 5.6-1.9 8.5-.9v12c-2.9-1-5.8-.8-8.5.9c-2.7-1.7-5.6-1.9-8.5-.9z"
-    val Book: ImageVector by lazy { icon("Book", listOf(PAGES, "M12 7.1v12")) }
-    val BookSelected: ImageVector by lazy { icon("BookSelected", listOf(PAGES, "M12 7.1v12"), fills = listOf(PAGES)) }
+    /** The lotus in one line, the app's mark: three petals closing back on themselves at the root. */
+    const val LOTUS_LINE =
+        "M12 19c-4.2 0-7.6-3.1-8.2-8.2c3.1 .2 5.6 1.6 7 3.9c-1.2-3.5-.6-7.4 1.2-9.7" +
+            "c1.8 2.3 2.4 6.2 1.2 9.7c1.4-2.3 3.9-3.7 7-3.9c-.6 5.1-4 8.2-8.2 8.2z"
+    val Lotus: ImageVector by lazy { icon("Lotus", listOf(LOTUS_LINE)) }
+    val LotusSelected: ImageVector by lazy { icon("LotusSelected", listOf(LOTUS_LINE), fills = listOf(LOTUS_LINE)) }
 
-    private val beads = listOf(
-        12f to 4f, 15.8f to 5.2f, 18.2f to 8.5f, 18.2f to 12.5f, 15.8f to 15.8f,
-        8.2f to 15.8f, 5.8f to 12.5f, 5.8f to 8.5f, 8.2f to 5.2f,
-    ).map { (x, y) -> circle(x, y, 1.35f) } + circle(12f, 17.6f, 1.7f)
-    val Mala: ImageVector by lazy { icon("Mala", beads + "M12 19.3v2.4", width = 1.6f) }
-    val MalaSelected: ImageVector by lazy { icon("MalaSelected", beads + "M12 19.3v2.4", fills = beads, width = 1.6f) }
+    /** 念珠: nine beads in a round, the larger guru bead closing it below, and its tassel. */
+    val Mala: ImageVector by lazy {
+        val beads = listOf(
+            12f to 3f, 15.86f to 4.4f, 17.91f to 7.96f, 17.2f to 12f, 14.05f to 14.64f,
+            9.95f to 14.64f, 6.8f to 12f, 6.09f to 7.96f, 8.14f to 4.4f,
+        ).map { (x, y) -> circle(x, y, 1.7f) }
+        icon("Mala", listOf(circle(12f, 16.8f, 1.6f), "M12 18.4v2.6"), fills = beads)
+    }
 
-    private const val COVER = "M7.5 3.5h9a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18V6a2.5 2.5 0 0 1 2.5-2.5z"
-    private val notebook = listOf(COVER, "M8.5 3.5v17", "M13.5 3.5v6l1.75-1.3l1.75 1.3v-6")
-    val Notebook: ImageVector by lazy { icon("Notebook", notebook) }
-    val NotebookSelected: ImageVector by lazy { icon("NotebookSelected", notebook, fills = listOf(COVER)) }
-
-    /** A calendar page with room for a number (31, 7) drawn over it. */
-    val CalendarPage: ImageVector by lazy {
+    // 經冊: an open book of scripture, a line of text running down each page as Chinese is written.
+    private const val SUTRA_PAGES = "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0v13a9 9 0 0 0-9 0a9 9 0 0 0-9 0z"
+    val Book: ImageVector by lazy { icon("Book", listOf(SUTRA_PAGES, "M12 6v13", "M7.5 10v4", "M16.5 10v4")) }
+    val BookSelected: ImageVector by lazy {
         icon(
-            "CalendarPage",
-            listOf("M6.5 5.5h11a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-10a3 3 0 0 1 3-3z", "M3.5 9.5h17", "M8 3.5v3.5M16 3.5v3.5"),
-            width = 1.6f,
+            "BookSelected",
+            listOf(SUTRA_PAGES),
+            fills = listOf(SUTRA_PAGES + "M11.3 6h1.4v13h-1.4z" + "M6.8 9.3h1.4v5.4h-1.4z" + "M15.8 9.3h1.4v5.4h-1.4z"),
+            holes = true,
         )
     }
 
-    val Plus: ImageVector by lazy { icon("Plus", listOf("M12 5v14M5 12h14"), width = 2.2f) }
-
-    val Microphone: ImageVector by lazy {
-        icon("Microphone", listOf("M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4z", "M6.5 11.5a5.5 5.5 0 0 0 11 0", "M12 17v3"))
+    // 手帳 selected: Tabler's notebook made solid, the spine and its two lines cut out.
+    private const val NOTEBOOK_COVER = "M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-11a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z"
+    val NotebookSelected: ImageVector by lazy {
+        icon(
+            "NotebookSelected",
+            listOf(NOTEBOOK_COVER),
+            fills = listOf(NOTEBOOK_COVER + "M8.3 4h1.4v16h-1.4z" + "M13 7.3h2a.7 .7 0 0 1 0 1.4h-2a.7 .7 0 0 1 0-1.4z" + "M13 11.3h2a.7 .7 0 0 1 0 1.4h-2a.7 .7 0 0 1 0-1.4z"),
+            holes = true,
+        )
     }
 
-    val ArrowUp: ImageVector by lazy { icon("ArrowUp", listOf("M12 18.5V6", "M6.5 11.5L12 6l5.5 5.5"), width = 2.1f) }
-
-    /** Two short lines: opens the side panel (Muse's "="). */
-    val Menu: ImageVector by lazy { icon("Menu", listOf("M5.5 9.5h13", "M5.5 14.5h13"), width = 2f) }
-
-    /** A page and a pen: a new side chat. */
-    val Compose: ImageVector by lazy {
-        icon("Compose", listOf("M11 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4", "M16.8 4.6l2.6 2.6l-7.2 7.2l-3.3.7l.7-3.3z"))
+    /** A calendar page with room under its line for a number (31, 7) drawn over it. */
+    val CalendarPage: ImageVector by lazy {
+        icon("CalendarPage", listOf("M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2v-12z", "M16 3v4", "M8 3v4", "M4 9h16"))
     }
 
-    val History: ImageVector by lazy {
-        icon("History", listOf("M4.5 12a7.5 7.5 0 1 0 2.2-5.3", "M4.5 4.5v3.2h3.2", "M12 8.5V12l2.5 1.5"))
-    }
+    /** 功課: Muse's Goals mark made round, like the calendar's sign for a to-do. */
+    val Practice: ImageVector get() = CircleCheck
+    val PracticeSelected: ImageVector get() = CircleCheckFilled
+
+    /** 功過格: a ledger on a clipboard. */
+    val Reflection: ImageVector get() = ClipboardList
+
+    // ── Tabler Icons ─────────────────────────────────────────────────────────────
+
+    // BEGIN TABLER: generated by tools/icons/tabler.py, do not edit by hand.
+    val Close: ImageVector by lazy { icon("Close", listOf("M18 6l-12 12", "M6 6l12 12")) }
+    val Check: ImageVector by lazy { icon("Check", listOf("M5 12l5 5l10 -10")) }
+    val Search: ImageVector by lazy { icon("Search", listOf("M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6")) }
+    val Pencil: ImageVector by lazy { icon("Pencil", listOf("M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4")) }
+    val FilePencil: ImageVector by lazy { icon("FilePencil", listOf("M14 3v4a1 1 0 0 0 1 1h4", "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z", "M10 18l5 -5a1.414 1.414 0 0 0 -2 -2l-5 5v2h2z")) }
+    val ArrowLeft: ImageVector by lazy { icon("ArrowLeft", listOf("M5 12l14 0", "M5 12l6 6", "M5 12l6 -6"), mirrored = true) }
+    val ArrowUp: ImageVector by lazy { icon("ArrowUp", listOf("M12 5l0 14", "M18 11l-6 -6", "M6 11l6 -6")) }
+    val ChevronLeft: ImageVector by lazy { icon("ChevronLeft", listOf("M15 6l-6 6l6 6"), mirrored = true) }
+    val ChevronRight: ImageVector by lazy { icon("ChevronRight", listOf("M9 6l6 6l-6 6"), mirrored = true) }
+    val ChevronDown: ImageVector by lazy { icon("ChevronDown", listOf("M6 9l6 6l6 -6")) }
+    val Undo: ImageVector by lazy { icon("Undo", listOf("M9 14l-4 -4l4 -4", "M5 10h11a4 4 0 1 1 0 8h-1"), mirrored = true) }
+    val Reply: ImageVector by lazy { icon("Reply", listOf("M18 18v-6a3 3 0 0 0 -3 -3h-10l4 -4m0 8l-4 -4"), mirrored = true) }
+    val ExternalLink: ImageVector by lazy { icon("ExternalLink", listOf("M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6", "M11 13l9 -9", "M15 4h5v5"), mirrored = true) }
+    val Bell: ImageVector by lazy { icon("Bell", listOf("M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6", "M9 17v1a3 3 0 0 0 6 0v-1")) }
+    val Copy: ImageVector by lazy { icon("Copy", listOf("M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z", "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1")) }
+    val CircleCheck: ImageVector by lazy { icon("CircleCheck", listOf("M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9 12l2 2l4 -4")) }
+    val CircleCheckFilled: ImageVector by lazy { icon("CircleCheckFilled", emptyList(), fills = listOf("M17 3.34a10 10 0 1 1 -14.995 8.984l-.005 -.324l.005 -.324a10 10 0 0 1 14.995 -8.336zm-1.293 5.953a1 1 0 0 0 -1.32 -.083l-.094 .083l-3.293 3.292l-1.293 -1.292l-.094 -.083a1 1 0 0 0 -1.403 1.403l.083 .094l2 2l.094 .083a1 1 0 0 0 1.226 0l.094 -.083l4 -4l.083 -.094a1 1 0 0 0 -.083 -1.32z")) }
+    val Repeat: ImageVector by lazy { icon("Repeat", listOf("M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3", "M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3")) }
+    val Plus: ImageVector by lazy { icon("Plus", listOf("M12 5l0 14", "M5 12l14 0")) }
+    val Minus: ImageVector by lazy { icon("Minus", listOf("M5 12l14 0")) }
+    val Hash: ImageVector by lazy { icon("Hash", listOf("M5 9l14 0", "M5 15l14 0", "M11 4l-4 16", "M17 4l-4 16")) }
+    val Tag: ImageVector by lazy { icon("Tag", listOf("M7.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z")) }
+    val StopFilled: ImageVector by lazy { icon("StopFilled", emptyList(), fills = listOf("M17 4h-10a3 3 0 0 0 -3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3 -3v-10a3 3 0 0 0 -3 -3z")) }
+    val Share: ImageVector by lazy { icon("Share", listOf("M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M8.7 10.7l6.6 -3.4", "M8.7 13.3l6.6 3.4")) }
+    val Settings: ImageVector by lazy { icon("Settings", listOf("M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z", "M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0")) }
+    val Adjustments: ImageVector by lazy { icon("Adjustments", listOf("M14 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 6l8 0", "M16 6l4 0", "M8 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 12l2 0", "M10 12l10 0", "M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M4 18l11 0", "M19 18l1 0")) }
+    val Clock: ImageVector by lazy { icon("Clock", listOf("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 7v5l3 3")) }
+    val History: ImageVector by lazy { icon("History", listOf("M12 8l0 4l2 2", "M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5")) }
+    val DotsVertical: ImageVector by lazy { icon("DotsVertical", listOf("M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M12 19m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M12 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0")) }
+    val Menu: ImageVector by lazy { icon("Menu", listOf("M4 8l16 0", "M4 16l16 0")) }
+    val Calendar: ImageVector by lazy { icon("Calendar", listOf("M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z", "M16 3v4", "M8 3v4", "M4 11h16", "M11 15h1", "M12 15v3")) }
+    val CalendarMonth: ImageVector by lazy { icon("CalendarMonth", listOf("M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z", "M16 3v4", "M8 3v4", "M4 11h16", "M7 14h.013", "M10.01 14h.005", "M13.01 14h.005", "M16.015 14h.005", "M13.015 17h.005", "M7.01 17h.005", "M10.01 17h.005")) }
+    val CalendarEvent: ImageVector by lazy { icon("CalendarEvent", listOf("M4 5m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", "M16 3l0 4", "M8 3l0 4", "M4 11l16 0", "M8 15h2v2h-2z")) }
+    val CalendarDue: ImageVector by lazy { icon("CalendarDue", listOf("M4 5m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", "M16 3v4", "M8 3v4", "M4 11h16", "M12 16m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0")) }
+    val CalendarSearch: ImageVector by lazy { icon("CalendarSearch", listOf("M11.5 21h-5.5a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4.5", "M16 3v4", "M8 3v4", "M4 11h16", "M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M20.2 20.2l1.8 1.8")) }
+    val Typography: ImageVector by lazy { icon("Typography", listOf("M4 20l3 0", "M14 20l7 0", "M6.9 15l6.9 0", "M10.2 6.3l5.8 13.7", "M5 20l6 -16l2 0l7 16")) }
+    val SelectAll: ImageVector by lazy { icon("SelectAll", listOf("M8 8m0 1a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z", "M12 20v.01", "M16 20v.01", "M8 20v.01", "M4 20v.01", "M4 16v.01", "M4 12v.01", "M4 8v.01", "M4 4v.01", "M8 4v.01", "M12 4v.01", "M16 4v.01", "M20 4v.01", "M20 8v.01", "M20 12v.01", "M20 16v.01", "M20 20v.01")) }
+    val Refresh: ImageVector by lazy { icon("Refresh", listOf("M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4", "M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4")) }
+    val User: ImageVector by lazy { icon("User", listOf("M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2")) }
+    val Info: ImageVector by lazy { icon("Info", listOf("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1")) }
+    val Alert: ImageVector by lazy { icon("Alert", listOf("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 8v4", "M12 16h.01")) }
+    val Ban: ImageVector by lazy { icon("Ban", listOf("M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M5.7 5.7l12.6 12.6")) }
+    val Messages: ImageVector by lazy { icon("Messages", listOf("M21 14l-3 -3h-7a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1h9a1 1 0 0 1 1 1v10", "M14 15v2a1 1 0 0 1 -1 1h-7l-3 3v-10a1 1 0 0 1 1 -1h2")) }
+    val MessageCircle: ImageVector by lazy { icon("MessageCircle", listOf("M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1")) }
+    val Compose: ImageVector by lazy { icon("Compose", listOf("M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1", "M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415z", "M16 5l3 3")) }
+    val Quote: ImageVector by lazy { icon("Quote", listOf("M10 11h-4a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v6c0 2.667 -1.333 4.333 -4 5", "M19 11h-4a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v6c0 2.667 -1.333 4.333 -4 5")) }
+    val Download: ImageVector by lazy { icon("Download", listOf("M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2", "M7 11l5 5l5 -5", "M12 4l0 12")) }
+    val ClipboardList: ImageVector by lazy { icon("ClipboardList", listOf("M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2", "M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z", "M9 12l.01 0", "M13 12l2 0", "M9 16l.01 0", "M13 16l2 0")) }
+    val Notes: ImageVector by lazy { icon("Notes", listOf("M5 3m0 2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z", "M9 7l6 0", "M9 11l6 0", "M9 15l4 0"), mirrored = true) }
+    val Notebook: ImageVector by lazy { icon("Notebook", listOf("M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-11a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1m3 0v18", "M13 8l2 0", "M13 12l2 0")) }
+    val MoodSmile: ImageVector by lazy { icon("MoodSmile", listOf("M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9 10l.01 0", "M15 10l.01 0", "M9.5 15a3.5 3.5 0 0 0 5 0")) }
+    val Trash: ImageVector by lazy { icon("Trash", listOf("M4 7l16 0", "M10 11l0 6", "M14 11l0 6", "M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12", "M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3")) }
+    val Microphone: ImageVector by lazy { icon("Microphone", listOf("M9 2m0 3a3 3 0 0 1 3 -3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3z", "M5 10a7 7 0 0 0 14 0", "M8 21l8 0", "M12 17l0 4")) }
+    // END TABLER
 }

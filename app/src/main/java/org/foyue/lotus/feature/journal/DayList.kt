@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.theme.outline
+import org.foyue.lotus.ui.theme.onShade
 import org.foyue.lotus.ui.components.StickerArt
 import org.foyue.lotus.data.Sticker
 import org.foyue.lotus.assistant.Preview
@@ -26,14 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Create
-import androidx.compose.material.icons.outlined.FactCheck
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.foyue.lotus.R
@@ -81,7 +76,9 @@ fun categoryColor(record: Record, categories: Map<String, Category>): Color =
 /**
  * Everything on one day as a flat list: schedule, recitation, reading, reflection,
  * chats and the diary. Shared by the month's day drawer and the day page.
- * Empty kinds are left out, except the schedule and the diary, which invite a first entry.
+ * As in Lifebear, a day shows what it holds: empty kinds are left out, except the
+ * schedule (a quiet line saying there is none) and the diary, which invites a first
+ * entry. Only today asks for its reflection; another day shows one if it was written.
  */
 fun LazyListScope.dayEntries(
     day: LocalDate,
@@ -97,7 +94,18 @@ fun LazyListScope.dayEntries(
 ) {
     val date = day.toString()
     if (d.occurrences.isEmpty()) {
-        item(key = "no-items") { Faint(stringResource(R.string.journal_no_items), Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) }
+        item(key = "no-items") {
+            Column {
+                Text(
+                    stringResource(R.string.journal_no_items),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Lotus.colors.inkFaint,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                )
+                Hairline()
+            }
+        }
     }
     d.occurrences.forEach { o ->
         item(key = "o-" + o.item.id) {
@@ -105,7 +113,7 @@ fun LazyListScope.dayEntries(
         }
     }
 
-    if (d.stickers.isNotEmpty() || onAddSticker != null) {
+    if (d.stickers.isNotEmpty()) {
         item(key = "stickers") {
             StickerRow(d.stickers, onAddSticker, onRemoveSticker) { art ->
                 onOpen(Route.JournalItem(null, date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = art, date = date)))
@@ -114,15 +122,14 @@ fun LazyListScope.dayEntries(
     }
 
     val total = d.sessions.sumOf { it.count }
-    if (total > 0 || isToday) {
+    if (total > 0) {
         item(key = "nianfo") {
             val number = NumberFormat.getIntegerInstance()
             DayRow(
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
-                title = if (total > 0) stringResource(R.string.journal_recited_total, number.format(total)) else stringResource(R.string.journal_no_recitation),
+                title = stringResource(R.string.journal_recited_total, number.format(total)),
                 subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
-                strong = total > 0,
                 onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
             )
         }
@@ -146,22 +153,24 @@ fun LazyListScope.dayEntries(
         }
     }
 
-    item(key = "reflection") {
-        val words = d.reflection?.body?.takeIf { it.isNotBlank() }
-        DayRow(
-            label = stringResource(R.string.journal_section_reflection),
-            icon = Icons.Outlined.FactCheck,
-            title = words ?: stringResource(if (d.reflected) R.string.journal_reflected else R.string.journal_reflection_start),
-            subtitle = if (d.reflected) null else stringResource(R.string.journal_reflection_hint),
-            strong = d.reflected,
-        ) { onOpen(Route.Reflection(date)) }
+    if (d.reflected || isToday) {
+        item(key = "reflection") {
+            val words = d.reflection?.body?.takeIf { it.isNotBlank() }
+            DayRow(
+                label = stringResource(R.string.journal_section_reflection),
+                icon = LotusIcons.Reflection,
+                title = words ?: stringResource(if (d.reflected) R.string.journal_reflected else R.string.journal_reflection_start),
+                subtitle = if (d.reflected) null else stringResource(R.string.journal_reflection_hint),
+                strong = d.reflected,
+            ) { onOpen(Route.Reflection(date)) }
+        }
     }
 
     d.chats.forEach { t ->
         item(key = "chat-" + t.id) {
             val agent = Agent(t.agent)
             val at = Instant.ofEpochMilli(t.createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
-            DayRow(stringResource(R.string.journal_section_chats), Icons.Outlined.ChatBubbleOutline, t.title, agent.label() + " · " + clock(at.hour * 60 + at.minute)) {
+            DayRow(stringResource(R.string.journal_section_chats), LotusIcons.MessageCircle, t.title, agent.label() + " · " + clock(at.hour * 60 + at.minute)) {
                 onOpen(Route.Chat(t.id, agent, tab = tab))
             }
         }
@@ -205,7 +214,7 @@ fun LazyListScope.dayEntries(
                 style = MaterialTheme.typography.bodyLarge,
                 color = Lotus.colors.inkFaint,
             )
-            Icon(Icons.Outlined.Create, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+            Icon(LotusIcons.Pencil, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -233,7 +242,7 @@ fun ItemRow(o: Occurrence, color: Color, onDone: (Occurrence, Boolean) -> Unit, 
                 TickCircle(o.done, color, onToggle = { onDone(o, it) })
             } else {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
                 }
             }
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -250,10 +259,10 @@ fun ItemRow(o: Occurrence, color: Color, onDone: (Occurrence, Boolean) -> Unit, 
                 }
             }
             if (o.item.repeat != Repeat.None) {
-                Icon(Icons.Outlined.Repeat, stringResource(R.string.item_repeat), tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                Icon(LotusIcons.Repeat, stringResource(R.string.item_repeat), tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp).size(16.dp))
             }
             if (o.item.remindBefore != null && o.item.time != null) {
-                Icon(Icons.Outlined.NotificationsNone, stringResource(R.string.item_remind), tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                Icon(LotusIcons.Bell, stringResource(R.string.item_remind), tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp).size(16.dp))
             }
         }
         Hairline(Modifier.padding(start = 16.dp))
@@ -276,10 +285,10 @@ fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(if (done) color else Color.Transparent)
-                .border(1.8.dp, color, CircleShape),
+                .border(1.8.dp, outline(color), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
+            if (done) Icon(LotusIcons.Check, null, tint = onShade(color), modifier = Modifier.size(15.dp))
         }
     }
 }
@@ -321,7 +330,7 @@ private fun DayRow(
                 }
             }
             if (onClick != null) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+                Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
             }
         }
         Hairline(Modifier.padding(start = 16.dp))

@@ -1,5 +1,9 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.foyue.lotus.ui.theme.outline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,8 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -123,10 +125,12 @@ fun CategoriesScreen(onBack: () -> Unit) {
         )
     }
     if (adding) {
-        val used = categories.map { it.color }.toSet()
+        // Lifebear starts a new colour on its red, the ninth; we take the first from there not yet used.
+        val used = categories.map { CategoryColor.of(it.color) }.toSet()
+        val fresh = CategoryColor.palette.drop(8)
         CategoryDialog(
             initialName = "",
-            initialColor = (CategoryColor.entries.firstOrNull { it.key !in used } ?: CategoryColor.Teal).key,
+            initialColor = (fresh.firstOrNull { it !in used } ?: fresh.first()).key,
             onSave = { name, color -> vm.add(name, color); adding = false },
             onDelete = null,
             onDismiss = { adding = false },
@@ -145,7 +149,7 @@ private fun CategoryRow(name: String, color: Color, onClick: (() -> Unit)?) {
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(14.dp).clip(CircleShape).background(color))
+            Box(Modifier.size(14.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
             Spacer(Modifier.width(16.dp))
             Text(name, style = MaterialTheme.typography.bodyLarge, color = if (onClick != null) Lotus.colors.ink else Lotus.colors.inkSoft)
         }
@@ -168,7 +172,8 @@ private fun CategoryDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (onDelete == null) R.string.category_add else R.string.category_edit)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Eight rows of colours under the name; with a large font the whole may need to scroll.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(12) },
@@ -197,28 +202,30 @@ private fun CategoryDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Lifebear's 48 colours, six to a row; the chosen one carries a tick. A colour saved before the palette shows as its stand-in. */
 @Composable
 private fun ColorGrid(selected: String, onPick: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        CategoryColor.entries.forEach { c ->
-            val label = stringResource(R.string.category_color, c.ordinal + 1)
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .selectable(selected = c.key == selected, role = Role.RadioButton) { onPick(c.key) }
-                    .semantics { contentDescription = label },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(c.color)
-                        .then(if (c.key == selected) Modifier.border(3.dp, Lotus.colors.paper, CircleShape) else Modifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (c.key == selected) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+    val chosen = CategoryColor.of(selected)
+    Column(Modifier.selectableGroup()) {
+        CategoryColor.palette.chunked(CategoryColor.COLUMNS).forEachIndexed { row, colors ->
+            Row(Modifier.fillMaxWidth()) {
+                colors.forEachIndexed { col, c ->
+                    val label = stringResource(R.string.category_color, row * CategoryColor.COLUMNS + col + 1)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .selectable(selected = c == chosen, role = Role.RadioButton) { onPick(c.key) }
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).background(c.color).border(1.dp, outline(c.color), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (c == chosen) Icon(LotusIcons.Check, null, tint = c.onColor, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
         }
@@ -247,7 +254,7 @@ private fun CategoryChip(name: String, color: Color, selected: Boolean, onClick:
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
         Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
     }
 }

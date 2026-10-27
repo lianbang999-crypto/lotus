@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -102,10 +99,10 @@ fun OccurrenceLine(o: Occurrence, onDone: (Occurrence, Boolean) -> Unit, onClick
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(end = 8.dp)) {
             if (o.item.repeat != Repeat.None) {
-                Icon(Icons.Outlined.Repeat, stringResource(R.string.item_repeat), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+                Icon(LotusIcons.Repeat, stringResource(R.string.item_repeat), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
             }
             if (o.item.remindBefore != null && o.item.time != null) {
-                Icon(Icons.Outlined.NotificationsNone, stringResource(R.string.item_remind), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+                Icon(LotusIcons.Bell, stringResource(R.string.item_remind), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -166,7 +163,7 @@ fun TagField(tags: List<String>, suggestions: List<String>, onChange: (List<Stri
                         selected = true,
                         onClick = { onChange(tags - t) },
                         label = { Text("#$t") },
-                        trailingIcon = { Icon(Icons.Outlined.Close, stringResource(R.string.tag_remove, t), Modifier.size(18.dp)) },
+                        trailingIcon = { Icon(LotusIcons.Close, stringResource(R.string.tag_remove, t), Modifier.size(18.dp)) },
                     )
                 }
             }

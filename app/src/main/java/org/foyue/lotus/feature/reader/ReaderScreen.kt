@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.reader
 
+import org.foyue.lotus.ui.components.LotusIcons
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
@@ -30,16 +31,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -140,7 +131,7 @@ fun ReaderScreen(
                 ModeSwitch(settings.mode, vm::setMode)
             }
             IconButton(onClick = { showSettings = true }) {
-                Icon(Icons.Outlined.TextFields, contentDescription = stringResource(R.string.reader_settings))
+                Icon(LotusIcons.Typography, contentDescription = stringResource(R.string.reader_settings))
             }
         }
         when (val s = state) {
@@ -482,7 +473,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.Outlined.EditNote, null, tint = Lotus.colors.gold, modifier = Modifier.padding(0.dp))
+                Icon(LotusIcons.FilePencil, null, tint = Lotus.colors.gold, modifier = Modifier.padding(0.dp))
                 Text(stringResource(R.string.reader_notes_count, noteCount), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.gold)
             }
         }
@@ -619,14 +610,14 @@ private fun ParagraphSheet(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 if (asker != null) {
-                    SheetAction(Icons.Outlined.Forum, stringResource(R.string.reader_ask), primary = true, onClick = onAsk)
+                    SheetAction(LotusIcons.Messages, stringResource(R.string.reader_ask), primary = true, onClick = onAsk)
                 }
-                SheetAction(Icons.Outlined.EditNote, stringResource(R.string.reader_write_note)) { onWrite(null) }
-                SheetAction(Icons.Outlined.ContentCopy, stringResource(R.string.copy)) { copy(p.orig) }
+                SheetAction(LotusIcons.FilePencil, stringResource(R.string.reader_write_note)) { onWrite(null) }
+                SheetAction(LotusIcons.Copy, stringResource(R.string.copy)) { copy(p.orig) }
                 if (p.trans != null) {
-                    SheetAction(Icons.Outlined.ContentCopy, stringResource(R.string.reader_copy_translation)) { copy(p.trans) }
+                    SheetAction(LotusIcons.Copy, stringResource(R.string.reader_copy_translation)) { copy(p.trans) }
                 }
-                SheetAction(Icons.Outlined.Share, stringResource(R.string.share)) {
+                SheetAction(LotusIcons.Share, stringResource(R.string.share)) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, "${script(p.orig)}\n$citation")
                     context.startActivity(Intent.createChooser(send, null))
@@ -646,11 +637,11 @@ private fun ParagraphSheet(
             notes.forEach { n ->
                 ListItem(
                     headlineContent = { Text(n.body, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                    leadingContent = { Icon(Icons.Outlined.EditNote, null, tint = Lotus.colors.gold) },
+                    leadingContent = { Icon(LotusIcons.FilePencil, null, tint = Lotus.colors.gold) },
                     trailingContent = {
                         Row {
-                            IconButton(onClick = { onWrite(n) }) { Icon(Icons.Outlined.Edit, stringResource(R.string.reader_note_edit)) }
-                            IconButton(onClick = { onRemove(n) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete)) }
+                            IconButton(onClick = { onWrite(n) }) { Icon(LotusIcons.Pencil, stringResource(R.string.reader_note_edit)) }
+                            IconButton(onClick = { onRemove(n) }) { Icon(LotusIcons.Trash, stringResource(R.string.delete)) }
                         }
                     },
                     colors = itemColors,
@@ -700,12 +691,12 @@ private fun ReaderSettingsSheet(
                 FilledTonalIconButton(
                     onClick = { onFontSize(settings.fontSize - 1) },
                     enabled = settings.fontSize > ReaderSettings.MIN_FONT,
-                ) { Icon(Icons.Outlined.Remove, stringResource(R.string.reader_smaller)) }
+                ) { Icon(LotusIcons.Minus, stringResource(R.string.reader_smaller)) }
                 Text("${settings.fontSize}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = TextAlign.Center)
                 FilledTonalIconButton(
                     onClick = { onFontSize(settings.fontSize + 1) },
                     enabled = settings.fontSize < ReaderSettings.MAX_FONT,
-                ) { Icon(Icons.Outlined.Add, stringResource(R.string.reader_larger)) }
+                ) { Icon(LotusIcons.Plus, stringResource(R.string.reader_larger)) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.reader_script))

@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -176,7 +175,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
             )
             Hairline()
             EditorRow(
-                Icons.Outlined.Tag,
+                LotusIcons.Hash,
                 if (vm.tags.isEmpty()) stringResource(R.string.item_tags_add) else vm.tags.joinToString("  ") { "#$it" },
                 set = vm.tags.isNotEmpty(),
             ) { tagsOpen = true }

@@ -8,6 +8,7 @@
     <string name="tab_home">蓮寶</string>
     <string name="tab_read">經藏</string>
     <string name="tab_nianfo">念佛</string>
+    <string name="tab_practice">功課</string>
     <string name="tab_journal">手帳</string>
 
     <!-- Common -->
@@ -58,6 +59,22 @@
     <string name="home_daily_open">讀全文</string>
     <string name="home_today">今日功課</string>
     <string name="home_practice_add">＋ 訂一項定課</string>
+    <!-- The 功課 tab, after Muse's Goals. Where today stands, never a tally of days. -->
+    <string name="practice_tracking">追蹤</string>
+    <string name="practice_routines">定課</string>
+    <string name="practice_add">新增定課</string>
+    <string name="practice_nianfo">今天念了 %1$s 聲</string>
+    <string name="practice_nianfo_goal">今天念了 %1$s 聲，目標 %2$s 聲</string>
+    <string name="practice_reflection_marked">今天已反省，看了十善中的 %1$d 條</string>
+    <string name="practice_reflection_written">今天已反省</string>
+    <string name="practice_every_day">每天</string>
+    <string name="practice_every_day_at">每天 %1$s</string>
+    <string name="practice_empty">還沒有定課。訂一項每天要做的功課，例如早晚課、拜佛、讀一段經；做了就在圈上點一下。</string>
+    <string name="practice_more">「%1$s」的更多動作</string>
+    <string name="practice_edit">編輯</string>
+    <string name="practice_stop">停止這項定課</string>
+    <string name="practice_stop_title">停止「%1$s」？</string>
+    <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
     <string name="home_practice_done">今天已做</string>
     <string name="home_practice_open">今天未做</string>
     <string name="home_nianfo_today">今日念佛</string>
@@ -82,7 +99,7 @@
     <string name="shelf_download_failed">《%1$s》沒有下載成功，請稍後再試</string>
     <string name="shelf_remove">從手機移除這本書</string>
     <string name="shelf_offline">現在連不上網絡，只顯示手機裡的書；連上後可以下載更多。</string>
-    <string name="shelf_title">閱讀</string>
+    <string name="shelf_title">經藏</string>
     <string name="shelf_search_hint">搜尋篇名或原文</string>
     <string name="shelf_continue">繼續閱讀</string>
     <string name="shelf_articles">%1$d 篇</string>
@@ -188,7 +205,6 @@
     <string name="journal_section_items">日程與待辦</string>
     <string name="journal_no_items">這天沒有安排</string>
     <string name="journal_section_nianfo">念佛</string>
-    <string name="journal_no_recitation">這天沒有念佛記錄</string>
     <string name="journal_go_nianfo">去念佛</string>
     <string name="journal_session_line">%1$s　%2$s　%3$s 聲</string>
     <string name="journal_section_diary">日記</string>
@@ -283,6 +299,7 @@
     <string name="panel_side_open">打開側欄：主對話與旁聊</string>
     <string name="panel_side_title">蓮寶</string>
     <string name="panel_side_main">主對話</string>
+    <string name="panel_side_tabs">分頁</string>
     <string name="panel_side_empty">還沒有旁聊。讀書時按「問這一段」，或按右下角開一個。</string>
     <string name="panel_side_none_found">沒有標題含這幾個字的旁聊。</string>
     <string name="panel_side_new">新旁聊</string>

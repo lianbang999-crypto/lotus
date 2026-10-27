@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.reader
 
+import org.foyue.lotus.ui.components.LotusIcons
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -23,9 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,6 +57,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.foyue.lotus.ui.components.PageTitle
+import org.foyue.lotus.ui.components.TabTopBar
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
@@ -196,6 +196,15 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
         }
     }
 
+    // The bar stays put; the shelf scrolls under it.
+    Column(Modifier.fillMaxSize()) {
+        TabTopBar()
+        Box(Modifier.weight(1f).fillMaxWidth()) { ShelfBody(shelf, recent, offline, onOpen, vm) }
+    }
+}
+
+@Composable
+private fun ShelfBody(shelf: Result<List<ShelfCollection>>?, recent: List<RecentArticle>, offline: Boolean, onOpen: (Route) -> Unit, vm: ShelfViewModel) {
     when (val s = shelf) {
         null -> Loading()
         else -> s.fold(
@@ -223,16 +232,10 @@ private fun ShelfContent(
     val script = LocalScript.current
     val expanded = rememberSaveable { mutableStateOf(setOf<String>()) }
     LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item {
-            Text(
-                stringResource(R.string.shelf_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp),
-            )
-        }
+        item { PageTitle(stringResource(R.string.shelf_title)) }
         item { SearchPill(onClick = { onOpen(Route.Search) }) }
 
         if (recent.isNotEmpty()) {
@@ -301,7 +304,7 @@ private fun SearchPill(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.Search, contentDescription = null, tint = Lotus.colors.inkFaint)
+        Icon(LotusIcons.Search, contentDescription = null, tint = Lotus.colors.inkFaint)
         Text(stringResource(R.string.shelf_search_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge)
     }
 }
@@ -380,7 +383,7 @@ private fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBook
             when (state) {
                 is BookState.Available -> IconButton(onClick = { onDownload(state.book) }) {
                     Icon(
-                        Icons.Outlined.FileDownload,
+                        LotusIcons.Download,
                         contentDescription = stringResource(if (state.update) R.string.shelf_update_cd else R.string.shelf_download_cd, title),
                         tint = Lotus.colors.inkSoft,
                     )

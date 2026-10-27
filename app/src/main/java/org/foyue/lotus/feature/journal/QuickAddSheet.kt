@@ -19,10 +19,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,7 +103,7 @@ fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onStickers: () -> 
     ) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, stringResource(R.string.quick_close)) }
+                IconButton(onClick = onDismiss) { Icon(LotusIcons.Close, stringResource(R.string.quick_close)) }
                 val kindsLabel = stringResource(R.string.quick_kinds)
                 Row(Modifier.selectableGroup().semantics { contentDescription = kindsLabel }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     KindTab(stringResource(R.string.item_kind_todo), kind == RecordType.Todo) { kind = RecordType.Todo }
@@ -172,9 +168,9 @@ fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onStickers: () -> 
                 }
             }
             Hairline()
-            SheetRow(Icons.Outlined.CalendarToday, dayTitle(date)) { pickDate = true }
+            SheetRow(LotusIcons.Calendar, dayTitle(date)) { pickDate = true }
             if (!diary) {
-                SheetRow(Icons.Outlined.Schedule, time?.let(::clock) ?: stringResource(R.string.item_no_time), faint = time == null) { pickTime = true }
+                SheetRow(LotusIcons.Clock, time?.let(::clock) ?: stringResource(R.string.item_no_time), faint = time == null) { pickTime = true }
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.Top) {
                     Icon(LotusIcons.Notebook, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 10.dp).size(20.dp))
                     Spacer(Modifier.width(16.dp))
