@@ -144,7 +144,7 @@ import org.foyue.lotus.ui.theme.Lotus
 
 enum class CalendarMode { Month, Week }
 
-private val TRAY_HEIGHT = 264.dp
+private val TRAY_HEIGHT = 248.dp
 
 /** Where tapped stickers go in a cell, in turn, so a second one does not cover the first. */
 private val SPOTS = listOf(0.74f to 0.3f, 0.3f to 0.72f, 0.74f to 0.72f, 0.3f to 0.34f)
@@ -273,8 +273,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
-    // The lifted sticker floats this far above the finger, and lands where it is drawn.
-    val lift = with(density) { 64.dp.toPx() }
+    // The lifted sticker floats this far above the finger (as in Lifebear), and lands where it is drawn.
+    val lift = with(density) { 56.dp.toPx() }
 
     LaunchedEffect(openStickers) {
         if (openStickers) {
@@ -750,7 +750,7 @@ private fun DayCell(
                 PlacedSticker(
                     st,
                     art,
-                    size = if (dots) 16.dp else 26.dp,
+                    size = if (dots) 16.dp else 24.dp,
                     moves = stickers,
                     modifier = Modifier.align(BiasAlignment(st.x * 2 - 1, st.y * 2 - 1)),
                 )

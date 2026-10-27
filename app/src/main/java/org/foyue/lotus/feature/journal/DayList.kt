@@ -344,7 +344,7 @@ private fun StickerRow(stickers: List<Sticker>, onAdd: (() -> Unit)?, onRemove: 
                         Image(
                             painterResource(art.image),
                             contentDescription = label,
-                            modifier = Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.padding(4.dp),
+                            modifier = Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.padding(8.dp),
                         )
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.sticker_note)) }, onClick = { menu = false; onNote(label) })

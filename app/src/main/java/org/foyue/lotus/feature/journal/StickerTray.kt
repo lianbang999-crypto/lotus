@@ -109,7 +109,7 @@ fun StickerTray(
         }
         LazyHorizontalGrid(
             rows = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().height(152.dp),
+            modifier = Modifier.fillMaxWidth().height(136.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -135,7 +135,7 @@ private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (Stic
     val drop by rememberUpdatedState(onDrop)
     Box(
         Modifier
-            .size(72.dp)
+            .size(64.dp)
             .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
             .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button) { onTap(art) }
@@ -151,7 +151,7 @@ private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (Stic
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(art.image), null, Modifier.size(60.dp))
+        Image(painterResource(art.image), null, Modifier.size(48.dp))
     }
 }
 
@@ -177,14 +177,14 @@ private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit) {
  */
 @Composable
 fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean) {
-    val half = with(LocalDensity.current) { 32.dp.toPx() }
+    val half = with(LocalDensity.current) { 28.dp.toPx() }
     Box(
         Modifier
             .offset { IntOffset((center.x - half).roundToInt(), (center.y - half).roundToInt()) }
-            .size(64.dp)
+            .size(56.dp)
             .border(1.5.dp, if (valid) Lotus.colors.accent else Lotus.colors.inkFaint, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(art.image), null, Modifier.size(56.dp))
+        Image(painterResource(art.image), null, Modifier.size(48.dp))
     }
 }
