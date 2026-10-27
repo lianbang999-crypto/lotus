@@ -54,4 +54,9 @@ class BriefingTest {
         val late = ZonedDateTime.of(2026, 10, 27, 7, 0, 0, 0, zone)
         assertEquals(ZonedDateTime.of(2026, 10, 28, 7, 0, 0, 0, zone), nextBriefing(late, 7 * 60))
     }
+
+    @Test
+    fun aHolyDayIsWorthANoteEvenWithNothingElse() {
+        assertEquals(DayNote(emptyList(), 0, emptyList(), holyDay = "觀世音菩薩出家日"), dayNote(emptyList(), "觀世音菩薩出家日"))
+    }
 }

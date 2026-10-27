@@ -33,6 +33,12 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import java.time.LocalDate
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.core.FastDays
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
+import org.foyue.lotus.ui.theme.Lotus
 
 class DayViewModel(private val c: AppContainer, val day: LocalDate) : ViewModel() {
     val detail: StateFlow<DayDetail?> = c.agenda.day(day).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -57,6 +63,9 @@ fun DayScreen(
     val vm = lotusViewModel(key = "day-$date") { DayViewModel(it, day) }
     val detail by vm.detail.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val settings = LocalAppContainer.current.settings
+    val lunar by settings.calendarLunar.collectAsStateWithLifecycle(initialValue = true)
+    val fast by settings.fastDays.collectAsStateWithLifecycle(initialValue = FastDays.None)
 
     Column(Modifier.fillMaxSize()) {
         TopBar(dayTitle(day), onBack = onBack) {
@@ -68,6 +77,11 @@ fun DayScreen(
             }
             IconButton(onClick = { onGoToDay(day.plusDays(1)) }) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.journal_next_day))
+            }
+        }
+        if (lunar) {
+            lunarLine(day, fast)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, modifier = Modifier.padding(start = 20.dp, end = 16.dp, bottom = 8.dp))
             }
         }
         Hairline()

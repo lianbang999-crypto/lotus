@@ -68,6 +68,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder. `Briefing` is 每日一覽:
   an opt-in note at the user's time of what today holds, made on the phone (no model), silent on empty days.
+- `core/Lunar` the lunar calendar 1900–2100 from the Hong Kong Observatory's month table (not ICU, which differs
+  in 13 years; `LunarTableTest` checks the rest day by day); `core/HolyDays` the buddhas' and bodhisattvas' days and
+  the six/ten fast days. Repeats include `LunarMonthly`/`LunarYearly`; 蓮寶 looks lunar days up with `lunar_calendar`.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
   quotes sent to the AI, saved note excerpts and searches keep the source text.

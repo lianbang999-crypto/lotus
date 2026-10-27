@@ -288,7 +288,7 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                     TextButton(onClick = { vm.pickTime(null) }) { Text(stringResource(R.string.item_clear_time), color = Lotus.colors.inkSoft) }
                 }) else null,
             ) { sheet = EditorSheet.Time }
-            EditorRow(Icons.Outlined.Repeat, stringResource(vm.repeat.label()), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
+            EditorRow(Icons.Outlined.Repeat, repeatText(vm.repeat, vm.date), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
             EditorRow(
                 Icons.Outlined.NotificationsNone,
                 when {
@@ -350,7 +350,7 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
         EditorSheet.Time -> TimeDialog(vm.time ?: (8 * 60), onPick = { vm.pickTime(it); sheet = null }, onDismiss = { sheet = null })
         EditorSheet.Repeat -> OptionSheet(
             stringResource(R.string.item_repeat),
-            Repeat.entries.map { it to stringResource(it.label()) },
+            Repeat.entries.map { it to repeatText(it, vm.date) },
             vm.repeat,
             onPick = { vm.repeat = it; sheet = null },
             onDismiss = { sheet = null },
@@ -502,13 +502,6 @@ internal fun Field(label: String, content: @Composable () -> Unit) {
     }
 }
 
-private fun Repeat.label(): Int = when (this) {
-    Repeat.None -> R.string.repeat_none
-    Repeat.Daily -> R.string.repeat_daily
-    Repeat.Weekly -> R.string.repeat_weekly
-    Repeat.Monthly -> R.string.repeat_monthly
-    Repeat.Yearly -> R.string.repeat_yearly
-}
 
 @Composable
 private fun remindLabel(minutes: Int): String = when {

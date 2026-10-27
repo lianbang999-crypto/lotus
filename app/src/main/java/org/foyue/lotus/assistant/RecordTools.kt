@@ -32,6 +32,9 @@ import org.foyue.lotus.feature.journal.DeleteScope
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
+import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.core.HolyDays
+import org.foyue.lotus.core.Lunar
 
 /**
  * 蓮寶's tools over the journal, the recitation record and the scripture agents.
@@ -65,6 +68,17 @@ class RecordTools(
             AGENDA,
             "列出一段日期內每天的待辦和日程（重複項目會展開到每一天），含是否已完成。回答「今天/這週有什麼安排」時用。",
             schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 62 天")),
+        ),
+        ToolSpec(
+            LUNAR,
+            "查看日期的農曆、佛菩薩聖誕與紀念日、齋日（六齋日、十齋日）。要知道某天是農曆幾月幾日，或找初一、十五、某位佛菩薩聖誕是國曆哪一天時用；不要自己推算農曆。",
+            schema(
+                listOf("from", "to"),
+                "from" to string("起始日期 YYYY-MM-DD"),
+                "to" to string("結束日期 YYYY-MM-DD；不加篩選最多 62 天，加了篩選最多 400 天"),
+                "lunar_day" to integer("只列農曆的這一天，1–30，例如 1 是初一、15 是十五"),
+                "holy_only" to boolean("只列佛菩薩聖誕與紀念日"),
+            ),
         ),
         ToolSpec(
             STATS,
@@ -178,6 +192,7 @@ class RecordTools(
             AGENDA -> agendaOf(a)
             STATS -> stats(a)
             ASK -> ask(a)
+            LUNAR -> lunarDays(a)
             CHOICES -> {
                 val c = Choices.of(call.arguments) ?: throw ToolArgumentException("options 需要 2–4 個不同的簡短選項")
                 Outcome.done("note" to "選項已顯示給用戶：" + c.options.joinToString("／") + "。等用戶點選，這一輪不要再說話。")
@@ -240,9 +255,33 @@ class RecordTools(
                     put("date", o.day.toString())
                     o.item.time?.let { put("time", clock(it)) }
                     if (o.item.kind == RecordType.Todo) put("done", o.done)
-                    if (o.item.repeat != Repeat.None) put("repeat", o.item.repeat.name.lowercase())
+                    if (o.item.repeat != Repeat.None) put("repeat", repeatId(o.item.repeat))
                     if (o.item.body.isNotBlank()) put("note", o.item.body.take(120))
                     names[o.item.category]?.let { put("category", it) }
+                })
+            }
+        }.toString()
+    }
+
+    private fun lunarDays(a: Args): String {
+        val want = a.int("lunar_day")?.also { if (it !in 1..30) throw ToolArgumentException("lunar_day 需要 1–30") }
+        val holyOnly = a.bool("holy_only") == true
+        val (from, to) = range(a, if (want != null || holyOnly) 400 else 62)
+        return buildJsonArray {
+            generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.forEach { d ->
+                val l = Lunar.of(d) ?: return@forEach
+                val length = Lunar.monthLength(d) ?: 30
+                val holy = HolyDays.on(l, length)
+                if (want != null && l.day != want) return@forEach
+                if (holyOnly && holy == null) return@forEach
+                add(buildJsonObject {
+                    put("date", d.toString())
+                    put("lunar", l.name)
+                    holy?.let { put("holy_day", it.name) }
+                    when {
+                        HolyDays.isFastDay(l, length, FastDays.Six) -> put("fast_day", "六齋日、十齋日")
+                        HolyDays.isFastDay(l, length, FastDays.Ten) -> put("fast_day", "十齋日")
+                    }
                 })
             }
         }.toString()
@@ -472,6 +511,7 @@ class RecordTools(
         const val QUERY = "query_records"
         const val AGENDA = "list_agenda"
         const val STATS = "recitation_stats"
+        const val LUNAR = "lunar_calendar"
         const val ASK = "ask_scripture"
         const val CREATE = "create_record"
         const val UPDATE = "update_record"
@@ -489,7 +529,11 @@ class RecordTools(
         private val REPEATS = mapOf(
             "none" to Repeat.None, "daily" to Repeat.Daily, "weekly" to Repeat.Weekly,
             "monthly" to Repeat.Monthly, "yearly" to Repeat.Yearly,
+            "lunar_monthly" to Repeat.LunarMonthly, "lunar_yearly" to Repeat.LunarYearly,
         )
+
+        /** The name a repeat goes by in the tools, the same both ways. */
+        private fun repeatId(r: Repeat): String = REPEATS.entries.first { it.value == r }.key
         private const val MAX_TAGS = 5
 
         private fun clock(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)

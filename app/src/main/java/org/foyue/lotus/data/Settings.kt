@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import org.foyue.lotus.core.FastDays
 import java.util.Locale
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -97,6 +98,17 @@ class Settings(context: Context) {
 
     suspend fun setBriefingAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(BRIEFING) else it[BRIEFING] = minutes }
 
+    /** Whether the calendar shows lunar dates and the buddhas' and bodhisattvas' days (on unless turned off). */
+    val calendarLunar: Flow<Boolean> = store.data.map { it[LUNAR] ?: true }.distinctUntilChanged()
+
+    suspend fun setCalendarLunar(on: Boolean) = store.edit { it[LUNAR] = on }
+
+    /** Which fast days (齋日) the calendar marks; none unless the user chooses. */
+    val fastDays: Flow<FastDays> =
+        store.data.map { p -> p[FAST]?.let { runCatching { FastDays.valueOf(it) }.getOrNull() } ?: FastDays.None }.distinctUntilChanged()
+
+    suspend fun setFastDays(kind: FastDays) = store.edit { it[FAST] = kind.name }
+
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
@@ -157,5 +169,7 @@ class Settings(context: Context) {
         val BORN = booleanPreferencesKey("assistant.born")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
         val BRIEFING = intPreferencesKey("assistant.briefing_at")
+        val LUNAR = booleanPreferencesKey("journal.lunar")
+        val FAST = stringPreferencesKey("journal.fastDays")
     }
 }

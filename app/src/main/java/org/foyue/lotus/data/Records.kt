@@ -38,7 +38,11 @@ enum class RecordType(val id: String) {
     }
 }
 
-enum class Repeat { None, Daily, Weekly, Monthly, Yearly }
+/**
+ * How an item repeats. The lunar ones keep its day of the lunar month (初一、十五) or of the
+ * lunar year (九月十九); stored by name, so adding one changes no table.
+ */
+enum class Repeat { None, Daily, Weekly, Monthly, Yearly, LunarMonthly, LunarYearly }
 
 /**
  * Everything the user writes down: to-dos, events, diary entries, reading notes,

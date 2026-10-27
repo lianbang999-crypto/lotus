@@ -153,6 +153,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
+import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.ui.components.Choice
 
 enum class CalendarMode { Month, Week }
 
@@ -293,6 +295,17 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 
     val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.None)
+
+    fun setLunar(on: Boolean) {
+        viewModelScope.launch { c.settings.setCalendarLunar(on) }
+    }
+
+    fun setFastDays(kind: FastDays) {
+        viewModelScope.launch { c.settings.setFastDays(kind) }
+    }
+
     fun setShowDaily(on: Boolean) {
         viewModelScope.launch { c.settings.setMonthShowsDaily(on) }
     }
@@ -306,6 +319,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
     val today by vm.today.collectAsStateWithLifecycle()
     val summaries by vm.summaries.collectAsStateWithLifecycle()
     val showDaily by vm.showDaily.collectAsStateWithLifecycle()
+    val lunar by vm.lunar.collectAsStateWithLifecycle()
+    val fastDays by vm.fastDays.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -439,6 +454,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
                             list = list,
                             rows = rows,
                             rowHeight = rowHeight,
+                            fastDays = if (lunar) fastDays else null,
                             today = today,
                             selected = open,
                             categories = categories,
@@ -468,6 +484,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
                         } else if (open != null && drawer > 0.dp) {
                             DayDrawer(
                                 day = open,
+                                lunar = if (lunar) lunarLine(open, fastDays) else null,
                                 detail = detail,
                                 isToday = open == today,
                                 categories = categories,
@@ -509,6 +526,10 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
         ViewSheet(
             mode = mode,
             showDaily = showDaily,
+            lunar = lunar,
+            fastDays = fastDays,
+            onLunar = vm::setLunar,
+            onFastDays = vm::setFastDays,
             onMode = { vm.setMode(it); vm.select(null); menu = false },
             onToday = { vm.goToday(); menu = false },
             onJump = { menu = false; jump = true },
@@ -580,6 +601,10 @@ private fun weekRange(days: List<LocalDate>): String {
 private fun ViewSheet(
     mode: CalendarMode,
     showDaily: Boolean,
+    lunar: Boolean,
+    fastDays: FastDays,
+    onLunar: (Boolean) -> Unit,
+    onFastDays: (FastDays) -> Unit,
     onMode: (CalendarMode) -> Unit,
     onToday: () -> Unit,
     onJump: () -> Unit,
@@ -624,6 +649,23 @@ private fun ViewSheet(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.clickable(role = Role.Switch) { onShowDaily(!showDaily) },
         )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.journal_lunar)) },
+            supportingContent = { Text(stringResource(R.string.journal_lunar_hint)) },
+            trailingContent = { Switch(checked = lunar, onCheckedChange = null) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.clickable(role = Role.Switch) { onLunar(!lunar) },
+        )
+        if (lunar) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.fast_days), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 4.dp))
+                FastDays.entries.forEach { k -> Choice(stringResource(k.label()), fastDays == k) { onFastDays(k) } }
+            }
+        }
         Spacer(Modifier.navigationBarsPadding().height(12.dp))
     }
 }
@@ -672,6 +714,8 @@ private fun MonthView(
     list: LazyListState,
     rows: WeekRows,
     rowHeight: Dp,
+    /** The fast days to mark, or null when lunar dates are off. */
+    fastDays: FastDays?,
     today: LocalDate,
     selected: LocalDate?,
     categories: Map<String, Category>,
@@ -749,10 +793,12 @@ private fun MonthView(
         ) {
             items(rows.count, key = { it }) { i ->
                 val week = rows.week(i)
+                val labels = remember(i, fastDays) { week.map { d -> fastDays?.let { lunarLabel(d, it) } } }
                 Row(Modifier.fillMaxWidth().height(rowHeight)) {
                     week.forEachIndexed { col, d ->
                         DayCell(
                             day = d,
+                            lunar = labels[col],
                             shaded = shadedMonth(d),
                             isToday = d == today,
                             isSelected = d == selected,
@@ -777,6 +823,7 @@ private fun MonthView(
 @Composable
 private fun DayCell(
     day: LocalDate,
+    lunar: LunarLabel?,
     shaded: Boolean,
     isToday: Boolean,
     isSelected: Boolean,
@@ -790,13 +837,16 @@ private fun DayCell(
     stickers: StickerMoves?,
     modifier: Modifier,
 ) {
-    val describe = cellDescription(day, summary)
+    val describe = cellDescription(day, summary, lunar)
     val rule = Lotus.colors.hairline
     val occ = summary?.occurrences.orEmpty()
     // A cell too short for any line (the drawer is open) shows a dot per item instead.
     val dots = capacity == 0
+    // A holy day takes a line of its own under the date.
+    val holyLine = lunar?.holy == true && !dots
+    val room = if (holyLine) capacity - 1 else capacity
     // When some must be left out, the last line gives way to "+N".
-    val shown = if (dots) emptyList() else if (occ.size > capacity) occ.take((capacity - 1).coerceAtLeast(0)) else occ
+    val shown = if (dots) emptyList() else if (occ.size > room) occ.take((room - 1).coerceAtLeast(0)) else occ
     val hidden = if (dots) 0 else occ.size - shown.size
     Box(
         modifier
@@ -811,6 +861,7 @@ private fun DayCell(
             .semantics(mergeDescendants = true) { contentDescription = describe; this.selected = isSelected },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .padding(start = 1.dp)
@@ -831,6 +882,33 @@ private fun DayCell(
                         day.dayOfWeek == DayOfWeek.SATURDAY -> Lotus.colors.saturday
                         else -> Lotus.colors.ink
                     },
+                )
+            }
+            // The lunar day beside the date; a fast day or a holy day in the lotus colour.
+            if (lunar != null && !holyLine) {
+                Text(
+                    lunar.text,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    color = if (lunar.holy || lunar.fast) Lotus.colors.lotus else Lotus.colors.inkFaint,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.padding(start = 2.dp),
+                )
+            }
+            }
+            if (holyLine && lunar != null) {
+                Text(
+                    lunar.text,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Lotus.colors.lotus,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.padding(start = 3.dp),
                 )
             }
             shown.forEach { o -> CellLine(o, categoryColor(o.item, categories), line) }
@@ -974,6 +1052,8 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
 @Composable
 private fun DayDrawer(
     day: LocalDate,
+    /** 農曆… under the date, or null when lunar dates are off. */
+    lunar: String?,
     detail: DayDetail?,
     isToday: Boolean,
     categories: Map<String, Category>,
@@ -1035,6 +1115,14 @@ private fun DayDrawer(
                 Icon(Icons.Outlined.Close, stringResource(R.string.journal_close_day), tint = Lotus.colors.inkFaint)
             }
         }
+        if (lunar != null) {
+            Text(
+                lunar,
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
         Hairline()
         if (detail != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1045,8 +1133,9 @@ private fun DayDrawer(
 }
 
 @Composable
-private fun cellDescription(day: LocalDate, summary: DaySummary?): String {
+private fun cellDescription(day: LocalDate, summary: DaySummary?, lunar: LunarLabel?): String {
     val parts = mutableListOf(dayTitle(day))
+    if (lunar != null) lunarLine(day, lunar.fast)?.let { parts += it }
     if (summary != null) {
         if (summary.occurrences.isNotEmpty()) parts += summary.occurrences.joinToString("、") { it.item.title }
         if (summary.recited > 0) parts += stringResource(R.string.journal_cell_recited, summary.recited)

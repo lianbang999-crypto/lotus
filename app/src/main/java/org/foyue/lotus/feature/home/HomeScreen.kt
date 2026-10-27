@@ -73,6 +73,7 @@ import androidx.compose.material3.TextButton
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.LocalLaunchReady
+import org.foyue.lotus.feature.journal.lunarLine
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.corpus.dailyIndex
 import org.foyue.lotus.corpus.dailyWorthy
@@ -95,6 +96,7 @@ import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 import java.text.NumberFormat
+import java.time.LocalDate
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val today: StateFlow<Int> = c.counter.today.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -188,6 +190,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
     LaunchedEffect(Unit) { launched() }
 
     val agents = LocalAppContainer.current.agents
+    val lunarOn by LocalAppContainer.current.settings.calendarLunar.collectAsStateWithLifecycle(initialValue = true)
     val lotusName = stringResource(R.string.agent_lotus)
     val talkToLotus = stringResource(R.string.panel_open)
     ChatScreen(
@@ -225,6 +228,13 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
                     Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                    // Today by the lunar calendar too, and its holy day, as a Buddhist almanac shows it.
+                    if (lunarOn) {
+                        lunarLine(LocalDate.parse(vm.todayKey), false)?.let {
+                            Spacer(Modifier.height(2.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                        }
+                    }
                 }
             }
             item(key = "daily") {

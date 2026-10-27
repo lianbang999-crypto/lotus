@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.LotusApp
 import org.foyue.lotus.MainActivity
 import org.foyue.lotus.R
+import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.core.today
 import org.foyue.lotus.data.RecordType
@@ -25,19 +26,19 @@ import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.journal.Occurrence
 import java.time.ZonedDateTime
 
-/** What a day's note holds: timed events in order, to-dos still open, 定課 still to do. */
-data class DayNote(val events: List<Pair<Int, String>>, val todos: Int, val practices: List<String>)
+/** What a day's note holds: the holy day if it is one, timed events in order, to-dos still open, 定課 still to do. */
+data class DayNote(val events: List<Pair<Int, String>>, val todos: Int, val practices: List<String>, val holyDay: String? = null)
 
-/** Today's note from the day's items, or null when there is nothing to say. */
-fun dayNote(items: List<Occurrence>): DayNote? {
+/** Today's note from the day's items and its holy day, or null when there is nothing to say. */
+fun dayNote(items: List<Occurrence>, holyDay: String? = null): DayNote? {
     val events = items.filter { it.item.kind == RecordType.Event && it.item.time != null }
         .sortedBy { it.item.time }
         .map { it.item.time!! to it.item.title }
     val open = items.filter { it.item.kind == RecordType.Todo && !it.done }
     val practices = open.filter { isPractice(it.item) }.map { it.item.title }
     val todos = open.size - practices.size
-    if (events.isEmpty() && todos == 0 && practices.isEmpty()) return null
-    return DayNote(events, todos, practices)
+    if (events.isEmpty() && todos == 0 && practices.isEmpty() && holyDay == null) return null
+    return DayNote(events, todos, practices, holyDay)
 }
 
 /** The next time the note is due after [now]: today at [minutes] past midnight if still ahead, else tomorrow. */
@@ -83,12 +84,14 @@ class Briefing(
     suspend fun fire() {
         if (settings.briefingAt.first() == null) return
         val today = time.today()
-        dayNote(agenda.occurrences(today, today).first())?.let(::show)
+        val holy = if (settings.calendarLunar.first()) HolyDays.on(today)?.name else null
+        dayNote(agenda.occurrences(today, today).first(), holy)?.let(::show)
         reschedule()
     }
 
     private fun show(note: DayNote) {
         val parts = buildList {
+            note.holyDay?.let { add(context.getString(R.string.briefing_holy_day, it)) }
             if (note.events.isNotEmpty()) add(note.events.joinToString("、") { (m, title) -> "%02d:%02d %s".format(m / 60, m % 60, title) })
             if (note.todos > 0) add(context.getString(R.string.briefing_todos, note.todos))
             if (note.practices.isNotEmpty()) add(context.getString(R.string.briefing_practices, note.practices.joinToString("、")))

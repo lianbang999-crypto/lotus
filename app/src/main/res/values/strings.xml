@@ -366,6 +366,17 @@
     <string name="repeat_weekly">每週</string>
     <string name="repeat_monthly">每月</string>
     <string name="repeat_yearly">每年</string>
+    <string name="repeat_lunar_monthly">每農曆月</string>
+    <string name="repeat_lunar_yearly">每農曆年</string>
+    <string name="repeat_lunar_on">%1$s · %2$s</string>
+    <string name="lunar_line">農曆%1$s</string>
+    <string name="fast_day">齋日</string>
+    <string name="fast_days">齋日</string>
+    <string name="fast_none">不標示</string>
+    <string name="fast_six">六齋日</string>
+    <string name="fast_ten">十齋日</string>
+    <string name="journal_lunar">顯示農曆與佛菩薩聖誕</string>
+    <string name="journal_lunar_hint">日期旁是農曆；聖誕與齋日用蓮花色</string>
     <string name="remind_on_time">準時</string>
     <string name="remind_minutes">提前 %1$d 分鐘</string>
     <string name="remind_hours">提前 %1$d 小時</string>
@@ -437,6 +448,7 @@
     <string name="briefing_title">今天的安排</string>
     <string name="briefing_todos">待辦 %1$d 項</string>
     <string name="briefing_practices">定課：%1$s</string>
+    <string name="briefing_holy_day">今天是%1$s</string>
     <string name="settings_briefing">每日一覽</string>
     <string name="settings_briefing_on">每天 %1$s，告訴你今天的安排與定課；沒有事的日子不打擾。</string>
     <string name="settings_briefing_time">時間 %1$s</string>
@@ -460,6 +472,7 @@
     <string name="tool_type_note">筆記</string>
     <string name="tool_query">查閱記錄：%1$s</string>
     <string name="tool_agenda">查看安排：%1$s</string>
+    <string name="tool_lunar">查看農曆與聖誕：%1$s</string>
     <string name="tool_stats">查看念佛記錄：%1$s</string>
     <string name="tool_ask_wenchao">請教文鈔：%1$s</string>
     <string name="tool_ask_daan">請教文庫：%1$s</string>

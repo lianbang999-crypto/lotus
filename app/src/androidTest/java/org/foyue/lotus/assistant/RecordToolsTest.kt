@@ -299,4 +299,36 @@ class RecordToolsTest {
         val notes = arr(tools.execute(call(RecordTools.QUERY, """{"type":"note"}""")))
         assertEquals("note", (notes.single() as JsonObject)["type"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun theLunarCalendarFindsEveryFirstAndTheHolyDays() = runTest {
+        val (tools, _) = setup()
+        // Every 初一 for a year: twelve or thirteen of them, each a lunar first.
+        val firsts = arr(tools.execute(call(RecordTools.LUNAR, """{"from":"2026-10-25","to":"2027-10-24","lunar_day":1}""")))
+        assertTrue(firsts.size in 12..13)
+        assertTrue(firsts.all { it.jsonObject["lunar"]!!.jsonPrimitive.content.endsWith("初一") })
+        assertEquals("2026-11-09", firsts.first().jsonObject["date"]!!.jsonPrimitive.content)
+        // The holy days ahead, with their names.
+        val holy = arr(tools.execute(call(RecordTools.LUNAR, """{"from":"2026-10-25","to":"2026-12-31","holy_only":true}""")))
+        val first = holy.first().jsonObject
+        assertEquals("2026-10-28", first["date"]!!.jsonPrimitive.content)
+        assertEquals("觀世音菩薩出家日", first["holy_day"]!!.jsonPrimitive.content)
+        assertTrue(holy.any { it.jsonObject["holy_day"]!!.jsonPrimitive.content == "阿彌陀佛聖誕" })
+        // Unfiltered, a long range is refused rather than flooding the model.
+        assertEquals("error", obj(tools.execute(call(RecordTools.LUNAR, """{"from":"2026-10-25","to":"2027-10-24"}""")))["status"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aFirstAndFifteenthReminderRepeatsByTheLunarMonth() = runTest {
+        val (tools, agenda) = setup()
+        val c = call(RecordTools.CREATE, """{"type":"todo","title":"吃素","date":"2026-11-09","time":"06:00","repeat":"lunar_monthly","remind_before_minutes":0}""")
+        assertEquals(Repeat.LunarMonthly, tools.propose(c).repeat)
+        val id = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
+        assertEquals(Repeat.LunarMonthly, agenda.get(id)!!.repeat)
+        // The agenda tells the model the same name back, on the next 初一.
+        val days = arr(tools.execute(call(RecordTools.AGENDA, """{"from":"2026-11-10","to":"2026-12-31"}""")))
+        val next = days.first { it.jsonObject["id"]!!.jsonPrimitive.content == id }.jsonObject
+        assertEquals("lunar_monthly", next["repeat"]!!.jsonPrimitive.content)
+        assertEquals("2026-12-09", next["date"]!!.jsonPrimitive.content)
+    }
 }

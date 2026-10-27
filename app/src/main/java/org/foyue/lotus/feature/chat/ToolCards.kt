@@ -56,6 +56,7 @@ import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.feature.journal.dayTitle
+import org.foyue.lotus.feature.journal.repeatText
 import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 import androidx.compose.foundation.clickable
@@ -86,6 +87,7 @@ private fun ReadingLine(call: CallUi) {
     val (icon, label) = when (call.name) {
         RecordTools.QUERY -> Icons.Outlined.Search to stringResource(R.string.tool_query, args["text"] ?: args["type"]?.let { typeName(it) } ?: stringResource(R.string.tool_records))
         RecordTools.AGENDA -> Icons.Outlined.CalendarMonth to stringResource(R.string.tool_agenda, span(args["from"], args["to"]))
+        RecordTools.LUNAR -> Icons.Outlined.CalendarMonth to stringResource(R.string.tool_lunar, span(args["from"], args["to"]))
         RecordTools.STATS -> Icons.Outlined.TaskAlt to stringResource(R.string.tool_stats, span(args["from"], args["to"]))
         RecordTools.ASK -> Icons.AutoMirrored.Outlined.MenuBook to stringResource(
             if (args["source"] == "daan") R.string.tool_ask_daan else R.string.tool_ask_wenchao,
@@ -229,7 +231,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
 private fun whenLine(p: Preview): String? {
     val date = p.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
     val parts = mutableListOf(dayTitle(date) + (p.time?.let { " " + clock(it) } ?: ""))
-    if (p.repeat != Repeat.None) parts += stringResource(repeatLabel(p.repeat))
+    if (p.repeat != Repeat.None) parts += repeatText(p.repeat, p.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
     p.remindBefore?.let { m ->
         val lead = when {
             m == 0 -> stringResource(R.string.remind_on_time)
@@ -242,13 +244,6 @@ private fun whenLine(p: Preview): String? {
     return parts.joinToString(" · ")
 }
 
-private fun repeatLabel(r: Repeat): Int = when (r) {
-    Repeat.None -> R.string.repeat_none
-    Repeat.Daily -> R.string.repeat_daily
-    Repeat.Weekly -> R.string.repeat_weekly
-    Repeat.Monthly -> R.string.repeat_monthly
-    Repeat.Yearly -> R.string.repeat_yearly
-}
 
 @Composable
 private fun typeName(type: String?): String = stringResource(

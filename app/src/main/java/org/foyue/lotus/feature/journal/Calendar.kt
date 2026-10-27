@@ -4,6 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import org.foyue.lotus.R
+import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.core.HolyDays
+import org.foyue.lotus.core.Lunar
+import org.foyue.lotus.data.Repeat
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -53,6 +57,68 @@ fun monthInView(weeks: List<List<LocalDate>>): YearMonth? =
 
 /** Months take turns on white and on grey, so where one ends and the next begins shows at a glance. */
 fun shadedMonth(day: LocalDate): Boolean = day.monthValue % 2 == 1
+
+/** What a month cell shows by its number: a holy day's short name, the lunar month on its first day, else the lunar day. */
+data class LunarLabel(val text: String, val holy: Boolean, val fast: Boolean)
+
+/** The lunar label for [day], or null outside the lunar table. */
+fun lunarLabel(day: LocalDate, fast: FastDays): LunarLabel? {
+    val l = Lunar.of(day) ?: return null
+    val length = Lunar.monthLength(day) ?: 30
+    val isFast = HolyDays.isFastDay(l, length, fast)
+    val holy = HolyDays.on(l, length)
+    return when {
+        holy != null -> LunarLabel(holy.short, holy = true, fast = isFast)
+        l.day == 1 -> LunarLabel(l.monthName, holy = false, fast = isFast)
+        else -> LunarLabel(l.dayName, holy = false, fast = isFast)
+    }
+}
+
+/** 農曆九月十九 · 觀世音菩薩出家日 · 齋日, with the fast days of [fast] marked. */
+@Composable
+fun lunarLine(day: LocalDate, fast: FastDays): String? {
+    val l = Lunar.of(day) ?: return null
+    return lunarLine(day, HolyDays.isFastDay(l, Lunar.monthLength(day) ?: 30, fast))
+}
+
+/** 農曆九月十九 · 觀世音菩薩出家日, and 齋日 when [fast]. */
+@Composable
+fun lunarLine(day: LocalDate, fast: Boolean): String? {
+    val l = Lunar.of(day) ?: return null
+    val parts = mutableListOf(stringResource(R.string.lunar_line, l.name))
+    HolyDays.on(l, Lunar.monthLength(day) ?: 30)?.let { parts += it.name }
+    if (fast) parts += stringResource(R.string.fast_day)
+    return parts.joinToString(" · ")
+}
+
+/** 不標示、六齋日、十齋日 */
+fun FastDays.label(): Int = when (this) {
+    FastDays.None -> R.string.fast_none
+    FastDays.Six -> R.string.fast_six
+    FastDays.Ten -> R.string.fast_ten
+}
+
+/** 每天、每月、每農曆月… */
+fun Repeat.label(): Int = when (this) {
+    Repeat.None -> R.string.repeat_none
+    Repeat.Daily -> R.string.repeat_daily
+    Repeat.Weekly -> R.string.repeat_weekly
+    Repeat.Monthly -> R.string.repeat_monthly
+    Repeat.Yearly -> R.string.repeat_yearly
+    Repeat.LunarMonthly -> R.string.repeat_lunar_monthly
+    Repeat.LunarYearly -> R.string.repeat_lunar_yearly
+}
+
+/** The repeat as a line says it; a lunar one names the lunar day it keeps (每農曆月 · 十五). */
+@Composable
+fun repeatText(repeat: Repeat, date: LocalDate?): String {
+    val lunar = date?.let(Lunar::of)
+    return when {
+        repeat == Repeat.LunarMonthly && lunar != null -> stringResource(R.string.repeat_lunar_on, stringResource(repeat.label()), lunar.dayName)
+        repeat == Repeat.LunarYearly && lunar != null -> stringResource(R.string.repeat_lunar_on, stringResource(repeat.label()), lunar.copy(leap = false).name)
+        else -> stringResource(repeat.label())
+    }
+}
 
 /** Compact counts for small spaces: 1080, 1.2萬. */
 fun compactCount(n: Int, tenThousand: String): String = when {

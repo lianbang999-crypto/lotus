@@ -11,6 +11,10 @@ import java.time.temporal.ChronoUnit
  * When a to-do or event occurs. A monthly item on the 31st skips months without a
  * 31st, and a yearly item on 29 February occurs only in leap years, rather than
  * drifting to another day the user did not choose.
+ *
+ * Lunar items follow the custom instead: one kept on the 30th of a lunar month is kept on
+ * the 29th when the month has no 30th, as 地藏菩薩聖誕 is. A lunar-monthly item comes in leap
+ * months too (初一、十五 are kept every month); a lunar-yearly one only in the regular month.
  */
 data class Schedule(val start: LocalDate, val repeat: Repeat, val until: LocalDate? = null) {
 
@@ -47,11 +51,26 @@ data class Schedule(val start: LocalDate, val repeat: Repeat, val until: LocalDa
                 }
                 found
             }
+            Repeat.LunarMonthly -> Lunar.of(start)?.let { s ->
+                lunarMonthsFrom(from).take(3).map { it.first.plusDays((minOf(s.day, it.length) - 1).toLong()) }.firstOrNull { it >= from }
+            }
+            Repeat.LunarYearly -> Lunar.of(start)?.let { s ->
+                val year = Lunar.of(from)?.year ?: return@let null
+                (year..year + 1).firstNotNullOfOrNull { y -> Lunar.toDate(y, s.month, s.day)?.takeIf { it >= from } }
+            }
         }
         return next?.takeIf { until == null || it <= until }
     }
 
     fun occursOn(day: LocalDate): Boolean = nextOnOrAfter(day) == day
+
+    /** Lunar months in order from the one holding [day], leap months included. */
+    private fun lunarMonthsFrom(day: LocalDate): Sequence<LunarMonth> {
+        val year = Lunar.of(day)?.year ?: return emptySequence()
+        return generateSequence(year) { it + 1 }.takeWhile { it <= Lunar.LAST_YEAR }
+            .flatMap { Lunar.months(it).asSequence() }
+            .filter { !it.first.plusDays((it.length - 1).toLong()).isBefore(day) }
+    }
 
     /** Every occurrence between [from] and [to], inclusive. */
     fun occurrences(from: LocalDate, to: LocalDate): List<LocalDate> {

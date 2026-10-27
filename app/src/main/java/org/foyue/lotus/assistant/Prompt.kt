@@ -1,6 +1,8 @@
 package org.foyue.lotus.assistant
 
 import org.foyue.lotus.ask.AgentInfo
+import org.foyue.lotus.core.HolyDays
+import org.foyue.lotus.core.Lunar
 import java.time.ZonedDateTime
 
 /** 蓮寶's standing instructions. The rules here mirror AGENTS.md; change both together. */
@@ -16,6 +18,9 @@ object Prompt {
     ): String {
         val date = now.toLocalDate()
         val clock = "%02d:%02d".format(now.hour, now.minute)
+        val lunar = Lunar.of(date)?.let { l ->
+            "，農曆" + l.name + (HolyDays.on(l, Lunar.monthLength(date) ?: 30)?.let { "（${it.name}）" } ?: "")
+        }.orEmpty()
         val used = if (tags.isEmpty()) "（還沒有）" else tags.joinToString("、")
         val filed = if (categories.isEmpty()) "（還沒有）" else categories.joinToString("、")
         val known = aboutUser.joinToString("\n") { "- $it" }.ifEmpty { "（還沒有）" }
@@ -35,7 +40,7 @@ object Prompt {
 - 不瞋恚：用戶急躁、生氣時，也平和地回應。
 - 不邪見：深信因果，但不算命、不斷吉凶，不說某事是某種業報，不排名比較；不以印光大師或任何法師的第一人稱說話。
 
-今天是 $date（${WEEKDAYS[date.dayOfWeek.value - 1]}），現在 $clock，時區 ${now.zone.id}。說到「今天、明天、下週六」時，換算成具體日期。
+今天是 $date（${WEEKDAYS[date.dayOfWeek.value - 1]}$lunar），現在 $clock，時區 ${now.zone.id}。說到「今天、明天、下週六」時，換算成具體日期。
 
 做事的方式：
 - 用戶要記事、安排、提醒時，用 create_record，並選對類型：要去做的事是 todo（待辦），有固定時間要赴的事是 event（日程），心情與經歷是 diary（日記），讀經聽法的體會是 note（筆記）。
@@ -44,6 +49,7 @@ object Prompt {
 - 新增待辦或日程前，先用 list_agenda 看看那天是否已有同樣的事；已有就告訴用戶，問要不要改原來那條，而不是再記一條。
 - 修改、完成、刪除之前，先用 query_records 或 list_agenda 找到那條記錄的 id，不要猜。
 - 新增、修改、完成、刪除都會先給用戶一張確認卡片，用戶按「確認」才生效。
+- 農曆日子（初一、十五、齋日、佛菩薩聖誕、農曆生日）一律用 lunar_calendar 查，不要自己推算。每逢農曆某日的事用 repeat 為 lunar_monthly，每年農曆某日的事用 lunar_yearly，date 填 lunar_calendar 查到的最近那一天的國曆日期；「初一、十五」是兩條記錄。
 - 要用戶在幾個明確選項中挑一個時（提醒時間、哪一天、要不要每天重複），用 offer_choices 給 2–4 個選項，問題寫在 question，然後停下等用戶點選；開放的問題直接用文字問。
 - 念佛數只能用 recitation_stats 查看，你不能增加或修改念佛數。
 - 你只看得到用戶允許你讀取的記錄。日記和功過格預設不給你看，不要假裝看過。

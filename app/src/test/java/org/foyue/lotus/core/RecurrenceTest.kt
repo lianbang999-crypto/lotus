@@ -124,4 +124,51 @@ class RecurrenceTest {
         assertEquals(d("2026-03-29"), r.day)
         assertTrue(r.at.isAfter(now))
     }
+
+    @Test
+    fun lunarMonthlyKeepsTheLunarDayEveryMonthLeapMonthsToo() {
+        // 九月十五 of 2026, then every 十五 after it.
+        val start = Lunar.toDate(2026, 9, 15)!!
+        val s = Schedule(start, Repeat.LunarMonthly)
+        val shown = s.occurrences(start, start.plusDays(100))
+        assertEquals(listOf(start, Lunar.toDate(2026, 10, 15), Lunar.toDate(2026, 11, 15), Lunar.toDate(2026, 12, 15)), shown)
+        assertTrue(shown.all { Lunar.of(it)!!.day == 15 })
+        // 2025 has a 閏六月: its 十五 counts as well.
+        val y2025 = Schedule(Lunar.toDate(2025, 6, 15)!!, Repeat.LunarMonthly)
+        assertEquals(Lunar.toDate(2025, 6, 15, leap = true), y2025.nextOnOrAfter(Lunar.toDate(2025, 6, 16)!!))
+    }
+
+    @Test
+    fun aLunarThirtiethIsKeptOnTheLastDayOfAShortMonth() {
+        val s = Schedule(Lunar.toDate(2026, 11, 30)!!, Repeat.LunarMonthly)
+        // 2026's 十二月 has 29 days: its occurrence is the 廿九, the day before 正月初一.
+        assertEquals(LocalDate.of(2027, 2, 5), s.nextOnOrAfter(Lunar.toDate(2026, 12, 1)!!))
+        assertEquals(LocalDate.of(2027, 2, 6), Lunar.toDate(2027, 1, 1))
+    }
+
+    @Test
+    fun lunarYearlyComesBackOnTheSameLunarDay() {
+        // 觀世音菩薩出家日, 九月十九: 28 October this year.
+        val s = Schedule(d("2026-10-28"), Repeat.LunarYearly)
+        val next = s.nextOnOrAfter(d("2026-10-29"))!!
+        assertEquals(LunarDate(2027, 9, 19), Lunar.of(next))
+        assertTrue(s.occursOn(d("2026-10-28")))
+        assertFalse(s.occursOn(d("2026-11-28")))
+        // Not in a leap month: 2025's 六月十九 comes once, in the regular sixth month.
+        val june = Schedule(Lunar.toDate(2024, 6, 19)!!, Repeat.LunarYearly)
+        assertEquals(listOf(Lunar.toDate(2025, 6, 19)), june.occurrences(Lunar.toDate(2025, 1, 1)!!, Lunar.toDate(2025, 12, 1)!!))
+    }
+
+    @Test
+    fun aLunarReminderComesOnTheLunarDay() {
+        val first = Lunar.toDate(2026, 10, 1)!!
+        val item = Record(
+            id = "veg", type = RecordType.Todo.id, title = "吃素", date = first.toString(), time = 6 * 60,
+            repeat = Repeat.LunarMonthly, remindBefore = 0, createdAt = 0, updatedAt = 0,
+        )
+        val zone = ZoneId.of("Asia/Taipei")
+        val r = nextReminder(item, ZonedDateTime.of(first, java.time.LocalTime.of(7, 0), zone))!!
+        assertEquals(Lunar.toDate(2026, 11, 1), r.day)
+        assertEquals(6, r.at.hour)
+    }
 }
