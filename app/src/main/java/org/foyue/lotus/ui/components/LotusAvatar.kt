@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 import org.foyue.lotus.R
 import org.foyue.lotus.ui.theme.Lotus
 
@@ -222,8 +223,42 @@ fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = 
                 rotationZ = rotation
             }
         PoseFade(stillOf(mood), still, pose)
+        blinkOf(mood)?.let { Blink(it, still, pose) }
     }
 }
+
+/**
+ * The same pose with the eyes shut, for a blink. Only the open-eyed poses have one; the
+ * picture is drawn from its pose, so laying it over the pose closes the eyes and nothing else.
+ */
+@DrawableRes
+private fun blinkOf(mood: LotusMood): Int? = when (mood) {
+    LotusMood.Idle -> R.drawable.lotus_idle_blink
+    LotusMood.Waiting -> R.drawable.lotus_waiting_blink
+    else -> null
+}
+
+/** Shows [closed] over the pose for a blink every few seconds, now and then twice; never under [still]. */
+@Composable
+private fun Blink(@DrawableRes closed: Int, still: Boolean, modifier: Modifier) {
+    var shut by remember { mutableStateOf(false) }
+    LaunchedEffect(closed, still) {
+        shut = false
+        if (still) return@LaunchedEffect
+        while (true) {
+            delay(Random.nextLong(2_600, 5_200))
+            repeat(if (Random.nextInt(5) == 0) 2 else 1) {
+                shut = true
+                delay(BLINK_MS)
+                shut = false
+                delay(BLINK_MS)
+            }
+        }
+    }
+    if (shut) Image(painterResource(closed), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
+}
+
+private const val BLINK_MS = 130L
 
 /**
  * Shows [target], fading a new picture in over the old one, which stays solid underneath:

@@ -76,7 +76,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   quotes sent to the AI, saved note excerpts and searches keep the source text.
 - `ui/components/LotusAvatar` the lotus child and its moods (idle, working, waiting, happy, sorry, plus the moments
   writing and greeting), derived from the conversation, never stored; one posed picture each (`lotus_*.png`, made
-  with `tools/art/Cutout.java`) and code-driven motion that holds still under "remove animations".
+  with `tools/art/`: every pose edited from one master in ChatGPT, put on the master's own lotus, cut out, aligned),
+  a blink frame for the open-eyed poses (`*_blink`, only the eyes differ, `tools/art/Patch.java`) and code-driven
+  motion that holds still under "remove animations".
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
   ink); colour belongs to the user's categories (`CategoryColor`, every shade 4.5:1 with white text)
