@@ -1,26 +1,36 @@
 package org.foyue.lotus.ui
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.feature.journal.QuickAddSheet
@@ -31,9 +41,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -134,13 +141,13 @@ fun LotusRoot(
                 ) { e ->
                     saveable.SaveableStateProvider(e.key) {
                         CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
-                            Screen(e, nav, stickerRequest, onStickersOpened = { stickerRequest = false })
+                            Screen(e, nav, stickerRequest, onStickersOpened = { stickerRequest = false }, onAdd = { quickAdd = true })
                         }
                     }
                 }
             }
             if (entry.route.showsTabBar) {
-                TabBar(nav.tab, nav::select, onAdd = { quickAdd = true })
+                TabBar(nav.tab, nav::select)
             }
         }
         if (quickAdd) {
@@ -159,9 +166,9 @@ private val Route.showsTabBar: Boolean
         this is Route.Journal || this is Route.JournalDay
 
 @Composable
-private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onStickersOpened: () -> Unit) {
+private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onStickersOpened: () -> Unit, onAdd: () -> Unit) {
     when (val r = entry.route) {
-        Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select, onEditDraft = { nav.push(draftRoute(it, Tab.Home)) })
+        Route.Home -> HomeScreen(onOpen = nav::push, onSelectTab = nav::select, onEditDraft = { nav.push(draftRoute(it, Tab.Home)) }, onAdd = onAdd)
         Route.Shelf -> ShelfScreen(onOpen = nav::push)
         is Route.Book -> BookScreen(r.bookId, onOpen = nav::push, onBack = { nav.back() })
         is Route.Reader -> ReaderScreen(
@@ -183,6 +190,7 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { nav.push(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
+            onAdd = onAdd,
         )
         is Route.ChatHistory -> ChatHistoryScreen(
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
@@ -192,7 +200,7 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() })
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> NianfoScreen()
-        Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select, openStickers = stickerRequest, onStickersOpened = onStickersOpened)
+        Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select, onAdd = onAdd, openStickers = stickerRequest, onStickersOpened = onStickersOpened)
         is Route.JournalDay -> DayScreen(
             date = r.date,
             onBack = { nav.back() },
@@ -209,51 +217,59 @@ private fun Screen(entry: NavEntry, nav: Navigator, stickerRequest: Boolean, onS
     }
 }
 
-/** Four tabs with the 「＋」 for adding anything in the middle. Black and grey; no tinted pill. */
+/**
+ * Four icons and no words, as in Muse: 蓮寶, 念佛, 手帳, 經藏. Each says its name to TalkBack and
+ * shows it on a long press. Adding anything moved to the 「＋」 in the composer and the journal header.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
-    val addLabel = stringResource(R.string.quick_add)
-    @Composable
-    fun RowScope.Item(tab: Tab) {
-        val (icon, filled, label) = tab.look()
-        val on = tab == selected
-        NavigationBarItem(
-            selected = on,
-            onClick = { onSelect(tab) },
-            icon = { Icon(if (on) filled else icon, contentDescription = null) },
-            label = { Text(stringResource(label), style = MaterialTheme.typography.labelMedium, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = Lotus.colors.ink,
-                selectedTextColor = Lotus.colors.ink,
-                indicatorColor = Color.Transparent,
-                unselectedIconColor = Lotus.colors.inkFaint,
-                unselectedTextColor = Lotus.colors.inkFaint,
-            ),
-        )
-    }
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     Column {
         Hairline()
-        NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
-            Item(Tab.Home)
-            Item(Tab.Read)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(Lotus.colors.accent)
-                        .clickable(role = Role.Button, onClick = onAdd)
-                        .semantics { contentDescription = addLabel },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LotusIcons.Plus, null, tint = Lotus.colors.paper, modifier = Modifier.size(26.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()
+                .height(56.dp)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (tab in TabOrder) {
+                val (icon, filled, labelRes) = tab.look()
+                val on = tab == selected
+                val label = stringResource(labelRes)
+                val tip = rememberTooltipState()
+                val scope = rememberCoroutineScope()
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                        tooltip = { PlainTooltip { Text(label) } },
+                        state = tip,
+                        enableUserInput = false,
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .combinedClickable(
+                                    role = Role.Tab,
+                                    onLongClick = { scope.launch { tip.show() } },
+                                    onClick = { onSelect(tab) },
+                                )
+                                .semantics { contentDescription = label; this.selected = on },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(if (on) filled else icon, null, tint = if (on) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(26.dp))
+                        }
+                    }
                 }
             }
-            Item(Tab.Nianfo)
-            Item(Tab.Journal)
         }
     }
 }
+
+/** The bar's order: the conversation first, then what 蓮寶 keeps for you. */
+private val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read)
 
 private fun Tab.look(): Triple<ImageVector, ImageVector, Int> = when (this) {
     Tab.Home -> Triple(LotusIcons.Lotus, LotusIcons.LotusSelected, R.string.tab_home)

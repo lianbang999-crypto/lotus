@@ -162,7 +162,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
  * at the top of the page, other opens at the latest words.
  */
 @Composable
-fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft: (AssistantDraft) -> Unit) {
+fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft: (AssistantDraft) -> Unit, onAdd: (() -> Unit)? = null) {
     val vm = lotusViewModel { HomeViewModel(it) }
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
@@ -205,6 +205,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
         onOpenDay = { onOpen(Route.JournalDay(it)) },
         onEditDraft = onEditDraft,
         onAboutMe = { onOpen(Route.AboutMe()) },
+        onAdd = onAdd,
         main = true,
         startAtTop = top,
         headerItems = HEADER_ITEMS,

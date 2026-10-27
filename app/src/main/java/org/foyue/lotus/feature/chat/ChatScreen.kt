@@ -140,6 +140,8 @@ fun ChatScreen(
     onEditDraft: (AssistantDraft) -> Unit = {},
     onAboutMe: () -> Unit = {},
     onOpenThread: (threadId: String?, agent: Agent) -> Unit = { _, _ -> },
+    /** The composer's 「＋」: add a to-do, event, diary or sticker without asking. */
+    onAdd: (() -> Unit)? = null,
     main: Boolean = false,
     startAtTop: Boolean = false,
     headerItems: Int = 0,
@@ -309,6 +311,7 @@ fun ChatScreen(
                 autoFocus = !main && threadId == null && quote == null,
                 focusKey = focusKey,
                 onVoice = voice,
+                onAdd = onAdd,
             )
         }
 
@@ -722,6 +725,7 @@ private fun Composer(
     autoFocus: Boolean,
     focusKey: Int,
     onVoice: (() -> Unit)?,
+    onAdd: (() -> Unit)?,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
@@ -736,7 +740,7 @@ private fun Composer(
             .shadow(6.dp, shape)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = if (onAdd != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         quote?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
@@ -756,6 +760,12 @@ private fun Composer(
             }
         }
         Row(verticalAlignment = Alignment.Bottom) {
+            // Muse keeps its 「＋」 on the left of the input; ours adds to the journal.
+            if (onAdd != null) {
+                IconButton(onClick = onAdd, modifier = Modifier.size(44.dp)) {
+                    Icon(LotusIcons.Plus, stringResource(R.string.quick_add), tint = Lotus.colors.inkSoft)
+                }
+            }
             // Text put in from outside (a suggestion, voice, another app) lands with the caret after it.
             var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
             LaunchedEffect(draft) {

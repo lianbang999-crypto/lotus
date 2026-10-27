@@ -312,7 +312,7 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStickers: Boolean = false, onStickersOpened: () -> Unit = {}) {
+fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: () -> Unit = {}, openStickers: Boolean = false, onStickersOpened: () -> Unit = {}) {
     val vm = lotusViewModel { JournalViewModel(it) }
     val mode by vm.mode.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
@@ -387,7 +387,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Header(mode, anchor, vm.weekStart, onShift = vm::shift, onMenu = { menu = true })
+            Header(mode, anchor, vm.weekStart, onShift = vm::shift, onMenu = { menu = true }, onAdd = onAdd)
 
             val swipe = Modifier.pointerInput(mode) {
                 val threshold = with(density) { 72.dp.toPx() }
@@ -547,7 +547,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
 }
 
 @Composable
-private fun Header(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, onShift: (Long) -> Unit, onMenu: () -> Unit) {
+private fun Header(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, onShift: (Long) -> Unit, onMenu: () -> Unit, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
         val days = weekOf(anchor, weekStart)
         Column(Modifier.widthIn(max = 240.dp)) {
@@ -570,6 +570,9 @@ private fun Header(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, 
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.journal_next), tint = Lotus.colors.inkFaint)
         }
         Spacer(Modifier.weight(1f))
+        IconButton(onClick = onAdd, modifier = Modifier.size(52.dp)) {
+            Icon(LotusIcons.Plus, stringResource(R.string.quick_add), tint = Lotus.colors.ink)
+        }
         IconButton(onClick = onMenu, modifier = Modifier.size(52.dp)) {
             CalendarGlyph(if (mode == CalendarMode.Month) "31" else "7", contentDescription = stringResource(R.string.journal_view_menu))
         }

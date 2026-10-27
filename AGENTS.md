@@ -101,7 +101,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - UI copy is in `res/values/strings.xml` (Traditional Chinese default). Scripture text keeps
   its source script; display-time conversion is a separate concern.
 - The audience is adults of every age (roughly 18–50), not seniors in particular. Design for
-  everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels.
+  everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. The bottom bar is
+  icons only (as in Muse): each icon has a TalkBack name and shows it on a long press.
 
 ## Testing
 
