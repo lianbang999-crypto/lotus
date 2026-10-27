@@ -75,6 +75,14 @@ object LotusIcons {
 
     val ArrowUp: ImageVector by lazy { icon("ArrowUp", listOf("M12 18.5V6", "M6.5 11.5L12 6l5.5 5.5"), width = 2.1f) }
 
+    /** Two short lines: opens the side panel (Muse's "="). */
+    val Menu: ImageVector by lazy { icon("Menu", listOf("M5.5 9.5h13", "M5.5 14.5h13"), width = 2f) }
+
+    /** A page and a pen: a new side chat. */
+    val Compose: ImageVector by lazy {
+        icon("Compose", listOf("M11 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4", "M16.8 4.6l2.6 2.6l-7.2 7.2l-3.3.7l.7-3.3z"))
+    }
+
     val History: ImageVector by lazy {
         icon("History", listOf("M4.5 12a7.5 7.5 0 1 0 2.2-5.3", "M4.5 4.5v3.2h3.2", "M12 8.5V12l2.5 1.5"))
     }

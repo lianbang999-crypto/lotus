@@ -86,6 +86,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -137,6 +138,7 @@ fun ChatScreen(
     onOpenDay: (String) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
     onAboutMe: () -> Unit = {},
+    onOpenThread: (threadId: String?, agent: Agent) -> Unit = { _, _ -> },
     main: Boolean = false,
     startAtTop: Boolean = false,
     headerItems: Int = 0,
@@ -154,8 +156,12 @@ fun ChatScreen(
     val thread by vm.thread.collectAsStateWithLifecycle()
     // Text from another app starts the input, quoted, for the user to ask about.
     var draft by rememberSaveable { mutableStateOf(shared?.let { "「$it」\n" } ?: "") }
+    // Replying to a message quotes it at the start of the input and brings up the keyboard.
+    var focusKey by remember { mutableStateOf(0) }
+    val reply = { quoted: String -> draft = quoted + draft; focusKey += 1 }
     var openCitation by remember { mutableStateOf<Citation?>(null) }
     var panel by rememberSaveable { mutableStateOf(false) }
+    var sidePanel by rememberSaveable { mutableStateOf(false) }
     val categories by vm.categories.collectAsStateWithLifecycle()
     val upcoming by vm.upcoming.collectAsStateWithLifecycle()
     val streaming = messages.any { it.status == MessageStatus.Streaming }
@@ -192,7 +198,8 @@ fun ChatScreen(
                     pending = pendingCalls,
                     working = streaming,
                     mood = mood,
-                    onHistory = onHistory,
+                    // In the main chat the side chats live in a side panel, as in Muse.
+                    onSidePanel = { sidePanel = true },
                     onSettings = onSettings,
                     onAvatar = { panel = true },
                 )
@@ -246,7 +253,7 @@ fun ChatScreen(
                             item(key = "suggestions") { Suggestions(currentAgent, onSuggest = { draft = it }) }
                         }
                         itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
-                            if (m.fromUser) UserMessage(m) else AnswerMessage(
+                            if (m.fromUser) UserMessage(m, onReply = reply) else AnswerMessage(
                                 m = m,
                                 agent = currentAgent,
                                 // One header per run of answers, not one per tool round.
@@ -257,6 +264,7 @@ fun ChatScreen(
                                 onRespond = vm::respond,
                                 onOpenDay = onOpenDay,
                                 onEdit = editCall,
+                                onReply = reply,
                             )
                         }
                     }
@@ -267,7 +275,8 @@ fun ChatScreen(
                             onClick = { scope.launch { list.animateScrollToItem(first + messages.lastIndex) } },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = Lotus.colors.inkSoft,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                            // Centred above the input, as in Muse.
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                         ) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.chat_to_latest)) }
                     }
                 }
@@ -291,10 +300,14 @@ fun ChatScreen(
                 onStop = vm::stop,
                 // The 蓮寶 tab is a page to look at first; the keyboard waits for a tap.
                 autoFocus = !main && threadId == null && quote == null,
+                focusKey = focusKey,
                 onVoice = voice,
             )
         }
 
+        if (sidePanel) {
+            SidePanel(onDismiss = { sidePanel = false }, onOpen = onOpenThread, onSettings = onSettings)
+        }
         if (panel) {
             LotusPanel(
                 calls = calls,
@@ -317,7 +330,7 @@ fun ChatScreen(
 }
 
 /**
- * The 蓮寶 tab's bar: side chats on the left, settings on the right. While the page's big
+ * The 蓮寶 tab's bar: the side panel on the left, settings on the right. While the page's big
  * 蓮寶 is in view the middle stays empty; once it scrolls away a small one takes its place
  * (Muse's collapsing avatar), and opens the panel when tapped. What 蓮寶 is doing shows below.
  */
@@ -327,13 +340,13 @@ private fun MainTopBar(
     pending: Int,
     working: Boolean,
     mood: LotusMood,
-    onHistory: () -> Unit,
+    onSidePanel: () -> Unit,
     onSettings: () -> Unit,
     onAvatar: () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        FloatingCircle(onClick = onHistory, Modifier.align(Alignment.TopStart)) {
-            Icon(LotusIcons.History, stringResource(R.string.chat_side_chats), modifier = Modifier.size(22.dp))
+        FloatingCircle(onClick = onSidePanel, Modifier.align(Alignment.TopStart)) {
+            Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             androidx.compose.animation.AnimatedVisibility(collapsed, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
@@ -536,7 +549,7 @@ private fun Suggestions(agent: Agent, onSuggest: (String) -> Unit) {
 }
 
 @Composable
-private fun UserMessage(m: MessageUi) {
+private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         m.quote?.let { q ->
             Text(
@@ -549,15 +562,17 @@ private fun UserMessage(m: MessageUi) {
                 modifier = Modifier.widthIn(max = 300.dp).padding(bottom = 4.dp).drawLeftRule(Lotus.colors.accent).padding(start = 8.dp),
             )
         }
-        Text(
-            m.text,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                .background(Lotus.colors.accentSoft)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+        MessageActions(enabled = m.text.isNotBlank(), plain = { m.text }, shared = { m.text }, onReply = onReply) {
+            Text(
+                m.text,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+                    .background(Lotus.colors.accentSoft)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
@@ -572,6 +587,7 @@ private fun AnswerMessage(
     onRespond: (callId: String, accept: Boolean) -> Unit,
     onOpenDay: (String) -> Unit,
     onEdit: (CallUi) -> Unit,
+    onReply: (String) -> Unit,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -587,7 +603,16 @@ private fun AnswerMessage(
         if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
             Thinking(agent.thinking())
         } else if (m.text.isNotEmpty()) {
-            AnswerText(m.text, style, Lotus.colors.accent, onCite)
+            // Shared outside the app, an answer says who gave it and that it may be wrong.
+            val from = stringResource(R.string.chat_shared_from, agent.label())
+            MessageActions(
+                enabled = m.status != MessageStatus.Streaming,
+                plain = { AnswerFormat.plain(m.text, m.citations) },
+                shared = { AnswerFormat.plain(m.text, m.citations) + "\n\n" + from },
+                onReply = onReply,
+            ) {
+                AnswerText(m.text, style, Lotus.colors.accent, onCite)
+            }
         }
         m.calls.forEach { call ->
             ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
@@ -621,7 +646,7 @@ private fun AnswerMessage(
             }
             MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", m.text))) }
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
                 }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
                 Text(
                     stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
@@ -682,10 +707,14 @@ private fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     autoFocus: Boolean,
+    focusKey: Int,
     onVoice: (() -> Unit)?,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // The field may still hold focus with the keyboard put away; bring the keyboard back too.
+    LaunchedEffect(focusKey) { if (focusKey > 0) { focus.requestFocus(); keyboard?.show() } }
     val shape = RoundedCornerShape(28.dp)
     Column(
         Modifier

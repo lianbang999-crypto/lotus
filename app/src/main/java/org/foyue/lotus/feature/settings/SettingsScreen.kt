@@ -20,11 +20,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -235,6 +243,9 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     val wenchaoKeySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
 
+    // As in Muse, how much is left comes first.
+    UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp)) { onOpen(SettingsPage.Assistant) }
+
     Group(stringResource(R.string.settings_group_general))
     SettingRow(stringResource(R.string.settings_display), value = stringResource(script.label())) { onOpen(SettingsPage.Display) }
     Hairline()
@@ -272,6 +283,52 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
         color = Lotus.colors.inkFaint,
         modifier = Modifier.padding(top = 32.dp),
     )
+}
+
+/**
+ * Today's free questions: how many are used, a thin bar, when they come back. With a key of
+ * one's own there is no count to show. Nothing here urges anyone to ask more or to pay.
+ */
+@Composable
+internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    if (quota == null && !ownKey) return
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_usage_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (!ownKey && quota != null) {
+                Text(stringResource(R.string.settings_usage_count, quota.used, quota.limit), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+            }
+        }
+        if (ownKey || quota == null) {
+            Text(stringResource(R.string.settings_usage_own_key), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp))
+            return@Column
+        }
+        val f = if (quota.limit > 0) (quota.used.toFloat() / quota.limit).coerceIn(0f, 1f) else 0f
+        Box(
+            Modifier
+                .padding(vertical = 10.dp)
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Lotus.colors.hairline)
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(f, 0f..1f) },
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(Lotus.colors.accent))
+        }
+        Text(
+            if (quota.usedUp) stringResource(R.string.settings_usage_done) else stringResource(R.string.settings_usage_left, quota.left),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.inkFaint,
+        )
+    }
 }
 
 @Composable
@@ -337,13 +394,7 @@ private fun AssistantPage(vm: SettingsViewModel) {
     val context = LocalContext.current
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
-    quota?.let { q ->
-        Text(
-            stringResource(R.string.settings_quota_today, q.used, q.left, q.limit),
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (q.usedUp) Lotus.colors.fault else Lotus.colors.ink,
-        )
-    }
+    UsageCard(quota, modelKeySet)
     KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
     Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     if (!modelKeySet) {

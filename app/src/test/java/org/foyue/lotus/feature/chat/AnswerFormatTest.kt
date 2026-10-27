@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ask.Citation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -48,5 +49,27 @@ class AnswerFormatTest {
     fun recognisesCitationGroups() {
         val marks = AnswerFormat.inline.findAll("甲[1]乙[2，3]丙[4][5]").mapNotNull { it.groups[2]?.value }.toList()
         assertEquals(listOf("1", "2，3", "4", "5"), marks)
+    }
+
+    @Test
+    fun plainTextDropsMarksAndListsTheCitedSources() {
+        val text = """
+            ## 念佛要旨
+            念佛**贵在至诚**[1,2]。
+            > 但能至诚，自得感通
+            - 不急不缓[2]
+        """.trimIndent()
+        val sources = listOf(
+            Citation(1, "复永嘉某居士书", "印光大师文钞", ""),
+            Citation(2, "与某居士书", "印光大师文钞", ""),
+            Citation(3, "未被引用", "印光大师文钞", ""),
+        )
+        assertEquals(
+            "念佛要旨\n念佛贵在至诚[1][2]。\n「但能至诚，自得感通」\n• 不急不缓[2]\n\n" +
+                "[1] 《印光大师文钞》〈复永嘉某居士书〉\n[2] 《印光大师文钞》〈与某居士书〉",
+            AnswerFormat.plain(text, sources),
+        )
+        // Nothing cited, nothing listed; a passage already in 「」 is not wrapped twice.
+        assertEquals("「至诚」", AnswerFormat.plain("> 「至诚」", sources))
     }
 }

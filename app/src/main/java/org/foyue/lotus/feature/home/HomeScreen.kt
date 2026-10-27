@@ -194,6 +194,7 @@ fun HomeScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onEditDraft:
         onBack = {},
         onOpenSource = { id, p -> onOpen(Route.Reader(id, p, tab = Tab.Home)) },
         onHistory = { onOpen(Route.ChatHistory()) },
+        onOpenThread = { id, agent -> onOpen(Route.Chat(id, agent)) },
         onSettings = { onOpen(Route.Settings()) },
         onOpenDay = { onOpen(Route.JournalDay(it)) },
         onEditDraft = onEditDraft,

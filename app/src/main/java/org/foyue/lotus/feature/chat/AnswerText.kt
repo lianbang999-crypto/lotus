@@ -22,6 +22,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ui.components.drawLeftRule
 
 /** The small markdown subset the answering services produce. */
@@ -56,6 +57,31 @@ object AnswerFormat {
 
     /** Matches **bold** and citation marks such as [3], [1][2] or [1,2]. */
     internal val inline = Regex("\\*\\*(.+?)\\*\\*|\\[(\\d{1,2}(?:\\s*[,，、]\\s*\\d{1,2})*)]")
+
+    /**
+     * The answer as plain text, for copying, sharing and selecting: no markdown marks, quoted
+     * passages in 「」, and the sources it cites listed after it so the marks still lead somewhere.
+     */
+    fun plain(text: String, citations: List<Citation> = emptyList()): String {
+        val body = blocks(text).joinToString("\n") { b ->
+            when (b) {
+                is Block.Heading -> flat(b.text)
+                is Block.Quote -> flat(b.text).let { if (it.startsWith("「") || it.startsWith("“")) it else "「$it」" }
+                is Block.Item -> "${b.marker} ${flat(b.text)}"
+                is Block.Para -> flat(b.text)
+            }
+        }
+        val cited = inline.findAll(text).mapNotNull { it.groups[2]?.value }.flatMap(::numbers).toSet()
+        val sources = citations.filter { it.n in cited }.distinctBy { it.n }.sortedBy { it.n }
+        if (sources.isEmpty()) return body
+        return body + "\n\n" + sources.joinToString("\n") { "[${it.n}] 《${it.bookTitle}》〈${it.title}〉" }
+    }
+
+    private fun numbers(marks: String) = marks.split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }
+
+    private fun flat(s: String): String = inline.replace(s) { m ->
+        m.groups[1]?.value ?: numbers(m.groupValues[2]).joinToString("") { "[$it]" }
+    }.replace("**", "")
 }
 
 @Composable
