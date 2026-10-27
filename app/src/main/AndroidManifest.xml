@@ -50,6 +50,10 @@
             android:name=".reminder.ReminderReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".reminder.BriefingReceiver"
+            android:exported="false" />
+
         <!-- Only the system sends these broadcasts. -->
         <receiver
             android:name=".reminder.RescheduleReceiver"

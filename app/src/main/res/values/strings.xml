@@ -432,6 +432,15 @@
     <!-- Reminders -->
     <string name="reminder_channel">日程提醒</string>
     <string name="reminder_channel_hint">手帳中待辦與日程的提醒</string>
+    <string name="briefing_channel">每日一覽</string>
+    <string name="briefing_channel_hint">每天一次，在你選的時間告訴你今天的安排；沒有事的日子不打擾</string>
+    <string name="briefing_title">今天的安排</string>
+    <string name="briefing_todos">待辦 %1$d 項</string>
+    <string name="briefing_practices">定課：%1$s</string>
+    <string name="settings_briefing">每日一覽</string>
+    <string name="settings_briefing_on">每天 %1$s，告訴你今天的安排與定課；沒有事的日子不打擾。</string>
+    <string name="settings_briefing_time">時間 %1$s</string>
+    <string name="settings_briefing_off">每天在你選的時間，用一則通知告訴你今天的安排與定課。由手機自己整理，不用模型、不耗題數。</string>
     <string name="reminder_today">今天 %1$s</string>
     <string name="reminder_tomorrow">明天 %1$s</string>
     <string name="reminder_on">%1$d月%2$d日 %3$s</string>

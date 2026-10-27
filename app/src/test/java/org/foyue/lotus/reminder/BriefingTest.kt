@@ -1,0 +1,57 @@
+package org.foyue.lotus.reminder
+
+import org.foyue.lotus.data.Record
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.feature.home.PRACTICE_CATEGORY
+import org.foyue.lotus.feature.journal.Occurrence
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class BriefingTest {
+    private val day = LocalDate.of(2026, 10, 27)
+
+    private fun item(title: String, type: RecordType, time: Int? = null, practice: Boolean = false, done: Boolean = false) = Occurrence(
+        Record(
+            id = title, type = type.id, title = title, date = day.toString(), time = time,
+            repeat = if (practice) Repeat.Daily else Repeat.None, category = if (practice) PRACTICE_CATEGORY else null,
+            createdAt = 0, updatedAt = 0,
+        ),
+        day,
+        done,
+    )
+
+    @Test
+    fun theNoteListsTimedEventsInOrderThenToDosThenPractice() {
+        val note = dayNote(
+            listOf(
+                item("法會", RecordType.Event, time = 15 * 60),
+                item("陪媽媽看醫生", RecordType.Event, time = 9 * 60),
+                item("買菜", RecordType.Todo),
+                item("繳電費", RecordType.Todo, done = true),
+                item("早課", RecordType.Todo, practice = true),
+                item("晚課", RecordType.Todo, practice = true, done = true),
+            ),
+        )
+        assertEquals(DayNote(listOf(540 to "陪媽媽看醫生", 900 to "法會"), todos = 1, practices = listOf("早課")), note)
+    }
+
+    @Test
+    fun aDayWithNothingLeftGetsNoNote() {
+        assertNull(dayNote(emptyList()))
+        assertNull(dayNote(listOf(item("繳電費", RecordType.Todo, done = true), item("晚課", RecordType.Todo, practice = true, done = true))))
+    }
+
+    @Test
+    fun theNextNoteIsTodayIfStillAheadElseTomorrow() {
+        val zone = ZoneId.of("Asia/Taipei")
+        val early = ZonedDateTime.of(2026, 10, 27, 6, 30, 0, 0, zone)
+        assertEquals(ZonedDateTime.of(2026, 10, 27, 7, 0, 0, 0, zone), nextBriefing(early, 7 * 60))
+        val late = ZonedDateTime.of(2026, 10, 27, 7, 0, 0, 0, zone)
+        assertEquals(ZonedDateTime.of(2026, 10, 28, 7, 0, 0, 0, zone), nextBriefing(late, 7 * 60))
+    }
+}

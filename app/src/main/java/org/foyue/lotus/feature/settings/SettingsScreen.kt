@@ -84,6 +84,16 @@ import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
+import android.app.TimePickerDialog
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
+import org.foyue.lotus.reminder.Briefing
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 /**
  * Where to sign up with SiliconFlow for a key of one's own: the project's invite link. The project's
@@ -92,6 +102,16 @@ import org.foyue.lotus.ui.theme.Lotus
 private const val SILICONFLOW_INVITE = "https://cloud.siliconflow.cn/i/qnzpj5VH"
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
+    /** 每日一覽's time, minutes past midnight, or null while it is off. */
+    val briefingAt: StateFlow<Int?> = c.settings.briefingAt.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setBriefingAt(minutes: Int?) {
+        viewModelScope.launch {
+            c.settings.setBriefingAt(minutes)
+            c.briefing.reschedule()
+        }
+    }
+
     val wenchaoKeySet: StateFlow<Boolean> = c.secrets.present
         .map { SecretStore.WENCHAO_KEY in it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -226,7 +246,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
                 when (p) {
                     null -> SettingsList(vm, notifications && exact, onOpen = { page = it }, onAboutMe = onAboutMe)
                     SettingsPage.Display -> DisplayPage(vm)
-                    SettingsPage.Reminders -> RemindersPage(notifications, exact)
+                    SettingsPage.Reminders -> RemindersPage(notifications, exact, vm)
                     SettingsPage.Backup -> BackupSection()
                     SettingsPage.Assistant -> AssistantPage(vm)
                     SettingsPage.Scripture -> ScripturePage(vm)
@@ -283,6 +303,43 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
         color = Lotus.colors.inkFaint,
         modifier = Modifier.padding(top = 32.dp),
     )
+}
+
+/** 每日一覽: on or off, and at what time. Off unless the user turns it on. */
+@Composable
+private fun BriefingRow(at: Int?, onChange: (Int?) -> Unit) {
+    val context = LocalContext.current
+    val clock = at?.let { "%02d:%02d".format(it / 60, it % 60) }
+    // Turning it on is the moment to ask for notifications, as saving a reminder does.
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(value = at != null, role = Role.Switch) { on ->
+                onChange(if (on) Briefing.DEFAULT_AT else null)
+                val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                if (on && !allowed) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.settings_briefing), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (clock != null) stringResource(R.string.settings_briefing_on, clock) else stringResource(R.string.settings_briefing_off),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+            )
+        }
+        Switch(checked = at != null, onCheckedChange = null)
+    }
+    if (at != null && clock != null) {
+        TextButton(onClick = { TimePickerDialog(context, { _, h, m -> onChange(h * 60 + m) }, at / 60, at % 60, true).show() }) {
+            Text(stringResource(R.string.settings_briefing_time, clock), color = Lotus.colors.accent)
+        }
+    }
 }
 
 /**
@@ -365,8 +422,11 @@ private fun DisplayPage(vm: SettingsViewModel) {
 }
 
 @Composable
-private fun RemindersPage(notifications: Boolean, exact: Boolean) {
+private fun RemindersPage(notifications: Boolean, exact: Boolean, vm: SettingsViewModel) {
     val context = LocalContext.current
+    val briefingAt by vm.briefingAt.collectAsStateWithLifecycle()
+    BriefingRow(briefingAt, vm::setBriefingAt)
+    Hairline(Modifier.padding(vertical = 8.dp))
     StatusRow(
         title = stringResource(R.string.settings_notifications),
         status = stringResource(if (notifications) R.string.settings_notifications_on else R.string.settings_notifications_off),

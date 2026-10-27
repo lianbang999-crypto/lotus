@@ -32,6 +32,7 @@ import org.foyue.lotus.data.Settings
 import org.foyue.lotus.feature.chat.ChatEngine
 import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.nianfo.RecitationCounter
+import org.foyue.lotus.reminder.Briefing
 import org.foyue.lotus.reminder.Reminders
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -59,6 +60,7 @@ class AppContainer(context: Context) {
 
     val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope) }
+    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time) }
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 

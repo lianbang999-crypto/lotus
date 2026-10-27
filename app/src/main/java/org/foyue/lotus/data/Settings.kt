@@ -92,6 +92,11 @@ class Settings(context: Context) {
 
     suspend fun markBorn() = store.edit { it[BORN] = true }
 
+    /** 每日一覽: minutes past midnight for the day's quiet note, or null while it is off (the default). */
+    val briefingAt: Flow<Int?> = store.data.map { it[BRIEFING] }.distinctUntilChanged()
+
+    suspend fun setBriefingAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(BRIEFING) else it[BRIEFING] = minutes }
+
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
@@ -151,5 +156,6 @@ class Settings(context: Context) {
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
+        val BRIEFING = intPreferencesKey("assistant.briefing_at")
     }
 }

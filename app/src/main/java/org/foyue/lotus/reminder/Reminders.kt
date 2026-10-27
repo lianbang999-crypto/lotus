@@ -192,6 +192,7 @@ class RescheduleReceiver : BroadcastReceiver() {
         container.appScope.launch {
             try {
                 container.reminders.rescheduleAll()
+                container.briefing.reschedule()
             } catch (e: Exception) {
                 Log.e("RescheduleReceiver", "Could not reschedule reminders", e)
             } finally {
