@@ -10,3 +10,6 @@
 # 卷上、卷下 are volumes in these texts, not 捲上 "to roll up".
 卷上	卷上
 卷下	卷下
+# 咸 is "all" in these texts (舉世咸知、咸皆、咸得); OpenCC's longer phrases still give 鹹 for salt (咸水、咸淡、咸味).
+咸	咸
+咸苦	鹹苦

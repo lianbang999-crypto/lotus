@@ -40,6 +40,12 @@ class ChineseScriptTest {
         // A book's volumes, not 捲上 "to roll up".
         assertEquals("卷上 · 書", t("卷上 · 书"))
         assertEquals("卷下 · 記", t("卷下 · 记"))
+        // 咸 "all" is not 鹹 "salty", yet salt stays salt.
+        assertEquals("此語舉世咸知，此道舉世咸昧", t("此语举世咸知，此道举世咸昧"))
+        assertEquals("咸皆得度", t("咸皆得度"))
+        assertEquals("絕無鹹水", t("绝无咸水"))
+        assertEquals("水皆鹹苦", t("水皆咸苦"))
+        assertEquals("異鹹淡劣味", t("异咸淡劣味"))
     }
 
     @Test
