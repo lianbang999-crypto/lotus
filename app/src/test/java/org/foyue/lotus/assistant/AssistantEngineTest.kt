@@ -187,6 +187,33 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun offeredChoicesWaitForTheUsersTap() = runTest(UnconfinedTestDispatcher()) {
+        val choose = ToolCall("c1", "choose", """{"options":["早上七點","不用提醒"]}""")
+        val (e, model) = engine(LlmMessage.Assistant("要提醒你嗎？", listOf(choose)), LlmMessage.Assistant("好，早上七點提醒你"))
+        e.send(thread, "明天早課")
+        advanceUntilIdle()
+        // Shown and answered for the model, but 蓮寶 does not go on by itself.
+        assertEquals(1, model.seen.size)
+        assertEquals(Outcome.DONE, outcomes()["c1"])
+
+        // The tap is the user's next message, and the talk goes on from it.
+        e.send(thread, "早上七點")
+        advanceUntilIdle()
+        assertEquals(2, model.seen.size)
+        assertTrue(model.seen[1].any { it is LlmMessage.User && it.text == "早上七點" })
+    }
+
+    @Test
+    fun unusableChoicesGoBackToTheModel() = runTest(UnconfinedTestDispatcher()) {
+        val bad = ToolCall("c1", "choose", "{}")
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(bad)), LlmMessage.Assistant("你想幾點提醒？"))
+        e.send(thread, "明天早課")
+        advanceUntilIdle()
+        assertEquals(2, model.seen.size)
+        assertEquals(Outcome.ERROR, outcomes()["c1"])
+    }
+
+    @Test
     fun aRunawayLoopStops() = runTest(UnconfinedTestDispatcher()) {
         val turns = List(20) { LlmMessage.Assistant("", listOf(read("r$it"))) }
         val (e, model) = engine(*turns.toTypedArray())
@@ -220,6 +247,8 @@ private class FakeTools : AssistantTools {
 
     override fun needsConfirmation(name: String) = name == "write"
 
+    override fun endsTurn(name: String) = name == "choose"
+
     override suspend fun propose(call: ToolCall): Preview {
         if (!call.arguments.contains("早課")) throw ToolArgumentException("需要 title")
         return Preview(Preview.Action.Create, type = "todo", title = "早課", date = "2026-10-26")
@@ -227,7 +256,11 @@ private class FakeTools : AssistantTools {
 
     override suspend fun execute(call: ToolCall): String {
         executed += call.id
-        return if (call.name == "read") "R" else Outcome.done("id" to "new")
+        return when {
+            call.name == "read" -> "R"
+            call.name == "choose" && !call.arguments.contains("options") -> Outcome.error("options 需要 2–4 個")
+            else -> Outcome.done("id" to "new")
+        }
     }
 }
 

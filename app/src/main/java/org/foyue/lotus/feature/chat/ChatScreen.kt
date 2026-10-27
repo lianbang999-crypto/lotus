@@ -111,6 +111,7 @@ import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.assistant.Quota
+import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusIcons
@@ -159,6 +160,7 @@ fun ChatScreen(
     // Replying to a message quotes it at the start of the input and brings up the keyboard.
     var focusKey by remember { mutableStateOf(0) }
     val reply = { quoted: String -> draft = quoted + draft; focusKey += 1 }
+    var follow by remember { mutableStateOf(false) }
     var openCitation by remember { mutableStateOf<Citation?>(null) }
     var panel by rememberSaveable { mutableStateOf(false) }
     var sidePanel by rememberSaveable { mutableStateOf(false) }
@@ -166,6 +168,8 @@ fun ChatScreen(
     val upcoming by vm.upcoming.collectAsStateWithLifecycle()
     val streaming = messages.any { it.status == MessageStatus.Streaming }
     val defaultQuestion = stringResource(R.string.chat_quote_default_question)
+    // A tapped choice is sent as the user's own words.
+    val choose = { option: String -> follow = true; vm.send(option, defaultQuestion) }
     val calls = messages.flatMap { it.calls }
     val pendingCalls = calls.count { it.state == CallState.Pending }
     val lastAnswer by rememberUpdatedState(messages.lastOrNull { !it.fromUser })
@@ -218,7 +222,6 @@ fun ChatScreen(
             }
 
             // After the user sends, follow the answer even from the top of the page.
-            var follow by remember { mutableStateOf(false) }
             LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
                 // Follow the newest text only while the reader is already at the bottom.
                 if (messages.isNotEmpty() && (follow || !list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
@@ -253,6 +256,8 @@ fun ChatScreen(
                             item(key = "suggestions") { Suggestions(currentAgent, onSuggest = { draft = it }) }
                         }
                         itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
+                            // What the user said next answers any choices in this message.
+                            val next = if (m.fromUser) null else messages.subList(i + 1, messages.size).firstOrNull { it.fromUser }?.text
                             if (m.fromUser) UserMessage(m, onReply = reply) else AnswerMessage(
                                 m = m,
                                 agent = currentAgent,
@@ -265,6 +270,8 @@ fun ChatScreen(
                                 onOpenDay = onOpenDay,
                                 onEdit = editCall,
                                 onReply = reply,
+                                answered = next,
+                                onChoose = if (next == null && !streaming) choose else null,
                             )
                         }
                     }
@@ -588,6 +595,8 @@ private fun AnswerMessage(
     onOpenDay: (String) -> Unit,
     onEdit: (CallUi) -> Unit,
     onReply: (String) -> Unit,
+    answered: String?,
+    onChoose: ((String) -> Unit)?,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -615,7 +624,11 @@ private fun AnswerMessage(
             }
         }
         m.calls.forEach { call ->
-            ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
+            if (call.name == RecordTools.CHOICES) {
+                ChoiceCard(call, showQuestion = m.text.isBlank(), answered = answered, onChoose = onChoose)
+            } else {
+                ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
+            }
         }
 
         // In 蓮寶's tool rounds the sources belong to the final answer, not to every step.
@@ -761,25 +774,28 @@ private fun Composer(
                 },
             )
             val canSend = draft.isNotBlank() || quote != null
-            if (onVoice != null && !streaming) {
+            // One place on the right, as in Muse: the microphone while there is nothing to send,
+            // the send arrow once there is, the stop square while 蓮寶 answers.
+            if (!streaming && !canSend && onVoice != null) {
                 IconButton(onClick = onVoice, modifier = Modifier.size(44.dp)) {
                     Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
                 }
-            }
-            Box(
-                Modifier
-                    .padding(start = 8.dp)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(if (streaming || canSend) Lotus.colors.accent else Lotus.colors.accentSoft)
-                    .clickable(enabled = streaming || canSend, role = Role.Button) { if (streaming) onStop() else onSend() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (streaming) Icons.Outlined.Stop else LotusIcons.ArrowUp,
-                    contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
-                    tint = if (streaming || canSend) Lotus.colors.paper else Lotus.colors.inkFaint,
-                )
+            } else {
+                Box(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(if (streaming || canSend) Lotus.colors.accent else Lotus.colors.accentSoft)
+                        .clickable(enabled = streaming || canSend, role = Role.Button) { if (streaming) onStop() else onSend() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (streaming) Icons.Outlined.Stop else LotusIcons.ArrowUp,
+                        contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
+                        tint = if (streaming || canSend) Lotus.colors.paper else Lotus.colors.inkFaint,
+                    )
+                }
             }
         }
     }

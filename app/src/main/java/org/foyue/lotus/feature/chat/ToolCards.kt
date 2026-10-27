@@ -58,6 +58,14 @@ import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.feature.journal.dayTitle
 import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import org.foyue.lotus.assistant.Choices
 
 /** A tool 蓮寶 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
 /** The user's categories, so a card can name the one a record is filed under. */
@@ -269,3 +277,36 @@ private fun argsOf(arguments: String): Map<String, String> =
     runCatching {
         (Json.parseToJsonElement(arguments) as JsonObject).mapValues { (_, v) -> runCatching { v.jsonPrimitive.content }.getOrDefault("") }
     }.getOrDefault(emptyMap())
+
+/**
+ * Choices 蓮寶 offered, as in Muse: one tap answers. Once answered, the chosen one keeps
+ * a tick and the rest fade; a later card of choices is the only one that still takes taps.
+ */
+@Composable
+fun ChoiceCard(call: CallUi, showQuestion: Boolean, answered: String?, onChoose: ((String) -> Unit)?) {
+    val c = Choices.of(call.arguments) ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showQuestion && c.question != null) Text(c.question, style = MaterialTheme.typography.bodyLarge)
+        c.options.forEach { o ->
+            val chosen = answered?.trim() == o
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .alpha(if (answered != null && !chosen) 0.4f else 1f)
+                    .clip(shape)
+                    .border(if (chosen) 1.5.dp else 1.dp, if (chosen) Lotus.colors.accent else Lotus.colors.hairline, shape)
+                    .then(if (onChoose != null) Modifier.clickable(role = Role.Button) { onChoose(o) } else Modifier)
+                    // One node per option, with its text and whether it was the answer.
+                    .semantics(mergeDescendants = true) { selected = chosen }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(o, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (chosen) Icon(Icons.Outlined.Check, null, tint = Lotus.colors.accent, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+

@@ -193,13 +193,20 @@ class AssistantEngine(
             _live.update { it - answer.id }
             if (calls.isEmpty()) return
 
+            var waiting = false
             for (s in stored) {
                 when {
-                    !tools.needsConfirmation(s.call.name) -> saveOutcome(threadId, s.call.id, carryOut(s.call))
+                    !tools.needsConfirmation(s.call.name) -> {
+                        val outcome = carryOut(s.call)
+                        saveOutcome(threadId, s.call.id, outcome)
+                        // Choices on screen: the user's tap is the next message. Unusable ones go back to the model.
+                        if (tools.endsTurn(s.call.name) && Outcome.statusOf(outcome) == Outcome.DONE) waiting = true
+                    }
                     s.preview == null -> saveOutcome(threadId, s.call.id, Outcome.error(problems[s.call.id] ?: "無法確認這個操作"))
                     else -> Unit // waits for the user's card
                 }
             }
+            if (waiting) return
         }
     }
 

@@ -100,6 +100,9 @@ interface AssistantTools {
 
     fun needsConfirmation(name: String): Boolean
 
+    /** A call after which 蓮寶 stops and waits for the user, such as offered choices. */
+    fun endsTurn(name: String): Boolean = false
+
     /** Checks a changing call and describes it; throws [ToolArgumentException] when it cannot be done. */
     suspend fun propose(call: ToolCall): Preview
 

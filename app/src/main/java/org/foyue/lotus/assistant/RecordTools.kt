@@ -129,6 +129,16 @@ class RecordTools(
             schema(listOf("id"), "id" to string("記錄 id")),
         ),
         ToolSpec(
+            CHOICES,
+            "請用戶從幾個明確的選項中選一個，例如提醒時間、記在哪一天、要不要每天重複。選項會顯示成按鈕，用戶點一下就是他的回答。" +
+                "呼叫之後就停下，等用戶選，不要替用戶選；開放式的問題直接用文字問。",
+            schema(
+                listOf("options"),
+                "question" to string("要問的話，一句"),
+                "options" to stringArray("2–4 個選項，每個簡短，用用戶會說的話，例如「早上七點」「不用提醒」"),
+            ),
+        ),
+        ToolSpec(
             REMEMBER,
             "把一件關於用戶、長期有用的事記到「關於我」。用戶會先看到確認卡片。",
             schema(listOf("text"), "text" to string("要記住的事，一句話，用用戶的口吻，例如「早上六點做早課」")),
@@ -136,6 +146,8 @@ class RecordTools(
     )
 
     override fun needsConfirmation(name: String): Boolean = name in WRITES
+
+    override fun endsTurn(name: String): Boolean = name == CHOICES
 
     override suspend fun propose(call: ToolCall): Preview {
         val a = Args(call.arguments)
@@ -166,6 +178,10 @@ class RecordTools(
             AGENDA -> agendaOf(a)
             STATS -> stats(a)
             ASK -> ask(a)
+            CHOICES -> {
+                val c = Choices.of(call.arguments) ?: throw ToolArgumentException("options 需要 2–4 個不同的簡短選項")
+                Outcome.done("note" to "選項已顯示給用戶：" + c.options.joinToString("／") + "。等用戶點選，這一輪不要再說話。")
+            }
             REMEMBER -> {
                 val m = AboutMe(db.memories(), time).add(memoryText(a), Memory.SOURCE_ASSISTANT)
                 Outcome.done("id" to m.id, "text" to m.text)
@@ -463,6 +479,7 @@ class RecordTools(
         const val DELETE = "delete_record"
 
         const val REMEMBER = "remember"
+        const val CHOICES = "offer_choices"
 
         /** The card type of a memory for 關於我. */
         const val MEMORY = "memory"
