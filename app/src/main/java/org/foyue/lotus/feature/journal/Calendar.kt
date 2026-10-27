@@ -7,6 +7,7 @@ import org.foyue.lotus.R
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /** The first day of the week containing [day], for a week starting on [weekStart]. */
@@ -29,6 +30,29 @@ fun monthWeeks(month: YearMonth, weekStart: DayOfWeek): List<List<LocalDate>> {
     }
     return weeks
 }
+
+/**
+ * Every week from 1900 to 2199 as one long list, as Lifebear's month scrolls: row [indexOf]
+ * holds the week containing a day, [week] gives a row's seven days.
+ */
+class WeekRows(private val weekStart: DayOfWeek) {
+    private val base: LocalDate = weekStartOf(LocalDate.of(1900, 1, 1), weekStart)
+    val count: Int = indexOf(LocalDate.of(2199, 12, 31)) + 1
+
+    fun indexOf(day: LocalDate): Int = ChronoUnit.WEEKS.between(base, weekStartOf(day, weekStart)).toInt()
+
+    fun week(row: Int): List<LocalDate> {
+        val first = base.plusWeeks(row.toLong())
+        return List(7) { first.plusDays(it.toLong()) }
+    }
+}
+
+/** The month the screen is showing: the one with the most days among the [weeks] in view. */
+fun monthInView(weeks: List<List<LocalDate>>): YearMonth? =
+    weeks.flatten().groupingBy { YearMonth.from(it) }.eachCount().maxWithOrNull(compareBy<Map.Entry<YearMonth, Int>> { it.value }.thenBy { it.key })?.key
+
+/** Months take turns on white and on grey, so where one ends and the next begins shows at a glance. */
+fun shadedMonth(day: LocalDate): Boolean = day.monthValue % 2 == 1
 
 /** Compact counts for small spaces: 1080, 1.2萬. */
 fun compactCount(n: Int, tenThousand: String): String = when {

@@ -63,6 +63,10 @@ import org.foyue.lotus.ui.components.StickerArt
 import org.foyue.lotus.ui.components.StickerPack
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 
 /**
  * A sticker being dragged: from the tray, or [moving] one already on a day.
@@ -173,18 +177,25 @@ private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /**
  * The lifted sticker, drawn above the finger so the finger never hides it. [center]
- * is in the parent's coordinates and is exactly where the sticker will land.
+ * is in the parent's coordinates and is exactly where the sticker will land. As in
+ * Lifebear it is already the size it will be on the day ([size]), inside a dashed
+ * ring that turns solid ink over a day it can land on.
  */
 @Composable
-fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean) {
+fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean, size: Dp = 24.dp) {
     val half = with(LocalDensity.current) { 28.dp.toPx() }
+    val ring = if (valid) Lotus.colors.accent else Lotus.colors.inkFaint
     Box(
         Modifier
             .offset { IntOffset((center.x - half).roundToInt(), (center.y - half).roundToInt()) }
             .size(56.dp)
-            .border(1.5.dp, if (valid) Lotus.colors.accent else Lotus.colors.inkFaint, CircleShape),
+            .drawBehind {
+                val w = 1.5.dp.toPx()
+                val dash = 4.dp.toPx()
+                drawCircle(ring, radius = (this.size.minDimension - w) / 2, style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.75f))))
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(art.image), null, Modifier.size(48.dp))
+        Image(painterResource(art.image), null, Modifier.size(size))
     }
 }

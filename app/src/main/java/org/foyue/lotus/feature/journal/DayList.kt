@@ -71,6 +71,8 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 
 /** The colour [record] is shown in: its category's, or the uncategorized grey. */
 fun categoryColor(record: Record, categories: Map<String, Category>): Color =
@@ -225,7 +227,7 @@ fun ItemRow(o: Occurrence, color: Color, onDone: (Occurrence, Boolean) -> Unit, 
                 o.item.time?.let(::clock) ?: if (todo) "" else stringResource(R.string.journal_all_day),
                 style = MaterialTheme.typography.labelMedium,
                 color = Lotus.colors.inkFaint,
-                modifier = Modifier.width(44.dp),
+                modifier = Modifier.width(labelWidth()),
             )
             if (todo) {
                 TickCircle(o.done, color, onToggle = { onDone(o, it) })
@@ -301,7 +303,7 @@ private fun DayRow(
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(44.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(labelWidth()))
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp))
             }
@@ -334,7 +336,7 @@ private fun StickerRow(stickers: List<Sticker>, onAdd: (() -> Unit)?, onRemove: 
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.stickers), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(44.dp))
+            Text(stringResource(R.string.stickers), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(labelWidth()))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 stickers.forEach { st ->
                     val art = StickerArt.of(st.key) ?: return@forEach
@@ -370,3 +372,7 @@ private fun StickerRow(stickers: List<Sticker>, onAdd: (() -> Unit)?, onRemove: 
         Hairline(Modifier.padding(start = 16.dp))
     }
 }
+
+/** The left column of a day's rows (a time, or 念佛 / 功過格 / 貼紙), as wide as the font needs. */
+@Composable
+private fun labelWidth(): Dp = 44.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)

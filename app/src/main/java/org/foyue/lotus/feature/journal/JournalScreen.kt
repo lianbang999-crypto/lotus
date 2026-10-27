@@ -141,19 +141,38 @@ import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
 
 enum class CalendarMode { Month, Week }
 
 private val TRAY_HEIGHT = 248.dp
 
+/** The weekday names above the month (growing with the font), and the rule under them. */
+@Composable
+private fun weekdayRow(): Dp = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + 0.5.dp
+
 /** Where tapped stickers go in a cell, in turn, so a second one does not cover the first. */
 private val SPOTS = listOf(0.74f to 0.3f, 0.3f to 0.72f, 0.74f to 0.72f, 0.3f to 0.34f)
 
-/** The month's cells on screen, in root coordinates, to find the day a sticker is dropped on. */
-data class GridGeometry(val bounds: Rect, val days: List<LocalDate>, val rows: Int) {
+/**
+ * The month's cells on screen, in root coordinates, to find the day a sticker is dropped on.
+ * [bounds] covers whole rows; [clip] is the part of them actually showing.
+ */
+data class GridGeometry(val bounds: Rect, val days: List<LocalDate>, val rows: Int, val clip: Rect = bounds) {
     /** The day under [p] and where in its cell (0–1, kept off the edges), or null outside the grid. */
     fun hit(p: Offset): Triple<LocalDate, Float, Float>? {
-        if (!bounds.contains(p) || rows == 0) return null
+        if (!bounds.contains(p) || !clip.contains(p) || rows == 0) return null
         val cw = bounds.width / 7
         val ch = bounds.height / rows
         val col = ((p.x - bounds.left) / cw).toInt().coerceIn(0, 6)
@@ -176,16 +195,26 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     private val _anchor = MutableStateFlow(c.time.today())
     val anchor: StateFlow<LocalDate> = _anchor.asStateFlow()
 
+    /** A day the scrolling month should bring into view (arrows, today, a picked date), until it has. */
+    private val _goto = MutableStateFlow<LocalDate?>(null)
+    val goto: StateFlow<LocalDate?> = _goto.asStateFlow()
+
     /** The day whose drawer is open over the month, if any. */
     private val _selected = MutableStateFlow<LocalDate?>(null)
     val selected: StateFlow<LocalDate?> = _selected.asStateFlow()
 
-    private val shown = combine(_mode, _anchor) { m, a ->
+    /** The first and last months with days on screen in the scrolling month. */
+    private val _months = MutableStateFlow<Pair<YearMonth, YearMonth>?>(null)
+
+    private val shown = combine(_mode, _anchor, _months) { m, a, months ->
         when (m) {
-            CalendarMode.Month -> monthWeeks(YearMonth.from(a), weekStart).flatten()
+            // What is on screen, and a month either side for the next scroll; it reloads only when that changes.
+            CalendarMode.Month -> (months ?: (YearMonth.from(a) to YearMonth.from(a))).let { (first, last) ->
+                listOf(weekStartOf(first.minusMonths(1).atDay(1), weekStart), last.plusMonths(1).atEndOfMonth().plusDays(6))
+            }
             CalendarMode.Week -> weekOf(a, weekStart)
         }
-    }
+    }.distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val summaries: StateFlow<Map<LocalDate, DaySummary>> = shown
@@ -206,9 +235,9 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun shift(by: Long) {
-        _anchor.value = when (_mode.value) {
-            CalendarMode.Month -> _anchor.value.plusMonths(by)
-            CalendarMode.Week -> _anchor.value.plusWeeks(by)
+        when (_mode.value) {
+            CalendarMode.Month -> jumpTo(YearMonth.from(_anchor.value).plusMonths(by).atDay(1))
+            CalendarMode.Week -> _anchor.value = _anchor.value.plusWeeks(by)
         }
     }
 
@@ -216,12 +245,31 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 
     fun jumpTo(day: LocalDate) {
         _anchor.value = day
+        if (_mode.value == CalendarMode.Month) {
+            // Going elsewhere closes the open day, which would otherwise hold the screen on its week.
+            _selected.value = null
+            _goto.value = day
+        }
     }
 
-    /** Opens [day]'s drawer, or closes it with null. A day of another month brings that month up. */
+    /** The scrolling month has brought [goto] into view. */
+    fun arrived() {
+        _goto.value = null
+    }
+
+    /** The months with days on screen, as the user scrolls. */
+    fun showing(first: YearMonth, last: YearMonth) {
+        _months.value = first to last
+    }
+
+    /** The month now filling the screen, as the user scrolls. */
+    fun showMonth(month: YearMonth) {
+        if (YearMonth.from(_anchor.value) != month) _anchor.value = month.atDay(1)
+    }
+
+    /** Opens [day]'s drawer, or closes it with null. */
     fun select(day: LocalDate?) {
         _selected.value = day
-        if (day != null && _mode.value == CalendarMode.Month && YearMonth.from(day) != YearMonth.from(_anchor.value)) _anchor.value = day
     }
 
     fun setDone(o: Occurrence, done: Boolean) = c.agenda.setDone(o, done)
@@ -338,22 +386,61 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
                 CalendarMode.Month -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val total = maxHeight
                     val open = selected
-                    val drawer by animateDpAsState(
-                        when {
-                            tray -> TRAY_HEIGHT
-                            open == null -> 0.dp
-                            full -> total - 132.dp
-                            else -> total * 0.56f
-                        },
-                        label = "drawer",
-                    )
+                    // Six weeks fill the screen; rows keep their height when a drawer comes up.
+                    val header = weekdayRow()
+                    val rowHeight = (total - header) / 6
+                    val target = when {
+                        tray -> TRAY_HEIGHT
+                        open == null -> 0.dp
+                        // Over the whole page but the chosen week.
+                        full -> total - header - rowHeight
+                        else -> total * 0.56f
+                    }
+                    val drawer by animateDpAsState(target, label = "drawer")
+                    val rows = remember(vm.weekStart) { WeekRows(vm.weekStart) }
+                    val list = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOf(YearMonth.from(anchor).atDay(1)))
+                    val goto by vm.goto.collectAsStateWithLifecycle()
+                    val rowPx = with(density) { rowHeight.toPx() }
+
+                    // Load what is on screen.
+                    LaunchedEffect(list, rows) {
+                        snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.index } }.collect { shown ->
+                            if (shown.isNotEmpty()) vm.showing(YearMonth.from(rows.week(shown.first()).first()), YearMonth.from(rows.week(shown.last()).last()))
+                        }
+                    }
+                    // The header follows the month that fills the screen, or the open day's month.
+                    LaunchedEffect(list, rows) {
+                        snapshotFlow { selected to list.layoutInfo.visibleItemsInfo.map { it.index } }
+                            .map { (day, shown) -> day?.let(YearMonth::from) ?: monthInView(shown.map(rows::week)) }
+                            .filterNotNull()
+                            .distinctUntilChanged()
+                            .collect(vm::showMonth)
+                    }
+                    // Arrows, today and a picked date: bring the month up from its first week, or the day's own week if the month does not fit.
+                    LaunchedEffect(goto) {
+                        val d = goto ?: return@LaunchedEffect
+                        val start = rows.indexOf(d.withDayOfMonth(1))
+                        val row = rows.indexOf(d)
+                        val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
+                        val to = if (row - start < fits) start else row
+                        if (abs(to - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(to) else list.scrollToItem(to)
+                        vm.arrived()
+                    }
+                    // A drawer coming up keeps the chosen day's week in sight.
+                    LaunchedEffect(open, full, tray) {
+                        val d = open ?: return@LaunchedEffect
+                        val row = rows.indexOf(d)
+                        val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
+                        val first = list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0
+                        if (row < first || row >= first + fits) list.animateScrollToItem(row)
+                    }
                     Column(Modifier.fillMaxSize()) {
                         MonthView(
-                            month = YearMonth.from(anchor),
-                            weekStart = vm.weekStart,
+                            list = list,
+                            rows = rows,
+                            rowHeight = rowHeight,
                             today = today,
                             selected = open,
-                            onlySelectedWeek = open != null && full,
                             categories = categories,
                             // Daily routines fill every cell; the week view and the day drawer still show them.
                             summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
@@ -362,7 +449,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, openStick
                             onGeometry = { grid = it },
                             // In sticker mode a placed sticker can be held and dragged elsewhere.
                             stickers = if (tray) StickerMoves(lifted = drag?.moving?.id, onDrag = { drag = it }, onDrop = ::drop) else null,
-                            modifier = Modifier.height(total - drawer).then(swipe),
+                            modifier = Modifier.height(total - drawer),
                         )
                         if (tray) {
                             StickerTray(
@@ -575,17 +662,18 @@ private fun weekdayColor(day: DayOfWeek): Color = when (day) {
 }
 
 /**
- * The month as a full-width grid with hairline rules. Events are solid bars in
- * their category colour, to-dos a ring and a title; what does not fit shows as +N.
- * Tapping a day opens its drawer; a long press adds an item on that day.
+ * The month as Lifebear shows it: week after week in one scrolling list that settles on a
+ * row, months taking turns on white and grey with their number large and faint behind
+ * them. Events are solid bars in their category colour, to-dos a ring and a title; what
+ * does not fit shows as +N. Tapping a day opens its drawer; a long press adds an item.
  */
 @Composable
 private fun MonthView(
-    month: YearMonth,
-    weekStart: DayOfWeek,
+    list: LazyListState,
+    rows: WeekRows,
+    rowHeight: Dp,
     today: LocalDate,
     selected: LocalDate?,
-    onlySelectedWeek: Boolean,
     categories: Map<String, Category>,
     summaries: Map<LocalDate, DaySummary>,
     onDay: (LocalDate) -> Unit,
@@ -594,11 +682,36 @@ private fun MonthView(
     stickers: StickerMoves?,
     modifier: Modifier,
 ) {
-    val all = monthWeeks(month, weekStart)
-    val weeks = if (onlySelectedWeek && selected != null) all.filter { selected in it }.ifEmpty { all } else all
+    var viewport by remember { mutableStateOf(Rect.Zero) }
+    // Where the rows on screen are, for stickers dropped on them; it changes as the list scrolls.
+    LaunchedEffect(list, viewport) {
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.map { Triple(it.index, it.offset, it.size) } }.collect { shown ->
+            if (shown.isEmpty() || viewport == Rect.Zero) return@collect
+            val (first, top, _) = shown.first()
+            val (last, bottom, size) = shown.last()
+            onGeometry(
+                GridGeometry(
+                    Rect(viewport.left, viewport.top + top, viewport.right, viewport.top + bottom + size),
+                    (first..last).flatMap(rows::week),
+                    last - first + 1,
+                    clip = viewport,
+                ),
+            )
+        }
+    }
+    val fontScale = LocalDensity.current.fontScale
+    val line = 17.dp * fontScale.coerceAtLeast(1f)
+    // Room for the date and the footer; the rest holds bars.
+    val capacity = floor((rowHeight - 22.dp * fontScale - 16.dp * fontScale - 6.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
+    val measurer = rememberTextMeasurer()
+    val watermark = TextStyle(
+        fontSize = with(LocalDensity.current) { (rowHeight * 0.9f).toSp() },
+        fontWeight = FontWeight.Bold,
+        color = Lotus.colors.ink.copy(alpha = 0.07f),
+    )
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            all.first().forEach { d ->
+        Row(Modifier.fillMaxWidth().height(weekdayRow() - 0.5.dp), verticalAlignment = Alignment.CenterVertically) {
+            rows.week(0).forEach { d ->
                 Text(
                     weekdayNarrow(d.dayOfWeek),
                     style = MaterialTheme.typography.labelSmall,
@@ -609,32 +722,50 @@ private fun MonthView(
             }
         }
         Hairline()
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { onGeometry(GridGeometry(it.boundsInRoot(), weeks.flatten(), weeks.size)) }) {
-            val fontScale = LocalDensity.current.fontScale
-            val line = 17.dp * fontScale.coerceAtLeast(1f)
-            val rowHeight = maxHeight / weeks.size
-            // Room for the date and the footer; the rest holds bars.
-            val capacity = floor((rowHeight - 22.dp * fontScale - 16.dp * fontScale - 6.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
-            Column(Modifier.fillMaxSize()) {
-                weeks.forEach { week ->
-                    Row(Modifier.weight(1f).fillMaxWidth()) {
-                        week.forEachIndexed { i, d ->
-                            DayCell(
-                                day = d,
-                                inMonth = YearMonth.from(d) == month,
-                                isToday = d == today,
-                                isSelected = d == selected,
-                                lastColumn = i == week.lastIndex,
-                                summary = summaries[d],
-                                categories = categories,
-                                capacity = capacity,
-                                line = line,
-                                onClick = { onDay(d) },
-                                onLongClick = if (stickers == null) ({ onNew(d) }) else null,
-                                stickers = stickers,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
+        LazyColumn(
+            state = list,
+            flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Start),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .onGloballyPositioned { viewport = it.boundsInRoot() }
+                // The faint numbers belong to the rows; none spills over the header.
+                .clipToBounds()
+                .drawWithContent {
+                    drawContent()
+                    // Each month's number, large and faint, in the middle of its weeks.
+                    val shown = list.layoutInfo.visibleItemsInfo
+                    if (shown.isEmpty()) return@drawWithContent
+                    val first = shown.first()
+                    val rowPx = rowHeight.toPx()
+                    shown.flatMap { rows.week(it.index) }.map { YearMonth.from(it) }.distinct().forEach { m ->
+                        val a = rows.indexOf(m.atDay(1))
+                        val b = rows.indexOf(m.atEndOfMonth())
+                        val mid = first.offset + ((a + b + 1) / 2f - first.index) * rowPx
+                        val text = measurer.measure(m.monthValue.toString(), watermark)
+                        drawText(text, topLeft = Offset((size.width - text.size.width) / 2, mid - text.size.height / 2))
+                    }
+                },
+        ) {
+            items(rows.count, key = { it }) { i ->
+                val week = rows.week(i)
+                Row(Modifier.fillMaxWidth().height(rowHeight)) {
+                    week.forEachIndexed { col, d ->
+                        DayCell(
+                            day = d,
+                            shaded = shadedMonth(d),
+                            isToday = d == today,
+                            isSelected = d == selected,
+                            lastColumn = col == week.lastIndex,
+                            summary = summaries[d],
+                            categories = categories,
+                            capacity = capacity,
+                            line = line,
+                            onClick = { onDay(d) },
+                            onLongClick = if (stickers == null) ({ onNew(d) }) else null,
+                            stickers = stickers,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
                 }
             }
@@ -646,7 +777,7 @@ private fun MonthView(
 @Composable
 private fun DayCell(
     day: LocalDate,
-    inMonth: Boolean,
+    shaded: Boolean,
     isToday: Boolean,
     isSelected: Boolean,
     lastColumn: Boolean,
@@ -669,7 +800,7 @@ private fun DayCell(
     val hidden = if (dots) 0 else occ.size - shown.size
     Box(
         modifier
-            .background(if (inMonth) Color.Transparent else Lotus.colors.quiet)
+            .background(if (shaded) Lotus.colors.quiet else Color.Transparent)
             .drawBehind {
                 val w = 0.5.dp.toPx()
                 drawLine(rule, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
@@ -696,7 +827,6 @@ private fun DayCell(
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                     color = when {
                         isToday -> Lotus.colors.paper
-                        !inMonth -> Lotus.colors.inkFaint
                         day.dayOfWeek == DayOfWeek.SUNDAY -> Lotus.colors.sunday
                         day.dayOfWeek == DayOfWeek.SATURDAY -> Lotus.colors.saturday
                         else -> Lotus.colors.ink

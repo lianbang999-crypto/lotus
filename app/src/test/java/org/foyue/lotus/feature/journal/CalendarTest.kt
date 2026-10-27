@@ -55,4 +55,39 @@ class CalendarTest {
     fun clockIsZeroPadded() {
         assertEquals("07:05", clock(7 * 60 + 5))
     }
+
+    @Test
+    fun everyWeekHasOneRowAndBack() {
+        val rows = WeekRows(DayOfWeek.SUNDAY)
+        val day = LocalDate.of(2026, 10, 27)
+        val row = rows.indexOf(day)
+        assertEquals(weekOf(day, DayOfWeek.SUNDAY), rows.week(row))
+        assertEquals(row + 1, rows.indexOf(LocalDate.of(2026, 11, 1)))
+        // Far ends still have rows.
+        assertEquals(0, rows.indexOf(LocalDate.of(1900, 1, 1)))
+        assertTrue(rows.indexOf(LocalDate.of(2199, 12, 31)) == rows.count - 1)
+        // Monday weeks number the same days differently but just as completely.
+        val monday = WeekRows(DayOfWeek.MONDAY)
+        assertEquals(weekOf(day, DayOfWeek.MONDAY), monday.week(monday.indexOf(day)))
+    }
+
+    @Test
+    fun theMonthInViewIsTheOneWithMostDaysShowing() {
+        val rows = WeekRows(DayOfWeek.SUNDAY)
+        // Lifebear's own example: from the week of Oct 25 down, the screen reads 11月.
+        val start = rows.indexOf(LocalDate.of(2026, 10, 25))
+        assertEquals(YearMonth.of(2026, 11), monthInView((start until start + 6).map(rows::week)))
+        // From Dec 6 down six rows: still December.
+        val dec = rows.indexOf(LocalDate.of(2026, 12, 6))
+        assertEquals(YearMonth.of(2026, 12), monthInView((dec until dec + 6).map(rows::week)))
+        assertEquals(null, monthInView(emptyList()))
+    }
+
+    @Test
+    fun monthsAlternateShading() {
+        assertTrue(!shadedMonth(LocalDate.of(2026, 10, 1)))
+        assertTrue(shadedMonth(LocalDate.of(2026, 11, 30)))
+        assertTrue(!shadedMonth(LocalDate.of(2026, 12, 1)))
+        assertTrue(shadedMonth(LocalDate.of(2027, 1, 1)))
+    }
 }
