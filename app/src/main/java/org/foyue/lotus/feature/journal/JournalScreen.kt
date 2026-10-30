@@ -5,7 +5,18 @@ import org.foyue.lotus.ui.theme.onShade
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.animation.core.animate
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -209,8 +220,18 @@ private fun weekdayRow(): Dp = 24.dp * LocalDensity.current.fontScale.coerceAtLe
 /** Where tapped stickers go in a cell, in turn, so a second one does not cover the first; low first, clear of the date and a holy day's name. */
 private val SPOTS = listOf(0.74f to 0.72f, 0.3f to 0.72f, 0.74f to 0.5f, 0.3f to 0.5f)
 
-/** How long the drawer and the tray take to come up or go. */
-private const val PANEL_MS = 220
+/**
+ * How long the panel takes to settle over [distance] px of a [range] px screen: Lifebear's sheet is
+ * Android's own bottom sheet, which settles in 256 ms plus the share of the screen it travels, at
+ * most 600 ms ([SettleEasing] makes most of the way in the first third).
+ */
+private fun settleMs(distance: Float, range: Float): Int = ((distance / range.coerceAtLeast(1f) + 1f) * 256f).toInt().coerceAtMost(600)
+
+/** The bottom sheet's own curve (quintic ease-out): quick away, gentle into place. */
+private val SettleEasing = Easing { t -> val u = t - 1f; u * u * u * u * u + 1f }
+
+/** A throw faster than this (px/s) goes on to the next stop. */
+private const val FLING = 1200f
 
 /**
  * The month's cells on screen, in root coordinates, to find the day a sticker is dropped on.
@@ -381,6 +402,15 @@ fun JournalScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     var jump by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
+    // The panel's height in px, moved by the finger or settling; and how far it reaches half and fully open.
+    var sheetPx by remember { mutableFloatStateOf(0f) }
+    var halfPx by remember { mutableFloatStateOf(0f) }
+    var fullPx by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf<Job?>(null) }
+    // The day last open, kept on the panel while it goes down.
+    var shownDay by remember { mutableStateOf<LocalDate?>(null) }
+    var shownDetail by remember { mutableStateOf<DayDetail?>(null) }
     var tray by rememberSaveable { mutableStateOf(false) }
     var drag by remember { mutableStateOf<StickerDrag?>(null) }
     var grid by remember { mutableStateOf<GridGeometry?>(null) }
@@ -473,7 +503,19 @@ fun JournalScreen(
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         Column(Modifier.fillMaxSize()) {
             // ＋ adds to the open day, as in Lifebear, or else to today.
-            JournalBar(anchor, today, buddhistYear = lunar, onToday = vm::goToday, onSearch = { onOpen(Route.JournalSearch) }, onAdd = { onAdd(selected, null) }, onJump = { jump = true })
+            Box {
+                JournalBar(anchor, today, buddhistYear = lunar, onToday = vm::goToday, onSearch = { onOpen(Route.JournalSearch) }, onAdd = { onAdd(selected, null) }, onJump = { jump = true })
+                // As in Lifebear, the bar dims as the day is drawn up over the whole month; a tap on it lets the day back down.
+                val over = if (tray || fullPx <= halfPx) 0f else ((sheetPx - halfPx) / (fullPx - halfPx)).coerceIn(0f, 1f)
+                if (over > 0f) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(Color.Black.copy(alpha = 0.32f * over))
+                            .clickable(interactionSource = null, indication = null) { full = false },
+                    )
+                }
+            }
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val total = maxHeight
@@ -481,15 +523,62 @@ fun JournalScreen(
                 // Six weeks fill the screen; rows keep their height when a drawer comes up.
                 val header = weekdayRow()
                 val rowHeight = (total - header) / 6
-                val target = when {
-                    tray -> trayHeight
-                    open == null -> 0.dp
-                    // Over the whole page but the chosen week.
-                    full -> total - header - rowHeight
-                    else -> total * 0.56f
+                // As in Lifebear: the chosen week and the next stay above the day; drawn up, the day covers the month.
+                val totalPx = with(density) { total.toPx() }
+                halfPx = with(density) { (total - header - rowHeight * 2).toPx() }
+                fullPx = totalPx
+                val targetPx = when {
+                    tray -> with(density) { trayHeight.toPx() }
+                    open == null -> 0f
+                    full -> fullPx
+                    else -> halfPx
                 }
-                // Quick and without bounce, as Lifebear's panels come and go.
-                val drawer by animateDpAsState(target, tween(PANEL_MS, easing = FastOutSlowInEasing), label = "drawer")
+                val target = with(density) { targetPx.toDp() }
+
+                /** Moves the panel to [to] as Lifebear's bottom sheet settles, then [then]. */
+                fun settle(to: Float, then: () -> Unit = {}) {
+                    settling?.cancel()
+                    settling = scope.launch {
+                        animate(sheetPx, to, animationSpec = tween(settleMs(abs(to - sheetPx), totalPx), easing = SettleEasing)) { v, _ -> sheetPx = v }
+                        then()
+                    }
+                }
+                LaunchedEffect(targetPx) { if (!dragging && sheetPx != targetPx) settle(targetPx) }
+                if (open != null) {
+                    shownDay = open
+                    detail?.let { shownDetail = it }
+                }
+                val drawer = with(density) { sheetPx.toDp() }
+
+                /** The finger moved the panel by [dy] px (down is positive); what it took of that. */
+                fun dragSheet(dy: Float): Float {
+                    if (open == null || tray) return 0f
+                    val to = (sheetPx - dy).coerceIn(0f, fullPx)
+                    val used = sheetPx - to
+                    if (used != 0f) {
+                        settling?.cancel()
+                        dragging = true
+                        sheetPx = to
+                    }
+                    return -used
+                }
+
+                /** Let go with [velocity] px/s (down is positive): on to the next stop the way it was thrown, else the nearest. */
+                fun releaseSheet(velocity: Float) {
+                    if (!dragging) return
+                    dragging = false
+                    val stops = listOf(0f, halfPx, fullPx)
+                    val dest = when {
+                        velocity > FLING -> stops.lastOrNull { it < sheetPx - 1f } ?: 0f
+                        velocity < -FLING -> stops.firstOrNull { it > sheetPx + 1f } ?: fullPx
+                        else -> stops.minBy { abs(it - sheetPx) }
+                    }
+                    when (dest) {
+                        0f -> settle(0f) { full = false; vm.select(null) }
+                        fullPx -> if (full) settle(fullPx) else full = true
+                        else -> if (full) full = false else settle(halfPx)
+                    }
+                }
                 val rows = remember(vm.weekStart) { WeekRows(vm.weekStart) }
                 val list = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOf(YearMonth.from(anchor).atDay(1)))
                 val goto by vm.goto.collectAsStateWithLifecycle()
@@ -519,13 +608,14 @@ fun JournalScreen(
                     if (abs(to - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(to) else list.scrollToItem(to)
                     vm.arrived()
                 }
-                // A drawer coming up keeps the chosen day's week in sight.
-                LaunchedEffect(open, full, tray) {
-                    val d = open ?: return@LaunchedEffect
-                    val row = rows.indexOf(d)
-                    val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
-                    val first = list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0
-                    if (row < first || row >= first + fits) list.animateScrollToItem(row)
+                // As in Lifebear, the chosen day's week comes up to the top as its day opens.
+                LaunchedEffect(open) {
+                    val d = open
+                    if (d == null) {
+                        full = false
+                        return@LaunchedEffect
+                    }
+                    if (!tray) list.animateScrollToItem(rows.indexOf(d))
                 }
                 Column(Modifier.fillMaxSize()) {
                     MonthView(
@@ -566,24 +656,28 @@ fun JournalScreen(
                             onClose = { tray = false },
                             modifier = Modifier.height(drawer),
                         )
-                    } else if (open != null && drawer > 0.dp) {
+                    } else if (shownDay != null && sheetPx > 0f) {
+                        val day = shownDay!!
                         DayDrawer(
-                            day = open,
-                            lunar = if (lunar) lunarLine(open, fastDays) else null,
-                            detail = detail,
-                            isToday = open == today,
+                            day = day,
+                            lunar = if (lunar) lunarLine(day, fastDays) else null,
+                            // Going down, it keeps what it showed; a new day shows its own as soon as it is read.
+                            detail = if (open == null) shownDetail else detail,
+                            isToday = day == today,
                             categories = categories,
                             full = full,
                             onFull = { full = it },
-                            onClose = { full = false; vm.select(null) },
+                            onDrag = ::dragSheet,
+                            onRelease = ::releaseSheet,
+                            onSwipe = { step -> vm.select(day.plusDays(step.toLong())) },
                             onDone = vm::setDone,
                             onOpen = onOpen,
                             onSelectTab = onSelectTab,
-                            onAdd = { onAdd(open, null) },
-                            onNote = { onAdd(open, it) },
+                            onAdd = { onAdd(day, null) },
+                            onNote = { onAdd(day, it) },
                             onStickers = { full = false; tray = true },
                             onRemoveSticker = ::remove,
-                            earlier = if (open == today) earlier else emptyList(),
+                            earlier = if (day == today) earlier else emptyList(),
                             modifier = Modifier.height(drawer),
                         )
                     }
@@ -679,10 +773,12 @@ private fun TodayButton(today: LocalDate, onClick: () -> Unit) {
         IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(LotusIcons.CalendarPage, null, tint = Lotus.colors.ink, modifier = Modifier.size(26.dp))
+                // Part of the picture, so it keeps the icon's size whatever the font size; the name says the rest.
+                val digits = with(LocalDensity.current) { 10.dp.toSp() }
                 Text(
                     today.dayOfMonth.toString(),
-                    fontSize = 10.sp,
-                    lineHeight = 10.sp,
+                    fontSize = digits,
+                    lineHeight = digits,
                     fontWeight = FontWeight.Bold,
                     color = Lotus.colors.ink,
                     modifier = Modifier.padding(top = 5.dp),
@@ -1121,6 +1217,7 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
  * for the whole day (the month keeps its selected week), down to close; a tap on the same day
  * or Back closes it too, so it has no ✕. Its head holds the day's two actions: stickers and ＋.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayDrawer(
     day: LocalDate,
@@ -1131,7 +1228,12 @@ private fun DayDrawer(
     categories: Map<String, Category>,
     full: Boolean,
     onFull: (Boolean) -> Unit,
-    onClose: () -> Unit,
+    /** The finger moved the panel by this many px (down is positive); returns what the panel took. */
+    onDrag: (Float) -> Float,
+    /** The finger let go, at this speed in px/s (down is positive). */
+    onRelease: (Float) -> Unit,
+    /** Swiped sideways: the day after (1) or before (-1). */
+    onSwipe: (Int) -> Unit,
     onDone: (Occurrence, Boolean) -> Unit,
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
@@ -1144,66 +1246,114 @@ private fun DayDrawer(
     earlier: List<Occurrence>,
     modifier: Modifier,
 ) {
-    var dragged by remember { mutableFloatStateOf(0f) }
     var earlierOpen by rememberSaveable { mutableStateOf(false) }
-    val threshold = with(LocalDensity.current) { 48.dp.toPx() }
+    // Swiped sideways the day follows the finger, then the next or the day before slides in.
+    val slide = remember { Animatable(0f) }
+    var width by remember { mutableFloatStateOf(1f) }
+    val scope = rememberCoroutineScope()
+    val swipe by rememberUpdatedState(onSwipe)
+    val dayBefore = stringResource(R.string.journal_day_before)
+    val dayAfter = stringResource(R.string.journal_day_after)
+    val drag by rememberUpdatedState(onDrag)
+    val release by rememberUpdatedState(onRelease)
+    // As in a bottom sheet, the list hands the finger to the panel: up grows the panel before the
+    // list scrolls; down, once the list is at its top, lowers it.
+    val handOver = remember {
+        object : NestedScrollConnection {
+            var moved = false
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
+                val used = drag(available.y)
+                if (used != 0f) moved = true
+                return Offset(0f, used)
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                val used = drag(available.y)
+                if (used != 0f) moved = true
+                return Offset(0f, used)
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!moved) return Velocity.Zero
+                moved = false
+                release(available.y)
+                return available
+            }
+        }
+    }
     val expand = stringResource(R.string.journal_expand_day)
     val collapse = stringResource(R.string.journal_close_day)
-    val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    // Lifebear's: small corners and a light edge, so it reads as a sheet laid on the month.
+    val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(12.dp, shape, clip = false)
+            .shadow(4.dp, shape, clip = false)
             .clip(shape)
             // A shadow does not show on a dark ground; a lighter surface does.
-            .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background),
+            .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background)
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .draggable(
+                rememberDraggableState { dx -> scope.launch { slide.snapTo(slide.value + dx) } },
+                Orientation.Horizontal,
+                onDragStopped = { v ->
+                    val go = when {
+                        slide.value < -width / 4 || v < -FLING -> 1
+                        slide.value > width / 4 || v > FLING -> -1
+                        else -> 0
+                    }
+                    if (go == 0) {
+                        slide.animateTo(0f, tween(settleMs(abs(slide.value), width), easing = SettleEasing))
+                    } else {
+                        slide.animateTo(-go * width, tween(120))
+                        swipe(go)
+                        slide.snapTo(go * width * 0.3f)
+                        slide.animateTo(0f, tween(settleMs(width * 0.3f, width), easing = SettleEasing))
+                    }
+                },
+            )
+            .graphicsLayer { translationX = slide.value; alpha = 1f - (abs(slide.value) / width).coerceIn(0f, 1f) * 0.6f }
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(dayBefore) { swipe(-1); true },
+                    CustomAccessibilityAction(dayAfter) { swipe(1); true },
+                )
+            },
     ) {
         // The whole head drags, not only the handle: up for the whole day, down to go back or close.
         Column(
             Modifier.draggable(
-                rememberDraggableState { dragged += it },
+                rememberDraggableState { drag(it) },
                 Orientation.Vertical,
-                onDragStarted = { dragged = 0f },
-                onDragStopped = {
-                    when {
-                        dragged < -threshold -> onFull(true)
-                        dragged > threshold && full -> onFull(false)
-                        dragged > threshold -> onClose()
-                    }
-                },
+                onDragStopped = { release(it) },
             ),
         ) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
+                    .height(16.dp)
                     .clickable { onFull(!full) }
                     .semantics { onClick(if (full) collapse else expand) { onFull(!full); true } },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Lotus.colors.hairline))
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(dayTitle(day), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                if (isToday) {
-                    Text(stringResource(R.string.journal_today), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 8.dp))
+            // One line, as Lifebear's: the date, then 今天 and the lunar day in grey, then the two icons.
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The grey part goes under the date when the line is too short for both (a large font,
+                // a long holy day); nothing is cut off.
+                FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(dayTitle(day), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(end = 8.dp))
+                    val aside = listOfNotNull(stringResource(R.string.journal_today).takeIf { isToday }, lunar).joinToString(" · ")
+                    if (aside.isNotEmpty()) Text(aside, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                 }
-                Spacer(Modifier.weight(1f))
                 TipIconButton(LotusIcons.MoodSmile, stringResource(R.string.stickers), onStickers, tint = Lotus.colors.inkSoft)
                 TipIconButton(LotusIcons.Plus, stringResource(R.string.journal_add_on_day), onAdd)
-            }
-            if (lunar != null) {
-                Text(
-                    lunar,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Lotus.colors.inkSoft,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                )
             }
         }
         Hairline()
         if (detail != null) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize().nestedScroll(handOver), contentPadding = PaddingValues(bottom = 24.dp)) {
                 dayEntries(
                     day, detail, isToday, categories, onDone, onOpen, onSelectTab,
                     onRemoveSticker = onRemoveSticker,
