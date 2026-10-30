@@ -294,12 +294,12 @@
     <string name="quick_add">新增</string>
     <string name="quick_saved">已記在%1$s</string>
     <string name="quick_saved_open">查看</string>
-    <string name="quick_kinds">新增的類型</string>
-    <string name="quick_todo_hint">待辦名稱</string>
-    <string name="quick_event_hint">日程名稱</string>
-    <string name="quick_diary_hint">今天想記點什麼…</string>
+    <string name="quick_kinds">類型</string>
     <string name="quick_more">更多</string>
     <string name="quick_time">時間</string>
+    <string name="quick_hint">記下什麼…</string>
+    <string name="journal_search_more">已顯示最近 %1$d 筆 · 載入更早的</string>
+    <string name="quick_save_failed">沒有存成功，內容還在，再按一次就重試。</string>
     <string name="quick_close">關閉</string>
     <string name="voice_input">用說的</string>
     <string name="voice_prompt">請說…</string>

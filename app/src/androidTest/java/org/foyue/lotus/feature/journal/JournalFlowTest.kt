@@ -48,7 +48,7 @@ class JournalFlowTest {
         rule.onNodeWithContentDescription("手帳").performClick()
         rule.onNodeWithContentDescription("新增").performClick()
 
-        rule.onNodeWithContentDescription("待辦名稱").performTextInput(title)
+        rule.onNodeWithContentDescription("記下什麼…").performTextInput(title)
         rule.onNodeWithContentDescription("保存").performClick()
 
         // Once stored, the journal opens the day it went to: its drawer lists the to-do.

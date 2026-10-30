@@ -58,6 +58,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.data.Category
@@ -71,8 +73,11 @@ import org.foyue.lotus.ui.theme.Lotus
 import java.time.LocalDate
 
 class JournalSearchViewModel(private val c: AppContainer) : ViewModel() {
-    /** [terms] are the query and its other-script spellings, all of which were searched. */
-    data class Results(val terms: List<String>, val records: List<Record>)
+    /**
+     * [terms] are the query and its other-script spellings, all of which were searched. [more] says
+     * there are older matches past the [records] shown, newest first.
+     */
+    data class Results(val terms: List<String>, val records: List<Record>, val more: Boolean = false)
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -84,19 +89,40 @@ class JournalSearchViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private var job: Job? = null
+    private var limit = PAGE
 
     fun onQuery(text: String) {
         _query.value = text
         job?.cancel()
+        limit = PAGE
         if (text.isBlank()) {
             _results.value = null
             return
         }
         job = viewModelScope.launch {
             delay(250) // wait for typing to settle
-            val terms = c.script.variants(text)
-            _results.value = Results(terms, c.agenda.search(terms))
+            load(text)
         }
+    }
+
+    /** The next page of older matches. */
+    fun more() {
+        val text = _query.value
+        if (text.isBlank()) return
+        limit += PAGE
+        job?.cancel()
+        job = viewModelScope.launch { load(text) }
+    }
+
+    private suspend fun load(text: String) {
+        val terms = c.script.variants(text)
+        // One past the page tells whether there are more.
+        val found = c.agenda.search(terms, limit + 1)
+        _results.value = Results(terms, found.take(limit), more = found.size > limit)
+    }
+
+    private companion object {
+        const val PAGE = 100
     }
 }
 
@@ -154,6 +180,22 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(r.records, key = { it.id }) { record ->
                     ResultRow(record, r.terms, categories) { onOpen(routeFor(record)) }
+                }
+                // Not every match fits: say so, and offer the older ones.
+                if (r.more) {
+                    item(key = "more") {
+                        Text(
+                            stringResource(R.string.journal_search_more, r.records.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Lotus.colors.inkSoft,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable(role = Role.Button, onClick = vm::more)
+                                .padding(16.dp),
+                        )
+                    }
                 }
             }
         }

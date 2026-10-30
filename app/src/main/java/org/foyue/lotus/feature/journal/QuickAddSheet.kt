@@ -30,6 +30,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -53,6 +55,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +67,7 @@ import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.today
+import org.foyue.lotus.core.QuickParse
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.LotusIcons
@@ -73,11 +78,13 @@ import org.foyue.lotus.ui.theme.Lotus
 
 
 /**
- * The one way to add, from the composer's 「＋」, the journal's ＋ and a day's ＋: a to-do, event or
- * diary without leaving the screen, on [initialDate] or today. A line to write, sent with the
- * arrow or the keyboard's ✓; under it, small chips for the date, the time and 「更多」 (the full
- * editor, with what was typed), and one row of categories. [onSaved] is told the day and its name
- * once the record is stored.
+ * The one way to add, from the composer's 「＋」, the journal's ＋ and a day's ＋: one line to write,
+ * with nothing to choose first. As it is typed the phone works out what it is ([QuickParse]: a time
+ * makes an event, a long passage a diary, else a to-do) and when, and shows that in the chips under
+ * the line, each a tap from being changed; a chip once changed stays as set. Nothing leaves the
+ * phone to sort it. Saved with the arrow or the keyboard's ✓, the sheet closes only once the record
+ * is stored; if storing fails the words stay, to try again. Closed unsaved, what was typed is kept
+ * as [draft] for next time. [onSaved] is told the day and its name.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,93 +94,100 @@ fun QuickAddSheet(
     initialDate: LocalDate? = null,
     /** A title to start from, e.g. a sticker's name; it starts as an event, as Lifebear's 予定登録 does. */
     initialTitle: String? = null,
+    /** Words typed and left unsaved last time, to start from when there is no [initialTitle]. */
+    draft: String = "",
+    onDraft: (String) -> Unit = {},
     onSaved: (LocalDate, String) -> Unit = { _, _ -> },
 ) {
     val c = LocalAppContainer.current
     val categories by produceState(emptyList<Category>()) { value = c.agenda.categoriesNow() }
-    var kind by remember { mutableStateOf(if (initialTitle != null) RecordType.Event else RecordType.Todo) }
-    // A title brought in (a sticker's name) leaves the cursor after it, to go on writing.
-    var field by remember { mutableStateOf(initialTitle.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
+    val today = remember { c.time.today() }
+    val start = initialTitle ?: draft
+    // The text, with the cursor after anything brought in so one can go on writing.
+    var field by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     val text = field.text
-    var date by remember { mutableStateOf(initialDate ?: c.time.today()) }
-    var time by remember { mutableStateOf<Int?>(null) }
+    val guess = remember(text) { QuickParse.parse(text, today) }
+    // What the user set by hand wins over the guess, and stays.
+    var kindSet by remember { mutableStateOf(if (initialTitle != null) RecordType.Event else null) }
+    var dateSet by remember { mutableStateOf<LocalDate?>(null) }
+    var timeSet by remember { mutableStateOf<Int?>(null) }
+    var timeTouched by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<String?>(null) }
+    val kind = kindSet ?: guess.kind
+    val date = dateSet ?: guess.date ?: initialDate ?: today
+    val time = if (timeTouched) timeSet else guess.time
+    val diary = kind == RecordType.Diary
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
+    var kinds by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val voice = rememberVoiceInput { spoken -> (if (field.text.isBlank()) spoken else field.text + spoken).let { field = TextFieldValue(it, TextRange(it.length)) } }
-    val diary = kind == RecordType.Diary
-    val canSave = text.isNotBlank()
+    val canSave = text.isNotBlank() && !saving
     val where = dayTitle(date)
 
-    fun save() {
-        if (!canSave) return
-        val record = c.agenda.create(kind, date).let { r ->
-            if (diary) r.copy(body = text.trim()) else r.copy(title = text.trim(), time = time, category = category)
-        }
-        val day = date
-        val name = where
-        // The sheet closes at once; the write runs on the app's scope, and only once it is stored is it said where it went.
-        c.appScope.launch {
-            c.agenda.save(record, emptyList())
-            withContext(Dispatchers.Main) { onSaved(day, name) }
-        }
+    /** Closes without saving; what was typed waits for next time (a sticker's name does not). */
+    fun close() {
+        onDraft(if (initialTitle == null) text else "")
         onDismiss()
     }
 
+    fun save() {
+        if (!canSave) return
+        saving = true
+        failed = false
+        // A diary keeps every word; anything else is the line with its day and time words taken out.
+        val title = if (diary) text.trim() else guess.title.ifBlank { text.trim() }
+        val record = c.agenda.create(kind, date).let { r ->
+            if (diary) r.copy(body = title) else r.copy(title = title, time = time, category = category)
+        }
+        val day = date
+        val name = where
+        c.appScope.launch {
+            val stored = runCatching { c.agenda.save(record, emptyList()) }.isSuccess
+            withContext(Dispatchers.Main) {
+                saving = false
+                if (stored) {
+                    onDraft("")
+                    onSaved(day, name)
+                    onDismiss()
+                } else {
+                    failed = true
+                }
+            }
+        }
+    }
+
+    /** The full editor (repeat, reminder, note), carrying what was typed and chosen. */
     fun more() {
+        onDraft("")
         onDismiss()
         onOpen(
             Route.JournalItem(
                 null,
                 date.toString(),
-                preset = Preview(Preview.Action.Create, type = kind.id, title = text.trim(), date = date.toString(), time = time, category = category),
+                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, category = category),
             ),
         )
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
     ) {
         Column(Modifier.fillMaxWidth().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(LotusIcons.Close, stringResource(R.string.quick_close)) }
-                Spacer(Modifier.width(4.dp))
-                val kindsLabel = stringResource(R.string.quick_kinds)
-                Row(Modifier.selectableGroup().semantics { contentDescription = kindsLabel }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    KindTab(LotusIcons.CircleCheck, stringResource(R.string.item_kind_todo), kind == RecordType.Todo) { kind = RecordType.Todo }
-                    KindTab(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), kind == RecordType.Event) { kind = RecordType.Event }
-                    KindTab(LotusIcons.Notebook, stringResource(R.string.journal_section_diary), diary) { kind = RecordType.Diary }
-                }
-            }
-
-            // A title's line sits level with its button; a diary's lines grow down from the top.
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = if (diary) Alignment.Top else Alignment.CenterVertically) {
-                if (!diary) {
-                    Box(
-                        Modifier.padding(end = 12.dp).size(22.dp).clip(CircleShape)
-                            .border(1.8.dp, if (kind == RecordType.Todo) Lotus.colors.inkFaint else Color.Transparent, CircleShape)
-                            .background(if (kind == RecordType.Event) Lotus.colors.inkFaint else Color.Transparent),
-                    )
-                }
-                val hint = stringResource(
-                    when (kind) {
-                        RecordType.Event -> R.string.quick_event_hint
-                        RecordType.Diary -> R.string.quick_diary_hint
-                        else -> R.string.quick_todo_hint
-                    },
-                )
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val hint = stringResource(R.string.quick_hint)
                 val style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
                 BasicTextField(
                     value = field,
-                    onValueChange = { field = it.copy(text = it.text.take(if (diary) 2_000 else 200)) },
+                    onValueChange = { field = it.copy(text = it.text.take(2_000)); failed = false },
                     textStyle = style.copy(color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
-                    singleLine = !diary,
-                    minLines = if (diary) 4 else 1,
-                    // A title is one line: the keyboard's ✓ saves it. A diary's return starts a new line.
+                    maxLines = 8,
+                    // A line is saved by the keyboard's ✓; a diary's return starts a new line.
                     keyboardOptions = if (diary) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
@@ -185,7 +199,7 @@ fun QuickAddSheet(
                     },
                 )
                 // Empty, the line offers the voice; written, it offers to save, as the composer does.
-                if (!canSave && voice != null) {
+                if (text.isBlank() && voice != null) {
                     IconButton(onClick = voice) {
                         Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
                     }
@@ -200,12 +214,32 @@ fun QuickAddSheet(
                     }
                 }
             }
+            if (failed) {
+                Text(
+                    stringResource(R.string.quick_save_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.fault,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
 
+            // What it was taken to be, and when: each a tap from being changed.
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // The date reads for itself; an icon by it would look like the 日程 one above.
+                Box {
+                    Chip(kindIcon(kind), stringResource(kindName(kind)), label = stringResource(R.string.quick_kinds), trailing = true) { kinds = true }
+                    DropdownMenu(expanded = kinds, onDismissRequest = { kinds = false }) {
+                        listOf(RecordType.Todo, RecordType.Event, RecordType.Diary).forEach { k ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(kindName(k)), fontWeight = if (k == kind) FontWeight.Bold else FontWeight.Normal) },
+                                leadingIcon = { Icon(kindIcon(k), null) },
+                                onClick = { kindSet = k; kinds = false },
+                            )
+                        }
+                    }
+                }
                 Chip(null, dayTitle(date), label = stringResource(R.string.item_date)) { pickDate = true }
                 if (!diary) {
                     // Unset, the time is only its clock; set, it shows the hour.
@@ -220,8 +254,8 @@ fun QuickAddSheet(
                     category,
                     onSelect = { category = it },
                     oneLine = true,
-                    onEdit = { onDismiss(); onOpen(Route.Categories) },
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                    onEdit = { close(); onOpen(Route.Categories) },
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp),
                 )
             }
             Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp))
@@ -229,35 +263,62 @@ fun QuickAddSheet(
     }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
-    if (pickDate) DateDialog(date, onPick = { date = it; pickDate = false }, onDismiss = { pickDate = false })
-    if (pickTime) TimeDialog(time ?: (8 * 60), onPick = { time = it; pickTime = false }, onDismiss = { pickTime = false })
+    if (pickDate) DateDialog(date, onPick = { dateSet = it; pickDate = false }, onDismiss = { pickDate = false })
+    if (pickTime) TimeDialog(time ?: (8 * 60), onPick = { timeSet = it; timeTouched = true; pickTime = false }, onDismiss = { pickTime = false })
 }
 
-/** A kind of record as an icon: filled in ink when chosen; its name for TalkBack and a long press. */
+private fun kindIcon(kind: RecordType): ImageVector = when (kind) {
+    RecordType.Event -> LotusIcons.CalendarEvent
+    RecordType.Diary -> LotusIcons.Notebook
+    else -> LotusIcons.CircleCheck
+}
+
+private fun kindName(kind: RecordType): Int = when (kind) {
+    RecordType.Event -> R.string.item_kind_event
+    RecordType.Diary -> R.string.journal_section_diary
+    else -> R.string.item_kind_todo
+}
+
+/**
+ * A kind of record to choose: the chosen one is an ink pill with its icon and name, the others
+ * only their icon (named for TalkBack and on a long press).
+ */
 @Composable
 internal fun KindTab(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     Tip(label) {
-        Box(
+        Row(
             Modifier
-                .size(48.dp)
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
                 .clip(CircleShape)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(if (selected) Lotus.colors.accent else Color.Transparent),
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier
+                    .heightIn(min = 36.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Lotus.colors.accent else Color.Transparent)
+                    .padding(horizontal = if (selected) 12.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon, null, tint = if (selected) Lotus.colors.paper else Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+                if (selected) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.paper, modifier = Modifier.padding(start = 6.dp))
+                }
             }
         }
     }
 }
 
-/** A small rounded chip under the line: an icon and what it is set to, or the icon alone (named by [label]) while unset. */
+/**
+ * A small rounded chip under the line: an icon and what it is set to, or the icon alone (named by
+ * [label]) while unset; [trailing] adds a ⌄ where the chip opens a choice.
+ */
 @Composable
-private fun Chip(icon: ImageVector?, text: String?, label: String? = null, onClick: () -> Unit) {
+private fun Chip(icon: ImageVector?, text: String?, label: String? = null, trailing: Boolean = false, onClick: () -> Unit) {
     val name = text ?: label.orEmpty()
     Tip(name) {
         Row(
@@ -272,11 +333,12 @@ private fun Chip(icon: ImageVector?, text: String?, label: String? = null, onCli
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(icon, null, tint = if (text == null) Lotus.colors.inkSoft else Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+            if (icon != null) Icon(icon, null, tint = if (text == null) Lotus.colors.inkSoft else Lotus.colors.ink, modifier = Modifier.size(18.dp))
             if (text != null) {
                 if (icon != null) Spacer(Modifier.width(6.dp))
                 Text(text, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.ink)
             }
+            if (trailing) Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 2.dp).size(16.dp))
         }
     }
 }

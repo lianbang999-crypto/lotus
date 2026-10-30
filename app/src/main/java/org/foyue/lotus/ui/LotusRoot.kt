@@ -155,6 +155,8 @@ fun LotusRoot(
     var quickAddDay by rememberSaveable { mutableStateOf<String?>(null) }
     // And a title to start from: a sticker's name when 「記一筆」 is chosen on it.
     var quickAddTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    // Words typed into the sheet and left unsaved, waiting for the next time it opens.
+    var quickDraft by rememberSaveable { mutableStateOf("") }
     val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAdd = true }
     // A day the journal should open in its drawer: one just added to, or one a link or reminder points at.
     var reveal by remember { mutableStateOf<LocalDate?>(null) }
@@ -274,6 +276,8 @@ fun LotusRoot(
                 onDismiss = { quickAdd = false },
                 initialDate = quickAddDay?.let(LocalDate::parse),
                 initialTitle = quickAddTitle,
+                draft = quickDraft,
+                onDraft = { quickDraft = it },
                 onSaved = { day, name ->
                     // Show where it went: the journal opens that day; anywhere else a short note names the day, with a way there.
                     when (nav.current.route) {
