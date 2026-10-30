@@ -53,7 +53,6 @@
     <string name="greet_evening">晚上好</string>
     <string name="greet_night">夜深了，早些歇息</string>
     <string name="home_subtitle">阿彌陀佛。今天也一起好好修行。</string>
-    <string name="home_talk">和蓮寶說話</string>
     <string name="ask_lotus">問蓮寶</string>
     <string name="home_daily">今日一則</string>
     <string name="home_daily_open">讀全文</string>
@@ -84,9 +83,6 @@
     <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
     <string name="home_agenda_done">今天的待辦都完成了</string>
     <string name="home_agenda_empty">今天沒有安排</string>
-    <string name="home_agenda_hint">輕點打開手帳</string>
-    <string name="home_chat_placeholder">和蓮寶說說話…</string>
-    <string name="home_chat_soon">對話功能正在建設中</string>
 
     <!-- Reader: shelf -->
     <string name="shelf_download_size">未下載 · %1$s</string>
@@ -125,10 +121,7 @@
     <string name="reader_next">下一篇</string>
     <string name="reader_question">問</string>
     <string name="reader_notes">註釋</string>
-    <string name="reader_translator">%1$s</string>
-    <string name="reader_paragraph_actions">這一段</string>
     <string name="reader_ask">問蓮寶這一段</string>
-    <string name="reader_ask_soon">共讀問答即將開放</string>
     <string name="reader_preview_sample">南无阿弥陀佛。信愿念佛，求生西方。</string>
     <string name="reader_script">字形</string>
     <string name="script_source">按原文</string>
@@ -182,9 +175,6 @@
     <string name="nianfo_haptics">輕震回饋</string>
 
     <!-- Journal: calendar -->
-    <string name="journal_title">手帳</string>
-    <string name="journal_month_title">%1$d年%2$d月</string>
-    <string name="journal_year_prefix">%1$d年 </string>
     <string name="journal_day_title">%1$d月%2$d日 %3$s</string>
     <string name="journal_date">%1$d月%2$d日</string>
     <string name="journal_month_only">%1$d月</string>
@@ -192,38 +182,21 @@
     <string name="journal_year_with_buddhist">%1$d · 佛曆%2$d</string>
     <string name="journal_previous_year">上一年</string>
     <string name="journal_next_year">下一年</string>
-    <string name="journal_day_only">%1$d日</string>
     <string name="journal_recited_total">%1$s 聲</string>
     <string name="journal_today">今天</string>
-    <string name="journal_add">新增</string>
-    <string name="journal_legend_recited">數字是念佛聲數</string>
-    <string name="journal_legend_read">閱讀</string>
-    <string name="journal_legend_diary">日記</string>
-    <string name="journal_view_options">顯示選項</string>
     <string name="journal_show_daily">月曆顯示每天重複的項目</string>
-    <string name="journal_cell_items">%1$d 項安排</string>
     <string name="journal_cell_recited">念佛 %1$d 聲</string>
-    <string name="journal_stat_recited">念佛 %1$s 聲</string>
-    <string name="journal_stat_read">閱讀 %1$d 篇</string>
-    <string name="journal_stat_notes">筆記 %1$d 則</string>
-    <string name="journal_nothing">沒有記錄</string>
     <string name="journal_done">已完成</string>
     <string name="journal_not_done">未完成</string>
     <string name="journal_all_day">全天</string>
 
     <!-- Journal: day -->
-    <string name="journal_section_items">日程與待辦</string>
     <string name="journal_no_items">這天空著</string>
     <string name="journal_section_nianfo">念佛</string>
-    <string name="journal_go_nianfo">去念佛</string>
-    <string name="journal_session_line">%1$s　%2$s　%3$s 聲</string>
     <string name="journal_section_diary">日記</string>
-    <string name="journal_no_diary">這天還沒有寫日記</string>
     <string name="journal_section_reflection">功過格</string>
-    <string name="journal_reflection_open">查看</string>
     <string name="journal_reflected">已反省</string>
     <string name="journal_section_reading">閱讀</string>
-    <string name="journal_no_reading">這天沒有閱讀記錄</string>
     <string name="journal_note_line">筆記：%1$s</string>
     <string name="journal_section_chats">對話</string>
     <string name="journal_jump_to_date">選月份</string>
@@ -234,10 +207,8 @@
     <string name="journal_close_day">收起這一天</string>
     <string name="journal_expand_day">展開這一天</string>
     <string name="journal_add_on_day">在這天新增</string>
-    <string name="journal_more_items">另有 %1$d 項</string>
     <string name="journal_has_records">有日記、閱讀或反省</string>
     <string name="journal_sessions">%1$d 座</string>
-    <string name="journal_ok">確定</string>
     <string name="journal_cancel">取消</string>
     <string name="category_none">未分類</string>
     <string name="sticker_mala">念佛圓滿</string>
@@ -269,7 +240,6 @@
     <string name="sticker_pack_mood">天氣心情</string>
     <string name="stickers">貼紙</string>
     <string name="stickers_recent">最近</string>
-    <string name="stickers_all">全部</string>
     <string name="stickers_hint">點一下貼到選中的那天，或按住拖到任何一天</string>
     <string name="stickers_pick_day">先點選要貼的日子，或按住貼紙拖過去</string>
     <string name="sticker_placed">已貼上「%1$s」</string>
@@ -278,7 +248,6 @@
     <string name="sticker_undo">撤銷</string>
     <string name="sticker_remove">移除</string>
     <string name="sticker_note">記一筆</string>
-    <string name="sticker_on_day">%1$s 的貼紙：%2$s</string>
     <string name="stickers_close">收起貼紙</string>
     <string name="category_add">新增分類</string>
     <string name="category_edit">編輯分類</string>
@@ -301,7 +270,6 @@
     <string name="journal_earlier">之前還沒完成的 %1$d 項</string>
     <string name="journal_search_more">已顯示最近 %1$d 筆 · 載入更早的</string>
     <string name="quick_save_failed">沒有存成功，內容還在，再按一次就重試。</string>
-    <string name="quick_close">關閉</string>
     <string name="voice_input">用說的</string>
     <string name="voice_prompt">請說…</string>
     <string name="panel_side_open">打開側欄：主對話與旁聊</string>
@@ -355,9 +323,7 @@
     <string name="item_kind_event">日程</string>
     <string name="item_title">標題</string>
     <string name="item_date">日期</string>
-    <string name="item_time">時間</string>
     <string name="item_no_time">不定時</string>
-    <string name="item_clear_time">不定時</string>
     <string name="item_clear_time_label">清除時間</string>
     <string name="item_repeat">重複</string>
     <string name="item_remind">提醒</string>
@@ -564,10 +530,6 @@
 
     <!-- Settings -->
     <string name="settings_title">設定</string>
-    <string name="settings_ai">文鈔與文庫共讀</string>
-    <string name="settings_daan_status">文庫共讀（問法）：無需密鑰，可直接使用</string>
-    <string name="settings_wenchao_key">文鈔共讀密鑰</string>
-    <string name="settings_wenchao_hint">問文鈔服務要求接入密鑰。密鑰只加密保存在這台手機上，不會寫進安裝包。</string>
     <string name="settings_key_set">已設定</string>
     <string name="settings_key_unset">未設定</string>
     <string name="settings_key_save">保存密鑰</string>
@@ -617,7 +579,6 @@
     <string name="settings_group_general">一般</string>
     <string name="settings_group_data">資料</string>
     <string name="settings_group_lotus">蓮寶</string>
-    <string name="settings_group_scripture">經典</string>
     <string name="settings_backup_summary">每天自動快照，也可以匯出一個檔案</string>
     <string name="settings_app_lock">App 鎖</string>
     <string name="settings_app_lock_hint">打開蓮寶時，用手機的指紋、臉或螢幕鎖解開；離開超過一分鐘會再鎖上</string>
@@ -631,7 +592,6 @@
     <string name="settings_reminders_ok">已開啟</string>
     <string name="settings_reminders_fix">需要開啟</string>
     <string name="settings_lotus_own_key">自己的密鑰</string>
-    <string name="settings_wenchao_needs_key">文鈔未填密鑰</string>
     <string name="settings_key_input">貼上密鑰</string>
     <string name="settings_lotus_left">今天還可問 %1$d 題</string>
     <string name="backup_hint">這台手機每天自動保存一份快照。換手機、重裝或清除資料前，請匯出備份檔，存到雲端硬碟或電腦。備份包含手帳、念佛記錄、對話、關於我和設定；密鑰不會寫進去，恢復後要重新填。</string>
@@ -648,6 +608,5 @@
     <string name="backup_restore">恢復</string>
     <string name="backup_confirm_title">恢復 %s 的資料？</string>
     <string name="backup_confirm_text">現在手機上的資料會先存成一份快照，之後仍可恢復回來。恢復後蓮寶會重新開啟。</string>
-    <string name="settings_about">關於</string>
     <string name="settings_about_text">蓮寶 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

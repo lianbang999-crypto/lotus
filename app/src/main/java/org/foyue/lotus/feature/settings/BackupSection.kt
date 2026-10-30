@@ -91,10 +91,6 @@ class BackupViewModel(private val c: AppContainer) : ViewModel() {
         State.Idle
     }
 
-    fun dismiss() {
-        _state.value = State.Idle
-    }
-
     private fun act(block: suspend () -> State) {
         if (_state.value == State.Working) return
         _state.value = State.Working

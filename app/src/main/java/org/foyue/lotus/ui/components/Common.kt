@@ -25,7 +25,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,9 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,8 +43,6 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ui.theme.Lotus
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** A ViewModel scoped to the current navigation entry, built from the app's dependencies. */
 @Composable
@@ -168,23 +162,4 @@ fun Choice(
             labelColor = Lotus.colors.inkSoft,
         ),
     )
-}
-
-/** A ring of prayer beads, for the recitation tab. */
-val BeadsIcon: ImageVector by lazy {
-    ImageVector.Builder("Beads", 24.dp, 24.dp, 24f, 24f).apply {
-        val beads = 10
-        for (i in 0 until beads) {
-            val a = Math.toRadians(i * 360.0 / beads - 90)
-            val cx = 12f + 8f * cos(a).toFloat()
-            val cy = 12.5f + 8f * sin(a).toFloat()
-            val r = if (i == 0) 2.4f else 1.7f
-            path(fill = SolidColor(Color.Black)) {
-                moveTo(cx - r, cy)
-                arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)
-                arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx - r, y1 = cy)
-                close()
-            }
-        }
-    }.build()
 }

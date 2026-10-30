@@ -38,9 +38,6 @@ private val BIRTH: List<Pair<Int, Long>> = listOf(
     R.drawable.lotus_greeting to 1_500L,
 )
 
-/** How long the whole birth takes, for whoever waits on it. */
-val BIRTH_MS: Long = BIRTH.sumOf { it.second }
-
 /**
  * 蓮寶's first appearance, once, on the first open of the app (Muse hatches its
  * character the same way). The bud rises from the water and the pictures follow one
