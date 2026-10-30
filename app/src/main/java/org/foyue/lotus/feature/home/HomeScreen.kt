@@ -159,6 +159,8 @@ fun HomeScreen(
     // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
     // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
     var opening by remember { mutableStateOf<Opening?>(null) }
+    // Once the first open's birth is over, the page goes down to 蓮寶's welcome.
+    var born by remember { mutableStateOf(false) }
     var startAtTop by rememberSaveable { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) {
         val o = vm.opening()
@@ -192,6 +194,7 @@ fun HomeScreen(
         openPanel = openPanel,
         onPanelOpened = onPanelOpened,
         onTab = onSelectTab,
+        revealWelcome = born,
         main = true,
         startAtTop = top,
         headerItems = HEADER_ITEMS,
@@ -200,7 +203,7 @@ fun HomeScreen(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (opening) {
                         null -> Box(Modifier.size(128.dp))
-                        Opening.Birth -> LotusBirth(Modifier.size(128.dp)) { opening = Opening.None }
+                        Opening.Birth -> LotusBirth(Modifier.size(128.dp)) { opening = Opening.None; born = true }
                         else -> LotusAvatar(
                             // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
                             if (opening == Opening.Greeting) LotusMood.Greeting else mood,

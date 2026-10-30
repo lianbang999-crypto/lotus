@@ -149,6 +149,8 @@ fun ChatScreen(
     headerItems: Int = 0,
     /** For the main conversation's welcome: the bar's four pages, named and opened from it. */
     onTab: ((Tab) -> Unit)? = null,
+    /** Turned on once, after the lotus birth: the page scrolls down to the welcome. */
+    revealWelcome: Boolean = false,
     header: (LazyListScope.(mood: LotusMood, openPanel: () -> Unit) -> Unit)? = null,
 ) {
     // [main]: the 蓮寶 tab itself, one long conversation (Muse's main chat). [header] puts the
@@ -258,6 +260,9 @@ fun ChatScreen(
                     placed = true
                     if (!startAtTop) list.scrollToItem(first + messages.lastIndex)
                 }
+            }
+            LaunchedEffect(revealWelcome) {
+                if (revealWelcome && main && messages.isEmpty()) list.animateScrollToItem(first)
             }
             val scope = rememberCoroutineScope()
             Box(Modifier.weight(1f).fillMaxWidth()) {
