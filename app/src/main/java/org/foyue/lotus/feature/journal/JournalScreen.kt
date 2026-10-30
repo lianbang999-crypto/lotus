@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Easing
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -615,7 +618,15 @@ fun JournalScreen(
                         full = false
                         return@LaunchedEffect
                     }
-                    if (!tray) list.animateScrollToItem(rows.indexOf(d))
+                    if (tray) return@LaunchedEffect
+                    // In step with the panel: the same time and curve, so week and day arrive together.
+                    val row = rows.indexOf(d)
+                    if (abs(row - list.firstVisibleItemIndex) > 12) {
+                        list.scrollToItem(row)
+                    } else {
+                        val by = (row - list.firstVisibleItemIndex) * rowPx - list.firstVisibleItemScrollOffset
+                        list.animateScrollBy(by, tween(settleMs(abs(by), totalPx), easing = SettleEasing))
+                    }
                 }
                 Column(Modifier.fillMaxSize()) {
                     MonthView(
@@ -891,9 +902,10 @@ private fun MonthView(
         }
     }
     val fontScale = LocalDensity.current.fontScale
-    val line = 17.dp * fontScale.coerceAtLeast(1f)
-    // Room for the date and the footer; the rest holds bars.
-    val capacity = floor((rowHeight - 22.dp * fontScale - 16.dp * fontScale - 6.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
+    // Lifebear's cell: a 14dp bar every 16dp under the date, as many as the cell holds (five in a
+    // 100dp row); nothing else takes a line, so a busy day shows all it can.
+    val line = 14.dp * fontScale.coerceAtLeast(1f)
+    val capacity = floor((rowHeight - 20.dp * fontScale.coerceAtLeast(1f) - 8.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
     val measurer = rememberTextMeasurer()
     val watermark = TextStyle(
         fontSize = with(LocalDensity.current) { (rowHeight * 0.9f).toSp() },
@@ -983,15 +995,18 @@ private fun DayCell(
 ) {
     val describe = cellDescription(day, summary, lunar)
     val rule = Lotus.colors.hairline
-    val occ = summary?.occurrences.orEmpty()
+    // Appointments first (all-day, then by the hour), then to-dos, so what is fixed is never the one left out.
+    val occ = summary?.occurrences.orEmpty().sortedWith(compareBy({ it.item.kind != RecordType.Event }, { it.item.time ?: -1 }))
     // A cell too short for any line (the drawer is open) shows a dot per item instead.
     val dots = capacity == 0
     // A holy day takes a line of its own under the date.
     val holyLine = lunar?.holy == true && !dots
     val room = if (holyLine) capacity - 1 else capacity
-    // When some must be left out, the last line gives way to "+N".
-    val shown = if (dots) emptyList() else if (occ.size > room) occ.take((room - 1).coerceAtLeast(0)) else occ
+    // As in Lifebear, every line holds an item; the rest are counted in the corner over the last one.
+    val shown = if (dots) emptyList() else occ.take(room.coerceAtLeast(0))
     val hidden = if (dots) 0 else occ.size - shown.size
+    // The recited count and the mark for writing have the lines left over, if any.
+    val spare = !dots && shown.size < room
     Box(
         modifier
             // The open day is filled grey inside its ink frame, as in Lifebear.
@@ -1005,7 +1020,7 @@ private fun DayCell(
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = describe; this.selected = isSelected },
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -1066,7 +1081,7 @@ private fun DayCell(
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (summary != null && (summary.recited > 0 || hidden > 0 || summary.hasWriting)) {
+            if (summary != null && spare && (summary.recited > 0 || summary.hasWriting)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (summary.recited > 0) {
                         Text(
@@ -1081,22 +1096,10 @@ private fun DayCell(
                     if (summary.hasWriting) {
                         Box(Modifier.padding(start = 3.dp).size(5.dp).clip(CircleShape).background(Lotus.colors.inkFaint))
                     }
-                    Spacer(Modifier.weight(1f))
-                    if (hidden > 0) {
-                        Text(
-                            "+$hidden",
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Lotus.colors.paper,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Lotus.colors.inkFaint).padding(horizontal = 3.dp),
-                        )
-                    }
                 }
             }
         }
+        if (hidden > 0) MoreCorner(hidden, Modifier.align(Alignment.BottomEnd))
         // Stickers sit where they were put, over the cell like on paper.
         summary?.stickers.orEmpty().take(3).forEach { st ->
             StickerArt.of(st.key)?.let { art ->
@@ -1167,6 +1170,27 @@ private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: Sticker
 
 private val DaySummary.hasWriting: Boolean get() = read + notes + diaries > 0 || reflected
 
+/**
+ * Lifebear's "+3": a small grey triangle in the cell's lower right corner, over the last line, with
+ * the number of items that did not fit. The whole day is a tap away in its panel.
+ */
+@Composable
+private fun MoreCorner(hidden: Int, modifier: Modifier) {
+    val shade = Lotus.colors.inkSoft
+    Box(
+        modifier
+            .size(20.dp)
+            .drawBehind {
+                drawPath(Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, shade)
+            },
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        // Part of the mark, so it keeps its size whatever the font size.
+        val digits = with(LocalDensity.current) { 9.dp.toSp() }
+        Text("+$hidden", fontSize = digits, lineHeight = digits, fontWeight = FontWeight.Bold, color = Lotus.colors.paper, modifier = Modifier.padding(end = 1.dp, bottom = 1.dp))
+    }
+}
+
 /** One item in a month cell: an event as a solid bar, a to-do as a ring and its title. */
 @Composable
 private fun CellLine(o: Occurrence, color: Color, line: Dp) {
@@ -1174,7 +1198,7 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
         Text(
             o.item.title,
             fontSize = 11.sp,
-            lineHeight = 14.sp,
+            lineHeight = 12.sp,
             fontWeight = FontWeight.Bold,
             color = onShade(color),
             maxLines = 1,
@@ -1185,7 +1209,8 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
                 .height(line)
                 .clip(RoundedCornerShape(2.dp))
                 .background(color)
-                .padding(horizontal = 3.dp, vertical = 1.dp),
+                .padding(horizontal = 3.dp)
+                .wrapContentHeight(Alignment.CenterVertically),
         )
     } else {
         Row(Modifier.fillMaxWidth().height(line).padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1199,7 +1224,7 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
             Text(
                 o.item.title,
                 fontSize = 11.sp,
-                lineHeight = 14.sp,
+                lineHeight = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
                 textDecoration = if (o.done) TextDecoration.LineThrough else null,
@@ -1347,7 +1372,7 @@ private fun DayDrawer(
                     val aside = listOfNotNull(stringResource(R.string.journal_today).takeIf { isToday }, lunar).joinToString(" · ")
                     if (aside.isNotEmpty()) Text(aside, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                 }
-                TipIconButton(LotusIcons.MoodSmile, stringResource(R.string.stickers), onStickers, tint = Lotus.colors.inkSoft)
+                TipIconButton(LotusIcons.MoodSmile, stringResource(R.string.stickers), onStickers)
                 TipIconButton(LotusIcons.Plus, stringResource(R.string.journal_add_on_day), onAdd)
             }
         }

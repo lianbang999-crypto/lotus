@@ -263,7 +263,7 @@ fun ItemRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = DAY_ROW)
                 .clickable(onClick = onClick)
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -354,7 +354,7 @@ private fun DayRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = DAY_ROW)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +386,7 @@ private fun DayRow(
 private fun StickerRow(stickers: List<Sticker>, timed: Boolean, onRemove: ((Sticker) -> Unit)?, onNote: (String) -> Unit) {
     Column {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = DAY_ROW).padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (timed) Spacer(Modifier.width(labelWidth()))
@@ -418,6 +418,9 @@ private fun StickerRow(stickers: List<Sticker>, timed: Boolean, onRemove: ((Stic
         Hairline(Modifier.padding(start = 16.dp))
     }
 }
+
+/** A row in the day's panel, as tall as Lifebear's (72dp): one thing to a line, with room around it. */
+private val DAY_ROW = 72.dp
 
 /** The left column of a day's rows (a time, or 念佛 / 功過格 / 貼紙), as wide as the font needs. */
 @Composable
