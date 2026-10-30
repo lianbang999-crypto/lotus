@@ -102,6 +102,11 @@ import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TipIconButton
+import org.foyue.lotus.ui.components.Tip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.rotate
+import androidx.compose.runtime.DisposableEffect
 import org.foyue.lotus.ui.components.TabTopBar
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.components.drawLeftRule
@@ -147,6 +152,9 @@ fun ChatScreen(
     val pendingQuote by vm.quote.collectAsStateWithLifecycle()
     val quotaNotice by vm.quotaNotice.collectAsStateWithLifecycle()
     val thread by vm.thread.collectAsStateWithLifecycle()
+    val speaking by vm.speaking.collectAsStateWithLifecycle()
+    // Reading aloud ends when the conversation is left.
+    DisposableEffect(vm) { onDispose { vm.stopReading() } }
     // Text from another app starts the input, quoted, for the user to ask about.
     var draft by rememberSaveable { mutableStateOf(shared?.let { "「$it」\n" } ?: "") }
     // Replying to a message quotes it at the start of the input and brings up the keyboard.
@@ -269,11 +277,15 @@ fun ChatScreen(
                                 onRetry = { vm.retry(m.id) },
                                 onSettings = onSettings,
                                 onRespond = vm::respond,
+                                onAcceptAll = vm::acceptAll,
                                 onOpenDay = onOpenDay,
                                 onEdit = editCall,
                                 onReply = reply,
                                 answered = next,
                                 onChoose = if (next == null && !streaming) choose else null,
+                                speaking = speaking == m.id,
+                                onReadAloud = { vm.readAloud(m) },
+                                onSaveNote = { done -> vm.saveNote(m, done) },
                             )
                         }
                     }
@@ -525,11 +537,15 @@ private fun AnswerMessage(
     onRetry: () -> Unit,
     onSettings: () -> Unit,
     onRespond: (callId: String, accept: Boolean) -> Unit,
+    onAcceptAll: () -> Unit,
     onOpenDay: (String) -> Unit,
     onEdit: (CallUi) -> Unit,
     onReply: (String) -> Unit,
     answered: String?,
     onChoose: ((String) -> Unit)?,
+    speaking: Boolean,
+    onReadAloud: () -> Unit,
+    onSaveNote: (onSaved: () -> Unit) -> Unit,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -563,6 +579,11 @@ private fun AnswerMessage(
                 ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
             }
         }
+        // Several things said at once: one yes for all of them, as in 蓮寶's panel.
+        val pending = m.calls.count { it.state == CallState.Pending }
+        if (pending >= 2) {
+            FilledTonalButton(onClick = onAcceptAll) { Text(stringResource(R.string.panel_accept_all, pending)) }
+        }
 
         // In 蓮寶's tool rounds the sources belong to the final answer, not to every step.
         if (m.citations.isNotEmpty() && (agent != Agent.Lotus || (m.calls.isEmpty() && m.text.isNotEmpty()))) SourcesRow(m.citations, onCite)
@@ -588,12 +609,26 @@ private fun AnswerMessage(
             }
             MessageStatus.Stopped -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Caption(stringResource(R.string.chat_stopped), Lotus.colors.inkFaint)
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_retry)) }
+                TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onRetry, tint = Lotus.colors.inkSoft)
             }
             MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
+                AnswerAction(LotusIcons.Copy, stringResource(R.string.copy)) {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
-                }) { Icon(LotusIcons.Copy, stringResource(R.string.copy), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
+                }
+                AnswerAction(
+                    if (speaking) LotusIcons.StopFilled else LotusIcons.Volume,
+                    stringResource(if (speaking) R.string.chat_stop_reading else R.string.chat_read_aloud),
+                    onClick = onReadAloud,
+                )
+                // An answer from the books can be kept as a reading note, linked to its passage.
+                if (m.citations.isNotEmpty()) {
+                    var saved by rememberSaveable(m.id) { mutableStateOf(false) }
+                    AnswerAction(
+                        if (saved) LotusIcons.Check else LotusIcons.Bookmark,
+                        stringResource(if (saved) R.string.chat_note_saved else R.string.chat_save_note),
+                        enabled = !saved,
+                    ) { onSaveNote { saved = true } }
+                }
                 Text(
                     stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
                     style = MaterialTheme.typography.bodySmall,
@@ -618,12 +653,44 @@ private fun Thinking(label: String) {
     Text(label, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft, modifier = Modifier.alpha(a))
 }
 
+/** A small icon under an answer that names itself on a long press. */
+@Composable
+private fun AnswerAction(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Tip(label) {
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(icon, label, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** 「依 N 篇原文」: the articles an answer rests on, folded until asked for. */
 @Composable
 private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    // Several passages often come from one article; list each article once.
+    val articles = citations.distinctBy { it.articleId ?: it.title }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.chat_sources), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint)
-        // Several passages often come from one article; list each article once.
-        citations.distinctBy { it.articleId ?: it.title }.forEach { c ->
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = stringResource(if (open) R.string.chat_sources_hide else R.string.chat_sources_show)) { open = !open }
+                .heightIn(min = 48.dp)
+                .padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.chat_sources_count, articles.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = Lotus.colors.inkFaint,
+            )
+            Icon(
+                LotusIcons.ChevronDown,
+                null,
+                tint = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(start = 2.dp).size(16.dp).rotate(if (open) 180f else 0f),
+            )
+        }
+        if (open) articles.forEach { c ->
             Row(
                 Modifier
                     .fillMaxWidth()

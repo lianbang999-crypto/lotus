@@ -103,6 +103,15 @@ interface AssistantTools {
     /** A call after which 蓮寶 stops and waits for the user, such as offered choices. */
     fun endsTurn(name: String): Boolean = false
 
+    /**
+     * An offer the user did not ask for and may not want, such as remembering something:
+     * at most one in an answer, and none after the user said no in this conversation,
+     * until the user asks for one ([asksFor] on their newest words).
+     */
+    fun restrained(name: String): Boolean = false
+
+    fun asksFor(name: String, userText: String): Boolean = false
+
     /** Checks a changing call and describes it; throws [ToolArgumentException] when it cannot be done. */
     suspend fun propose(call: ToolCall): Preview
 

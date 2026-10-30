@@ -81,3 +81,24 @@ export function upstreamBody(body: Record<string, unknown>): Record<string, unkn
   if (Array.isArray(body.tools) && body.tools.length > 0) out.tools = body.tools;
   return out;
 }
+
+/** Where a scripture question goes, by agent; only these are answered through here. */
+export const SCRIPTURE: Record<string, string> = {
+  wenchao: "https://wenchao.foyue.org/api/ai",
+};
+
+/**
+ * The scripture request sent on: the last six messages as plain role and text, and the
+ * article a passage came from; null when there is no question. Nothing else is passed.
+ */
+export function scriptureBody(body: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!body || !Array.isArray(body.messages)) return null;
+  const messages = (body.messages as Message[])
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
+    .slice(-6)
+    .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 4000) }));
+  if (!messages.some((m) => m.role === "user" && m.content.trim())) return null;
+  const out: Record<string, unknown> = { messages };
+  if (typeof body.articleId === "string" && /^[\w.-]{1,120}$/.test(body.articleId)) out.articleId = body.articleId;
+  return out;
+}

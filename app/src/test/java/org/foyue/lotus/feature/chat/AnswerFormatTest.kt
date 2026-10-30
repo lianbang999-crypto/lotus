@@ -85,4 +85,10 @@ class AnswerFormatTest {
         assertEquals(null, AnswerFormat.sourceOf("念佛之人應當孝順父母", listOf(found)))
         assertEquals(null, AnswerFormat.sourceOf("念佛", listOf(found)))
     }
+
+    @Test
+    fun readAloudLeavesOutMarksAndCitations() {
+        val text = "## 要點\n念佛貴在**至誠**[1]。\n- 敦倫盡分[2，3]"
+        assertEquals("要點\n念佛貴在至誠。\n敦倫盡分", AnswerFormat.spoken(text))
+    }
 }

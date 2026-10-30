@@ -190,6 +190,17 @@ class RecordToolsTest {
     }
 
     @Test
+    fun somethingAtATimeIsRemindedUnlessTheUserSaysNot() = runTest {
+        val (tools, _) = setup()
+        suspend fun remind(args: String) = tools.propose(call(RecordTools.CREATE, args)).remindBefore
+        assertEquals(RecordTools.EVENT_REMIND_MINUTES, remind("""{"type":"event","title":"看醫生","date":"2026-10-27","time":"15:00"}"""))
+        assertEquals(0, remind("""{"type":"todo","title":"吃藥","date":"2026-10-27","time":"21:00"}"""))
+        assertEquals(60, remind("""{"type":"event","title":"看醫生","date":"2026-10-27","time":"15:00","remind_before_minutes":60}"""))
+        assertEquals(null, remind("""{"type":"event","title":"看醫生","date":"2026-10-27","time":"15:00","remind_before_minutes":-1}"""))
+        assertEquals(null, remind("""{"type":"todo","title":"買菜","date":"2026-10-27"}"""))
+    }
+
+    @Test
     fun aReminderNeedsATime() = runTest {
         val (tools, _) = setup()
         try {

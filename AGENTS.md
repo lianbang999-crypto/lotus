@@ -63,6 +63,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   opened from a book's page (問這部書), a passage (問這一段) or 今日一則, never switched to inside a chat. A quote in
   an answer is set as scripture (reading face, source line) only when `AnswerFormat.sourceOf` finds it in an
   exact citation; otherwise it reads as plain words.
+  Answers are NotebookLM-like: the articles they rest on fold under 「依 N 篇原文」, and an answer with sources
+  can be kept as a reading note linked to its first exact passage (存成筆記). 文鈔 is asked through the project's
+  service (`/v1/ask/wenchao`, which holds the wenchao key), or with the user's own key; 大安 asks foyue.org directly.
   The registry: `AgentRegistry` is the one list of who answers (蓮寶, 文鈔, 大安, plus any the
   book index lists from `tools/corpus/agents.json`); the prompt, `ask_scripture`, the reader and the menus follow it.
   A thread stores the agent's id, so an id never changes (蓮寶's stays "baolian").
@@ -70,6 +73,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   (`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
   every tool that changes records `propose`s a card first and runs only after the user confirms.
   `offer_choices` shows 2–4 tappable answers and ends the turn; the tap is the user's next message.
+  As in Muse, 蓮寶 acts first and the user adjusts on the card: it fills in what it can tell (a timed event is
+  reminded `EVENT_REMIND_MINUTES` before, a timed to-do on time, -1 for none), several things said at once become
+  several cards with one 全部確認 under them, and it asks only what it cannot tell. An unasked offer (`restrained`:
+  `remember`) comes at most one per answer and not again in that thread after a no, unless the user asks.
   What the agent should and should not do (measured against Muse) is in `docs/AGENT.md`.
   Its standing instructions (`Prompt`) mirror the rules below; change both together.
 - `server/` the project's model proxy (Cloudflare Worker `lotus-v2-api` at lotus-api.foyue.org): holds the
@@ -81,6 +88,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `core/Lunar` the lunar calendar 1900–2100 from the Hong Kong Observatory's month table (not ICU, which differs
   in 13 years; `LunarTableTest` checks the rest day by day); `core/HolyDays` the buddhas' and bodhisattvas' days and
   the six/ten fast days. Repeats include `LunarMonthly`/`LunarYearly`; 蓮寶 looks lunar days up with `lunar_calendar`.
+- `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
+  time, stopped when the chat is left. Dictation is `feature/chat/VoiceInput`.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
   quotes sent to the AI, saved note excerpts and searches keep the source text.

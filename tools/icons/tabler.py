@@ -69,6 +69,8 @@ ICONS = [
     ("Download", "outline", "download"),
     ("ClipboardList", "outline", "clipboard-list"),
     ("Notes", "outline", "notes"),
+    ("Volume", "outline", "volume"),
+    ("Bookmark", "outline", "bookmark"),
     ("Notebook", "outline", "notebook"),
     ("MoodSmile", "outline", "mood-smile"),
     ("Trash", "outline", "trash"),

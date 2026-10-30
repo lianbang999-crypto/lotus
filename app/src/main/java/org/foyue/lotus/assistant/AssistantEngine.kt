@@ -168,8 +168,13 @@ class AssistantEngine(
             val calls = turn?.calls.orEmpty()
             // A changing call is checked now; one that cannot be done goes straight back to the model.
             val problems = HashMap<String, String>()
+            val offered = HashSet<String>()
             val stored = calls.map { c ->
-                if (!tools.needsConfirmation(c.name)) StoredCall(c)
+                val held = restraint(c.name, history, offered)
+                if (held != null) {
+                    problems[c.id] = held
+                    StoredCall(c)
+                } else if (!tools.needsConfirmation(c.name)) StoredCall(c)
                 else try {
                     StoredCall(c, tools.propose(c))
                 } catch (e: CancellationException) {
@@ -196,6 +201,8 @@ class AssistantEngine(
             var waiting = false
             for (s in stored) {
                 when {
+                    s.call.id in problems && !tools.needsConfirmation(s.call.name) ->
+                        saveOutcome(threadId, s.call.id, Outcome.error(problems.getValue(s.call.id)))
                     !tools.needsConfirmation(s.call.name) -> {
                         val outcome = carryOut(s.call)
                         saveOutcome(threadId, s.call.id, outcome)
@@ -208,6 +215,19 @@ class AssistantEngine(
             }
             if (waiting) return
         }
+    }
+
+    /**
+     * Why an unasked-for offer named [name] is held back, or null: one per answer ([offered]
+     * collects them), and none after the user declined one, unless their newest words ask for it.
+     */
+    private fun restraint(name: String, history: List<ChatMessage>, offered: MutableSet<String>): String? {
+        if (!tools.restrained(name)) return null
+        if (!offered.add(name)) return "一次只提議一件，先等用戶回覆這一件"
+        val declined = history.flatMap { it.calls() }.filter { it.call.name == name }.map { it.call.id }.toSet()
+        val saidNo = history.any { it.toolCallId in declined && Outcome.statusOf(it.text) == Outcome.DECLINED }
+        val asked = history.lastOrNull { it.fromUser }?.let { tools.asksFor(name, it.text) } == true
+        return if (saidNo && !asked) "用戶在這段對話裡婉拒過，不要再提議；用戶自己要求時才可以" else null
     }
 
     private suspend fun carryOut(call: ToolCall): String {

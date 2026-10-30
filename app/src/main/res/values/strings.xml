@@ -522,7 +522,13 @@
     <string name="chat_thinking_wenchao">正在查閱文鈔…</string>
     <string name="chat_thinking_daan">正在查閱文庫…</string>
     <string name="chat_thinking">正在查閱…</string>
-    <string name="chat_sources">出處</string>
+    <string name="chat_sources_count">依 %d 篇原文</string>
+    <string name="chat_sources_show">展開原文</string>
+    <string name="chat_sources_hide">收起原文</string>
+    <string name="chat_read_aloud">朗讀</string>
+    <string name="chat_stop_reading">停止朗讀</string>
+    <string name="chat_save_note">存成筆記</string>
+    <string name="chat_note_saved">已存成筆記</string>
     <string name="chat_open_source">打開原文</string>
     <string name="chat_source_located">已在本機原文中找到這一段</string>
     <string name="chat_source_article_only">打開這篇文章（未能精確定位到段落）</string>

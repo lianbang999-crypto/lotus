@@ -106,7 +106,7 @@ class RecordTools(
                 "date" to string("日期 YYYY-MM-DD"),
                 "time" to string("時間 HH:MM（24 小時制），沒有固定時間就不填"),
                 "repeat" to string("重複", REPEATS.keys.toList()),
-                "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時；需要有 time"),
+                "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時，-1 為不提醒；不填時，有 time 的日程提前 $EVENT_REMIND_MINUTES 分鐘、待辦準時提醒"),
                 "tags" to stringArray("1–3 個簡短標籤"),
                 "category" to string("分類名稱，從用戶的分類中選一個；拿不準就不填"),
             ),
@@ -162,6 +162,10 @@ class RecordTools(
     override fun needsConfirmation(name: String): Boolean = name in WRITES
 
     override fun endsTurn(name: String): Boolean = name == CHOICES
+
+    override fun restrained(name: String): Boolean = name == REMEMBER
+
+    override fun asksFor(name: String, userText: String): Boolean = name == REMEMBER && ASKS_TO_REMEMBER.containsMatchIn(userText)
 
     override suspend fun propose(call: ToolCall): Preview {
         val a = Args(call.arguments)
@@ -352,9 +356,16 @@ class RecordTools(
             title = ""
         }
         val t = if (type.scheduled) a.time("time") else null
-        val remind = if (type.scheduled) a.int("remind_before_minutes") else null
-        if (remind != null && t == null) throw ToolArgumentException("要提醒需要先有 time；請問用戶幾點")
-        if (remind != null && remind !in 0..10_080) throw ToolArgumentException("remind_before_minutes 要在 0 到 10080 之間")
+        val asked = if (type.scheduled) a.int("remind_before_minutes") else null
+        if (asked != null && asked >= 0 && t == null) throw ToolArgumentException("要提醒需要先有 time；請問用戶幾點")
+        if (asked != null && asked !in -1..10_080) throw ToolArgumentException("remind_before_minutes 要在 -1 到 10080 之間")
+        // Something at a time is worth a reminder; the card shows it and the user can change it. -1 is none.
+        val remind = when {
+            t == null || asked == -1 -> null
+            asked != null -> asked
+            type == RecordType.Event -> EVENT_REMIND_MINUTES
+            else -> 0
+        }
         val record = agenda.create(type, date).copy(
             title = title,
             body = body,
@@ -533,6 +544,11 @@ class RecordTools(
         )
 
         /** The name a repeat goes by in the tools, the same both ways. */
+        private val ASKS_TO_REMEMBER = Regex("記住|记住|記下|记下|記得|记得|別忘|别忘")
+
+        /** A timed event is announced this long before, unless the user says otherwise; a timed to-do on time. */
+        const val EVENT_REMIND_MINUTES = 30
+
         private fun repeatId(r: Repeat): String = REPEATS.entries.first { it.value == r }.key
         private const val MAX_TAGS = 5
 

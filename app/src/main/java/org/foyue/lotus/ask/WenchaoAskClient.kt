@@ -26,13 +26,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
  */
 class WenchaoAskClient(
     private val http: OkHttpClient,
-    private val key: suspend () -> String?,
-    private val baseUrl: String = "https://wenchao.foyue.org",
+    /** Where to ask and with what bearer: the service with the user's own key, or the project's proxy with this install's token. */
+    private val endpoint: suspend () -> Pair<String, String>,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : AskClient {
 
     override fun ask(request: AskRequest): Flow<AskEvent> = flow {
-        val token = key()?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
+        val (url, token) = endpoint()
         val body = buildJsonObject {
             put("messages", buildJsonArray {
                 request.history.takeLast(5).forEach { t ->
@@ -49,7 +49,7 @@ class WenchaoAskClient(
             request.quote?.let { put("articleId", it.sourceRef) }
         }
         val call = Request.Builder()
-            .url("$baseUrl/api/ai")
+            .url(url)
             .post(body.toString().toRequestBody(JSON))
             .header("Authorization", "Bearer $token")
             .build()

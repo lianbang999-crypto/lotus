@@ -1,6 +1,7 @@
 # 蓮寶's model proxy. Secrets (never in this file or the APK):
 #   npx wrangler secret put SILICONFLOW_KEY
 #   npx wrangler secret put DEVICE_SECRET
+#   npx wrangler secret put WENCHAO_KEY      # a key from the 文鈔 service's API_KEYS
 name = "lotus-v2-api"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
@@ -14,6 +15,8 @@ MAX_ROUNDS = "8"
 # All installs together, per day: the ceiling on what the project pays.
 GLOBAL_DAILY_QUESTIONS = "3000"
 INSTALLS_PER_IP = "10"
+# Scripture questions (文鈔, through /v1/ask) per install per day, apart from 蓮寶's.
+DAILY_SCRIPTURE = "20"
 
 [[durable_objects.bindings]]
 name = "QUOTA"

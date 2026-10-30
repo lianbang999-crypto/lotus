@@ -213,6 +213,40 @@ class AssistantEngineTest {
         assertEquals(Outcome.ERROR, outcomes()["c1"])
     }
 
+    private fun remember(id: String) = ToolCall(id, "remember", """{"text":"早上六點做早課"}""")
+
+    @Test
+    fun anUnaskedOfferComesOneAtATimeAndNotAgainAfterANo() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            // Two offers in one answer: only the first is shown.
+            LlmMessage.Assistant("", listOf(remember("m1"), remember("m2"))),
+            LlmMessage.Assistant("好的"),
+            // After the no, another offer is held back.
+            LlmMessage.Assistant("", listOf(remember("m3"))),
+            LlmMessage.Assistant("明白"),
+            // Until the user asks for it in their own words.
+            LlmMessage.Assistant("", listOf(remember("m4"))),
+        )
+        e.send(thread, "我每天早上六點做早課")
+        advanceUntilIdle()
+        val shown = dao.rows.flatMap { it.calls() }
+        assertTrue(shown.first { it.call.id == "m1" }.preview != null)
+        assertEquals(Outcome.ERROR, outcomes()["m2"])
+
+        e.respond(thread, "m1", accept = false)
+        advanceUntilIdle()
+        e.send(thread, "我晚上也念佛")
+        advanceUntilIdle()
+        assertEquals(Outcome.ERROR, outcomes()["m3"])
+        assertTrue(model.seen[3].any { it is LlmMessage.Tool && it.callId == "m3" && it.result.contains("婉拒") })
+
+        e.send(thread, "請記住我晚上念佛")
+        advanceUntilIdle()
+        assertTrue(dao.rows.flatMap { it.calls() }.first { it.call.id == "m4" }.preview != null)
+        assertTrue("m4" !in outcomes())
+        assertTrue(tools.executed.isEmpty())
+    }
+
     @Test
     fun aRunawayLoopStops() = runTest(UnconfinedTestDispatcher()) {
         val turns = List(20) { LlmMessage.Assistant("", listOf(read("r$it"))) }
@@ -245,11 +279,16 @@ private class FakeTools : AssistantTools {
         ToolSpec("write", "", buildJsonObject {}),
     )
 
-    override fun needsConfirmation(name: String) = name == "write"
+    override fun needsConfirmation(name: String) = name == "write" || name == "remember"
 
     override fun endsTurn(name: String) = name == "choose"
 
+    override fun restrained(name: String) = name == "remember"
+
+    override fun asksFor(name: String, userText: String) = userText.contains("記住")
+
     override suspend fun propose(call: ToolCall): Preview {
+        if (call.name == "remember") return Preview(Preview.Action.Create, type = "memory", title = "早上六點做早課")
         if (!call.arguments.contains("早課")) throw ToolArgumentException("需要 title")
         return Preview(Preview.Action.Create, type = "todo", title = "早課", date = "2026-10-26")
     }

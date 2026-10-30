@@ -1,5 +1,9 @@
 package org.foyue.lotus
 
+import org.foyue.lotus.core.Speaker
+
+import org.foyue.lotus.ask.AskFailure
+
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
@@ -83,11 +87,22 @@ class AppContainer(context: Context) {
         val kind = info.service ?: return null
         return clients.getOrPut(agent) {
             when (kind) {
-                ServiceKind.Wenchao -> WenchaoAskClient(http, key = { secrets.get(SecretStore.WENCHAO_KEY) }, baseUrl = info.baseUrl)
+                // 文鈔 needs a key: the user's own if they set one, else the proxy asks with the project's.
+                ServiceKind.Wenchao -> WenchaoAskClient(http, endpoint = {
+                    val own = secrets.get(SecretStore.WENCHAO_KEY)?.takeIf { it.isNotBlank() }
+                    when {
+                        own != null -> "${info.baseUrl}/api/ai" to own
+                        agent == Agent.Wenchao -> "${service.baseUrl}/ask/${agent.id}" to service.token()
+                        else -> throw AskFailure(AskFailure.Kind.NeedsKey)
+                    }
+                })
                 ServiceKind.Foyue -> FoyueAskClient(http, baseUrl = info.baseUrl)
             }
         }
     }
+
+    /** Reads answers aloud with the phone's own voice. */
+    val speaker: Speaker by lazy { Speaker(appContext) }
 
     val chat: ChatEngine by lazy {
         ChatEngine(

@@ -113,9 +113,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    val wenchaoKeySet: StateFlow<Boolean> = c.secrets.present
-        .map { SecretStore.WENCHAO_KEY in it }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val modelKeySet: StateFlow<Boolean> = c.secrets.present
         .map { SecretStore.MODEL_KEY in it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -177,17 +174,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun saveWenchaoKey(key: String, done: () -> Unit) {
-        viewModelScope.launch {
-            c.secrets.put(SecretStore.WENCHAO_KEY, key.trim())
-            done()
-        }
-    }
-
-    fun removeWenchaoKey() {
-        viewModelScope.launch { c.secrets.remove(SecretStore.WENCHAO_KEY) }
-    }
-
     val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
 
     fun setScript(mode: ScriptMode) {
@@ -221,7 +207,6 @@ private enum class SettingsPage(@StringRes val title: Int) {
     Reminders(R.string.settings_reminders),
     Backup(R.string.backup_title),
     Assistant(R.string.settings_lotus),
-    Scripture(R.string.settings_ai),
 }
 
 /**
@@ -267,7 +252,6 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
                     SettingsPage.Reminders -> RemindersPage(notifications, exact, vm)
                     SettingsPage.Backup -> BackupSection()
                     SettingsPage.Assistant -> AssistantPage(vm)
-                    SettingsPage.Scripture -> ScripturePage(vm)
                 }
             }
         }
@@ -278,7 +262,6 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
 private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (SettingsPage) -> Unit, onAboutMe: () -> Unit) {
     val script by vm.script.collectAsStateWithLifecycle()
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
-    val wenchaoKeySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
 
     // As in Muse, how much is left comes first.
@@ -307,13 +290,6 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
             else -> null
         },
     ) { onOpen(SettingsPage.Assistant) }
-
-    Group(stringResource(R.string.settings_group_scripture))
-    SettingRow(
-        stringResource(R.string.settings_ai),
-        // Only the 文鈔 agent needs a key; say so plainly when it is missing.
-        value = if (wenchaoKeySet) null else stringResource(R.string.settings_wenchao_needs_key),
-    ) { onOpen(SettingsPage.Scripture) }
 
     Text(
         stringResource(R.string.settings_about_text),
@@ -511,16 +487,6 @@ private fun AssistantPage(vm: SettingsViewModel) {
     KeyEditor(stringResource(R.string.settings_key_input), isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
     Hairline(Modifier.padding(vertical = 8.dp))
     EndpointEditor(vm)
-}
-
-@Composable
-private fun ScripturePage(vm: SettingsViewModel) {
-    val keySet by vm.wenchaoKeySet.collectAsStateWithLifecycle()
-    Text(stringResource(R.string.settings_daan_status), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-    Hairline(Modifier.padding(vertical = 8.dp))
-    KeyRow(stringResource(R.string.settings_wenchao_key), keySet)
-    Text(stringResource(R.string.settings_wenchao_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-    KeyEditor(stringResource(R.string.settings_key_input), isSet = keySet, onSave = vm::saveWenchaoKey, onRemove = vm::removeWenchaoKey)
 }
 
 @Composable

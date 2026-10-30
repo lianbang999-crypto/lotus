@@ -83,6 +83,17 @@ object AnswerFormat {
         return body + "\n\n" + sources.joinToString("\n") { "[${it.n}] 《${it.bookTitle}》〈${it.title}〉" }
     }
 
+    /** The answer as it is read aloud: plain text with no citation marks. */
+    fun spoken(text: String): String = blocks(text).joinToString("\n") { b ->
+        val t = when (b) {
+            is Block.Heading -> b.text
+            is Block.Quote -> b.text
+            is Block.Item -> b.text
+            is Block.Para -> b.text
+        }
+        inline.replace(t) { m -> m.groups[1]?.value ?: "" }.replace("**", "")
+    }
+
     private fun numbers(marks: String) = marks.split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }
 
     /**

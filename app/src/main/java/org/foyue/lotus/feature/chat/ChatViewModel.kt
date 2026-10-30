@@ -36,6 +36,9 @@ import org.foyue.lotus.core.today
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.data.RecordType
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.foyue.lotus.feature.journal.Occurrence
 
 enum class CallState { Running, Pending, Done, Declined, Failed }
@@ -245,6 +248,41 @@ class ChatViewModel(
         if (_agent.value == Agent.Lotus) c.assistant.resume(id) else c.chat.send(id, _agent.value, asked.text, asked.quote)
     }
 
+    /** Who is reading an answer aloud, by its message id. */
+    val speaking: StateFlow<String?> = c.speaker.speaking
+
+    fun readAloud(m: MessageUi) {
+        c.speaker.toggle(m.id, AnswerFormat.spoken(m.text))
+    }
+
+    fun stopReading() = c.speaker.stop()
+
+    /**
+     * Keeps an answer as a reading note, linked to the first passage it quoted
+     * exactly, so the note opens there; the answer's own words stay as they were.
+     */
+    fun saveNote(m: MessageUi, onSaved: () -> Unit) {
+        val body = AnswerFormat.plain(m.text, m.citations).trim()
+        if (body.isEmpty()) return
+        viewModelScope.launch {
+            val cite = m.citations.firstOrNull { it.exact && it.articleId != null && it.paragraph != null }
+            val article = cite?.articleId?.let { c.corpus.article(it) }
+            val passage = article?.paragraphs?.firstOrNull { it.index == cite.paragraph }
+            var note = c.agenda.create(RecordType.Note, c.time.today()).copy(body = body)
+            if (article != null && passage != null) {
+                note = note.copy(
+                    refArticle = article.id,
+                    refParagraph = passage.index,
+                    refTitle = article.title,
+                    refQuote = passage.orig.take(EXCERPT_CHARS),
+                    refHash = article.contentHash,
+                )
+            }
+            withContext(NonCancellable) { c.agenda.save(note) }
+            onSaved()
+        }
+    }
+
     fun stop() {
         val id = _thread.value ?: return
         if (_agent.value == Agent.Lotus) c.assistant.stop(id) else c.chat.stop(id)
@@ -264,5 +302,9 @@ class ChatViewModel(
 
     fun dismissQuotaNotice() {
         viewModelScope.launch { c.settings.dismissQuotaNotice(c.time.today().toString()) }
+    }
+
+    private companion object {
+        const val EXCERPT_CHARS = 500
     }
 }

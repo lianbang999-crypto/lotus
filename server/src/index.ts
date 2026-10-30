@@ -2,7 +2,7 @@
 // gets a daily allowance of questions, and nothing the user says is stored.
 
 import { DurableObject } from "cloudflare:workers";
-import { dayOf, deviceOf, MODELS, newDevice, sha256, turnOf, upstreamBody } from "./rules";
+import { dayOf, deviceOf, MODELS, newDevice, SCRIPTURE, scriptureBody, sha256, turnOf, upstreamBody } from "./rules";
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
@@ -12,11 +12,15 @@ export interface Env {
   SILICONFLOW_KEY: string;
   /** Signs install tokens (`wrangler secret put DEVICE_SECRET`). */
   DEVICE_SECRET: string;
+  /** The project's key to the 文鈔 service (`wrangler secret put WENCHAO_KEY`), so no user needs one. */
+  WENCHAO_KEY: string;
   UPSTREAM: string;
   DAILY_QUESTIONS: string;
   MAX_ROUNDS: string;
   GLOBAL_DAILY_QUESTIONS: string;
   INSTALLS_PER_IP: string;
+  /** Scripture questions per install per day, apart from those to 蓮寶. */
+  DAILY_SCRIPTURE: string;
 }
 
 const QUOTA_USED = "今天的免費額度用完了，明天再來吧。也可以在「設定」中填寫自己的密鑰，不受次數限制。";
@@ -141,6 +145,35 @@ async function chat(request: Request, env: Env, device: string): Promise<Respons
 }
 
 /**
+ * A question for a scripture agent, asked with the project's key. It has its own
+ * daily allowance, counted like 蓮寶's, and the answer streams back as the
+ * service sends it, so the app reads it as it would from the service itself.
+ */
+async function scripture(request: Request, env: Env, device: string, agent: string): Promise<Response> {
+  const upstreamUrl = SCRIPTURE[agent];
+  if (!upstreamUrl) return failure(404, "not_found", "Not found");
+  const body = scriptureBody(await request.json<Record<string, unknown>>().catch(() => null));
+  if (!body) return failure(400, "bad_request", "沒有提問");
+  const turn = await turnOf(body.messages as { role: string; content: string }[]);
+  const verdict = await quotaOf(env).count(
+    `s:${device}`, dayOf(Date.now()), turn!,
+    Number(env.DAILY_SCRIPTURE), Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
+  );
+  if (verdict !== "ok") return failure(429, verdict, REFUSALS[verdict]);
+
+  const upstream = await fetch(upstreamUrl, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.WENCHAO_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (upstream.status === 401 || upstream.status === 403) return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: { "content-type": upstream.headers.get("content-type") ?? "application/x-ndjson", "cache-control": "no-store" },
+  });
+}
+
+/**
  * A book pack or the index of them. Public: it is scripture, and a pack's name
  * carries its version, so it never changes once published.
  */
@@ -168,10 +201,20 @@ export default {
     const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
     if (books && request.method === "GET") return book(env, books[1]);
 
-    // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
-    if (!env.DEVICE_SECRET || !env.SILICONFLOW_KEY) return failure(503, "not_ready", "服務尚未就緒");
     const { pathname } = new URL(request.url);
     const method = request.method;
+
+    // Scripture needs only the install secret and the 文鈔 key, not the model key.
+    const ask = pathname.match(/^\/v1\/ask\/([a-z0-9-]+)$/);
+    if (ask && method === "POST") {
+      if (!env.DEVICE_SECRET || !env.WENCHAO_KEY) return failure(503, "not_ready", "服務尚未就緒");
+      const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
+      if (!device) return failure(401, "unauthorized", "裝置未登記");
+      return scripture(request, env, device, ask[1]);
+    }
+
+    // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
+    if (!env.DEVICE_SECRET || !env.SILICONFLOW_KEY) return failure(503, "not_ready", "服務尚未就緒");
 
     if (method === "POST" && pathname === "/v1/install") return register(request, env);
 

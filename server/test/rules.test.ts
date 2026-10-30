@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayOf, DEFAULT_MODEL, deviceOf, MAX_TOKENS, newDevice, turnOf, upstreamBody } from "../src/rules.ts";
+import { dayOf, DEFAULT_MODEL, deviceOf, MAX_TOKENS, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -33,4 +33,19 @@ test("only a chat's fields go on, with the model narrowed and the length capped"
   assert.equal(out.stream, true);
   assert.equal("n" in out, false);
   assert.equal("tools" in out, false);
+});
+
+test("a scripture question goes on as its messages and article only", () => {
+  const out = scriptureBody({
+    messages: [{ role: "system", content: "x" }, { role: "user", content: "念佛如何攝心？" }, { role: "tool", content: "{}" }],
+    articleId: "wc-1-2",
+    model: "someone/expensive",
+  });
+  assert.deepEqual(out, { messages: [{ role: "user", content: "念佛如何攝心？" }], articleId: "wc-1-2" });
+  assert.equal(scriptureBody({ messages: [{ role: "assistant", content: "…" }] }), null);
+  assert.equal(scriptureBody(null), null);
+  // An article id that is not one is dropped, the question kept.
+  assert.equal("articleId" in scriptureBody({ messages: [{ role: "user", content: "問" }], articleId: "../x?y" })!, false);
+  assert.equal(SCRIPTURE.wenchao, "https://wenchao.foyue.org/api/ai");
+  assert.equal(SCRIPTURE.daan, undefined);
 });

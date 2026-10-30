@@ -76,7 +76,7 @@ class AskClientsTest {
                 .build(),
         )
         val quote = Quote("jx-002", "jx-002", 0, "复蔡契诚居士书三", "敦伦尽分")
-        val events = WenchaoAskClient(http, key = { "k-123" }, baseUrl = base(), io = Dispatchers.IO)
+        val events = WenchaoAskClient(http, endpoint = { "${base()}/api/ai" to "k-123" }, io = Dispatchers.IO)
             .ask(AskRequest("这是什么意思", listOf(Turn(true, "前问"), Turn(false, "前答")), quote))
             .toList()
 
@@ -93,9 +93,9 @@ class AskClientsTest {
     }
 
     @Test
-    fun wenchaoWithoutAKeyFailsBeforeAnyRequest() = runBlocking {
+    fun wenchaoWithNowhereToAskFailsBeforeAnyRequest() = runBlocking {
         try {
-            WenchaoAskClient(http, key = { null }, baseUrl = base(), io = Dispatchers.IO).ask(AskRequest("问")).toList()
+            WenchaoAskClient(http, endpoint = { throw AskFailure(AskFailure.Kind.NeedsKey) }, io = Dispatchers.IO).ask(AskRequest("问")).toList()
             fail("expected NeedsKey")
         } catch (e: AskFailure) {
             assertEquals(AskFailure.Kind.NeedsKey, e.kind)
