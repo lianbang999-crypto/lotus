@@ -155,14 +155,15 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             item { PageTitle(stringResource(R.string.tab_practice)) }
 
-            item { GoalSection(stringResource(R.string.practice_tracking), Lotus.colors.inkSoft) }
+            // 念佛 stands alone under the title: a heading over one row would only repeat it.
             item {
                 GoalRow(
                     title = stringResource(R.string.tab_nianfo),
-                    lines = listOf(
+                    lines = listOfNotNull(
                         if (counter.dailyGoal > 0) stringResource(R.string.practice_nianfo_goal, number.format(today), number.format(counter.dailyGoal))
                         else stringResource(R.string.practice_nianfo, number.format(today)),
-                        stringResource(R.string.nianfo_lifetime, number.format(lifetime)),
+                        // The whole count only once there is more of it than today's.
+                        if (lifetime > today) stringResource(R.string.nianfo_lifetime, number.format(lifetime)) else null,
                     ),
                     progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
                     onClick = { onOpen(Route.Counter) },

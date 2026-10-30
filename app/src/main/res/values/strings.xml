@@ -52,22 +52,19 @@
     <string name="greet_afternoon">下午好</string>
     <string name="greet_evening">晚上好</string>
     <string name="greet_night">夜深了，早些歇息</string>
-    <string name="home_subtitle">阿彌陀佛。今天也一起好好修行。</string>
     <string name="ask_lotus">問蓮寶</string>
     <string name="home_daily">今日一則</string>
     <string name="home_daily_open">讀全文</string>
-    <string name="home_today">今日功課</string>
     <!-- The 功課 tab, after Muse's Goals. Where today stands, never a tally of days. -->
     <string name="home_practice_left">還有 %1$d 項</string>
     <string name="home_practice_all_done">今天都做了</string>
-    <string name="practice_tracking">追蹤</string>
     <string name="practice_routines">定課</string>
     <string name="practice_add">新增定課</string>
     <string name="practice_nianfo">今天念了 %1$s 聲</string>
     <string name="practice_nianfo_goal">今天念了 %1$s 聲，目標 %2$s 聲</string>
     <string name="practice_every_day">每天</string>
     <string name="practice_every_day_at">每天 %1$s</string>
-    <string name="practice_empty">還沒有定課。訂一項每天要做的功課，例如早晚課、拜佛、讀一段經；做了就在圈上點一下。</string>
+    <string name="practice_empty">還沒有定課。早晚課、拜佛、讀一段經，都可以訂成每天的定課。</string>
     <string name="practice_more">「%1$s」的更多動作</string>
     <string name="practice_stop">停止這項定課</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
@@ -82,7 +79,6 @@
     <string name="home_agenda">今日安排</string>
     <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
     <string name="home_agenda_done">今天的待辦都完成了</string>
-    <string name="home_agenda_empty">今天沒有安排</string>
 
     <!-- Reader: shelf -->
     <string name="shelf_download_size">未下載 · %1$s</string>
@@ -504,7 +500,7 @@
     <string name="agent_daan">文庫共讀</string>
     <string name="book_ask">問這部書</string>
     <string name="agent_daan_hint">依大安法師講記與問答作答，句句附出處</string>
-    <string name="chat_input_hint">請教一個修行或生活上的問題…</string>
+    <string name="chat_input_hint">說點什麼…</string>
     <string name="chat_send">送出</string>
     <string name="chat_to_latest">回到最新</string>
     <string name="chat_reply">回覆</string>
@@ -621,7 +617,6 @@
     <string name="settings_group_general">一般</string>
     <string name="settings_group_data">資料</string>
     <string name="settings_group_lotus">蓮寶</string>
-    <string name="settings_backup_summary">每天自動快照，也可以匯出一個檔案</string>
     <string name="settings_app_lock">App 鎖</string>
     <string name="settings_app_lock_hint">打開蓮寶時，用手機的指紋、臉或螢幕鎖解開；離開超過一分鐘會再鎖上</string>
     <string name="settings_app_lock_needs_screen_lock">要先在手機設定螢幕鎖</string>
@@ -635,7 +630,6 @@
     <string name="settings_reminders_fix">需要開啟</string>
     <string name="settings_lotus_own_key">自己的密鑰</string>
     <string name="settings_key_input">貼上密鑰</string>
-    <string name="settings_lotus_left">今天還可問 %1$d 題</string>
     <string name="backup_hint">這台手機每天自動保存一份快照。換手機、重裝或清除資料前，請匯出備份檔，存到雲端硬碟或電腦。備份包含手帳、念佛記錄、對話、關於我和設定；密鑰不會寫進去，恢復後要重新填。</string>
     <string name="backup_export">匯出備份</string>
     <string name="backup_restore_file">從備份檔恢復</string>

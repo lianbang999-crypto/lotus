@@ -317,21 +317,15 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     ) { onOpen(SettingsPage.Reminders) }
 
     Group(stringResource(R.string.settings_group_data))
-    SettingRow(stringResource(R.string.backup_title), subtitle = stringResource(R.string.settings_backup_summary)) { onOpen(SettingsPage.Backup) }
+    SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }
     Hairline()
     AppLockRow(vm)
 
     Group(stringResource(R.string.settings_group_lotus))
-    SettingRow(stringResource(R.string.about_me), subtitle = stringResource(R.string.about_me_summary), onClick = onAboutMe)
+    SettingRow(stringResource(R.string.about_me), onClick = onAboutMe)
     Hairline()
-    SettingRow(
-        stringResource(R.string.settings_lotus),
-        value = when {
-            modelKeySet -> stringResource(R.string.settings_lotus_own_key)
-            quota != null -> stringResource(R.string.settings_lotus_left, quota!!.left)
-            else -> null
-        },
-    ) { onOpen(SettingsPage.Assistant) }
+    // How many questions are left is the card's at the top; the row only leads on.
+    SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
     Hairline()
     AssistantRoleRow()
 

@@ -216,8 +216,6 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
                     // Today by the lunar calendar too, and its holy day, as a Buddhist almanac shows it.
                     if (lunarOn) {
                         lunarLine(LocalDate.parse(vm.todayKey), false)?.let {
@@ -240,13 +238,8 @@ fun HomeScreen(
                 }
             }
             item(key = "today") {
+                // No heading: the rows say what they are, and 功課 is the tab's name.
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                    Text(
-                        stringResource(R.string.home_today),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Lotus.colors.inkFaint,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    )
                     TodayRow(
                         icon = LotusIcons.Mala,
                         title = stringResource(R.string.home_nianfo_today),
@@ -263,23 +256,23 @@ fun HomeScreen(
                         captionIsText = true,
                         onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
                     )
-                    Hairline()
                     // 定課 have their own rows below; the day's other items are counted here.
+                    // A day with nothing on it has no row: the 手帳 tab is a tap away.
                     val others = agenda.filterNot { isPractice(it.item) }
-                    val todos = others.filter { it.item.kind == RecordType.Todo }
-                    val events = others.count { it.item.kind == RecordType.Event }
-                    val open = todos.count { !it.done }
-                    TodayRow(
-                        icon = LotusIcons.CalendarPage,
-                        title = stringResource(R.string.home_agenda),
-                        value = when {
-                            others.isEmpty() -> null
-                            open == 0 && events == 0 -> stringResource(R.string.home_agenda_done)
-                            else -> stringResource(R.string.home_agenda_value, open, events)
-                        },
-                        caption = others.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
-                        onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
-                    )
+                    if (others.isNotEmpty()) {
+                        Hairline()
+                        val todos = others.filter { it.item.kind == RecordType.Todo }
+                        val events = others.count { it.item.kind == RecordType.Event }
+                        val open = todos.count { !it.done }
+                        TodayRow(
+                            icon = LotusIcons.CalendarPage,
+                            title = stringResource(R.string.home_agenda),
+                            value = if (open == 0 && events == 0) stringResource(R.string.home_agenda_done)
+                            else stringResource(R.string.home_agenda_value, open, events),
+                            caption = others.firstOrNull { !it.done }?.item?.title,
+                            onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
+                        )
+                    }
                     // 定課 are kept and ticked on the 功課 tab; here only how today stands.
                     val practices = agenda.filter { isPractice(it.item) }
                     if (practices.isNotEmpty()) {
@@ -380,14 +373,18 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, m
         ) {
             val (words, origin) = p.shown()
             Text(script(words), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, color = Lotus.colors.ink)
-            Text(
-                "——《${script(p.bookTitle)}》〈${script(p.articleTitle)}〉" + (origin?.let { "\n" + script(it) } ?: ""),
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.inkFaint,
-            )
-        }
-        if (onAsk != null) {
-            TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.reader_ask), onAsk, tint = Lotus.colors.inkSoft)
+            // Where it is from, and beside it the way to ask about it, rather than a row of its own.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "——《${script(p.bookTitle)}》〈${script(p.articleTitle)}〉" + (origin?.let { "\n" + script(it) } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onAsk != null) {
+                    TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.reader_ask), onAsk, tint = Lotus.colors.inkSoft)
+                }
+            }
         }
     }
 }

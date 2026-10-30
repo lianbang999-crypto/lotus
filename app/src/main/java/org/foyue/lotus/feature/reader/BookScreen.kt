@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -137,7 +138,15 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                 }
                 var lastPart: String? = null
                 var lastChapter: String? = null
+                val bare = untitledParts(c.entries)
                 c.entries.forEach { e ->
+                    if (e.part in bare) {
+                        // The part is its one article: the header opens it, and no row repeats it.
+                        stickyHeader(key = "p-${e.sort}") { PartHeader(script(e.part), onClick = { onOpen(Route.Reader(e.id)) }) }
+                        lastPart = e.part
+                        lastChapter = null
+                        return@forEach
+                    }
                     if (e.part.isNotBlank() && e.part != lastPart) {
                         stickyHeader(key = "p-${e.sort}") { PartHeader(script(e.part)) }
                         lastChapter = null
@@ -238,15 +247,33 @@ private fun BookNotesSheet(
     }
 }
 
+/**
+ * Parts holding a single article of the same name, as 嘉言錄's 「一、讚淨土超勝」: the header
+ * and the article would say the same thing twice, so the header stands for both.
+ */
+fun untitledParts(entries: List<ArticleEntry>): Set<String> =
+    entries.groupBy { it.part }
+        .filter { (part, list) -> part.isNotBlank() && list.size == 1 && list[0].title.trim() == part.trim() }
+        .keys
+
 @Composable
-private fun PartHeader(text: String) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-        Text(
-            text,
-            style = MaterialTheme.typography.titleSmall,
-            color = Lotus.colors.accent,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        )
+private fun PartHeader(text: String, onClick: (() -> Unit)? = null) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text,
+                style = MaterialTheme.typography.titleSmall,
+                color = Lotus.colors.accent,
+                modifier = Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+            // A header that is itself the article leads on, as a row of the settings list does.
+            if (onClick != null) Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(end = 16.dp).size(20.dp))
+        }
         Hairline()
     }
 }
