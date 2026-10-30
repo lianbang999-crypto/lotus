@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.reader
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import org.foyue.lotus.ui.components.LotusIcons
 
 
@@ -128,11 +130,16 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
             c == null -> Loading()
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Text(script(c.book.title), style = MaterialTheme.typography.headlineSmall, fontFamily = ReadingFont)
-                        val sub = listOf(script(c.book.subtitle), stringResource(R.string.shelf_articles, c.book.articleCount))
-                            .filter { it.isNotBlank() }.joinToString(" · ")
-                        Text(sub, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+                    // The book's cover picture beside its title, as a book shows its face.
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(coverOf(c.book.collectionId)), contentDescription = null, modifier = Modifier.size(48.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(script(c.book.title), style = MaterialTheme.typography.headlineSmall, fontFamily = ReadingFont)
+                            val sub = listOf(script(c.book.subtitle), stringResource(R.string.shelf_articles, c.book.articleCount))
+                                .filter { it.isNotBlank() }.joinToString(" · ")
+                            Text(sub, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+                        }
                     }
                 }
                 var lastPart: String? = null
