@@ -24,14 +24,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -94,6 +92,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalVolumeKeys
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
@@ -243,21 +242,11 @@ fun NianfoScreen(onBack: () -> Unit) {
                         fontWeight = FontWeight.Light,
                         color = Lotus.colors.ink,
                     )
-                    Text(settings.phrase, fontFamily = ReadingFont, fontSize = 20.sp, color = Lotus.colors.accent)
-                    Text(
-                        // A full string of beads is a completion, not a fresh zero.
-                        if (shown > 0 && shown % MALA == 0) stringResource(R.string.nianfo_round_complete, shown / MALA)
-                        else stringResource(R.string.nianfo_round, shown % MALA),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Lotus.colors.inkFaint,
-                    )
-                    if (settings.dailyGoal > 0) {
-                        Text(
-                            stringResource(R.string.nianfo_goal, number.format(settings.dailyGoal)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Lotus.colors.inkFaint,
-                        )
-                    }
+                    // The phrase is the bar's; under the count, the string of beads and the day's goal on one line.
+                    val round = if (shown > 0 && shown % MALA == 0) stringResource(R.string.nianfo_round_complete, shown / MALA)
+                    else stringResource(R.string.nianfo_round, shown % MALA) // a full string is a completion, not a fresh zero
+                    val goal = if (settings.dailyGoal > 0) stringResource(R.string.nianfo_goal, number.format(settings.dailyGoal)) else null
+                    Text(listOfNotNull(round, goal).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                 }
             }
         }
@@ -316,18 +305,8 @@ private fun GoalRing(today: Int, goal: Int, round: Int) {
 
 @Composable
 private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        val tint = if (enabled) Lotus.colors.inkSoft else Lotus.colors.hairline
-        Icon(icon, contentDescription = null, tint = tint)
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = tint)
-    }
+    // Icons alone, as across the app; the name is TalkBack's and a long press's.
+    TipIconButton(icon, stringResource(label), onClick, enabled = enabled, tint = if (enabled) Lotus.colors.inkSoft else Lotus.colors.hairline)
 }
 
 @Composable

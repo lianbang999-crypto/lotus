@@ -69,7 +69,6 @@
     <string name="practice_every_day_at">每天 %1$s</string>
     <string name="practice_empty">還沒有定課。訂一項每天要做的功課，例如早晚課、拜佛、讀一段經；做了就在圈上點一下。</string>
     <string name="practice_more">「%1$s」的更多動作</string>
-    <string name="practice_edit">編輯</string>
     <string name="practice_stop">停止這項定課</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
     <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>

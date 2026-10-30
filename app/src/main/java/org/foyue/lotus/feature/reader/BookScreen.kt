@@ -2,9 +2,7 @@ package org.foyue.lotus.feature.reader
 
 import org.foyue.lotus.ui.components.LotusIcons
 
-import androidx.compose.material3.Icon
 
-import androidx.compose.material3.IconButton
 
 import org.foyue.lotus.LocalAppContainer
 
@@ -115,14 +113,13 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
         // The book's own agent, if one reads it: a new chat that answers only from these texts.
         val agents by LocalAppContainer.current.agents.all.collectAsStateWithLifecycle()
         val reader = contents?.book?.collectionId?.let { id -> agents.firstOrNull { it.service != null && id in it.collections } }
-        TopBar(title = script(contents?.book?.title.orEmpty()), onBack = onBack) {
+        // The title is the page's own heading below, so the bar carries only its actions.
+        TopBar(title = "", onBack = onBack) {
             if (notes.isNotEmpty()) {
                 TipIconButton(LotusIcons.Highlight, stringResource(R.string.book_marks), onClick = { showNotes = true })
             }
             if (reader != null) {
-                IconButton(onClick = { onOpen(Route.Chat(null, reader.agent)) }) {
-                    Icon(LotusIcons.MessageCircle, stringResource(R.string.book_ask))
-                }
+                TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.book_ask), onClick = { onOpen(Route.Chat(null, reader.agent)) })
             }
         }
         val c = contents

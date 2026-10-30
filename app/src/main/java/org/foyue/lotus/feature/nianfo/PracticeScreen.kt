@@ -170,16 +170,13 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             }
             item { Hairline(Modifier.padding(vertical = 12.dp)) }
             item {
-                GoalSection(
-                    stringResource(R.string.practice_routines),
-                    practiceColor ?: Lotus.colors.inkSoft,
-                    onAdd = addPractice,
-                )
+                // The bar's ＋ is the one way to add a 定課.
+                GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft)
             }
             if (practices.isEmpty()) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                        // The section's ＋ above adds one; the line only says there is none yet.
+                        // The bar's ＋ adds one; the line only says there is none yet.
                         Text(stringResource(R.string.practice_empty), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
                     }
                 }
@@ -188,15 +185,12 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                 val every = o.item.time?.let { stringResource(R.string.practice_every_day_at, clock(it)) } ?: stringResource(R.string.practice_every_day)
                 GoalRow(
                     title = o.item.title,
-                    lines = listOf(every + " · " + stringResource(if (o.done) R.string.home_practice_done else R.string.home_practice_open)),
+                    // Done or not is the ring's to show.
+                    lines = listOf(every),
                     done = o.done,
                     onClick = { onOpen(Route.JournalItem(o.item.id, o.day.toString(), tab = Tab.Nianfo)) },
                     leading = { Ring(o, onToggle = { vm.toggle(o) }) },
                     menu = { close ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.practice_edit)) },
-                            onClick = { close(); onOpen(Route.JournalItem(o.item.id, o.day.toString(), tab = Tab.Nianfo)) },
-                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.practice_stop)) },
                             onClick = { close(); stopping = o },
@@ -220,9 +214,9 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     }
 }
 
-/** A section's head, as in Muse: a dot on a pale halo, the name in the same colour, and ＋ on the right. */
+/** A section's head, as in Muse: a dot on a pale halo and the name in the same colour. */
 @Composable
-private fun GoalSection(label: String, color: Color, onAdd: (() -> Unit)? = null) {
+private fun GoalSection(label: String, color: Color) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -237,11 +231,6 @@ private fun GoalSection(label: String, color: Color, onAdd: (() -> Unit)? = null
             color = color,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        if (onAdd != null) {
-            IconButton(onClick = onAdd) {
-                Icon(LotusIcons.Plus, stringResource(R.string.practice_add), tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
-            }
-        }
     }
 }
 
