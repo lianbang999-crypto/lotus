@@ -109,7 +109,7 @@ class RecordTools(
         ),
         ToolSpec(
             STATS,
-            "查看一段日期內每天的念佛聲數與總數。只能查看，不能修改。",
+            "查看一段日期內每天的念佛聲數與總數，並按佛號分列（phrases）。只能查看，不能修改。",
             schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 366 天")),
         ),
         ToolSpec(
@@ -384,13 +384,25 @@ class RecordTools(
 
     private suspend fun stats(a: Args): String {
         val (from, to) = range(a, 366)
-        val days = db.recitation().dailyTotals(from.toString(), to.toString()).first().sortedBy { it.day }
+        val rows = db.recitation().phraseTotals(from.toString(), to.toString())
+        val days = rows.groupBy { it.day }.toSortedMap()
+        // Each phrase on its own, most recited first, so a question about one (觀音聖號…) has its own answer.
+        val phrases = rows.groupBy { it.phrase }.mapValues { (_, l) -> l.sumOf { it.total.toLong() } }.entries.sortedByDescending { it.value }
         return buildJsonObject {
             put("from", from.toString())
             put("to", to.toString())
-            put("total", days.sumOf { it.total.toLong() })
+            put("total", rows.sumOf { it.total.toLong() })
             put("days_with_recitation", days.size)
-            put("days", buildJsonArray { days.forEach { d -> add(buildJsonObject { put("date", d.day); put("count", d.total) }) } })
+            put("phrases", buildJsonArray { phrases.forEach { (p, n) -> add(buildJsonObject { put("phrase", p); put("count", n) }) } })
+            put("days", buildJsonArray {
+                days.forEach { (day, l) ->
+                    add(buildJsonObject {
+                        put("date", day)
+                        put("count", l.sumOf { it.total })
+                        if (l.size > 1) put("phrases", buildJsonObject { l.forEach { put(it.phrase, it.total) } })
+                    })
+                }
+            })
         }.toString()
     }
 

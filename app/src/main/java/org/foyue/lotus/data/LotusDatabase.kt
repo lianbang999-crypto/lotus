@@ -131,6 +131,8 @@ data class RecitationSession(
 
 data class DayTotal(val day: String, val total: Int)
 
+data class PhraseDayTotal(val day: String, val phrase: String, val total: Int)
+
 @Dao
 interface RecitationDao {
     @Insert
@@ -151,6 +153,10 @@ interface RecitationDao {
 
     @Query("SELECT day, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day HAVING total > 0")
     fun dailyTotals(from: String, to: String): Flow<List<DayTotal>>
+
+    /** Each day's count per phrase, for 蓮寶's look at the record; read only. */
+    @Query("SELECT day, phrase, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, phrase HAVING total > 0 ORDER BY day")
+    suspend fun phraseTotals(from: String, to: String): List<PhraseDayTotal>
 
     @Query("SELECT * FROM recitation_session WHERE day = :day AND count > 0 ORDER BY startedAt")
     fun sessionsOn(day: String): Flow<List<RecitationSession>>
