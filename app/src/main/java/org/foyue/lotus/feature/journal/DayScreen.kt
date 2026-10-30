@@ -55,6 +55,8 @@ fun DayScreen(
     onOpen: (Route) -> Unit,
     onGoToDay: (LocalDate) -> Unit,
     onSelectTab: (Tab) -> Unit,
+    onAdd: () -> Unit,
+    onNote: (String) -> Unit,
 ) {
     val day = LocalDate.parse(date)
     val vm = lotusViewModel(key = "day-$date") { DayViewModel(it, day) }
@@ -66,7 +68,7 @@ fun DayScreen(
 
     Column(Modifier.fillMaxSize()) {
         TopBar(dayTitle(day), onBack = onBack) {
-            IconButton(onClick = { onOpen(Route.JournalItem(null, date)) }) {
+            IconButton(onClick = onAdd) {
                 Icon(LotusIcons.Plus, stringResource(R.string.journal_add_on_day))
             }
             IconButton(onClick = { onGoToDay(day.minusDays(1)) }) {
@@ -87,7 +89,7 @@ fun DayScreen(
             Loading()
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                dayEntries(day, d, vm.isToday, categories, vm::setDone, onOpen, onSelectTab)
+                dayEntries(day, d, vm.isToday, categories, vm::setDone, onOpen, onSelectTab, onAdd = onAdd, onNote = onNote)
             }
         }
     }

@@ -1,5 +1,15 @@
 package org.foyue.lotus.ui
 
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.padding
+import java.time.LocalDate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
@@ -146,6 +156,15 @@ fun LotusRoot(
 
     val entry = nav.current
     var quickAdd by rememberSaveable { mutableStateOf(false) }
+    // The day the sheet starts on: the journal's open or pressed day; null for today.
+    var quickAddDay by rememberSaveable { mutableStateOf<String?>(null) }
+    // And a title to start from: a sticker's name when 「記一筆」 is chosen on it.
+    var quickAddTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAdd = true }
+    // A day the journal should open to show what was just added there.
+    var reveal by remember { mutableStateOf<LocalDate?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     var stickerRequest by remember { mutableStateOf(false) }
     // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
     var lotusRequest by remember { mutableStateOf(false) }
@@ -160,7 +179,10 @@ fun LotusRoot(
         Unit
     }
     BackHandler(sideOpen) { settle(false) }
-    val shell = remember { Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }) }
+    var tabBarHidden by remember { mutableStateOf(false) }
+    val shell = remember {
+        Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it })
+    }
 
     CompositionLocalProvider(LocalScript provides script, LocalShell provides shell) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
@@ -202,14 +224,22 @@ fun LotusRoot(
                             saveable.SaveableStateProvider(e.key) {
                                 CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
                                     Screen(
-                                        e, nav, stickerRequest, onStickersOpened = { stickerRequest = false }, onAdd = { quickAdd = true },
+                                        e, nav, stickerRequest, onStickersOpened = { stickerRequest = false }, onAdd = add,
                                         lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
+                                        reveal = reveal, onRevealed = { reveal = null },
                                     )
                                 }
                             }
                         }
+                        // Above the composer where a page has one, so the note never hides where one types.
+                        val composer = entry.route is Route.Home || entry.route is Route.Chat
+                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (composer) 76.dp else 8.dp))
                     }
-                    if (entry.route.showsTabBar) {
+                    AnimatedVisibility(
+                        entry.route.showsTabBar && !tabBarHidden,
+                        enter = expandVertically(tween(200), expandFrom = Alignment.Top),
+                        exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Top),
+                    ) {
                         TabBar(nav.tab, nav::select)
                     }
                 }
@@ -235,6 +265,26 @@ fun LotusRoot(
                 onAsk = { nav.push(Route.Chat(null, Agent.Lotus, tab = nav.tab)) },
                 onStickers = { nav.openFresh(Route.Journal); stickerRequest = true },
                 onDismiss = { quickAdd = false },
+                initialDate = quickAddDay?.let(LocalDate::parse),
+                initialTitle = quickAddTitle,
+                onSaved = { day, name ->
+                    // Show where it went: the journal opens that day, the day's own page already lists it,
+                    // anywhere else a short note names the day, with a way there.
+                    val route = nav.current.route
+                    when {
+                        route == Route.Journal -> reveal = day
+                        route is Route.JournalDay && route.date == day.toString() -> Unit
+                        else -> scope.launch {
+                            val result = snackbar.showSnackbar(
+                                context.getString(R.string.quick_saved, name),
+                                context.getString(R.string.quick_saved_open),
+                                // It carries a way there, so it stays long enough to reach.
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) nav.push(Route.JournalDay(day.toString()))
+                        }
+                    }
+                },
             )
         }
     }
@@ -250,16 +300,18 @@ private fun Screen(
     nav: Navigator,
     stickerRequest: Boolean,
     onStickersOpened: () -> Unit,
-    onAdd: () -> Unit,
+    onAdd: (LocalDate?, String?) -> Unit,
     lotusRequest: Boolean,
     onLotusOpened: () -> Unit,
+    reveal: LocalDate?,
+    onRevealed: () -> Unit,
 ) {
     when (val r = entry.route) {
         Route.Home -> HomeScreen(
             onOpen = nav::push,
             onSelectTab = nav::select,
             onEditDraft = { nav.push(draftRoute(it, Tab.Home)) },
-            onAdd = onAdd,
+            onAdd = { onAdd(null, null) },
             openPanel = lotusRequest,
             onPanelOpened = onLotusOpened,
         )
@@ -284,7 +336,7 @@ private fun Screen(
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { nav.push(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
-            onAdd = onAdd,
+            onAdd = { onAdd(null, null) },
         )
         is Route.ChatHistory -> ChatHistoryScreen(
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
@@ -295,13 +347,23 @@ private fun Screen(
         Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = nav::push)
         Route.Counter -> NianfoScreen(onBack = { nav.back() })
-        Route.Journal -> JournalScreen(onOpen = nav::push, onSelectTab = nav::select, onAdd = onAdd, openStickers = stickerRequest, onStickersOpened = onStickersOpened)
+        Route.Journal -> JournalScreen(
+            onOpen = nav::push,
+            onSelectTab = nav::select,
+            onAdd = onAdd,
+            openStickers = stickerRequest,
+            onStickersOpened = onStickersOpened,
+            reveal = reveal,
+            onRevealed = onRevealed,
+        )
         is Route.JournalDay -> DayScreen(
             date = r.date,
             onBack = { nav.back() },
             onOpen = nav::push,
             onGoToDay = { nav.replace(Route.JournalDay(it.toString())) },
             onSelectTab = nav::select,
+            onAdd = { onAdd(LocalDate.parse(r.date), null) },
+            onNote = { onAdd(LocalDate.parse(r.date), it) },
         )
         is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
         is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })

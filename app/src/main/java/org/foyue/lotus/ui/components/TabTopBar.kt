@@ -43,8 +43,12 @@ import androidx.compose.ui.zIndex
 import org.foyue.lotus.R
 import org.foyue.lotus.ui.theme.Lotus
 
-/** What every tab's bar reaches: the side panel (Muse's ≡) and 蓮寶's own panel. [LotusRoot] provides it. */
-class Shell(val openSidePanel: () -> Unit, val openLotus: () -> Unit)
+/**
+ * What every tab's bar reaches: the side panel (Muse's ≡) and 蓮寶's own panel; and a page
+ * may hide the bottom bar while it needs the room (the sticker tray, as in Lifebear).
+ * [LotusRoot] provides it.
+ */
+class Shell(val openSidePanel: () -> Unit, val openLotus: () -> Unit, val hideTabBar: (Boolean) -> Unit = {})
 
 val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 

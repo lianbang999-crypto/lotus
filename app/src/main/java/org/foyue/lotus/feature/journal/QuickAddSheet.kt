@@ -19,6 +19,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +52,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
@@ -64,35 +69,52 @@ import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
 
 /**
- * The 「＋」 in the composer and the journal: a to-do, event or diary in a few taps without leaving the
- * screen. Title, date, time and category first; 「顯示更多」 opens the full editor
- * with what was typed. Or hand it to 蓮寶 in words.
+ * The one way to add, from the composer's 「＋」, the journal's, a day's, or a long press on a day:
+ * a to-do, event or diary in a few taps without leaving the screen, on [initialDate] or today.
+ * Title, date, time and category first; 「顯示更多」 opens the full editor with what was typed.
+ * Or hand it to 蓮寶 in words. [onSaved] is told the day and its name once the record is stored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onStickers: () -> Unit, onDismiss: () -> Unit) {
+fun QuickAddSheet(
+    onOpen: (Route) -> Unit,
+    onAsk: () -> Unit,
+    onStickers: () -> Unit,
+    onDismiss: () -> Unit,
+    initialDate: LocalDate? = null,
+    /** A title to start from, e.g. a sticker's name; it starts as an event, as Lifebear's 予定登録 does. */
+    initialTitle: String? = null,
+    onSaved: (LocalDate, String) -> Unit = { _, _ -> },
+) {
     val c = LocalAppContainer.current
-    val scope = rememberCoroutineScope()
     val categories by produceState(emptyList<Category>()) { value = c.agenda.categoriesNow() }
-    var kind by remember { mutableStateOf(RecordType.Todo) }
-    var text by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(c.time.today()) }
+    var kind by remember { mutableStateOf(if (initialTitle != null) RecordType.Event else RecordType.Todo) }
+    // A title brought in (a sticker's name) leaves the cursor after it, to go on writing.
+    var field by remember { mutableStateOf(initialTitle.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
+    val text = field.text
+    var date by remember { mutableStateOf(initialDate ?: c.time.today()) }
     var time by remember { mutableStateOf<Int?>(null) }
     var category by remember { mutableStateOf<String?>(null) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val voice = rememberVoiceInput { spoken -> text = if (text.isBlank()) spoken else text + spoken }
+    val voice = rememberVoiceInput { spoken -> (if (field.text.isBlank()) spoken else field.text + spoken).let { field = TextFieldValue(it, TextRange(it.length)) } }
     val diary = kind == RecordType.Diary
     val canSave = text.isNotBlank()
+    val where = dayTitle(date)
 
     fun save() {
         if (!canSave) return
         val record = c.agenda.create(kind, date).let { r ->
             if (diary) r.copy(body = text.trim()) else r.copy(title = text.trim(), time = time, category = category)
         }
-        // The write finishes even though the sheet closes at once.
-        scope.launch { withContext(NonCancellable) { c.agenda.save(record, emptyList()) } }
+        val day = date
+        val name = where
+        // The sheet closes at once; the write runs on the app's scope, and only once it is stored is it said where it went.
+        c.appScope.launch {
+            c.agenda.save(record, emptyList())
+            withContext(Dispatchers.Main) { onSaved(day, name) }
+        }
         onDismiss()
     }
 
@@ -140,13 +162,16 @@ fun QuickAddSheet(onOpen: (Route) -> Unit, onAsk: () -> Unit, onStickers: () -> 
                     },
                 )
                 BasicTextField(
-                    value = text,
-                    onValueChange = { text = it.take(if (diary) 2_000 else 200) },
+                    value = field,
+                    onValueChange = { field = it.copy(text = it.text.take(if (diary) 2_000 else 200)) },
                     textStyle = (if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium))
                         .copy(color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
                     singleLine = !diary,
                     minLines = if (diary) 4 else 1,
+                    // A title is one line: the keyboard's ✓ saves it. A diary's return starts a new line.
+                    keyboardOptions = if (diary) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
                     decorationBox = { inner ->
                         Box {

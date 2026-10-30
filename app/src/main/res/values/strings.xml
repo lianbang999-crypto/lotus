@@ -269,6 +269,7 @@
     <string name="stickers_pick_day">先點選要貼的日子，或按住貼紙拖過去</string>
     <string name="sticker_placed">已貼上「%1$s」</string>
     <string name="sticker_removed">已移除「%1$s」</string>
+    <string name="sticker_moved">已移到%1$s</string>
     <string name="sticker_undo">撤銷</string>
     <string name="sticker_remove">移除</string>
     <string name="sticker_note">記一筆</string>
@@ -287,6 +288,8 @@
     <string name="virtue_unmarked">未記</string>
     <string name="virtue_cycle_hint">輕點一條切換：做到了 → 有疏失 → 未記</string>
     <string name="quick_add">新增</string>
+    <string name="quick_saved">已記在%1$s</string>
+    <string name="quick_saved_open">查看</string>
     <string name="quick_kinds">新增的類型</string>
     <string name="quick_todo_hint">待辦名稱</string>
     <string name="quick_event_hint">日程名稱</string>

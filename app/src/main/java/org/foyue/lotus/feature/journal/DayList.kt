@@ -67,6 +67,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
 
 /** The colour [record] is shown in: its category's, or the uncategorized grey. */
@@ -91,17 +93,26 @@ fun LazyListScope.dayEntries(
     tab: Tab = Tab.Journal,
     onAddSticker: (() -> Unit)? = null,
     onRemoveSticker: ((Sticker) -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+    /** 「記一筆」 on a sticker: a new record starting from its name. */
+    onNote: ((String) -> Unit)? = null,
 ) {
     val date = day.toString()
     if (d.occurrences.isEmpty()) {
         item(key = "no-items") {
             Column {
+                // A tap on the empty line adds to this day, as the ＋ above does.
+                val add = stringResource(R.string.journal_add_on_day)
                 Text(
                     stringResource(R.string.journal_no_items),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Lotus.colors.inkFaint,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .then(if (onAdd != null) Modifier.clickable(onClickLabel = add, role = Role.Button, onClick = onAdd) else Modifier)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
                 Hairline()
             }
@@ -116,7 +127,7 @@ fun LazyListScope.dayEntries(
     if (d.stickers.isNotEmpty()) {
         item(key = "stickers") {
             StickerRow(d.stickers, onAddSticker, onRemoveSticker) { art ->
-                onOpen(Route.JournalItem(null, date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = art, date = date)))
+                onNote?.invoke(art) ?: onOpen(Route.JournalItem(null, date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = art, date = date)))
             }
         }
     }
@@ -273,10 +284,14 @@ fun ItemRow(o: Occurrence, color: Color, onDone: (Occurrence, Boolean) -> Unit, 
 @Composable
 fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
     val state = stringResource(if (done) R.string.journal_done else R.string.journal_not_done)
+    val haptic = LocalHapticFeedback.current
     Box(
         Modifier
             .size(48.dp)
-            .toggleable(value = done, role = Role.Checkbox, onValueChange = onToggle)
+            .toggleable(value = done, role = Role.Checkbox) { on ->
+                haptic.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onToggle(on)
+            }
             .semantics { stateDescription = state },
         contentAlignment = Alignment.Center,
     ) {

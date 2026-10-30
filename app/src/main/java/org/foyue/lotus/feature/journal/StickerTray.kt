@@ -2,14 +2,37 @@ package org.foyue.lotus.feature.journal
 
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.Popup
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +41,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -74,9 +94,11 @@ import androidx.compose.ui.unit.Dp
 data class StickerDrag(val art: StickerArt, val finger: Offset, val moving: Sticker? = null)
 
 /**
- * The sticker tray, rising from the bottom like the day drawer while the month
- * stays in view. Tap a sticker to put it on the selected day; press and hold to
- * lift it and drag it onto any day.
+ * The sticker tray, as Lifebear's: low across the bottom with the month still in view and no
+ * shade over it, five stickers to a row, two rows to a page (dots when there is more than one),
+ * the packs along the bottom. Tap a sticker to put it on the selected day; press and hold to
+ * lift it and drag it onto any day. The one line of help shows only until the first sticker
+ * has been put down.
  */
 @Composable
 fun StickerTray(
@@ -89,74 +111,73 @@ fun StickerTray(
     modifier: Modifier = Modifier,
 ) {
     // Recent first when there is a recent page to show.
-    var page by rememberSaveable { mutableStateOf(if (recent.isEmpty()) StickerPack.Practice.name else RECENT) }
+    var chosen by rememberSaveable { mutableStateOf(if (recent.isEmpty()) StickerPack.Practice.name else RECENT) }
+    // Recent can empty while the tray is open (its last sticker taken off); then the first pack shows.
+    val page = if (chosen == RECENT && recent.isEmpty()) StickerPack.Practice.name else chosen
     val shown = if (page == RECENT) recent.mapNotNull(StickerArt::of) else StickerArt.entries.filter { it.pack.name == page }
+    val pages = shown.chunked(TRAY_COLUMNS * 2).ifEmpty { listOf(emptyList()) }
+    val pager = rememberPagerState { pages.size }
+    LaunchedEffect(page) { pager.scrollToPage(0) }
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     Column(
         modifier
             .fillMaxWidth()
             .shadow(12.dp, shape, clip = false)
             .clip(shape)
-            .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background),
+            .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.stickers), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+        if (recent.isEmpty()) {
             Text(
                 stringResource(if (hasDay) R.string.stickers_hint else R.string.stickers_pick_day),
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkFaint,
                 maxLines = 1,
-                modifier = Modifier.weight(1f).padding(start = 10.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
             )
-            IconButton(onClick = onClose) { Icon(LotusIcons.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
         }
-        LazyHorizontalGrid(
-            rows = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().height(136.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(shown, key = { it.key }) { art -> TrayItem(art, onTap, onDrag, onDrop) }
+        HorizontalPager(pager, Modifier.fillMaxWidth().padding(top = 6.dp), key = { it }) { i ->
+            // Always two rows high, so a short page (a few recent ones) does not shrink the tray.
+            Column(Modifier.height(TRAY_ITEM * 2).padding(horizontal = 8.dp)) {
+                pages[i].chunked(TRAY_COLUMNS).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { art -> TrayItem(art, onTap, onDrag, onDrop, Modifier.weight(1f)) }
+                        repeat(TRAY_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (pages.size > 1) {
+                repeat(pages.size) { i ->
+                    Box(Modifier.padding(horizontal = 3.dp).size(5.dp).clip(CircleShape).background(if (i == pager.currentPage) Lotus.colors.ink else Lotus.colors.hairline))
+                }
+            }
         }
         Hairline()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (recent.isNotEmpty()) PackTab(stringResource(R.string.stickers_recent), page == RECENT) { page = RECENT }
-            StickerPack.entries.forEach { p -> PackTab(stringResource(p.label), page == p.name) { page = p.name } }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (recent.isNotEmpty()) PackTab(stringResource(R.string.stickers_recent), page == RECENT) { chosen = RECENT }
+                StickerPack.entries.forEach { p -> PackTab(stringResource(p.label), page == p.name) { chosen = p.name } }
+            }
+            IconButton(onClick = onClose) { Icon(LotusIcons.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
         }
-        Spacer(Modifier.height(4.dp))
     }
 }
 
 private const val RECENT = "recent"
 
-@Composable
-private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (StickerDrag?) -> Unit, onDrop: () -> Unit) {
-    val label = stringResource(art.label)
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val drag by rememberUpdatedState(onDrag)
-    val drop by rememberUpdatedState(onDrop)
-    Box(
-        Modifier
-            .size(64.dp)
-            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button) { onTap(art) }
-            .pointerInput(art) {
-                var finger = Offset.Zero
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { at -> finger = origin + at; drag(StickerDrag(art, finger)) },
-                    onDrag = { change, delta -> change.consume(); finger += delta; drag(StickerDrag(art, finger)) },
-                    onDragEnd = { drop() },
-                    onDragCancel = { drag(null) },
-                )
-            }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(painterResource(art.image), null, Modifier.size(48.dp))
-    }
-}
+/** Five to a row, as in Lifebear. */
+private const val TRAY_COLUMNS = 5
+
+private val TRAY_ITEM = 64.dp
+
+/** How tall the tray is above the navigation bar, with and without its line of help. */
+val TRAY_HEIGHT = 200.dp
+val TRAY_HINT = 22.dp
 
 @Composable
 private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -174,6 +195,77 @@ private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+@Composable
+private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (StickerDrag?) -> Unit, onDrop: () -> Unit, modifier: Modifier) {
+    val label = stringResource(art.label)
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val drag by rememberUpdatedState(onDrag)
+    val drop by rememberUpdatedState(onDrop)
+    val tap by rememberUpdatedState(onTap)
+    Box(
+        modifier
+            .height(TRAY_ITEM)
+            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
+            .clip(RoundedCornerShape(12.dp))
+            .stickerGestures(
+                key = art,
+                origin = { origin },
+                onTap = { tap(art) },
+                onLift = { drag(StickerDrag(art, it)) },
+                onMove = { drag(StickerDrag(art, it)) },
+                onDrop = { drop() },
+                onCancel = { drag(null) },
+            )
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                onClick { tap(art); true }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(art.image), null, Modifier.size(44.dp))
+    }
+}
+
+/**
+ * A sticker's one gesture, as in Lifebear: a tap, or a press held until it lifts, then carried
+ * and let go. Being one gesture, a long press never also counts as a tap. Positions are in root
+ * coordinates; [origin] is the element's top left there. A scroll that takes the finger first
+ * is neither.
+ */
+fun Modifier.stickerGestures(
+    key: Any,
+    origin: () -> Offset,
+    onTap: () -> Unit,
+    onLift: (Offset) -> Unit,
+    onMove: (Offset) -> Unit,
+    onDrop: () -> Unit,
+    onCancel: () -> Unit,
+): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        // Taken at once, so the day under it does not also count the press as its own.
+        val down = awaitFirstDown().also { it.consume() }
+        var ended = false
+        var up: PointerInputChange? = null
+        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            up = waitForUpOrCancellation()
+            ended = true
+        }
+        if (ended) {
+            up?.let { it.consume(); onTap() }
+            return@awaitEachGesture
+        }
+        var finger = origin() + down.position
+        onLift(finger)
+        val done = drag(down.id) { change ->
+            finger += change.positionChange()
+            change.consume()
+            onMove(finger)
+        }
+        if (done) onDrop() else onCancel()
+    }
+}
+
 /**
  * The lifted sticker, drawn above the finger so the finger never hides it. [center]
  * is in the parent's coordinates and is exactly where the sticker will land. As in
@@ -184,9 +276,13 @@ private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit) {
 fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean, size: Dp = 24.dp) {
     val half = with(LocalDensity.current) { 28.dp.toPx() }
     val ring = if (valid) Lotus.colors.accent else Lotus.colors.inkFaint
+    // Lifted off the page: it comes up a little, quickly.
+    val lift = remember { Animatable(0.7f) }
+    LaunchedEffect(Unit) { lift.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessHigh)) }
     Box(
         Modifier
             .offset { IntOffset((center.x - half).roundToInt(), (center.y - half).roundToInt()) }
+            .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
             .size(56.dp)
             .drawBehind {
                 val w = 1.5.dp.toPx()
@@ -196,5 +292,54 @@ fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean, size: Dp = 2
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(art.image), null, Modifier.size(size))
+    }
+}
+
+/**
+ * Lifebear's little bar over a sticker: 記一筆｜移除 side by side, just above it (below it when
+ * there is no room above), kept inside the screen. [anchor] is the sticker's centre in the parent.
+ * A tap elsewhere or Back closes it.
+ */
+@Composable
+fun StickerMenu(anchor: Offset, onNote: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    val density = LocalDensity.current
+    val provider = remember(density) { AboveSticker(gap = with(density) { 20.dp.roundToPx() }, margin = with(density) { 8.dp.roundToPx() }) }
+    val shape = RoundedCornerShape(10.dp)
+    Box(Modifier.offset { IntOffset(anchor.x.roundToInt(), anchor.y.roundToInt()) }.size(1.dp)) {
+        Popup(popupPositionProvider = provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+            Row(
+                Modifier
+                    .shadow(6.dp, shape)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(0.5.dp, Lotus.colors.hairline, shape)
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MenuWord(stringResource(R.string.sticker_note), onNote)
+                Box(Modifier.width(0.5.dp).fillMaxHeight().padding(vertical = 12.dp).background(Lotus.colors.hairline))
+                MenuWord(stringResource(R.string.sticker_remove), onRemove)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuWord(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    )
+}
+
+private class AboveSticker(val gap: Int, val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = (anchorBounds.left - popupContentSize.width / 2).coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+        val above = anchorBounds.top - gap - popupContentSize.height
+        return IntOffset(x, if (above >= margin) above else anchorBounds.top + gap)
     }
 }

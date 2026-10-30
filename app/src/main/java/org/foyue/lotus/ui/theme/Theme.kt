@@ -118,6 +118,10 @@ private fun scheme(c: LotusColors, dark: Boolean): ColorScheme {
         surfaceContainerHighest = if (dark) Color(0xFF2C2C2C) else Color(0xFFEDEDEB),
         outline = c.inkFaint,
         outlineVariant = c.hairline,
+        // Snackbars and tooltips: ink on the page, their action in plain white (black in dark), never Material's purple.
+        inverseSurface = c.ink,
+        inverseOnSurface = lerp(c.ink, c.paper, 0.85f),
+        inversePrimary = c.paper,
     )
 }
 

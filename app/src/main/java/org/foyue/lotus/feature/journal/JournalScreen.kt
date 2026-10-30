@@ -4,6 +4,14 @@ import org.foyue.lotus.ui.theme.outline
 import org.foyue.lotus.ui.theme.onShade
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,8 +44,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -80,6 +86,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -153,8 +161,6 @@ import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.ui.components.Choice
 
 enum class CalendarMode { Month, Week }
-
-private val TRAY_HEIGHT = 248.dp
 
 /** The weekday names above the month (growing with the font), and the rule under them. */
 @Composable
@@ -316,7 +322,17 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: () -> Unit = {}, openStickers: Boolean = false, onStickersOpened: () -> Unit = {}) {
+fun JournalScreen(
+    onOpen: (Route) -> Unit,
+    onSelectTab: (Tab) -> Unit,
+    /** Opens the quick-add sheet on a day (today with null), optionally starting from a title. */
+    onAdd: (LocalDate?, String?) -> Unit = { _, _ -> },
+    openStickers: Boolean = false,
+    onStickersOpened: () -> Unit = {},
+    /** A day something was just added to, to open so it shows. */
+    reveal: LocalDate? = null,
+    onRevealed: () -> Unit = {},
+) {
     val vm = lotusViewModel { JournalViewModel(it) }
     val mode by vm.mode.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
@@ -335,22 +351,37 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
     var drag by remember { mutableStateOf<StickerDrag?>(null) }
     var grid by remember { mutableStateOf<GridGeometry?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    // A sticker just put down and where it is, for the small menu beside it.
+    // A sticker just put down or tapped, and where it is, for the small menu over it.
     var placed by remember { mutableStateOf<Pair<Sticker, Offset>?>(null) }
+    // The sticker that has just landed, which settles into its place.
+    var landed by remember { mutableStateOf<String?>(null) }
     val recent by vm.recentStickers.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     // The lifted sticker floats this far above the finger (as in Lifebear), and lands where it is drawn.
     val lift = with(density) { 56.dp.toPx() }
 
+    LaunchedEffect(reveal) {
+        val day = reveal ?: return@LaunchedEffect
+        // The month opens the day under its drawer (scrolling it into view); the week turns to it.
+        if (mode == CalendarMode.Month) vm.select(day) else vm.jumpTo(day)
+        onRevealed()
+    }
     LaunchedEffect(openStickers) {
         if (openStickers) {
             vm.setMode(CalendarMode.Month)
             tray = true
             onStickersOpened()
         }
+    }
+    // As in Lifebear, the tray takes the bottom bar's place while it is out.
+    val shell = LocalShell.current
+    DisposableEffect(tray) {
+        shell.hideTabBar(tray)
+        onDispose { shell.hideTabBar(false) }
     }
     BackHandler(enabled = selected != null || tray) {
         when {
@@ -363,6 +394,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
     fun place(day: LocalDate, art: StickerArt, x: Float, y: Float) {
         scope.launch {
             val s = vm.addSticker(day, art, x, y)
+            landed = s.id
             // As in Lifebear, a small menu where it landed: make a record of it, or take it off again.
             val at = grid?.at(day, x, y)
             if (at != null) {
@@ -387,19 +419,45 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
         }
     }
 
+    /** A sticker picked up (a light tap in the hand) or carried on. */
+    fun carry(d: StickerDrag?) {
+        if (drag == null && d != null) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        drag = d
+    }
+
+    /** A placed sticker carried to another spot; as Lifebear offers, the move can be taken back. */
+    fun move(from: Sticker, day: LocalDate, x: Float, y: Float) {
+        vm.moveSticker(from.id, day, x, y)
+        landed = from.id
+        scope.launch {
+            val r = snackbar.showSnackbar(
+                context.getString(R.string.sticker_moved, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth)),
+                context.getString(R.string.sticker_undo),
+                duration = SnackbarDuration.Short,
+            )
+            if (r == SnackbarResult.ActionPerformed) vm.moveSticker(from.id, LocalDate.parse(from.date), from.x, from.y)
+        }
+    }
+
     /** Where the lifted sticker lands: a new one is placed, a moved one goes there; outside the grid nothing changes. */
     fun drop() {
         drag?.let { d ->
-            grid?.hit(d.finger - Offset(0f, lift))?.let { (day, x, y) ->
-                if (d.moving != null) vm.moveSticker(d.moving.id, day, x, y) else place(day, d.art, x, y)
+            val hit = grid?.hit(d.finger - Offset(0f, lift))
+            haptic.performHapticFeedback(if (hit != null) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+            hit?.let { (day, x, y) ->
+                if (d.moving != null) move(d.moving, day, x, y) else place(day, d.art, x, y)
             }
         }
         drag = null
     }
 
+    // The tray stands over the navigation bar the bottom bar used to hold.
+    val trayHeight = TRAY_HEIGHT + (if (recent.isEmpty()) TRAY_HINT else 0.dp) +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         Column(Modifier.fillMaxSize()) {
-            JournalBar(mode, anchor, vm.weekStart, onShift = vm::shift, onAdd = onAdd, onMenu = { menu = true })
+            // ＋ adds to the open day, as in Lifebear, or else to today.
+            JournalBar(mode, anchor, vm.weekStart, onShift = vm::shift, onAdd = { onAdd(selected, null) }, onMenu = { menu = true }, onJump = { jump = true })
 
             val swipe = Modifier.pointerInput(mode) {
                 val threshold = with(density) { 72.dp.toPx() }
@@ -417,7 +475,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
                     val header = weekdayRow()
                     val rowHeight = (total - header) / 6
                     val target = when {
-                        tray -> TRAY_HEIGHT
+                        tray -> trayHeight
                         open == null -> 0.dp
                         // Over the whole page but the chosen week.
                         full -> total - header - rowHeight
@@ -473,10 +531,18 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
                             // Daily routines fill every cell; the week view and the day drawer still show them.
                             summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
                             onDay = { d -> vm.select(if (d == open) null else d) },
-                            onNew = { d -> onOpen(Route.JournalItem(null, d.toString())) },
+                            // While stickers are being put down a long press does not start a record.
+                            onNew = if (tray) null else { d -> onAdd(d, null) },
                             onGeometry = { grid = it },
-                            // In sticker mode a placed sticker can be held and dragged elsewhere.
-                            stickers = if (tray) StickerMoves(lifted = drag?.moving?.id, onDrag = { drag = it }, onDrop = ::drop) else null,
+                            // As in Lifebear, a placed sticker answers a tap with its menu and a long press by lifting.
+                            stickers = StickerMoves(
+                                lifted = drag?.moving?.id,
+                                landed = landed,
+                                onTap = { st, at -> placed = st to at },
+                                onDrag = ::carry,
+                                onDrop = ::drop,
+                                onLanded = { landed = null },
+                            ),
                             modifier = Modifier.height(total - drawer),
                         )
                         if (tray) {
@@ -488,7 +554,7 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
                                     val (x, y) = SPOTS[(summaries[day]?.stickers?.size ?: 0) % SPOTS.size]
                                     place(day, art, x, y)
                                 },
-                                onDrag = { drag = it },
+                                onDrag = ::carry,
                                 onDrop = { drop() },
                                 onClose = { tray = false },
                                 modifier = Modifier.height(drawer),
@@ -506,6 +572,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
                                 onDone = vm::setDone,
                                 onOpen = onOpen,
                                 onSelectTab = onSelectTab,
+                                onAdd = { onAdd(open, null) },
+                                onNote = { onAdd(open, it) },
                                 onAddSticker = { full = false; tray = true },
                                 onRemoveSticker = ::remove,
                                 modifier = Modifier.height(drawer),
@@ -533,24 +601,14 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
         }
         placed?.let { (st, at) ->
             val label = StickerArt.of(st.key)?.let { stringResource(it.label) }.orEmpty()
-            // Anchored just under the sticker, so the menu opens beside what it is about.
-            Box(Modifier.offset { (at - origin + Offset(0f, 14.dp.toPx())).round() }.size(1.dp)) {
-                DropdownMenu(expanded = true, onDismissRequest = { placed = null }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.sticker_note)) },
-                        onClick = {
-                            placed = null
-                            onOpen(Route.JournalItem(null, st.date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = label, date = st.date)))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.sticker_remove), color = Lotus.colors.fault) },
-                        onClick = { placed = null; vm.removeSticker(st.id) },
-                    )
-                }
-            }
+            StickerMenu(
+                anchor = at - origin,
+                onNote = { placed = null; onAdd(LocalDate.parse(st.date), label) },
+                onRemove = { placed = null; remove(st) },
+                onDismiss = { placed = null },
+            )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tray) TRAY_HEIGHT + 8.dp else 16.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tray) trayHeight + 8.dp else 16.dp))
     }
 
     if (menu) {
@@ -573,7 +631,8 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
         )
     }
     if (jump) {
-        JumpDialog(anchor, onPick = { vm.jumpTo(it); jump = false }, onDismiss = { jump = false })
+        // It starts on the open day, or the month on screen.
+        JumpDialog(selected ?: anchor, onPick = { vm.jumpTo(it); jump = false }, onDismiss = { jump = false })
     }
 }
 
@@ -585,7 +644,15 @@ fun JournalScreen(onOpen: (Route) -> Unit, onSelectTab: (Tab) -> Unit, onAdd: ()
  * where it is on every tab.
  */
 @Composable
-private fun JournalBar(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWeek, onShift: (Long) -> Unit, onAdd: () -> Unit, onMenu: () -> Unit) {
+private fun JournalBar(
+    mode: CalendarMode,
+    anchor: LocalDate,
+    weekStart: DayOfWeek,
+    onShift: (Long) -> Unit,
+    onAdd: () -> Unit,
+    onMenu: () -> Unit,
+    onJump: () -> Unit,
+) {
     val shell = LocalShell.current
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
@@ -596,7 +663,16 @@ private fun JournalBar(mode: CalendarMode, anchor: LocalDate, weekStart: DayOfWe
         }
         val days = weekOf(anchor, weekStart)
         // The title takes what the buttons leave, so the week's arrows sit by ＋ and a long range is not cut short.
-        Column(Modifier.padding(start = 4.dp).weight(1f).semantics(mergeDescendants = true) { heading() }) {
+        // A tap on it picks a date to go to.
+        val jumpLabel = stringResource(R.string.journal_jump_to_date)
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = jumpLabel, onClick = onJump)
+                .padding(horizontal = 4.dp)
+                .semantics(mergeDescendants = true) { heading() },
+        ) {
             Text(
                 (if (mode == CalendarMode.Month) anchor.year else days.last().year).toString(),
                 style = MaterialTheme.typography.bodySmall,
@@ -771,9 +847,10 @@ private fun MonthView(
     categories: Map<String, Category>,
     summaries: Map<LocalDate, DaySummary>,
     onDay: (LocalDate) -> Unit,
-    onNew: (LocalDate) -> Unit,
+    /** A long press on a day, or null while it means nothing. */
+    onNew: ((LocalDate) -> Unit)?,
     onGeometry: (GridGeometry) -> Unit,
-    stickers: StickerMoves?,
+    stickers: StickerMoves,
     modifier: Modifier,
 ) {
     var viewport by remember { mutableStateOf(Rect.Zero) }
@@ -858,7 +935,7 @@ private fun MonthView(
                             capacity = capacity,
                             line = line,
                             onClick = { onDay(d) },
-                            onLongClick = if (stickers == null) ({ onNew(d) }) else null,
+                            onLongClick = onNew?.let { n -> { n(d) } },
                             stickers = stickers,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -884,7 +961,7 @@ private fun DayCell(
     line: Dp,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    stickers: StickerMoves?,
+    stickers: StickerMoves,
     modifier: Modifier,
 ) {
     val describe = cellDescription(day, summary, lunar)
@@ -1018,33 +1095,52 @@ private fun DayCell(
     }
 }
 
-/** What a month cell needs to let its stickers be lifted and moved (sticker mode only). */
-class StickerMoves(val lifted: String?, val onDrag: (StickerDrag?) -> Unit, val onDrop: () -> Unit)
+/** What a month cell needs for its stickers: a tap opens a sticker's menu, a long press lifts it, and one just put down settles. */
+class StickerMoves(
+    val lifted: String?,
+    val landed: String?,
+    val onTap: (Sticker, Offset) -> Unit,
+    val onDrag: (StickerDrag?) -> Unit,
+    val onDrop: () -> Unit,
+    val onLanded: () -> Unit,
+)
 
-/** A sticker on a day. In sticker mode, press and hold to lift it; it hides while it is carried. */
+/**
+ * A sticker on a day. As in Lifebear, a tap brings its little menu and a press held lifts it to
+ * carry to another day; it hides while it is carried. One that has just landed is set down like
+ * a stamp: a touch larger, then into its place.
+ */
 @Composable
-private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: StickerMoves?, modifier: Modifier) {
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val drag by rememberUpdatedState(moves?.onDrag)
-    val drop by rememberUpdatedState(moves?.onDrop)
+private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: StickerMoves, modifier: Modifier) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val m by rememberUpdatedState(moves)
+    val scale = remember { Animatable(1f) }
+    val fresh = moves.landed == st.id
+    LaunchedEffect(fresh, st.date, st.x, st.y) {
+        if (!fresh) return@LaunchedEffect
+        scale.snapTo(1.3f)
+        scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+        m.onLanded()
+    }
     Image(
         painterResource(art.image),
         null,
         modifier
-            // A 48dp touch area around the small picture while it can be moved.
-            .then(if (moves != null) Modifier.size(48.dp).padding((48.dp - size) / 2) else Modifier.size(size))
-            .alpha(if (moves?.lifted == st.id) 0f else 1f)
-            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
-            .then(
-                if (moves == null) Modifier else Modifier.pointerInput(st.id) {
-                    var finger = Offset.Zero
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { at -> finger = origin + at; drag?.invoke(StickerDrag(art, finger, moving = st)) },
-                        onDrag = { change, delta -> change.consume(); finger += delta; drag?.invoke(StickerDrag(art, finger, moving = st)) },
-                        onDragEnd = { drop?.invoke() },
-                        onDragCancel = { drag?.invoke(null) },
-                    )
-                },
+            .size(size)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                alpha = if (moves.lifted == st.id) 0f else 1f
+            }
+            .stickerGestures(
+                key = st.id,
+                origin = { bounds.topLeft },
+                onTap = { m.onTap(st, bounds.center) },
+                onLift = { m.onDrag(StickerDrag(art, it, moving = st)) },
+                onMove = { m.onDrag(StickerDrag(art, it, moving = st)) },
+                onDrop = { m.onDrop() },
+                onCancel = { m.onDrag(null) },
             ),
     )
 }
@@ -1114,6 +1210,9 @@ private fun DayDrawer(
     onDone: (Occurrence, Boolean) -> Unit,
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
+    onAdd: () -> Unit,
+    /** 記一筆 under a sticker: a new record named after it. */
+    onNote: (String) -> Unit,
     onAddSticker: () -> Unit,
     onRemoveSticker: (Sticker) -> Unit,
     modifier: Modifier,
@@ -1131,53 +1230,57 @@ private fun DayDrawer(
             // A shadow does not show on a dark ground; a lighter surface does.
             .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(24.dp)
-                .draggable(
-                    rememberDraggableState { dragged += it },
-                    Orientation.Vertical,
-                    onDragStarted = { dragged = 0f },
-                    onDragStopped = {
-                        when {
-                            dragged < -threshold -> onFull(true)
-                            dragged > threshold && full -> onFull(false)
-                            dragged > threshold -> onClose()
-                        }
-                    },
-                )
-                .clickable { onFull(!full) }
-                .semantics { onClick(if (full) collapse else expand) { onFull(!full); true } },
-            contentAlignment = Alignment.Center,
+        // The whole head drags, not only the handle: up for the whole day, down to go back or close.
+        Column(
+            Modifier.draggable(
+                rememberDraggableState { dragged += it },
+                Orientation.Vertical,
+                onDragStarted = { dragged = 0f },
+                onDragStopped = {
+                    when {
+                        dragged < -threshold -> onFull(true)
+                        dragged > threshold && full -> onFull(false)
+                        dragged > threshold -> onClose()
+                    }
+                },
+            ),
         ) {
-            Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Lotus.colors.hairline))
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(dayTitle(day), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-            if (isToday) {
-                Text(stringResource(R.string.journal_today), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .clickable { onFull(!full) }
+                    .semantics { onClick(if (full) collapse else expand) { onFull(!full); true } },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Lotus.colors.hairline))
             }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { onOpen(Route.JournalItem(null, day.toString())) }) {
-                Icon(LotusIcons.Plus, stringResource(R.string.journal_add_on_day))
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(dayTitle(day), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                if (isToday) {
+                    Text(stringResource(R.string.journal_today), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 8.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onAdd) {
+                    Icon(LotusIcons.Plus, stringResource(R.string.journal_add_on_day))
+                }
+                IconButton(onClick = onClose) {
+                    Icon(LotusIcons.Close, stringResource(R.string.journal_close_day), tint = Lotus.colors.inkFaint)
+                }
             }
-            IconButton(onClick = onClose) {
-                Icon(LotusIcons.Close, stringResource(R.string.journal_close_day), tint = Lotus.colors.inkFaint)
+            if (lunar != null) {
+                Text(
+                    lunar,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkSoft,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
             }
-        }
-        if (lunar != null) {
-            Text(
-                lunar,
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.inkSoft,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            )
         }
         Hairline()
         if (detail != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab, onAddSticker = onAddSticker, onRemoveSticker = onRemoveSticker)
+                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab, onAddSticker = onAddSticker, onRemoveSticker = onRemoveSticker, onAdd = onAdd, onNote = onNote)
             }
         }
     }

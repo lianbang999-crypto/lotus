@@ -32,4 +32,20 @@ class GridGeometryTest {
         assertNull(grid.hit(Offset(350f, 280f)))
         assertEquals(LocalDate.of(2026, 10, 7), grid.hit(Offset(350f, 320f))?.first)
     }
+
+    @Test
+    fun aPlacedStickerIsFoundWhereItWasDropped() {
+        // The menu after a drop opens where the sticker landed: the same point back.
+        val (day, x, y) = grid.hit(Offset(350f, 400f))!!
+        assertEquals(Offset(350f, 400f), grid.at(day, x, y))
+        // The 14th, three quarters across and a third down its cell.
+        assertEquals(Offset(375f, 393.3333f).x, grid.at(LocalDate.of(2026, 10, 14), 0.75f, 1 / 3f)!!.x, 0.01f)
+    }
+
+    @Test
+    fun aDayOffScreenHasNoPlaceForTheMenu() {
+        // The first row is scrolled under the weekday names; a day of another month is not in the grid at all.
+        assertNull(grid.at(LocalDate.of(2026, 10, 7), 0.5f, 0.2f))
+        assertNull(grid.at(LocalDate.of(2026, 12, 1), 0.5f, 0.5f))
+    }
 }
