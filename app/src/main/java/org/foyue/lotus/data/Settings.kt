@@ -56,10 +56,27 @@ data class CounterSettings(
     val dailyGoal: Int = 1000,
     val volumeKeys: Boolean = true,
     val haptics: Boolean = true,
+    /** Phrases the user added, in the order added. */
+    val own: List<String> = emptyList(),
 ) {
+    /**
+     * What the picker offers: the three every practitioner knows, then the user's own. A phrase
+     * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
+     */
+    val choices: List<String> get() = (PHRASES + own + phrase).distinct()
+
+    /** The ones the user may remove: everything but the three. */
+    fun isOwn(p: String): Boolean = p !in PHRASES
+
     companion object {
         const val DEFAULT_PHRASE = "南無阿彌陀佛"
-        val PHRASES = listOf("南無阿彌陀佛", "阿彌陀佛", "南無觀世音菩薩", "南無大勢至菩薩", "南無地藏王菩薩")
+        val PHRASES = listOf("阿彌陀佛", "南無阿彌陀佛", "南無觀世音菩薩")
+        const val MAX_LENGTH = 24
+        const val MAX_OWN = 12
+
+        /** A phrase as typed, made ready to keep: one line, trimmed, not too long; null if nothing is left. */
+        fun clean(text: String): String? =
+            text.replace(Regex("\\s+"), " ").trim().take(MAX_LENGTH).takeIf { it.isNotEmpty() }
     }
 }
 
@@ -150,6 +167,7 @@ class Settings(context: Context) {
             dailyGoal = p[GOAL] ?: CounterSettings().dailyGoal,
             volumeKeys = p[VOLUME_KEYS] ?: true,
             haptics = p[HAPTICS] ?: true,
+            own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
         )
     }.distinctUntilChanged()
 
@@ -161,6 +179,28 @@ class Settings(context: Context) {
     suspend fun setReadingMode(mode: ReadingMode) = store.edit { it[MODE] = mode.name }
     suspend fun setReaderPaper(paper: ReaderPaper) = store.edit { it[PAPER] = paper.name }
     suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
+
+    /** Adds a phrase of the user's own and chooses it; one already offered is simply chosen. */
+    suspend fun addPhrase(text: String) {
+        val phrase = CounterSettings.clean(text) ?: return
+        store.edit {
+            val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
+            if (phrase !in CounterSettings.PHRASES && phrase !in own) {
+                it[PHRASES_OWN] = (own + phrase).takeLast(CounterSettings.MAX_OWN).joinToString("\n")
+            }
+            it[PHRASE] = phrase
+        }
+    }
+
+    /** Removes one of the user's phrases; if it was the one chosen, 南無阿彌陀佛 is chosen again. Counts made with it stay. */
+    suspend fun removePhrase(phrase: String) {
+        if (phrase in CounterSettings.PHRASES) return
+        store.edit {
+            val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
+            it[PHRASES_OWN] = (own - phrase).joinToString("\n")
+            if (it[PHRASE] == phrase) it[PHRASE] = CounterSettings.DEFAULT_PHRASE
+        }
+    }
     suspend fun setDailyGoal(goal: Int) = store.edit { it[GOAL] = goal.coerceIn(0, 1_000_000) }
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
@@ -175,6 +215,7 @@ class Settings(context: Context) {
         val MODE = stringPreferencesKey("reader.mode")
         val PAPER = stringPreferencesKey("reader.paper")
         val PHRASE = stringPreferencesKey("counter.phrase")
+        val PHRASES_OWN = stringPreferencesKey("counter.phrases")
         val GOAL = intPreferencesKey("counter.goal")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")

@@ -165,6 +165,10 @@
     <string name="nianfo_add">補記</string>
     <string name="nianfo_add_title">補記念佛數</string>
     <string name="nianfo_add_hint">用念珠或計數器念過的，可以在這裡補記。記錯了，按撤銷就整筆收回。</string>
+    <string name="nianfo_phrase_add">自訂佛號</string>
+    <string name="nianfo_phrase_hint">例如：南無藥師琉璃光如來</string>
+    <string name="nianfo_phrase_save">加入</string>
+    <string name="nianfo_phrase_remove">移除「%1$s」</string>
     <string name="nianfo_yesterday">昨天</string>
     <string name="nianfo_day_before">前天</string>
     <string name="nianfo_added_to">已補記到 %1$s</string>

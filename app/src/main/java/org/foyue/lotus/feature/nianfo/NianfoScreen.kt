@@ -119,6 +119,8 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     fun finish() = c.counter.close()
 
     fun setPhrase(p: String) = viewModelScope.launch { c.settings.setPhrase(p) }
+    fun addPhrase(p: String) = viewModelScope.launch { c.settings.addPhrase(p) }
+    fun removePhrase(p: String) = viewModelScope.launch { c.settings.removePhrase(p) }
     fun setGoal(g: Int) = viewModelScope.launch { c.settings.setDailyGoal(g) }
     fun setVolumeKeys(on: Boolean) = viewModelScope.launch { c.settings.setVolumeKeys(on) }
     fun setHaptics(on: Boolean) = viewModelScope.launch { c.settings.setHaptics(on) }
@@ -212,7 +214,7 @@ fun NianfoScreen(onBack: () -> Unit) {
                 Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
-            PhrasePicker(settings.phrase, vm::setPhrase)
+            PhrasePicker(settings, onPick = { vm.setPhrase(it) }, onAdd = { vm.addPhrase(it) }, onRemove = { vm.removePhrase(it) })
             Spacer(Modifier.weight(1f))
             FloatingCircle(onClick = { showSettings = true }) {
                 Icon(LotusIcons.Adjustments, contentDescription = stringResource(R.string.nianfo_settings), modifier = Modifier.size(22.dp))
@@ -331,9 +333,14 @@ private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     TipIconButton(icon, stringResource(label), onClick, enabled = enabled, tint = if (enabled) Lotus.colors.inkSoft else Lotus.colors.hairline)
 }
 
+/**
+ * The phrase being recited: the three every practitioner knows, then the user's own, each of
+ * those with ✕ to remove it, and a last row to add one. Counts keep the phrase they were made with.
+ */
 @Composable
-private fun PhrasePicker(phrase: String, onPick: (String) -> Unit) {
+private fun PhrasePicker(settings: CounterSettings, onPick: (String) -> Unit, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     Box {
         Row(
             Modifier
@@ -343,14 +350,53 @@ private fun PhrasePicker(phrase: String, onPick: (String) -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(phrase, fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall)
+            Text(settings.phrase, fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall)
             Icon(LotusIcons.ChevronDown, contentDescription = stringResource(R.string.nianfo_phrase), tint = Lotus.colors.inkFaint)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            CounterSettings.PHRASES.forEach { p ->
-                DropdownMenuItem(text = { Text(p, fontFamily = ReadingFont) }, onClick = { onPick(p); open = false })
+            settings.choices.forEach { p ->
+                DropdownMenuItem(
+                    text = { Text(p, fontFamily = ReadingFont) },
+                    onClick = { onPick(p); open = false },
+                    leadingIcon = {
+                        // The one being recited carries a tick; the others leave its room.
+                        if (p == settings.phrase) Icon(LotusIcons.Check, null, modifier = Modifier.size(18.dp))
+                        else Spacer(Modifier.size(18.dp))
+                    },
+                    trailingIcon = if (settings.isOwn(p)) {
+                        { TipIconButton(LotusIcons.Close, stringResource(R.string.nianfo_phrase_remove, p), onClick = { onRemove(p) }, tint = Lotus.colors.inkFaint) }
+                    } else {
+                        null
+                    },
+                )
+            }
+            if (settings.own.size < CounterSettings.MAX_OWN) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.nianfo_phrase_add)) },
+                    onClick = { open = false; adding = true },
+                    leadingIcon = { Icon(LotusIcons.Plus, null, modifier = Modifier.size(18.dp)) },
+                )
             }
         }
+    }
+    if (adding) {
+        var text by remember { mutableStateOf("") }
+        val phrase = CounterSettings.clean(text)
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text(stringResource(R.string.nianfo_phrase_add)) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.replace("\n", "").take(CounterSettings.MAX_LENGTH) },
+                    placeholder = { Text(stringResource(R.string.nianfo_phrase_hint)) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
+                )
+            },
+            confirmButton = { TextButton(onClick = { phrase?.let(onAdd); adding = false }, enabled = phrase != null) { Text(stringResource(R.string.nianfo_phrase_save)) } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 

@@ -169,7 +169,12 @@ fun LazyListScope.dayEntries(
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
                 title = stringResource(R.string.journal_recited_total, number.format(total)),
-                subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
+                // More than one phrase: each with its own count, so a total never blurs what was recited.
+                subtitle = d.sessions.groupBy { it.phrase }.let { byPhrase ->
+                    if (byPhrase.size > 1) byPhrase.entries.joinToString(" · ") { (p, l) -> p + " " + number.format(l.sumOf { it.count }) }
+                    else if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size)
+                    else null
+                },
                 onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
             )
         }
