@@ -398,7 +398,7 @@ class RecordToolsTest {
     fun theBooksOnThePhoneAreSearchedWordForWordAndCiteTheirPassage() = runTest {
         val corpus = CorpusStore(context)
         val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
-        val tools = RecordTools(agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time) { text, limit -> corpus.search(text, limit, titleLimit = 2) }
+        val tools = RecordTools(agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time, searchBooks = { text, limit -> corpus.search(text, limit, titleLimit = 2) })
         val found = obj(tools.execute(call(RecordTools.SEARCH, """{"text":"念佛","limit":3}""")))
         val sources = found["sources"]!!.jsonArray
         assertTrue(sources.size in 1..3)
@@ -424,5 +424,31 @@ class RecordToolsTest {
         assertEquals(2, about.allNow().size)
         assertEquals("error", obj(tools.execute(call(RecordTools.FORGET, """{"text":"不存在的事"}""")))["status"]!!.jsonPrimitive.content)
     }
-}
 
+    @Test
+    fun webResultsAreSourcesWithTheirAddressAndAHeldSearchShowsItsWords() = runTest {
+        val corpus = CorpusStore(context)
+        val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
+        val web = object : Web {
+            override suspend fun search(query: String, freshness: String?) =
+                listOf(WebResult("週末法會", "https://www.example.org/a", "週六上午九點", "", "2026-10-30"))
+
+            override suspend fun read(url: String): WebPage = throw org.foyue.lotus.ask.AskFailure(org.foyue.lotus.ask.AskFailure.Kind.Protocol, "只能讀公開的網頁")
+        }
+        val tools = RecordTools(agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time, web = web)
+        assertTrue(tools.specs.any { it.name == RecordTools.WEB_SEARCH })
+        val found = obj(tools.execute(call(RecordTools.WEB_SEARCH, """{"query":"法會","freshness":"oneWeek"}""")))
+        val first = found["sources"]!!.jsonArray.single().jsonObject
+        assertEquals("https://www.example.org/a", first["url"]!!.jsonPrimitive.content)
+        // No site name: the address's host stands for it. Never marked as checked scripture.
+        assertEquals("example.org", first["book"]!!.jsonPrimitive.content)
+        assertEquals(null, first["verified"])
+        assertEquals("error", obj(tools.execute(call(RecordTools.READ_PAGE, """{"url":"http://10.0.0.1/"}""")))["status"]!!.jsonPrimitive.content)
+
+        val card = tools.propose(call(RecordTools.WEB_SEARCH, """{"query":"法會"}"""))
+        assertEquals(Preview.Action.Send, card.action)
+        assertEquals("法會", card.title)
+        // Without the web, 蓮寶 is not offered it.
+        assertTrue(setup().first.specs.none { it.name == RecordTools.WEB_SEARCH })
+    }
+}

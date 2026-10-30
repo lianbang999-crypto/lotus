@@ -33,7 +33,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.feature.journal.Occurrence
+import org.foyue.lotus.feature.journal.dayTitle
+import org.foyue.lotus.feature.journal.clock
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -132,8 +138,6 @@ fun ChatScreen(
     onOpenDay: (String) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
     onAboutMe: () -> Unit = {},
-    /** The composer's 「＋」: add a to-do, event, diary or sticker without asking. */
-    onAdd: (() -> Unit)? = null,
     /** Open 蓮寶's panel on arrival: its avatar was tapped on another tab. */
     openPanel: Boolean = false,
     onPanelOpened: () -> Unit = {},
@@ -150,6 +154,9 @@ fun ChatScreen(
     val messages by vm.messages.collectAsStateWithLifecycle()
     val currentAgent by vm.agent.collectAsStateWithLifecycle()
     val pendingQuote by vm.quote.collectAsStateWithLifecycle()
+    val pendingItem by vm.item.collectAsStateWithLifecycle()
+    // The 「＋」's picker: one of the user's passages, or one of their journal items, to show 蓮寶.
+    var picking by rememberSaveable { mutableStateOf<Pick?>(null) }
     val quotaNotice by vm.quotaNotice.collectAsStateWithLifecycle()
     val thread by vm.thread.collectAsStateWithLifecycle()
     val speaking by vm.speaking.collectAsStateWithLifecycle()
@@ -312,6 +319,8 @@ fun ChatScreen(
                 onDraft = { draft = it },
                 quote = pendingQuote,
                 onClearQuote = vm::clearQuote,
+                item = pendingItem,
+                onClearItem = vm::clearItem,
                 streaming = streaming,
                 onSend = {
                     follow = true
@@ -323,8 +332,31 @@ fun ChatScreen(
                 autoFocus = !main && threadId == null && quote == null,
                 focusKey = focusKey,
                 onVoice = voice,
-                onAdd = onAdd,
+                // As in Muse, 「＋」 is for showing 蓮寶 something; a thing to keep is simply said.
+                onShow = if (currentAgent == Agent.Lotus) { pick -> picking = pick } else null,
             )
+        }
+
+        when (picking) {
+            Pick.Passage -> {
+                val passages by vm.passages.collectAsStateWithLifecycle()
+                PickSheet(
+                    title = stringResource(R.string.chat_show_passage),
+                    empty = stringResource(R.string.chat_show_passage_empty),
+                    rows = passages.map { n -> PickRow(n.id, n.refQuote.orEmpty(), n.refTitle.orEmpty(), reading = true) { vm.showPassage(n) } },
+                    onDismiss = { picking = null },
+                )
+            }
+            Pick.Item -> {
+                val items by vm.items.collectAsStateWithLifecycle()
+                PickSheet(
+                    title = stringResource(R.string.chat_show_item),
+                    empty = stringResource(R.string.chat_show_item_empty),
+                    rows = items.map { o -> PickRow(o.item.id, itemTitle(o), itemWhen(o)) { vm.showItem(o) } },
+                    onDismiss = { picking = null },
+                )
+            }
+            null -> Unit
         }
 
         if (panel) {
@@ -678,8 +710,13 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
                 .padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Scripture and web pages are counted apart: a web page is not 原文.
+            val pages = articles.count { it.url != null }
             Text(
-                stringResource(R.string.chat_sources_count, articles.size),
+                listOfNotNull(
+                    (articles.size - pages).takeIf { it > 0 }?.let { stringResource(R.string.chat_sources_count, it) },
+                    pages.takeIf { it > 0 }?.let { stringResource(R.string.chat_sources_web, it) },
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
                 color = Lotus.colors.inkFaint,
             )
@@ -702,7 +739,7 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
             ) {
                 Text("${c.n}", style = MaterialTheme.typography.labelMedium, color = Lotus.colors.accent, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.title, style = MaterialTheme.typography.bodyMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.title, style = MaterialTheme.typography.bodyMedium, fontFamily = if (c.url == null) ReadingFont else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
                 }
             }
@@ -716,13 +753,15 @@ private fun Composer(
     onDraft: (String) -> Unit,
     quote: Quote?,
     onClearQuote: () -> Unit,
+    item: Occurrence?,
+    onClearItem: () -> Unit,
     streaming: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
     autoFocus: Boolean,
     focusKey: Int,
     onVoice: (() -> Unit)?,
-    onAdd: (() -> Unit)?,
+    onShow: ((Pick) -> Unit)?,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
@@ -737,7 +776,7 @@ private fun Composer(
             .navigationBarsPadding()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(start = if (onAdd != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = if (onShow != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         quote?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
@@ -756,11 +795,42 @@ private fun Composer(
                 }
             }
         }
+        item?.let { o ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)) {
+                Icon(LotusIcons.Calendar, null, tint = Lotus.colors.accent, modifier = Modifier.size(18.dp))
+                Text(
+                    itemTitle(o) + " · " + itemWhen(o),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                IconButton(onClick = onClearItem, modifier = Modifier.size(32.dp)) {
+                    Icon(LotusIcons.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.Bottom) {
-            // Muse keeps its 「＋」 on the left of the input; ours adds to the journal.
-            if (onAdd != null) {
-                IconButton(onClick = onAdd, modifier = Modifier.size(44.dp)) {
-                    Icon(LotusIcons.Plus, stringResource(R.string.quick_add), tint = Lotus.colors.inkSoft)
+            // Muse keeps its 「＋」 on the left of the input, for showing the assistant something.
+            if (onShow != null) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp)) {
+                        Icon(LotusIcons.Plus, stringResource(R.string.chat_show), tint = Lotus.colors.inkSoft)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_show_passage_short)) },
+                            leadingIcon = { Icon(LotusIcons.Book, null) },
+                            onClick = { menu = false; onShow(Pick.Passage) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_show_item_short)) },
+                            leadingIcon = { Icon(LotusIcons.Calendar, null) },
+                            onClick = { menu = false; onShow(Pick.Item) },
+                        )
+                    }
                 }
             }
             // Text put in from outside (a suggestion, voice, another app) lands with the caret after it.
@@ -780,7 +850,7 @@ private fun Composer(
                     inner()
                 },
             )
-            val canSend = draft.isNotBlank() || quote != null
+            val canSend = draft.isNotBlank() || quote != null || item != null
             // One place on the right, as in Muse: the microphone while there is nothing to send,
             // the send arrow once there is, the stop square while 蓮寶 answers.
             if (!streaming && !canSend && onVoice != null) {
@@ -813,6 +883,10 @@ private fun Composer(
 private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (c.url != null) {
+                WebSource(c)
+                return@Column
+            }
             Text("[${c.n}] ${c.title}", style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont)
             Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             Text(
@@ -836,6 +910,63 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
                 }
             }
         }
+    }
+}
+
+/** What the composer's 「＋」 can show 蓮寶. */
+enum class Pick { Passage, Item }
+
+private class PickRow(val key: String, val title: String, val detail: String, val reading: Boolean = false, val onPick: () -> Unit)
+
+/** A short list to choose one thing from; choosing closes it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickSheet(title: String, empty: String, rows: List<PickRow>, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        if (rows.isEmpty()) {
+            Text(empty, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            items(rows, key = { it.key }) { r ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable { r.onPick(); onDismiss() }
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        if (r.reading) LocalScript.current(r.title) else r.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontFamily = if (r.reading) ReadingFont else null,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (r.detail.isNotBlank()) Text(r.detail, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private fun itemTitle(o: Occurrence): String = o.item.title.ifBlank { o.item.body.lineSequence().firstOrNull().orEmpty() }
+
+@Composable
+private fun itemWhen(o: Occurrence): String = dayTitle(o.day) + (o.item.time?.let { " " + clock(it) } ?: "")
+
+/** A web page 蓮寶 searched: its site and summary in plain type, said to be unchecked, opened in the browser. */
+@Composable
+private fun WebSource(c: Citation) {
+    val uri = LocalUriHandler.current
+    Text("[${c.n}] ${c.title}", style = MaterialTheme.typography.titleMedium)
+    Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    if (c.excerpt.isNotBlank()) Text(c.excerpt, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+    Text(stringResource(R.string.chat_source_web), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    FilledTonalButton(onClick = { runCatching { uri.openUri(c.url!!) } }) {
+        Icon(LotusIcons.ExternalLink, null, Modifier.size(18.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.chat_open_web))
     }
 }
 

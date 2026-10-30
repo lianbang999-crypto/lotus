@@ -36,6 +36,7 @@ import org.foyue.lotus.core.today
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -101,7 +102,7 @@ private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Se
     val out = ArrayList<MessageUi>()
     for (m in list) {
         if (m.toolCallId != null) {
-            if (toolOf[m.toolCallId] == RecordTools.ASK || toolOf[m.toolCallId] == RecordTools.SEARCH) {
+            if (toolOf[m.toolCallId] in SOURCE_TOOLS) {
                 turnSources = turnSources + sourcesOf(m.text, turnSources.size)
             }
             continue
@@ -130,7 +131,10 @@ private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Se
     return out
 }
 
-/** Sources from an ask_scripture or search_corpus outcome, numbered after those already in the turn. */
+/** The tools whose outcomes carry sources for the answer's [n] marks. */
+private val SOURCE_TOOLS = setOf(RecordTools.ASK, RecordTools.SEARCH, RecordTools.WEB_SEARCH)
+
+/** Sources from an ask_scripture, search_corpus or web_search outcome, numbered after those already in the turn. */
 private fun sourcesOf(outcome: String, offset: Int): List<Citation> {
     val o = runCatching { json.parseToJsonElement(outcome) as? JsonObject }.getOrNull() ?: return emptyList()
     return (o["sources"] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -143,8 +147,20 @@ private fun sourcesOf(outcome: String, offset: Int): List<Citation> {
             articleId = s["articleId"]?.jsonPrimitive?.content,
             paragraph = s["paragraph"]?.jsonPrimitive?.intOrNull,
             exact = s["verified"]?.jsonPrimitive?.booleanOrNull == true,
+            url = s["url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
         )
     }
+}
+
+/** How many passages or items the 「＋」 offers. */
+private const val PICK_LIMIT = 40
+
+/** An item as 蓮寶 is told of it: what, when, and the id its tools take. */
+private fun itemLine(o: Occurrence): String {
+    val r = o.item
+    val what = r.title.ifBlank { r.body.lineSequence().firstOrNull().orEmpty() }.take(80)
+    val at = o.day.toString() + (r.time?.let { " %02d:%02d".format(it / 60, it % 60) } ?: "")
+    return "「$what」（$at，id: ${r.id}）"
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -211,9 +227,46 @@ class ChatViewModel(
         _quote.value = null
     }
 
+    /** What the 「＋」 can show 蓮寶: the user's 劃線 and 筆記, newest first. */
+    val passages: StateFlow<List<Record>> = c.database.records().ofType(RecordType.Note.id)
+        .map { list -> list.filter { it.refArticle != null && !it.refQuote.isNullOrBlank() }.take(PICK_LIMIT) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** ...and the journal's items from a week back to two weeks ahead, each once. */
+    val items: StateFlow<List<Occurrence>> = c.agenda.occurrences(c.time.today().minusDays(7), c.time.today().plusDays(13))
+        .map { list -> list.distinctBy { it.item.id }.take(PICK_LIMIT) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** A journal item the user chose to show 蓮寶 with the next message. */
+    private val _item = MutableStateFlow<Occurrence?>(null)
+    val item: StateFlow<Occurrence?> = _item.asStateFlow()
+
+    /** A passage of the user's own, shown as 「問這一段」 shows one; it replaces a journal item. */
+    fun showPassage(note: Record) {
+        val article = note.refArticle ?: return
+        _item.value = null
+        _quote.value = Quote(article, "", note.refParagraph ?: 0, note.refTitle.orEmpty(), note.refQuote.orEmpty())
+    }
+
+    fun showItem(o: Occurrence) {
+        _quote.value = null
+        _item.value = o
+    }
+
+    fun clearItem() {
+        _item.value = null
+    }
+
     fun send(text: String, defaultQuestion: String) {
         val q = _quote.value
-        val question = text.trim().ifEmpty { if (q != null) defaultQuestion else return }
+        val shown = _item.value
+        val question = text.trim().ifEmpty {
+            when {
+                q != null -> defaultQuestion
+                shown != null -> c.appContext.getString(R.string.chat_item_default_question)
+                else -> return
+            }
+        }
         viewModelScope.launch {
             val id = _thread.value ?: run {
                 val title = if (main) c.appContext.getString(R.string.chat_main_title) else q?.let { "《${it.title}》" + question } ?: question
@@ -223,9 +276,12 @@ class ChatViewModel(
                 }
             }
             _quote.value = null
+            _item.value = null
             if (_agent.value == Agent.Lotus) {
-                // 蓮寶 reads the passage as part of the message.
-                c.assistant.send(id, q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n$question" } ?: question)
+                // 蓮寶 reads the passage, or the item with its id, as part of the message.
+                val about = q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n" }
+                    ?: shown?.let { "關於手帳裡這一條：${itemLine(it)}\n\n" }
+                c.assistant.send(id, about.orEmpty() + question)
             } else {
                 c.chat.send(id, _agent.value, question, q)
             }

@@ -23,6 +23,7 @@ ICONS = [
     ("Close", "outline", "x"),
     ("Check", "outline", "check"),
     ("Search", "outline", "search"),
+    ("World", "outline", "world"),
     ("Pencil", "outline", "pencil"),
     ("FilePencil", "outline", "file-pencil"),
     ("ArrowLeft", "outline", "arrow-left"),

@@ -1,0 +1,71 @@
+package org.foyue.lotus.assistant
+
+import org.foyue.lotus.core.QuickParse
+import org.foyue.lotus.data.RecordType
+import java.time.LocalDate
+
+/**
+ * The plain sentences 蓮寶 can turn into a card on the phone, with no model: one
+ * thing, on a day the words name, as in "明天下午三點看醫生" or "提醒我後天交報告".
+ * Only when it is sure: a question, several things, a repeat, a feeling or anything
+ * longer goes to the model as before. The card is the same one the model would
+ * propose, so the user confirms or adjusts it the same way.
+ */
+object OnPhone {
+    /** Longer than this, a sentence usually says more than one plain thing. */
+    const val MAX_LENGTH = 30
+
+    data class Thing(val type: RecordType, val title: String, val date: LocalDate, val time: Int?)
+
+    fun of(text: String, today: LocalDate): Thing? {
+        val line = text.trim().trimEnd('。', '.', '！', '!')
+        if (line.isEmpty() || line.length > MAX_LENGTH || '\n' in line) return null
+        val asked = ASKED.find(line)
+        val rest = line.removePrefix(asked?.value.orEmpty())
+        if (NOT_ONE_THING.containsMatchIn(rest)) return null
+        val g = QuickParse.parse(rest, today)
+        val date = g.date ?: return null
+        if (date.isBefore(today)) return null
+        // A day and a time say it is something to keep; a day alone needs the user's "remind me".
+        if (g.time == null && asked == null) return null
+        if (g.kind != RecordType.Event && g.kind != RecordType.Todo) return null
+        val title = g.title.trim()
+        if (title.length < 2 || title == rest) return null
+        return Thing(g.kind, title, date, g.time)
+    }
+
+    /** Up to this many characters, words of greeting and thanks are small talk. */
+    const val SMALL_TALK_LENGTH = 16
+
+    /**
+     * Greeting, thanks, a word of agreement: nothing to look up, keep or change, so the
+     * small model answers it, free. Anything naming a day, a record, the practice or the
+     * scriptures, or asking anything, is not; and the small model can still hand it on.
+     */
+    fun isSmallTalk(text: String): Boolean {
+        val t = text.trim()
+        return t.isNotEmpty() && t.length <= SMALL_TALK_LENGTH && '\n' !in t && t.none { it.isDigit() } && !NOT_SMALL_TALK.containsMatchIn(t)
+    }
+
+    private val NOT_SMALL_TALK = Regex(
+        "[？?]|嗎|吗|呢|什麼|什么|怎|為何|为何|如何|哪|幾|几|誰|谁|請|请|幫|帮|要|想|能|可以" +
+            "|今|明|昨|後天|后天|週|周|星期|禮拜|礼拜|月|號|号|點|点|時|时|早課|晚課|早课|晚课" +
+            "|提醒|記|记|待辦|待办|日程|日記|日记|筆記|笔记|手帳|手帐|安排|改|刪|删|取消|完成" +
+            "|念|聲|声|經|经|法|書|书|讀|读|查|找|搜|問|问|看",
+    )
+
+    /** "提醒我", "記得", "記一下": the user asking for it to be kept, at the start. */
+    private val ASKED = Regex("^(請|请)?(提醒我|幫我記|帮我记|記一下|记一下|記得|记得|別忘了|别忘了|記下|记下)[：:，, ]?")
+
+    /**
+     * Words that make it more than one plain thing: a question, a second thing, a repeat,
+     * an end date, a change to something already kept, or a reminder of its own.
+     */
+    private val NOT_ONE_THING = Regex(
+        "[？?，,；;、]|嗎|吗|呢|什麼|什么|怎麼|怎么|為什麼|为什么|如何|哪|幾|几|誰|谁|是不是|有沒有|有没有|可不可以|能不能" +
+            "|和|跟|還有|还有|然後|然后|以及|再" +
+            "|每|天天|週週|周周|初一十五|到.{0,4}為止|到.{0,4}为止|直到" +
+            "|改|取消|刪|删|延後|延后|提前|不用|不要|別|别了|完成|做完|已經|已经" +
+            "|查|找|搜|問|问|看看|告訴|告诉",
+    )
+}

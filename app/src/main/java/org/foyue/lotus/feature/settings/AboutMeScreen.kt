@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
@@ -54,6 +55,10 @@ class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
     val memories: StateFlow<List<Memory>> = c.aboutMe.all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val auto: StateFlow<Boolean> = c.settings.memoryAuto.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     val recent: StateFlow<List<MemoryChange>> = c.aboutMe.recentByAssistant().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The conversations still kept, so an entry links only to one that can be opened. */
+    val threads: StateFlow<Set<String>> = c.database.chat().threads().map { list -> list.mapTo(HashSet()) { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun undo(change: MemoryChange) {
         viewModelScope.launch { c.aboutMe.undo(change) }
@@ -82,9 +87,10 @@ class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
  * the switch at the top is off; what it kept is marked with the day it did.
  */
 @Composable
-fun AboutMeScreen(onBack: () -> Unit) {
+fun AboutMeScreen(onBack: () -> Unit, onOpenThread: (String) -> Unit = {}) {
     val vm = lotusViewModel { AboutMeViewModel(it) }
     val memories by vm.memories.collectAsStateWithLifecycle()
+    val threads by vm.threads.collectAsStateWithLifecycle()
     val auto by vm.auto.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Memory?>(null) }
@@ -171,17 +177,24 @@ fun AboutMeScreen(onBack: () -> Unit) {
                     )
                 }
             items(group, key = { it.id }) { m ->
-                Column(
+                Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .clickable { editing = m }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(m.text, style = MaterialTheme.typography.bodyLarge)
-                    if (m.source == Memory.SOURCE_ASSISTANT) {
-                        val day = Instant.ofEpochMilli(m.updatedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-                        Text(stringResource(R.string.about_me_from_lotus, dayTitle(day)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                    Column(Modifier.weight(1f)) {
+                        Text(m.text, style = MaterialTheme.typography.bodyLarge)
+                        if (m.source == Memory.SOURCE_ASSISTANT) {
+                            val day = Instant.ofEpochMilli(m.updatedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                            Text(stringResource(R.string.about_me_from_lotus, dayTitle(day)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                        }
+                    }
+                    // Where 蓮寶 heard it, while that conversation is still kept.
+                    m.threadId?.takeIf { it in threads }?.let { t ->
+                        TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.about_me_open_source), { onOpenThread(t) })
                     }
                 }
                 Hairline(Modifier.padding(start = 16.dp))

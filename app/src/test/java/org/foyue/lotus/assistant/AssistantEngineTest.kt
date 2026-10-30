@@ -32,9 +32,9 @@ class AssistantEngineTest {
     private val time = TimeSource { ZonedDateTime.of(2026, 10, 25, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")) }
     private val thread = "t"
 
-    private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null): Pair<AssistantEngine, ScriptedModel> {
+    private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null, small: ChatModel? = null): Pair<AssistantEngine, ScriptedModel> {
         val model = ScriptedModel(turns.toList(), fail)
-        return AssistantEngine(dao, model, tools, { _ -> "規則" }, backgroundScope, time) to model
+        return AssistantEngine(dao, model, tools, { _ -> "規則" }, backgroundScope, time, small = small) to model
     }
 
     private fun read(id: String) = ToolCall(id, "read", "{}")
@@ -72,6 +72,90 @@ class AssistantEngineTest {
         assertEquals(Outcome.DONE, outcomes()["w1"])
         assertEquals(2, model.seen.size)
         assertEquals("記好了", dao.rows.last().text)
+    }
+
+    @Test
+    fun aSearchRunsAtOnceUntilTheQuestionReadTheJournal() = runTest(UnconfinedTestDispatcher()) {
+        val search = { id: String -> ToolCall(id, "search", """{"query":"法會"}""") }
+        val (e, model) = engine(
+            LlmMessage.Assistant("", listOf(search("s1"))),
+            LlmMessage.Assistant("找到了"),
+            LlmMessage.Assistant("", listOf(read("r1"))),
+            LlmMessage.Assistant("", listOf(search("s2"))),
+            LlmMessage.Assistant("那天有法會"),
+        )
+        e.send(thread, "這週末有法會嗎？")
+        advanceUntilIdle()
+        // Nothing private read yet: it simply runs, no card.
+        assertEquals(listOf("s1"), tools.executed)
+        assertEquals(null, dao.rows.flatMap { it.calls() }.single { it.call.id == "s1" }.preview)
+
+        e.send(thread, "我那天有空嗎？有的話也查查附近的法會")
+        advanceUntilIdle()
+        // The journal was read in this question: the search waits, its words on a card.
+        assertEquals(listOf("s1", "r1"), tools.executed)
+        assertEquals(Preview.Action.Send, dao.rows.flatMap { it.calls() }.single { it.call.id == "s2" }.preview!!.action)
+        assertEquals(4, model.seen.size)
+
+        e.respond(thread, "s2", accept = true)
+        advanceUntilIdle()
+        assertEquals(listOf("s1", "r1", "s2"), tools.executed)
+        assertEquals("那天有法會", dao.rows.last().text)
+    }
+
+    @Test
+    fun aHeldSearchLeftUnansweredIsDeclinedNotSent() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(
+            LlmMessage.Assistant("", listOf(read("r1"))),
+            LlmMessage.Assistant("", listOf(ToolCall("s1", "search", "{}"))),
+            LlmMessage.Assistant("好"),
+        )
+        e.send(thread, "查一下")
+        advanceUntilIdle()
+        e.send(thread, "算了")
+        advanceUntilIdle()
+        assertEquals(listOf("r1"), tools.executed)
+        assertEquals(Outcome.DECLINED, outcomes()["s1"])
+    }
+
+    @Test
+    fun aPlainSentenceIsCardedOnThePhoneWithNoModel() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("下一題"))
+        e.send(thread, "後天七點早課")
+        advanceUntilIdle()
+        assertEquals(0, model.seen.size)
+        assertTrue(dao.rows.flatMap { it.calls() }.single().onPhone)
+
+        e.respond(thread, "p1", accept = true)
+        advanceUntilIdle()
+        assertEquals(listOf("p1"), tools.executed)
+        // Finished on the phone too: a few words, and still no model.
+        assertEquals(0, model.seen.size)
+        assertEquals("記好了。", dao.rows.last().text)
+
+        // The next question goes to the model, which sees the card and its outcome.
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals(1, model.seen.size)
+        assertTrue(model.seen[0].any { it is LlmMessage.Tool && it.callId == "p1" })
+    }
+
+    @Test
+    fun thanksAreAnsweredByTheSmallModelAndAnythingMoreIsHandedOn() = runTest(UnconfinedTestDispatcher()) {
+        val small = ScriptedModel(listOf(LlmMessage.Assistant("不客氣，阿彌陀佛。"), LlmMessage.Assistant("〔轉〕")), null)
+        val (e, model) = engine(LlmMessage.Assistant("好，我來查"), small = small)
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals("不客氣，阿彌陀佛。", dao.rows.last().text)
+        assertEquals(0, model.seen.size)
+        assertEquals(listOf(0), small.offered)
+
+        // The small model hands it on: nothing of its own is shown, and 蓮寶 proper answers.
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals(1, model.seen.size)
+        assertEquals("好，我來查", dao.rows.last().text)
+        assertTrue(dao.rows.none { "〔轉〕" in it.text })
     }
 
     @Test
@@ -338,7 +422,18 @@ private class FakeTools : AssistantTools {
 
     override fun asksFor(name: String, userText: String) = userText.contains("記住")
 
+    override fun smallTalk(text: String) = text == "謝謝"
+
+    override fun sendsOut(name: String) = name == "search"
+
+    override fun readsPrivate(name: String) = name == "read"
+
+    override fun onPhone(text: String) = if (text == "後天七點早課") write("p1", """{"title":"早課"}""") else null
+
+    private fun write(id: String, args: String) = ToolCall(id, "write", args)
+
     override suspend fun propose(call: ToolCall): Preview {
+        if (call.name == "search") return Preview(Preview.Action.Send, type = "search", title = "法會")
         if (call.name == "remember") return Preview(Preview.Action.Create, type = "memory", title = "早上六點做早課")
         if (!call.arguments.contains("早課")) throw ToolArgumentException("需要 title")
         return Preview(Preview.Action.Create, type = "todo", title = "早課", date = "2026-10-26")

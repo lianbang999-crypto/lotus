@@ -306,6 +306,7 @@
     <string name="about_me_change_added">記下「%1$s」</string>
     <string name="about_me_change_removed">刪除「%1$s」</string>
     <string name="about_me_change_rewritten">把「%1$s」改為「%2$s」</string>
+    <string name="about_me_open_source">看出自哪段對話</string>
     <string name="about_me_undo">復原</string>
     <string name="about_me_kind_identity">身份</string>
     <string name="about_me_kind_workflow">做事方式</string>
@@ -458,6 +459,12 @@
     <string name="tool_ask">翻開%1$s：%2$s</string>
     <string name="tool_search">在書裡找「%1$s」</string>
     <string name="tool_forget">從關於我刪除：%1$s</string>
+    <string name="tool_web_search">上網搜尋「%1$s」</string>
+    <string name="tool_read_page">讀網頁 %1$s</string>
+    <string name="tool_send_search">上網搜尋</string>
+    <string name="tool_send_read">讀這個網頁</string>
+    <string name="tool_send_note">這一題看過你的手帳，送出前先給你看：只會送出上面這些字。</string>
+    <string name="tool_confirm_send">送出</string>
     <string name="tool_create">新增%1$s</string>
     <string name="tool_update">修改%1$s</string>
     <string name="tool_delete">刪除%1$s</string>
@@ -508,6 +515,9 @@
     <string name="chat_thinking_daan">正在查閱文庫…</string>
     <string name="chat_thinking">正在查閱…</string>
     <string name="chat_sources_count">依 %d 篇原文</string>
+    <string name="chat_sources_web">%d 個網頁</string>
+    <string name="chat_source_web">網上的資料，未經核對</string>
+    <string name="chat_open_web">打開網頁</string>
     <string name="chat_sources_show">展開原文</string>
     <string name="chat_sources_hide">收起原文</string>
     <string name="chat_read_aloud">朗讀</string>
@@ -523,6 +533,14 @@
     <string name="chat_stopped">已停止</string>
     <string name="chat_retry">重試</string>
     <string name="chat_quote_about">關於這一段</string>
+    <string name="chat_show">給蓮寶看</string>
+    <string name="chat_show_passage_short">經文</string>
+    <string name="chat_show_item_short">手帳</string>
+    <string name="chat_show_passage">給蓮寶看一段經文</string>
+    <string name="chat_show_passage_empty">還沒有劃線或筆記。讀經時選一句，就能劃線。</string>
+    <string name="chat_show_item">給蓮寶看手帳裡的一條</string>
+    <string name="chat_show_item_empty">這幾週手帳裡沒有事項。</string>
+    <string name="chat_item_default_question">幫我看看這一條</string>
     <string name="chat_quote_default_question">这一段讲的是什么？在日常修行中可以怎样落实？</string>
     <string name="chat_go_settings">前往設定</string>
     <string name="chat_err_needs_key">問文鈔需要接入密鑰。請在「設定」中填寫。</string>
@@ -563,6 +581,7 @@
     <string name="settings_usage_paid">另有 %1$d 積分，用完為止，不會過期</string>
     <string name="settings_usage_paid_yuan">另有 %1$d 積分（約 %2$s 元），用完為止，不會過期</string>
     <string name="settings_usage_prices">問蓮寶一題 %1$d 積分 · 請教經典一題 %2$d 積分 · 1 元 = %3$d 積分</string>
+    <string name="settings_usage_search_price">蓮寶上網搜尋一次 %1$d 積分</string>
     <string name="settings_usage_member">會員還有 %1$d 個月，每月補一次積分</string>
     <string name="settings_usage_own_key">用自己的密鑰，不扣積分</string>
     <string name="redeem_label">兌換碼</string>

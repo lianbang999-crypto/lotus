@@ -156,9 +156,12 @@ class AppContainer(context: Context) {
         AssistantEngine(
             dao = database.chat(),
             model = model,
-            tools = RecordTools(agenda, database, agents, ::scripture, CitationResolver(corpus), time) { text, limit ->
-                corpus.search(text, limit, variants = script.variants(text), titleLimit = 2)
-            },
+            tools = RecordTools(
+                agenda, database, agents, ::scripture, CitationResolver(corpus), time,
+                searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2) },
+                // Through the project's service, whoever's model answers: the search key is the project's.
+                web = service,
+            ),
             systemPrompt = { latest ->
                 val traditional = script.toTraditional()
                 val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
@@ -167,6 +170,17 @@ class AppContainer(context: Context) {
             scope = appScope,
             time = time,
             onAnswered = memoryOrganizer::afterAnswer,
+            // Greetings and thanks, on the service's small model and its own free allowance.
+            small = OpenAiCompatModel(
+                http,
+                endpoint = {
+                    val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                    val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                    if (own != null) ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
+                    else ModelEndpoint(service.baseUrl, model, service.token())
+                },
+                headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "chat"),
+            ),
         )
     }
 

@@ -3,20 +3,29 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, costMicro, type CreditRules, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, MEMORY_MODEL, memoryBody, MODELS, newCode,
+  addMembership, costMicro, type CreditRules, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody,
 } from "./rules";
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
   /** Book packs and their index, from tools/corpus/make_packs.py. */
   BOOKS: R2Bucket;
-  /** The project's model key (`wrangler secret put SILICONFLOW_KEY`). */
-  SILICONFLOW_KEY: string;
+  /** The project's key to the model service at UPSTREAM (`wrangler secret put MODEL_KEY`); SILICONFLOW_KEY before. */
+  MODEL_KEY?: string;
+  SILICONFLOW_KEY?: string;
+  /** The model answering at UPSTREAM; unset, the app's choice narrowed to MODELS (SiliconFlow's names). */
+  MODEL?: string;
   /** Signs install tokens (`wrangler secret put DEVICE_SECRET`). */
   DEVICE_SECRET: string;
   /** The project's key to the 文鈔 service (`wrangler secret put WENCHAO_KEY`), so no user needs one. */
   WENCHAO_KEY: string;
+  /**
+   * The 文鈔 Worker itself. It lives on the same zone, where a plain fetch would skip its
+   * route and reach the static site, so it is called through this binding.
+   */
+  WENCHAO?: Fetcher;
   UPSTREAM: string;
   DAILY_QUESTIONS: string;
   MAX_ROUNDS: string;
@@ -24,8 +33,10 @@ export interface Env {
   INSTALLS_PER_IP: string;
   /** Looks through a conversation for 關於我, per install per day, apart from the user's questions. */
   DAILY_MEMORY: string;
-  /** The model for those; MEMORY_MODEL in rules.ts when unset. */
+  /** The model for those, and for small talk; MEMORY_MODEL in rules.ts when unset. */
   MEMORY_MODEL?: string;
+  /** Greetings and thanks answered by that small model, per install per day, free. */
+  DAILY_SMALL_TALK: string;
   /** Free credits each day, topped up, not added up. */
   DAILY_FREE_CREDITS: string;
   /** Credits a membership pays in each month. */
@@ -37,6 +48,18 @@ export interface Env {
   ADMIN_SECRET?: string;
   /** What users pay: 1 元 buys this many credits. Fixed; feature prices move instead. */
   CREDITS_PER_YUAN: string;
+  /** The project's key to Bocha web search (`wrangler secret put SEARCH_KEY`); unset, searching says so. */
+  SEARCH_KEY?: string;
+  /** What one web search costs, and what the search service charges the project for it (millionths of a 元). */
+  PRICE_SEARCH: string;
+  SEARCH_COST_MICRO: string;
+  /** Pages read for 蓮寶, per install per day; free, since only this Worker does the work. */
+  DAILY_READS: string;
+}
+
+/** The project's model key, whichever name it was set under. */
+function modelKey(env: Env): string {
+  return env.MODEL_KEY || env.SILICONFLOW_KEY || "";
 }
 
 function creditRules(env: Env): CreditRules {
@@ -247,7 +270,7 @@ export class Quota extends DurableObject<Env> {
    */
   report(from: string): { kind: string; questions: number; credits: number; answers: number; costMicro: number }[] {
     const charged = this.ctx.storage.sql.exec<{ kind: string; questions: number; credits: number }>(
-      "SELECT CASE WHEN turn LIKE 's:%' THEN 'scripture' ELSE 'question' END AS kind, COUNT(*) AS questions, " +
+      "SELECT CASE WHEN turn LIKE 's:%' THEN 'scripture' WHEN turn LIKE 'w:%' THEN 'search' ELSE 'question' END AS kind, COUNT(*) AS questions, " +
         "SUM(fromFree + fromPaid) AS credits FROM charges WHERE day >= ? AND refunded = 0 GROUP BY 1", from,
     ).toArray();
     const cost = this.ctx.storage.sql.exec<{ kind: string; answers: number; costMicro: number }>(
@@ -293,16 +316,32 @@ const REFUSALS: Record<Exclude<Verdict, "ok">, string> = {
   busy: BUSY,
 };
 
+/** What goes on to the model service, by what the app says the request is for. */
+function sentBody(body: Record<string, unknown>, purpose: string | null, env: Env): Record<string, unknown> {
+  if (purpose === "memory") return memoryBody(body, env.MEMORY_MODEL || undefined);
+  if (purpose === "chat") return smallTalkBody(body, env.MEMORY_MODEL || undefined);
+  return upstreamBody(body, env.MODEL);
+}
+
 async function chat(request: Request, env: Env, device: string, ctx: ExecutionContext): Promise<Response> {
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   if (!body || !Array.isArray(body.messages)) return failure(400, "bad_request", "請求格式不對");
   const turn = await turnOf(body.messages, request.headers.get("x-lotus-turn"));
   if (!turn) return failure(400, "bad_request", "沒有提問");
   // Keeping 關於我 is 蓮寶's own work, not the user's question: its own small allowance, one round each.
-  const memory = request.headers.get("x-lotus-purpose") === "memory";
+  // Greetings and thanks are answered by the same small model, free, within an allowance of their own.
+  const purpose = request.headers.get("x-lotus-purpose");
+  const memory = purpose === "memory";
+  const small = purpose === "chat";
   const day = dayOf(Date.now());
-  const charge: Charge = memory
-    ? { verdict: await quotaOf(env).count(`m:${device}`, day, turn, Number(env.DAILY_MEMORY ?? "6"), 1, Number(env.GLOBAL_DAILY_QUESTIONS)), charged: false }
+  const charge: Charge = memory || small
+    ? {
+      verdict: await quotaOf(env).count(
+        `${memory ? "m" : "c"}:${device}`, day, turn, Number(memory ? env.DAILY_MEMORY ?? "6" : env.DAILY_SMALL_TALK ?? "40"), 1,
+        Number(env.GLOBAL_DAILY_QUESTIONS),
+      ),
+      charged: false,
+    }
     : await quotaOf(env).charge(
       device, day, turn, Number(env.PRICE_QUESTION ?? "3"), Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
       Date.now(), creditRules(env), "question",
@@ -312,11 +351,11 @@ async function chat(request: Request, env: Env, device: string, ctx: ExecutionCo
   const upstream = await fetch(`${env.UPSTREAM}/chat/completions`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${env.SILICONFLOW_KEY}`,
+      authorization: `Bearer ${modelKey(env)}`,
       "content-type": "application/json",
       accept: request.headers.get("accept") ?? "application/json",
     },
-    body: JSON.stringify(memory ? memoryBody(body, env.MEMORY_MODEL || undefined) : upstreamBody(body)),
+    body: JSON.stringify(sentBody(body, purpose, env)),
   });
   // The model service's own refusal mentions our key; say it plainly instead.
   // Not answered: the question is paid back.
@@ -327,11 +366,11 @@ async function chat(request: Request, env: Env, device: string, ctx: ExecutionCo
     // One copy goes to the app as it comes; the other is read afterwards for what the answer used.
     const [toApp, toCount] = answer.tee();
     answer = toApp;
-    const sent = memory ? memoryBody(body, env.MEMORY_MODEL || undefined) : upstreamBody(body);
-    const model = String(sent.model ?? (memory ? MEMORY_MODEL : DEFAULT_MODEL));
+    const sent = sentBody(body, purpose, env);
+    const model = String(sent.model ?? DEFAULT_MODEL);
     ctx.waitUntil(new Response(toCount).text().then(async (text) => {
       const u = usageOf(text);
-      if (u) await quotaOf(env).record(day, memory ? "memory" : "question", model, u.prompt, u.completion, costMicro(model, u));
+      if (u) await quotaOf(env).record(day, memory ? "memory" : small ? "chat" : "question", model, u.prompt, u.completion, costMicro(model, u));
     }).catch(() => undefined));
   }
   return new Response(answer, {
@@ -360,7 +399,8 @@ async function scripture(request: Request, env: Env, device: string, agent: stri
   );
   if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
 
-  const upstream = await fetch(upstreamUrl, {
+  const call = agent === "wenchao" && env.WENCHAO ? env.WENCHAO.fetch.bind(env.WENCHAO) : fetch;
+  const upstream = await call(upstreamUrl, {
     method: "POST",
     headers: { authorization: `Bearer ${env.WENCHAO_KEY}`, "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -371,6 +411,97 @@ async function scripture(request: Request, env: Env, device: string, agent: stri
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/x-ndjson", "cache-control": "no-store" },
   });
+}
+
+const NO_SEARCH = "上網搜尋暫時無法使用，請稍後再試。";
+
+/**
+ * A web search for 蓮寶, through Bocha with the project's key. Only the words, how recent
+ * and how many go out; nothing about the user. Each search is paid for on its own and paid
+ * back when Bocha does not answer.
+ */
+async function webSearch(request: Request, env: Env, device: string): Promise<Response> {
+  const body = searchBody(await request.json<Record<string, unknown>>().catch(() => null));
+  if (!body) return failure(400, "bad_request", "沒有要搜尋的詞");
+  if (!env.SEARCH_KEY) return failure(503, "not_ready", NO_SEARCH);
+  const day = dayOf(Date.now());
+  const turn = `w:${crypto.randomUUID()}`;
+  const charge = await quotaOf(env).charge(
+    device, day, turn, Number(env.PRICE_SEARCH ?? "4"), 1, Number.MAX_SAFE_INTEGER, Date.now(), creditRules(env), "search",
+  );
+  if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
+  const answer = await fetch("https://api.bochaai.com/v1/web-search", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.SEARCH_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  }).then(async (r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (answer == null) {
+    if (charge.charged) await quotaOf(env).refund(device, day, turn, Date.now());
+    return failure(502, "upstream", NO_SEARCH);
+  }
+  await quotaOf(env).record(day, "search", "bocha", 0, 0, Number(env.SEARCH_COST_MICRO ?? "36000"));
+  return json({ query: body.query, results: bochaResults(answer) });
+}
+
+const MAX_PAGE_BYTES = 2_000_000;
+const MAX_REDIRECTS = 5;
+
+/**
+ * The words of one public page, for 蓮寶 to read: fetched here, so the phone never
+ * opens what it has not shown; every redirect checked again; only text comes back.
+ */
+async function readPage(request: Request, env: Env, device: string): Promise<Response> {
+  const asked = await request.json<Record<string, unknown>>().catch(() => null);
+  let url = publicUrl(asked?.url);
+  if (!url) return failure(400, "bad_request", "只能讀公開的網頁");
+  const day = dayOf(Date.now());
+  const verdict = await quotaOf(env).count(`r:${device}`, day, crypto.randomUUID(), Number(env.DAILY_READS ?? "40"), 1, Number.MAX_SAFE_INTEGER);
+  if (verdict !== "ok") return failure(429, "daily_quota", "今天讀的網頁太多了，明天再試。");
+
+  let page: Response | null = null;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    page = await fetch(url, {
+      redirect: "manual",
+      headers: { "user-agent": "Mozilla/5.0 (compatible; LotusReader/1.0)", accept: "text/html,text/plain;q=0.9" },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    const next = page && page.status >= 300 && page.status < 400 ? page.headers.get("location") : null;
+    if (!next) break;
+    url = publicUrl(new URL(next, url).toString());
+    if (!url) return failure(400, "bad_request", "這個網頁轉到了不能讀的地方");
+    page = null;
+  }
+  if (!page || !page.ok || !page.body) return failure(502, "upstream", "這個網頁打不開");
+  const type = page.headers.get("content-type") ?? "";
+  if (type && !/text\/(html|plain)|application\/xhtml/i.test(type)) return failure(415, "unsupported", "這不是文字網頁");
+
+  // At most so many bytes, however long the page says it is.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = page.body.getReader();
+  while (size < MAX_PAGE_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.byteLength;
+  }
+  await reader.cancel().catch(() => undefined);
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c.subarray(0, Math.min(c.byteLength, size - at)), at);
+    at += c.byteLength;
+  }
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+  let html: string;
+  try {
+    html = new TextDecoder(charsetOf(type, head)).decode(bytes);
+  } catch {
+    html = new TextDecoder().decode(bytes);
+  }
+  const { title, text, cut } = /text\/plain/i.test(type) ? { title: "", text: html.slice(0, 6000), cut: html.length > 6000 } : pageText(html);
+  return json({ url: url.toString(), title, text, cut });
 }
 
 /**
@@ -406,7 +537,7 @@ async function quota(env: Env, device: string): Promise<Response> {
     paid: w.paid,
     memberLeft: w.memberLeft,
     memberNext: w.memberLeft > 0 ? w.memberNext : null,
-    prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "2") },
+    prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "2"), search: Number(env.PRICE_SEARCH ?? "4") },
     perYuan: Number(env.CREDITS_PER_YUAN ?? "50"),
   });
 }
@@ -472,13 +603,14 @@ export default {
     }
 
     // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
-    if (!env.DEVICE_SECRET || !env.SILICONFLOW_KEY) return failure(503, "not_ready", "服務尚未就緒");
+    if (!env.DEVICE_SECRET || !modelKey(env)) return failure(503, "not_ready", "服務尚未就緒");
 
     if (method === "POST" && pathname === "/v1/install") return register(request, env);
     if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
 
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/history") {
+    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/history" ||
+      pathname === "/v1/web/search" || pathname === "/v1/web/read") {
       const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!device) return failure(401, "unauthorized", "裝置未登記");
       if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
@@ -486,6 +618,8 @@ export default {
       if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
       if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
       if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
+      if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);
+      if (method === "POST" && pathname === "/v1/web/read") return readPage(request, env, device);
     }
     return failure(404, "not_found", "Not found");
   },

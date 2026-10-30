@@ -126,5 +126,35 @@ class LotusServiceTest {
         assertEquals(210, q.left)
         assertEquals(null, Quota(0, 30).yuan(600))
     }
-}
 
+    @Test
+    fun aWebSearchSendsOnlyTheWordsAndReadsTheResults() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().body("""{"query":"法會","results":[
+            {"title":"週末法會","url":"https://example.org/a","snippet":"週六上午","site":"例寺","date":"2026-10-30"},
+            {"title":"沒有網址","url":"","snippet":"x","site":"","date":null}]}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"used":4,"limit":30,"prices":{"question":3,"search":4}}""").build())
+        val s = service()
+        assertEquals(listOf(WebResult("週末法會", "https://example.org/a", "週六上午", "例寺", "2026-10-30")), s.search("法會", "oneWeek"))
+        val request = server.takeRequest()
+        assertEquals("/v1/web/search", request.url.encodedPath)
+        assertEquals("Bearer abc.sig", request.headers["Authorization"])
+        assertEquals("""{"query":"法會","freshness":"oneWeek"}""", request.body!!.utf8())
+        assertEquals(4, s.quota.value!!.searchPrice)
+    }
+
+    @Test
+    fun aPageThatCannotBeReadSaysWhyInTheServicesWords() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().body("""{"url":"https://example.org/a","title":"標題","text":"正文","cut":true}""").build())
+        server.enqueue(MockResponse.Builder().code(400).body("""{"error":{"message":"只能讀公開的網頁","code":"bad_request"}}""").build())
+        val s = service()
+        assertEquals(WebPage("https://example.org/a", "標題", "正文", cut = true), s.read("https://example.org/a"))
+        try {
+            s.read("http://10.0.0.1/")
+            fail("expected a refusal")
+        } catch (e: AskFailure) {
+            assertEquals("只能讀公開的網頁", e.message)
+        }
+    }
+}

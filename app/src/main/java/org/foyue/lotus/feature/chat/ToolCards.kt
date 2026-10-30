@@ -90,6 +90,8 @@ private fun ReadingLine(call: CallUi) {
         )
         RecordTools.SEARCH -> LotusIcons.Search to stringResource(R.string.tool_search, args["text"].orEmpty())
         RecordTools.FORGET -> LotusIcons.Trash to stringResource(R.string.tool_forget, args["text"] ?: stringResource(R.string.about_me))
+        RecordTools.WEB_SEARCH -> LotusIcons.World to stringResource(R.string.tool_web_search, args["query"].orEmpty())
+        RecordTools.READ_PAGE -> LotusIcons.World to stringResource(R.string.tool_read_page, RecordTools.hostOf(args["url"].orEmpty()).ifBlank { args["url"].orEmpty() })
         else -> LotusIcons.Search to call.name
     }
     Row(
@@ -119,12 +121,13 @@ private fun StateMark(state: CallState) {
 
 @Composable
 private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, onOpenDay: (String) -> Unit, onEdit: () -> Unit) {
+    if (p.action == Preview.Action.Send) return SendCard(call, p, onRespond)
     val (icon, verb) = when (p.action) {
         Preview.Action.Create -> LotusIcons.FilePencil to R.string.tool_create
         Preview.Action.Update -> LotusIcons.Pencil to R.string.tool_update
         Preview.Action.Delete -> LotusIcons.Trash to R.string.tool_delete
         Preview.Action.MarkDone -> LotusIcons.CircleCheck to R.string.tool_mark_done
-        Preview.Action.MarkUndone -> LotusIcons.CircleCheck to R.string.tool_mark_undone
+        Preview.Action.MarkUndone, Preview.Action.Send -> LotusIcons.CircleCheck to R.string.tool_mark_undone
     }
     val danger = p.action == Preview.Action.Delete
     val accent = if (danger) Lotus.colors.fault else Lotus.colors.accent
@@ -212,7 +215,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                     Preview.Action.Create -> R.string.tool_done_create
                     Preview.Action.Update -> R.string.tool_done_update
                     Preview.Action.Delete -> R.string.tool_done_delete
-                    Preview.Action.MarkDone, Preview.Action.MarkUndone -> R.string.tool_done_mark
+                    Preview.Action.MarkDone, Preview.Action.MarkUndone, Preview.Action.Send -> R.string.tool_done_mark
                 }
                 Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.good, modifier = Modifier.weight(1f))
                 if (p.action != Preview.Action.Delete && p.date != null) {
@@ -225,6 +228,42 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 style = MaterialTheme.typography.bodyMedium,
                 color = Lotus.colors.fault,
             )
+        }
+    }
+}
+
+/**
+ * Words about to leave the phone (a web search, a page to read), held because this question
+ * read the user's records: shown exactly as they would go, sent only on the user's yes.
+ */
+@Composable
+private fun SendCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, Lotus.colors.hairline, shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(LotusIcons.World, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(if (p.type == RecordTools.READ_PAGE) R.string.tool_send_read else R.string.tool_send_search),
+                style = MaterialTheme.typography.labelLarge,
+                color = Lotus.colors.inkSoft,
+            )
+        }
+        Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.tool_send_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        when (call.state) {
+            CallState.Pending -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onRespond(true) }) { Text(stringResource(R.string.tool_confirm_send)) }
+                TextButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
+            }
+            else -> Row(verticalAlignment = Alignment.CenterVertically) { StateMark(call.state) }
         }
     }
 }

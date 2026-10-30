@@ -490,6 +490,13 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
                 color = Lotus.colors.inkFaint,
                 modifier = Modifier.padding(top = 6.dp),
             )
+            if (quota.searchPrice > 0) {
+                Text(
+                    stringResource(R.string.settings_usage_search_price, quota.searchPrice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                )
+            }
         }
     }
 }

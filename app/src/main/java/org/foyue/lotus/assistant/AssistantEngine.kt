@@ -46,6 +46,8 @@ class AssistantEngine(
     private val time: TimeSource,
     /** Told when 蓮寶 finished an answer in a thread, for work that follows it (keeping 關於我). */
     private val onAnswered: (threadId: String) -> Unit = {},
+    /** A small model for greetings and thanks ([AssistantTools.smallTalk]), free through the service; null for none. */
+    private val small: ChatModel? = null,
 ) {
     private val running = HashMap<String, Job>()
     private val _live = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -65,7 +67,57 @@ class AssistantEngine(
         settleOpenCalls(threadId, declineReason = "用戶沒有確認，改說了別的")
         dao.save(ChatMessage(UUID.randomUUID().toString(), threadId, fromUser = true, text = text, createdAt = next()))
         dao.touch(threadId, now())
-        converse(threadId)
+        if (!onPhone(threadId, text)) converse(threadId)
+    }
+
+    /**
+     * A plain sentence ("明天三點看醫生") made into its card on the phone, with no model:
+     * nothing sent, no credit used. False when it is not that plain, or the card cannot be made.
+     */
+    private suspend fun onPhone(threadId: String, text: String): Boolean {
+        val call = tools.onPhone(text) ?: return false
+        val preview = try {
+            tools.propose(call)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return false
+        }
+        val stored = listOf(StoredCall(call, preview, onPhone = true))
+        dao.save(
+            ChatMessage(
+                id = UUID.randomUUID().toString(),
+                threadId = threadId,
+                fromUser = false,
+                text = "",
+                createdAt = next(),
+                toolCalls = json.encodeToString(CALLS, stored),
+            ),
+        )
+        return true
+    }
+
+    /**
+     * After the last open card is answered: a card made on the phone gets its few words
+     * here; any other goes back to the model.
+     */
+    private suspend fun goOn(threadId: String) {
+        val history = dao.messagesNow(threadId)
+        if (openCalls(history).isNotEmpty()) return
+        val last = history.lastOrNull { !it.fromUser && it.toolCallId == null }
+        val calls = last?.calls().orEmpty()
+        if (calls.isEmpty() || !calls.all { it.onPhone }) return converse(threadId)
+        val accepted = calls.any { s -> history.any { it.toolCallId == s.call.id && Outcome.statusOf(it.text) == Outcome.DONE } }
+        dao.save(
+            ChatMessage(
+                id = UUID.randomUUID().toString(),
+                threadId = threadId,
+                fromUser = false,
+                text = if (accepted) KEPT else NOT_KEPT,
+                createdAt = next(),
+            ),
+        )
+        dao.touch(threadId, now())
     }
 
     /** Tries again after a failed or stopped answer, without a new message. */
@@ -79,7 +131,7 @@ class AssistantEngine(
         val outcome = if (accept) carryOut(call) else Outcome.declined("用戶選擇不要")
         saveOutcome(threadId, callId, outcome)
         // Go on once every card of that answer is settled.
-        if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
+        goOn(threadId)
     }
 
     /**
@@ -88,7 +140,7 @@ class AssistantEngine(
      */
     fun acceptAll(threadId: String) = launch(threadId, queue = true) {
         openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, carryOut(s.call)) }
-        if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
+        goOn(threadId)
     }
 
     /**
@@ -113,7 +165,7 @@ class AssistantEngine(
             "note" to "用戶在編輯頁修改後才保存，請以這些內容為準",
         )
         saveOutcome(threadId, callId, outcome)
-        if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
+        goOn(threadId)
     }
 
     fun stop(threadId: String) {
@@ -166,6 +218,8 @@ class AssistantEngine(
             dao.save(answer)
             val text = StringBuilder()
             var reply: LlmMessage.Assistant? = null
+            // Greetings and thanks: the small model, if it answers in words; otherwise on as usual.
+            if (used == 0 && tryClosingSmallTalk(threadId, answer, history, asked)) return
             try {
                 val system = systemPrompt(history.getOrNull(asked)?.text.orEmpty()) + if (closing) "\n\n$CLOSING" else ""
                 val turn = history.getOrNull(asked)?.id
@@ -198,12 +252,14 @@ class AssistantEngine(
             // A changing call is checked now; one that cannot be done goes straight back to the model.
             val problems = HashMap<String, String>()
             val offered = HashSet<String>()
+            // Once this question has read the user's records, anything sent out waits for a yes.
+            val readPrivate = history.drop(asked + 1).flatMap { it.calls() }.any { tools.readsPrivate(it.call.name) }
             val stored = calls.map { c ->
                 val held = restraint(c.name, history, offered)
                 if (held != null) {
                     problems[c.id] = held
                     StoredCall(c)
-                } else if (!tools.needsConfirmation(c.name)) StoredCall(c)
+                } else if (!tools.needsConfirmation(c.name) && !(readPrivate && tools.sendsOut(c.name))) StoredCall(c)
                 else try {
                     StoredCall(c, tools.propose(c))
                 } catch (e: CancellationException) {
@@ -233,9 +289,9 @@ class AssistantEngine(
             var waiting = false
             for (s in stored) {
                 when {
-                    s.call.id in problems && !tools.needsConfirmation(s.call.name) ->
+                    s.call.id in problems && !waitsForYes(s) ->
                         saveOutcome(threadId, s.call.id, Outcome.error(problems.getValue(s.call.id)))
-                    !tools.needsConfirmation(s.call.name) -> {
+                    !waitsForYes(s) -> {
                         val outcome = carryOut(s.call)
                         saveOutcome(threadId, s.call.id, outcome)
                         // Choices on screen: the user's tap is the next message. Unusable ones go back to the model.
@@ -250,6 +306,34 @@ class AssistantEngine(
     }
 
     /**
+     * Answers [answer] with the small model when the question is small talk. True when it
+     * did; false (nothing shown) when it is not small talk, the small model hands it on
+     * with [HAND_ON], or fails, so the usual model answers instead.
+     */
+    private suspend fun tryClosingSmallTalk(threadId: String, answer: ChatMessage, history: List<ChatMessage>, asked: Int): Boolean {
+        val small = small ?: return false
+        val question = history.getOrNull(asked) ?: return false
+        if (!question.fromUser || !tools.smallTalk(question.text)) return false
+        val said = StringBuilder()
+        try {
+            val system = systemPrompt(question.text) + "\n\n" + SMALL_TALK
+            small.chat(listOf(LlmMessage.System(system)) + history.window().toLlm(), emptyList(), question.id).collect { e ->
+                if (e is LlmEvent.Text) said.append(e.delta)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return false
+        }
+        val words = said.toString().trim()
+        if (words.isEmpty() || HAND_ON in words) return false
+        dao.save(answer.copy(text = words, status = MessageStatus.Done))
+        dao.touch(threadId, now())
+        onAnswered(threadId)
+        return true
+    }
+
+    /**
      * Why an unasked-for offer named [name] is held back, or null: one per answer ([offered]
      * collects them), and none after the user declined one, unless their newest words ask for it.
      */
@@ -261,6 +345,9 @@ class AssistantEngine(
         val asked = history.lastOrNull { it.fromUser }?.let { tools.asksFor(name, it.text) } == true
         return if (saidNo && !asked) "用戶在這段對話裡婉拒過，不要再提議；用戶自己要求時才可以" else null
     }
+
+    /** A call shown as a card: every change, and words held back from going out. */
+    private fun waitsForYes(s: StoredCall): Boolean = tools.needsConfirmation(s.call.name) || s.preview != null
 
     private suspend fun carryOut(call: ToolCall): String {
         _busy.update { it + call.id }
@@ -296,7 +383,7 @@ class AssistantEngine(
         val history = dao.messagesNow(threadId)
         val answered = history.mapNotNullTo(HashSet()) { it.toolCallId }
         history.flatMap { it.calls() }.filter { it.call.id !in answered }.forEach { s ->
-            val outcome = if (tools.needsConfirmation(s.call.name)) Outcome.declined(declineReason) else Outcome.error("被中斷")
+            val outcome = if (waitsForYes(s)) Outcome.declined(declineReason) else Outcome.error("被中斷")
             saveOutcome(threadId, s.call.id, outcome)
         }
     }
@@ -322,6 +409,16 @@ class AssistantEngine(
          * up, act, and answer. Kept under the service's MAX_ROUNDS (server/wrangler.toml).
          */
         const val MAX_ROUNDS = 6
+
+        /** What the small model says when a greeting turns out to need the full 蓮寶. */
+        private const val HAND_ON = "〔轉〕"
+
+        /** Told to the small model: answer the greeting briefly, or hand it on. */
+        private const val SMALL_TALK = "（這一句是寒暄或道謝：用一兩句話自然、溫和地回應。若其實要查、記、改什麼或請教經典，只回「$HAND_ON」，不要說別的。）"
+
+        /** The few words after a card made on the phone, kept or not. */
+        private const val KEPT = "記好了。"
+        private const val NOT_KEPT = "好，不記。"
 
         /** Told to the model on a question's last round, which offers no tools. */
         private const val CLOSING = "（這個問題能查、能做的已經到上限。請依目前得到的結果直接回答用戶；沒辦完的事如實說明，請用戶再說一次。）"

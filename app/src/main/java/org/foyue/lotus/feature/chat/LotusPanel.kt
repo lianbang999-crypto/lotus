@@ -77,7 +77,7 @@ fun LotusPanel(
     onDismiss: () -> Unit,
 ) {
     val pending = calls.filter { it.state == CallState.Pending }
-    val done = calls.filter { it.state == CallState.Done && it.preview != null }.reversed()
+    val done = calls.filter { it.state == CallState.Done && it.preview != null && it.preview.action != Preview.Action.Send }.reversed()
     var tab by rememberSaveable { mutableStateOf(if (pending.isNotEmpty()) PanelTab.Pending else PanelTab.Upcoming) }
 
     ModalBottomSheet(
@@ -246,5 +246,5 @@ private fun doneLabel(action: Preview.Action): Int = when (action) {
     Preview.Action.Create -> R.string.tool_done_create
     Preview.Action.Update -> R.string.tool_done_update
     Preview.Action.Delete -> R.string.tool_done_delete
-    Preview.Action.MarkDone, Preview.Action.MarkUndone -> R.string.tool_done_mark
+    Preview.Action.MarkDone, Preview.Action.MarkUndone, Preview.Action.Send -> R.string.tool_done_mark
 }

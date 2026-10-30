@@ -8,10 +8,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -36,6 +38,8 @@ data class Quota(
     val price: Int = 1,
     /** A question to a book agent. */
     val scripturePrice: Int = 1,
+    /** A web search 蓮寶 makes; 0 before the service said. */
+    val searchPrice: Int = 0,
     /** 1 元 buys this many credits; fixed. */
     val perYuan: Int = 0,
 ) {
@@ -76,7 +80,7 @@ class LotusService(
     private val save: suspend (String) -> Unit,
     val baseUrl: String = BASE_URL,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) {
+) : Web {
     private val lock = Mutex()
     private val _quota = MutableStateFlow<Quota?>(null)
 
@@ -105,6 +109,7 @@ class LotusService(
                         memberLeft = o["memberLeft"]?.jsonPrimitive?.intOrNull ?: 0,
                         price = (prices?.get("question") as? JsonPrimitive)?.intOrNull ?: 1,
                         scripturePrice = (prices?.get("scripture") as? JsonPrimitive)?.intOrNull ?: 1,
+                        searchPrice = (prices?.get("search") as? JsonPrimitive)?.intOrNull ?: 0,
                         perYuan = o["perYuan"]?.jsonPrimitive?.intOrNull ?: 0,
                     )
                 }
@@ -142,6 +147,47 @@ class LotusService(
         }
         refreshQuota()
         return result
+    }
+
+    override suspend fun search(query: String, freshness: String?): List<WebResult> {
+        val o = post("/web/search", buildJsonObject {
+            put("query", query)
+            freshness?.let { put("freshness", it) }
+        })
+        refreshQuota()
+        return (o["results"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val r = e as? JsonObject ?: return@mapNotNull null
+            fun text(k: String) = (r[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            WebResult(text("title"), text("url").ifBlank { return@mapNotNull null }, text("snippet"), text("site"), text("date").ifBlank { null })
+        }
+    }
+
+    override suspend fun read(url: String): WebPage {
+        val o = post("/web/read", buildJsonObject { put("url", url) })
+        fun text(k: String) = (o[k] as? JsonPrimitive)?.content.orEmpty()
+        return WebPage(text("url").ifBlank { url }, text("title"), text("text"), (o["cut"] as? JsonPrimitive)?.booleanOrNull == true)
+    }
+
+    /** A POST to the service as this install; a refusal is thrown in the service's own words. */
+    private suspend fun post(path: String, body: JsonObject): JsonObject {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + path)
+                .header("Authorization", "Bearer $token")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                if (!r.isSuccessful) throw failureFor(r)
+                runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                    ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed reply")
+            }
+        }
     }
 
     /** This install's token, asking the service for one the first time. */

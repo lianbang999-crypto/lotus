@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMembership, CODE_LENGTH, costMicro, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody } from "../src/rules.ts";
+import { addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -127,3 +127,67 @@ test("a streamed question asks for its usage; a plain one does not", () => {
   assert.equal("stream_options" in upstreamBody({ messages: [] }), false);
 });
 
+
+test("a search sends only the words, a known freshness and a few results", () => {
+  assert.deepEqual(searchBody({ query: "  印光大師   生平 ", freshness: "oneWeek", count: 50, extra: "x" }), { query: "印光大師 生平", freshness: "oneWeek", count: MAX_RESULTS, summary: true });
+  assert.equal(searchBody({ query: "a", freshness: "always" })!.freshness, "noLimit");
+  assert.equal(searchBody({ query: "   " }), null);
+  assert.equal(searchBody(null), null);
+});
+
+test("Bocha's pages become results; anything not http(s) is dropped", () => {
+  const r = bochaResults({ data: { webPages: { value: [
+    { name: "淨土宗", url: "https://example.org/a", summary: "摘要  一", siteName: "例", datePublished: "2026-10-01T08:00:00+08:00" },
+    { name: "壞的", url: "javascript:alert(1)", snippet: "x" },
+    { name: "只有摘錄", url: "http://example.org/b", snippet: "摘錄" },
+  ] } } });
+  assert.deepEqual(r.map((x) => [x.title, x.snippet, x.date]), [["淨土宗", "摘要 一", "2026-10-01"], ["只有摘錄", "摘錄", null]]);
+  assert.deepEqual(bochaResults({ code: 403 }), []);
+});
+
+test("only public pages may be read", () => {
+  assert.ok(publicUrl("https://www.foyue.org/a?b=1"));
+  assert.ok(publicUrl("http://8.8.8.8/"));
+  for (const bad of [
+    "file:///etc/passwd", "ftp://example.org/", "http://localhost/", "http://127.0.0.1/", "http://10.0.0.5/", "http://192.168.1.1/",
+    "http://172.20.0.1/", "http://169.254.169.254/latest/meta-data", "http://100.64.0.1/", "http://[::1]/", "http://2130706433/",
+    "http://0x7f.0.0.1/", "http://router.lan/", "http://box.internal/", "http://user:pw@example.org/", "http://example.org:8080/", "not a url", 42,
+  ]) assert.equal(publicUrl(bad), null, String(bad));
+});
+
+test("a page's charset comes from its header, else its meta, else utf-8", () => {
+  assert.equal(charsetOf("text/html; charset=GBK", ""), "gbk");
+  assert.equal(charsetOf("text/html", '<meta charset="gb2312">'), "gb2312");
+  assert.equal(charsetOf(null, ""), "utf-8");
+});
+
+test("a page's words leave out scripts and menus and keep the article", () => {
+  const html = `<html><head><title>念佛 &amp; 往生</title><script>var x = "<p>no</p>";</script></head><body>
+    <nav><a>首頁</a></nav><header>網站名</header>
+    <article><h1>標題</h1><p>第一段，${"字".repeat(200)}</p><p>第二段&nbsp;有&#x5B57;</p></article>
+    <footer>版權</footer></body></html>`;
+  const p = pageText(html);
+  assert.equal(p.title, "念佛 & 往生");
+  assert.ok(p.text.startsWith("標題\n第一段"));
+  assert.ok(p.text.endsWith("第二段 有字"));
+  for (const gone of ["首頁", "網站名", "版權", "var x", "no"]) assert.ok(!p.text.includes(gone), gone);
+  assert.equal(pageText(`<p>${"a".repeat(50)}</p>`, 10).cut, true);
+});
+
+test("a deployment's own model answers, straight away, without thinking first", () => {
+  const sent = upstreamBody({ model: "deepseek-ai/DeepSeek-V3", messages: [] }, "deepseek-ai/DeepSeek-V4.1-Flash");
+  assert.equal(sent.model, "deepseek-ai/DeepSeek-V4.1-Flash");
+  assert.equal(sent.enable_thinking, false);
+  assert.equal(upstreamBody({ model: "deepseek-ai/DeepSeek-V3", messages: [] }).model, "deepseek-ai/DeepSeek-V3");
+  assert.deepEqual(noThinking("deepseek-ai/DeepSeek-V3"), {});
+  assert.equal(memoryBody({ messages: [] }).enable_thinking, false);
+});
+
+test("small talk goes to the small model, short, without tools or thinking", () => {
+  const sent = smallTalkBody({ model: "deepseek-ai/DeepSeek-V3", messages: [{ role: "user", content: "謝謝" }], tools: [{}], stream: true }, "Qwen/Qwen3-8B");
+  assert.equal(sent.model, "Qwen/Qwen3-8B");
+  assert.equal(sent.tools, undefined);
+  assert.equal(sent.enable_thinking, false);
+  assert.ok((sent.max_tokens as number) <= 300);
+  assert.deepEqual(sent.stream_options, { include_usage: true });
+});

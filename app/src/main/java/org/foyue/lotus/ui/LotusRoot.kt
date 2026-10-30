@@ -318,7 +318,6 @@ private fun Screen(
             onOpen = open,
             onSelectTab = nav::select,
             onEditDraft = { nav.push(draftRoute(it, Tab.Home)) },
-            onAdd = { onAdd(null, null) },
             openPanel = lotusRequest,
             onPanelOpened = onLotusOpened,
         )
@@ -343,14 +342,13 @@ private fun Screen(
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { open(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
-            onAdd = { onAdd(null, null) },
         )
         is Route.ChatHistory -> ChatHistoryScreen(
             onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
             onBack = { nav.back() },
         )
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
-        is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() })
+        is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)
         Route.Counter -> NianfoScreen(onBack = { nav.back() })

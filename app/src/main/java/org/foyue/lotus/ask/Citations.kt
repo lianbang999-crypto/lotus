@@ -19,6 +19,8 @@ data class Citation(
     val articleId: String? = null,
     val paragraph: Int? = null,
     val exact: Boolean = false,
+    /** A web page 蓮寶 searched: opened in the browser, never set as scripture. */
+    val url: String? = null,
 )
 
 /** Pure text matching, kept separate from storage so it can be tested on the JVM. */

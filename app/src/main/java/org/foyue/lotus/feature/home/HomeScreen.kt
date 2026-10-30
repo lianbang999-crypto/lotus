@@ -145,7 +145,6 @@ fun HomeScreen(
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
     onEditDraft: (AssistantDraft) -> Unit,
-    onAdd: (() -> Unit)? = null,
     openPanel: Boolean = false,
     onPanelOpened: () -> Unit = {},
 ) {
@@ -190,7 +189,6 @@ fun HomeScreen(
         onOpenDay = { onOpen(Route.JournalDay(it)) },
         onEditDraft = onEditDraft,
         onAboutMe = { onOpen(Route.AboutMe()) },
-        onAdd = onAdd,
         openPanel = openPanel,
         onPanelOpened = onPanelOpened,
         main = true,

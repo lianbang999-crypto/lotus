@@ -110,6 +110,7 @@ object LotusIcons {
     val Close: ImageVector by lazy { icon("Close", listOf("M18 6l-12 12", "M6 6l12 12")) }
     val Check: ImageVector by lazy { icon("Check", listOf("M5 12l5 5l10 -10")) }
     val Search: ImageVector by lazy { icon("Search", listOf("M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6")) }
+    val World: ImageVector by lazy { icon("World", listOf("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18")) }
     val Pencil: ImageVector by lazy { icon("Pencil", listOf("M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4")) }
     val FilePencil: ImageVector by lazy { icon("FilePencil", listOf("M14 3v4a1 1 0 0 0 1 1h4", "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z", "M10 18l5 -5a1.414 1.414 0 0 0 -2 -2l-5 5v2h2z")) }
     val ArrowLeft: ImageVector by lazy { icon("ArrowLeft", listOf("M5 12l14 0", "M5 12l6 6", "M5 12l6 -6"), mirrored = true) }

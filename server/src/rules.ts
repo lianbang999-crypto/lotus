@@ -72,8 +72,9 @@ export async function turnOf(messages: Message[], id: string | null = null): Pro
  * The request sent on to the model service: only the fields a chat needs, the
  * model narrowed to [MODELS] and the answer's length capped.
  */
-export function upstreamBody(body: Record<string, unknown>): Record<string, unknown> {
-  const model = typeof body.model === "string" && MODELS.includes(body.model) ? body.model : DEFAULT_MODEL;
+export function upstreamBody(body: Record<string, unknown>, deployed?: string): Record<string, unknown> {
+  // A deployment that names its model answers with it: the app's names are SiliconFlow's.
+  const model = deployed || (typeof body.model === "string" && MODELS.includes(body.model) ? body.model : DEFAULT_MODEL);
   const asked = typeof body.max_tokens === "number" ? body.max_tokens : MAX_TOKENS;
   const out: Record<string, unknown> = {
     model,
@@ -85,7 +86,15 @@ export function upstreamBody(body: Record<string, unknown>): Record<string, unkn
   if (out.stream) out.stream_options = { include_usage: true };
   if (typeof body.temperature === "number") out.temperature = Math.max(0, Math.min(body.temperature, 1.5));
   if (Array.isArray(body.tools) && body.tools.length > 0) out.tools = body.tools;
-  return out;
+  return { ...out, ...noThinking(model) };
+}
+
+/**
+ * Answers straight away, without a thinking pass first: quicker, and the length cap goes to
+ * the answer. SiliconFlow's models that can think (DeepSeek from V3.1, Qwen3) take `enable_thinking`.
+ */
+export function noThinking(model: string): Record<string, unknown> {
+  return /deepseek-v(3\.[1-9]|[4-9])|qwen3/i.test(model) ? { enable_thinking: false } : {};
 }
 
 /** The small model that keeps 關於我 when the deployment names none: free on SiliconFlow. */
@@ -103,7 +112,25 @@ export function memoryBody(body: Record<string, unknown>, model: string = MEMORY
     stream: body.stream === true,
     max_tokens: MEMORY_MAX_TOKENS,
     temperature: 0.2,
-    enable_thinking: false,
+    ...noThinking(model),
+    ...(body.stream === true ? { stream_options: { include_usage: true } } : {}),
+  };
+}
+
+export const SMALL_TALK_MAX_TOKENS = 300;
+
+/**
+ * A greeting or thanks (`X-Lotus-Purpose: chat`): on the small model, a few sentences,
+ * no tools, whatever the app asked for. The app hands it on to 蓮寶 proper if it is more.
+ */
+export function smallTalkBody(body: Record<string, unknown>, model: string = MEMORY_MODEL): Record<string, unknown> {
+  return {
+    model,
+    messages: body.messages,
+    stream: body.stream === true,
+    max_tokens: SMALL_TALK_MAX_TOKENS,
+    temperature: 0.7,
+    ...noThinking(model),
     ...(body.stream === true ? { stream_options: { include_usage: true } } : {}),
   };
 }
@@ -212,6 +239,8 @@ export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "deepseek-ai/DeepSeek-V3": { input: 2, output: 8 },
   "Qwen/Qwen3-32B": { input: 1, output: 4 },
   "Qwen/Qwen3-8B": { input: 0, output: 0 },
+  // SiliconFlow, 2026-10-30, the peak of its time-of-day prices.
+  "deepseek-ai/DeepSeek-V4.1-Flash": { input: 2, output: 8 },
 };
 
 export type Usage = { prompt: number; completion: number };
@@ -239,3 +268,108 @@ export function costMicro(model: string, usage: Usage): number {
   const p = MODEL_PRICES[model] ?? MODEL_PRICES[DEFAULT_MODEL];
   return Math.round(p.input * usage.prompt + p.output * usage.completion);
 }
+
+// The web: a search through Bocha, and the text of one public page.
+
+export const FRESHNESS = ["noLimit", "oneDay", "oneWeek", "oneMonth", "oneYear"];
+export const MAX_QUERY = 100;
+export const MAX_RESULTS = 8;
+
+/** What may be sent to the search service: the words, how recent, how many. Null when there is nothing to search. */
+export function searchBody(body: Record<string, unknown> | null): { query: string; freshness: string; count: number; summary: boolean } | null {
+  const query = typeof body?.query === "string" ? body.query.replace(/\s+/g, " ").trim().slice(0, MAX_QUERY) : "";
+  if (!query) return null;
+  const freshness = FRESHNESS.includes(String(body?.freshness)) ? String(body!.freshness) : "noLimit";
+  const n = Math.floor(Number(body?.count ?? 6));
+  return { query, freshness, count: Number.isFinite(n) ? Math.min(MAX_RESULTS, Math.max(1, n)) : 6, summary: true };
+}
+
+export type WebResult = { title: string; url: string; snippet: string; site: string; date: string | null };
+
+/** Bocha's answer as numbered-ready results: only http(s) pages, each snippet a few hundred characters. */
+export function bochaResults(answer: unknown): WebResult[] {
+  const pages = (answer as { data?: { webPages?: { value?: unknown[] } } })?.data?.webPages?.value;
+  if (!Array.isArray(pages)) return [];
+  return pages.flatMap((p) => {
+    const o = p as Record<string, unknown>;
+    const url = typeof o.url === "string" ? o.url : "";
+    if (!/^https?:\/\//i.test(url)) return [];
+    const text = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+    const snippet = text(o.summary) || text(o.snippet);
+    const date = text(o.datePublished) || text(o.dateLastCrawled);
+    return [{ title: text(o.name).slice(0, 120), url, snippet: snippet.slice(0, 300), site: text(o.siteName).slice(0, 40), date: date ? date.slice(0, 10) : null }];
+  });
+}
+
+/**
+ * A page that may be read: http(s) on the usual ports, no name or password in it, and not
+ * this machine, a private network, or a cloud's own addresses. Checked again on every redirect.
+ */
+export function publicUrl(raw: unknown): URL | null {
+  if (typeof raw !== "string" || raw.length > 2000) return null;
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.username || url.password || (url.port && url.port !== "80" && url.port !== "443")) return null;
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || host.startsWith("[")) return null;
+  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa)$/.test(host)) return null;
+  const ip = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])];
+    if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19))) return null;
+  } else if (/^[\d.]+$/.test(host) || /^0x/i.test(host)) {
+    return null; // A number written some other way, such as 2130706433.
+  }
+  return url;
+}
+
+/** The charset a page says it is in, from its header or its first bytes; utf-8 when it does not say. */
+export function charsetOf(contentType: string | null, head: string): string {
+  const said = contentType?.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1];
+  return (said ?? "utf-8").toLowerCase();
+}
+
+export const MAX_PAGE_TEXT = 6000;
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", hellip: "…", mdash: "—", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’" };
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/**
+ * A page's title and readable words: scripts, styles, menus, headers and footers left out,
+ * the article or main part when it has one, a line per block, at most [MAX_PAGE_TEXT] characters.
+ */
+export function pageText(html: string, max = MAX_PAGE_TEXT): { title: string; text: string; cut: boolean } {
+  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  let body = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|template|iframe|head|nav|header|footer|aside|form|button|select)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const main = body.match(/<article\b[\s\S]*<\/article>/i)?.[0] ?? body.match(/<main\b[\s\S]*<\/main>/i)?.[0];
+  if (main && main.replace(/<[^>]+>/g, "").trim().length > 200) body = main;
+  const text = decodeEntities(
+    body
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?(p|div|section|article|main|li|ul|ol|h[1-6]|tr|table|blockquote|pre|dd|dt|figcaption)\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .split("\n")
+    .map((l) => l.replace(/[ \t\f\v 　]+/g, " ").trim())
+    .filter((l) => l.length > 0)
+    .join("\n");
+  return { title, text: text.slice(0, max), cut: text.length > max };
+}
+

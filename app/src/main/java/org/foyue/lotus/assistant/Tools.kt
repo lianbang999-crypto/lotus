@@ -36,7 +36,8 @@ data class Preview(
     /** For a change to a repeating record: the day it takes effect from; earlier days stay. Null for every day. */
     val from: String? = null,
 ) {
-    enum class Action { Create, Update, Delete, MarkDone, MarkUndone }
+    /** [Send]: words going out of the phone, such as a web search, held for a yes. */
+    enum class Action { Create, Update, Delete, MarkDone, MarkUndone, Send }
 
     /** The card once the user adjusted it in the editor and saved: it shows what was written. */
     fun savedAs(r: Record, tags: List<String>) = copy(
@@ -65,7 +66,12 @@ data class AssistantDraft(val threadId: String, val callId: String, val preview:
 
 /** A tool call as kept with the answer that made it, with its card when it needs the user's yes. */
 @Serializable
-data class StoredCall(val call: ToolCall, val preview: Preview? = null)
+data class StoredCall(
+    val call: ToolCall,
+    val preview: Preview? = null,
+    /** Made on the phone from a plain sentence ([AssistantTools.onPhone]); its answer is finished there too. */
+    val onPhone: Boolean = false,
+)
 
 /** How a tool call ended, as kept in its outcome message and as told to the model. */
 object Outcome {
@@ -117,6 +123,25 @@ interface AssistantTools {
     fun restrained(name: String): Boolean = false
 
     fun asksFor(name: String, userText: String): Boolean = false
+
+    /**
+     * A call that sends words out of the phone, such as a web search. It runs at once,
+     * unless this question has already read the user's own records ([readsPrivate]): then
+     * it is [propose]d as a card, so nothing private leaves inside it unseen.
+     */
+    fun sendsOut(name: String): Boolean = false
+
+    /** A reading call over the user's own records. */
+    fun readsPrivate(name: String): Boolean = false
+
+    /**
+     * A changing call for a sentence plain enough to need no model (one thing on a named
+     * day), or null. Its card is the one the model would have proposed.
+     */
+    fun onPhone(text: String): ToolCall? = null
+
+    /** Words of greeting or thanks, answered by the small model with no tools. */
+    fun smallTalk(text: String): Boolean = false
 
     /** Checks a changing call and describes it; throws [ToolArgumentException] when it cannot be done. */
     suspend fun propose(call: ToolCall): Preview
