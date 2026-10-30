@@ -113,7 +113,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   motion that holds still under "remove animations".
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
   Every tab wears `TabTopBar` (≡ for the side panel, 蓮寶 on its pill, one action) over a `PageTitle`, except the
-  journal, whose one Lifebear bar (≡, year over month, ＋, the calendar menu) leaves the month its height; the side
+  journal, whose one bar (≡, year (and 佛曆) over month, today, search, ＋) leaves the month its height; the side
   panel lives in `LotusRoot`, which slides the page aside for it, and `LocalShell` lets any bar open it or 蓮寶's panel.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
   ink); colour belongs to the user's categories (`CategoryColor`: Lifebear's 48, six to a row; words on a bar

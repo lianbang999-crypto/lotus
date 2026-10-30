@@ -363,8 +363,8 @@ private fun Screen(
         is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
         is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
-        Route.Notes -> NotesScreen(onOpen = nav::push, onBack = { nav.back() })
-        Route.Library -> LibraryScreen(onOpen = nav::push, onBack = { nav.back() })
+        Route.Notes -> NotesScreen(onOpen = open, onBack = { nav.back() })
+        Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })
         Route.Categories -> CategoriesScreen(onBack = { nav.back() })
         Route.JournalSearch -> JournalSearchScreen(onOpen = open, onBack = { nav.back() })
     }

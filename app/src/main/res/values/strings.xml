@@ -144,6 +144,7 @@
     <string name="reader_sleep_left">%1$d 分後停</string>
     <string name="reader_unmark">取消劃線</string>
     <string name="reader_select_paragraph">選取這一段</string>
+    <string name="journal_mark_line">劃線：%1$s</string>
     <string name="reader_note_title">閱讀筆記</string>
     <string name="reader_note_hint">寫下這一段給你的體會…</string>
     <string name="reader_note_saved">筆記已保存</string>
@@ -187,6 +188,10 @@
     <string name="journal_day_title">%1$d月%2$d日 %3$s</string>
     <string name="journal_date">%1$d月%2$d日</string>
     <string name="journal_month_only">%1$d月</string>
+    <string name="journal_year">%1$d年</string>
+    <string name="journal_year_with_buddhist">%1$d · 佛曆%2$d</string>
+    <string name="journal_previous_year">上一年</string>
+    <string name="journal_next_year">下一年</string>
     <string name="journal_day_only">%1$d日</string>
     <string name="journal_recited_total">%1$s 聲</string>
     <string name="journal_today">今天</string>
@@ -352,11 +357,11 @@
     <string name="item_time">時間</string>
     <string name="item_no_time">不定時</string>
     <string name="item_clear_time">不定時</string>
+    <string name="item_clear_time_label">清除時間</string>
     <string name="item_repeat">重複</string>
     <string name="item_remind">提醒</string>
     <string name="item_remind_none">不提醒</string>
     <string name="item_notifications_off">通知已關閉，提醒無法顯示。請在系統設定中允許蓮寶發送通知。</string>
-    <string name="item_clear_time_label">清除時間</string>
     <string name="item_inexact">系統可能把提醒延後，最長約一小時。允許「鬧鐘與提醒」後會準時送達。</string>
     <string name="item_allow_exact">去允許</string>
     <string name="item_note">備註</string>
@@ -382,13 +387,13 @@
     <string name="fast_ten">十齋日</string>
     <string name="journal_lunar">顯示農曆與佛菩薩聖誕</string>
     <string name="journal_lunar_hint">日期旁是農曆；聖誕與齋日用蓮花色</string>
+    <string name="journal_lunar_every_day">每天都標農曆</string>
+    <string name="journal_lunar_every_day_hint">關著時只標初一、十五、齋日與聖誕</string>
     <string name="remind_on_time">準時</string>
     <string name="remind_minutes">提前 %1$d 分鐘</string>
     <string name="remind_hours">提前 %1$d 小時</string>
     <string name="remind_days">提前 %1$d 天</string>
 
-    <string name="journal_lunar_every_day">每天都標農曆</string>
-    <string name="journal_lunar_every_day_hint">關著時只標初一、十五、齋日與聖誕</string>
     <!-- Journal: diary and shared record fields -->
     <string name="diary_title">日記 · %1$s</string>
     <string name="note_title">筆記 · %1$s</string>
