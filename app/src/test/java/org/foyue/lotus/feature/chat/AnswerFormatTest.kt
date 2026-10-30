@@ -72,4 +72,17 @@ class AnswerFormatTest {
         // Nothing cited, nothing listed; a passage already in 「」 is not wrapped twice.
         assertEquals("「至诚」", AnswerFormat.plain("> 「至诚」", sources))
     }
+
+    @Test
+    fun aQuoteIsScriptureOnlyWhenItLiesInAVerifiedExcerpt() {
+        val found = Citation(1, "復某居士書", "印光大師文鈔", "念佛之人，當孝養父母，奉事師長，慈心不殺。", "a1", 3, exact = true)
+        val loose = Citation(2, "復某居士書二", "印光大師文鈔", "敦倫盡分，閑邪存誠。", "a2", null, exact = false)
+        // Punctuation, marks and spacing aside, the words are in the checked excerpt.
+        assertEquals(found, AnswerFormat.sourceOf("「念佛之人當孝養父母，奉事師長」[1]", listOf(found, loose)))
+        // In an excerpt that was not found in our text: not shown as scripture.
+        assertEquals(null, AnswerFormat.sourceOf("敦倫盡分，閑邪存誠", listOf(found, loose)))
+        // Words that are not in any excerpt, and scraps too short to check.
+        assertEquals(null, AnswerFormat.sourceOf("念佛之人應當孝順父母", listOf(found)))
+        assertEquals(null, AnswerFormat.sourceOf("念佛", listOf(found)))
+    }
 }

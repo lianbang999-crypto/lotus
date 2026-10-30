@@ -80,7 +80,8 @@ fun categoryColor(record: Record, categories: Map<String, Category>): Color =
  * chats and the diary. Shared by the month's day drawer and the day page.
  * As in Lifebear, a day shows what it holds: empty kinds are left out, except the
  * schedule (a quiet line saying there is none) and the diary, which invites a first
- * entry. Only today asks for its reflection; another day shows one if it was written.
+ * entry. A 功過格 shows only on a day one was written; no day asks for one (the ten
+ * wholesome deeds are 蓮寶's own rules, not a test the user is set).
  */
 fun LazyListScope.dayEntries(
     day: LocalDate,
@@ -164,15 +165,13 @@ fun LazyListScope.dayEntries(
         }
     }
 
-    if (d.reflected || isToday) {
+    if (d.reflected) {
         item(key = "reflection") {
             val words = d.reflection?.body?.takeIf { it.isNotBlank() }
             DayRow(
                 label = stringResource(R.string.journal_section_reflection),
                 icon = LotusIcons.Reflection,
-                title = words ?: stringResource(if (d.reflected) R.string.journal_reflected else R.string.journal_reflection_start),
-                subtitle = if (d.reflected) null else stringResource(R.string.journal_reflection_hint),
-                strong = d.reflected,
+                title = words ?: stringResource(R.string.journal_reflected),
             ) { onOpen(Route.Reflection(date)) }
         }
     }

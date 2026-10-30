@@ -214,8 +214,6 @@ fun ChatScreen(
             } else {
                 ChatTopBar(
                     agent = currentAgent,
-                    canSwitch = thread == null,
-                    onSwitch = vm::chooseAgent,
                     onBack = onBack,
                     onHistory = onHistory,
                     pending = pendingCalls,
@@ -345,8 +343,6 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     agent: Agent,
-    canSwitch: Boolean,
-    onSwitch: (Agent) -> Unit,
     onBack: () -> Unit,
     onHistory: () -> Unit,
     pending: Int,
@@ -354,7 +350,6 @@ private fun ChatTopBar(
     mood: LotusMood,
     onAvatar: (() -> Unit)?,
 ) {
-    var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
         FloatingCircle(onClick = onBack, Modifier.align(Alignment.TopStart)) {
             Icon(LotusIcons.ArrowLeft, stringResource(R.string.back), modifier = Modifier.size(22.dp))
@@ -362,17 +357,27 @@ private fun ChatTopBar(
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
             Box {
-                LotusAvatar(
-                    mood = mood,
-                    disc = true,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .shadow(3.dp, CircleShape)
-                        .clip(CircleShape)
-                        .then(
-                            if (onAvatar != null) Modifier.clickable(onClick = onAvatar).semantics { contentDescription = panelLabel } else Modifier,
-                        ),
-                )
+                // Only 蓮寶 has a face; a book agent shows its book.
+                if (agent == Agent.Lotus) {
+                    LotusAvatar(
+                        mood = mood,
+                        disc = true,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .shadow(3.dp, CircleShape)
+                            .clip(CircleShape)
+                            .then(
+                                if (onAvatar != null) Modifier.clickable(onClick = onAvatar).semantics { contentDescription = panelLabel } else Modifier,
+                            ),
+                    )
+                } else {
+                    Box(
+                        Modifier.size(48.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(LotusIcons.Book, null, modifier = Modifier.size(24.dp))
+                    }
+                }
                 if (pending > 0) {
                     Text(
                         pending.toString(),
@@ -390,35 +395,16 @@ private fun ChatTopBar(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Box {
-                Row(
-                    Modifier
-                        .shadow(2.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(enabled = canSwitch) { menu = true }
-                        .heightIn(min = 28.dp)
-                        .padding(horizontal = 12.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(agent.label(), style = MaterialTheme.typography.labelLarge)
-                    if (canSwitch) Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    val agents by LocalAppContainer.current.agents.all.collectAsStateWithLifecycle()
-                    agents.map { it.agent }.forEach { a ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(a.label())
-                                    Text(a.hint(), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-                                }
-                            },
-                            onClick = { onSwitch(a); menu = false },
-                        )
-                    }
-                }
-            }
+            Text(
+                agent.label(),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .shadow(2.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .heightIn(min = 28.dp)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            )
             // One quiet line under the name: what the agent is doing now, as in Muse.
             val status = when {
                 pending > 0 -> stringResource(R.string.panel_status_pending, pending)
@@ -567,7 +553,7 @@ private fun AnswerMessage(
                 shared = { AnswerFormat.plain(m.text, m.citations) + "\n\n" + from },
                 onReply = onReply,
             ) {
-                AnswerText(m.text, style, Lotus.colors.accent, onCite)
+                AnswerText(m.text, style, Lotus.colors.accent, onCite, citations = m.citations)
             }
         }
         m.calls.forEach { call ->

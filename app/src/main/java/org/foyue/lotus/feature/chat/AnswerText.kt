@@ -23,6 +23,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import org.foyue.lotus.ask.Citation
+import org.foyue.lotus.ui.theme.ReadingFont
+import org.foyue.lotus.ui.theme.Lotus
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.clickable
 import org.foyue.lotus.ui.components.drawLeftRule
 
 /** The small markdown subset the answering services produce. */
@@ -79,6 +85,19 @@ object AnswerFormat {
 
     private fun numbers(marks: String) = marks.split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }
 
+    /**
+     * The citation a quoted passage comes from, or null. A quote is shown as scripture only
+     * when its words (marks, punctuation and spacing aside) lie inside the excerpt of a
+     * citation that was itself found verbatim in our text; anything else reads as plain words.
+     */
+    fun sourceOf(quote: String, citations: List<Citation>): Citation? {
+        val words = letters(flat(quote).replace(Regex("\\[\\d+]"), ""))
+        if (words.length < 6) return null
+        return citations.firstOrNull { it.exact && letters(it.excerpt).contains(words) }
+    }
+
+    private fun letters(s: String) = buildString(s.length) { for (ch in s) if (Character.isLetterOrDigit(ch)) append(ch) }
+
     private fun flat(s: String): String = inline.replace(s) { m ->
         m.groups[1]?.value ?: numbers(m.groupValues[2]).joinToString("") { "[$it]" }
     }.replace("**", "")
@@ -91,6 +110,7 @@ fun AnswerText(
     citeColor: Color,
     onCite: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    citations: List<Citation> = emptyList(),
 ) {
     val blocks = remember(text) { AnswerFormat.blocks(text) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.6f)) {
@@ -106,11 +126,25 @@ fun AnswerText(
                     Text(inline(b.text, citeColor, onCite), style = style)
                 }
                 is Block.Para -> Text(inline(b.text, citeColor, onCite), style = style)
-                is Block.Quote -> Text(
-                    inline(b.text, citeColor, onCite),
-                    style = style.copy(color = style.color.copy(alpha = 0.8f)),
-                    modifier = Modifier.drawLeftRule(citeColor.copy(alpha = 0.6f), 3.dp).padding(start = 12.dp),
-                )
+                is Block.Quote -> {
+                    val source = AnswerFormat.sourceOf(b.text, citations)
+                    if (source == null) {
+                        Text(inline(b.text, citeColor, onCite), style = style)
+                    } else {
+                        // Checked against our text: set as scripture, in the reading face, with where it is from.
+                        Column(Modifier.drawLeftRule(Lotus.colors.inkFaint.copy(alpha = 0.4f), 2.dp).padding(start = 14.dp)) {
+                            Text(inline(b.text, citeColor, onCite), style = style.copy(fontFamily = ReadingFont))
+                            Text(
+                                "《${source.bookTitle}》${source.title}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Lotus.colors.inkFaint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp).clickable(role = Role.Button) { onCite(source.n) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }

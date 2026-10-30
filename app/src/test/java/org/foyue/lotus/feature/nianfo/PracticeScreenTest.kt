@@ -21,9 +21,6 @@ class PracticeScreenTest {
         done,
     )
 
-    private fun reflection(body: String = "", data: String? = null) =
-        Record(id = "r", type = RecordType.Reflection.id, date = day.toString(), body = body, data = data, createdAt = 0, updatedAt = 0)
-
     @Test
     fun whatIsStillToDoComesFirstThenByTimeWithUntimedLast() {
         val ordered = orderPractices(
@@ -36,20 +33,5 @@ class PracticeScreenTest {
             ),
         )
         assertEquals(listOf("念佛", "晚課", "拜佛", "早課", "讀經"), ordered.map { it.item.title })
-    }
-
-    @Test
-    fun noReflectionYet() {
-        assertEquals(ReflectionDay(), reflectionDay(null))
-        // A reflection opened and left empty has not been written.
-        assertEquals(ReflectionDay(), reflectionDay(reflection()))
-    }
-
-    @Test
-    fun aReflectionTellsHowManyOfTheTenWereLookedAt() {
-        val marks = """{"marks":{"NoKilling":"Kept","NoLying":"Slipped","NoAnger":"Kept"}}"""
-        assertEquals(ReflectionDay(written = true, marked = 3), reflectionDay(reflection(data = marks)))
-        // Only the note, no marks: written all the same.
-        assertEquals(ReflectionDay(written = true, marked = 0), reflectionDay(reflection(body = "今天說話急了，明天慢一點。")))
     }
 }

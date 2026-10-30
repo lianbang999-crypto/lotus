@@ -14,6 +14,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import org.foyue.lotus.feature.journal.label
+import org.foyue.lotus.core.FastDays
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -190,6 +192,23 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setScript(mode: ScriptMode) {
         viewModelScope.launch { c.settings.setScript(mode) }
+    }
+
+    // How the journal's month looks; set once, so here rather than in the journal's menu.
+    val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.None)
+
+    fun setShowDaily(on: Boolean) {
+        viewModelScope.launch { c.settings.setMonthShowsDaily(on) }
+    }
+
+    fun setLunar(on: Boolean) {
+        viewModelScope.launch { c.settings.setCalendarLunar(on) }
+    }
+
+    fun setFastDays(kind: FastDays) {
+        viewModelScope.launch { c.settings.setFastDays(kind) }
     }
 
     val notificationsAllowed: Boolean get() = c.reminders.notificationsAllowed
@@ -418,6 +437,33 @@ private fun DisplayPage(vm: SettingsViewModel) {
         ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { vm.setScript(m) } }
     }
     Text(stringResource(R.string.settings_script_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+
+    val showDaily by vm.showDaily.collectAsStateWithLifecycle()
+    val lunar by vm.lunar.collectAsStateWithLifecycle()
+    val fastDays by vm.fastDays.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.tab_journal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
+    SwitchRow(stringResource(R.string.journal_show_daily), null, showDaily) { vm.setShowDaily(it) }
+    SwitchRow(stringResource(R.string.journal_lunar), stringResource(R.string.journal_lunar_hint), lunar) { vm.setLunar(it) }
+    if (lunar) {
+        Text(stringResource(R.string.fast_days), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FastDays.entries.forEach { k -> Choice(stringResource(k.label()), fastDays == k) { vm.setFastDays(k) } }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        }
+        Switch(checked = on, onCheckedChange = null)
+    }
 }
 
 @Composable

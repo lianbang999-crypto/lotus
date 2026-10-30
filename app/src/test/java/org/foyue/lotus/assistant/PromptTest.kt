@@ -15,4 +15,11 @@ class PromptTest {
         // It is told to look lunar days up, not to work them out.
         assertTrue(p.contains("lunar_calendar") && p.contains("lunar_monthly"))
     }
+
+    @Test
+    fun theTenWholesomeDeedsAreItsOwnRulesNotTheUsersTest() {
+        val p = Prompt.system(ZonedDateTime.of(2026, 10, 29, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
+        assertTrue(p.contains("你的守則是十善"))
+        assertTrue(p.contains("不勸用戶反省、不提功過格"))
+    }
 }

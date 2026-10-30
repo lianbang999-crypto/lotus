@@ -1,5 +1,9 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ask.Agent
+
+import org.foyue.lotus.LocalAppContainer
+
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,8 +81,10 @@ private fun ReadingLine(call: CallUi) {
         RecordTools.AGENDA -> LotusIcons.CalendarMonth to stringResource(R.string.tool_agenda, span(args["from"], args["to"]))
         RecordTools.LUNAR -> LotusIcons.CalendarMonth to stringResource(R.string.tool_lunar, span(args["from"], args["to"]))
         RecordTools.STATS -> LotusIcons.CircleCheck to stringResource(R.string.tool_stats, span(args["from"], args["to"]))
+        // The book it opened, by its own name, and the question.
         RecordTools.ASK -> LotusIcons.Book to stringResource(
-            if (args["source"] == "daan") R.string.tool_ask_daan else R.string.tool_ask_wenchao,
+            R.string.tool_ask,
+            LocalAppContainer.current.agents.of(Agent(args["source"].orEmpty())).source,
             args["question"].orEmpty(),
         )
         else -> LotusIcons.Search to call.name

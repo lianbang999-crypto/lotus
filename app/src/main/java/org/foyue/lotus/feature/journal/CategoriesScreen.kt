@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.journal
 
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import org.foyue.lotus.ui.theme.outline
 import androidx.compose.foundation.background
@@ -232,13 +233,18 @@ private fun ColorGrid(selected: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Categories as chips with their colour, plus 未分類; for the editors. */
+/** Categories as chips with their colour, plus 未分類; for the editors. [oneLine] keeps them to one line that scrolls sideways. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CategoryPicker(categories: List<Category>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun CategoryPicker(categories: List<Category>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, oneLine: Boolean = false) {
+    val chips: @Composable () -> Unit = {
         categories.forEach { c -> CategoryChip(c.name, CategoryColor.of(c.color).color, c.id == selected) { onSelect(c.id) } }
         CategoryChip(stringResource(R.string.category_none), CategoryColor.Uncategorized.color, selected == null || categories.none { it.id == selected }) { onSelect(null) }
+    }
+    if (oneLine) {
+        Row(modifier.horizontalScroll(rememberScrollState()).padding(end = 16.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+    } else {
+        FlowRow(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
     }
 }
 

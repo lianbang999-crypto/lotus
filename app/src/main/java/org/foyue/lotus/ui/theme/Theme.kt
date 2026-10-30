@@ -31,6 +31,8 @@ data class LotusColors(
     val ink: Color,
     val inkSoft: Color,
     val inkFaint: Color,
+    /** An icon at rest, as a tab not chosen: lighter than [inkFaint], which carries words, and still 3:1 on [paper]. */
+    val iconFaint: Color,
     val hairline: Color,
     /** Interactive emphasis: buttons, today, selection, links. */
     val accent: Color,
@@ -57,6 +59,8 @@ private val LightLotus = LotusColors(
     inkSoft = Color(0xFF555555),
     // #767676 is the lightest grey that still reads at 4.5:1 on white.
     inkFaint = Color(0xFF767676),
+    // Muse's resting tab grey; 3.2:1 on white.
+    iconFaint = Color(0xFF909090),
     hairline = Color(0xFFE6E6E6),
     accent = Color(0xFF1F1F1F),
     accentSoft = Color(0xFFF0F0EE),
@@ -77,6 +81,7 @@ private val DarkLotus = LotusColors(
     ink = Color(0xFFEDEDED),
     inkSoft = Color(0xFFBDBDBD),
     inkFaint = Color(0xFF9A9A9A),
+    iconFaint = Color(0xFF7C7C7C),
     hairline = Color(0xFF2C2C2C),
     accent = Color(0xFFEDEDED),
     accentSoft = Color(0xFF2A2A2A),

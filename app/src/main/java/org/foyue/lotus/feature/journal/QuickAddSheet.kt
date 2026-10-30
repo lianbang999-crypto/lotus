@@ -196,10 +196,11 @@ fun QuickAddSheet(
             SheetRow(LotusIcons.Calendar, dayTitle(date)) { pickDate = true }
             if (!diary) {
                 SheetRow(LotusIcons.Clock, time?.let(::clock) ?: stringResource(R.string.item_no_time), faint = time == null) { pickTime = true }
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.Top) {
-                    Icon(LotusIcons.Notebook, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 10.dp).size(20.dp))
+                // One line of categories that scrolls sideways, to the screen's edge.
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(LotusIcons.Tag, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(16.dp))
-                    CategoryPicker(categories, category, onSelect = { category = it })
+                    CategoryPicker(categories, category, onSelect = { category = it }, oneLine = true)
                 }
                 Text(
                     stringResource(R.string.quick_more),

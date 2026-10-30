@@ -65,8 +65,6 @@
     <string name="practice_add">新增定課</string>
     <string name="practice_nianfo">今天念了 %1$s 聲</string>
     <string name="practice_nianfo_goal">今天念了 %1$s 聲，目標 %2$s 聲</string>
-    <string name="practice_reflection_marked">今天已反省，看了十善中的 %1$d 條</string>
-    <string name="practice_reflection_written">今天已反省</string>
     <string name="practice_every_day">每天</string>
     <string name="practice_every_day_at">每天 %1$s</string>
     <string name="practice_empty">還沒有定課。訂一項每天要做的功課，例如早晚課、拜佛、讀一段經；做了就在圈上點一下。</string>
@@ -187,7 +185,6 @@
     <string name="journal_add">新增</string>
     <string name="journal_legend_recited">數字是念佛聲數</string>
     <string name="journal_legend_read">閱讀</string>
-    <string name="journal_legend_reflected">已反省</string>
     <string name="journal_legend_diary">日記</string>
     <string name="journal_view_options">顯示選項</string>
     <string name="journal_show_daily">月曆顯示每天重複的項目</string>
@@ -212,9 +209,7 @@
     <string name="journal_no_diary">這天還沒有寫日記</string>
     <string name="journal_section_reflection">功過格</string>
     <string name="journal_reflection_open">查看</string>
-    <string name="journal_reflection_start">開始反省</string>
     <string name="journal_reflected">已反省</string>
-    <string name="journal_reflection_hint">依十善業，觀照這一天的身、口、意</string>
     <string name="journal_section_reading">閱讀</string>
     <string name="journal_no_reading">這天沒有閱讀記錄</string>
     <string name="journal_note_line">筆記：%1$s</string>
@@ -223,7 +218,7 @@
     <string name="journal_jump_to_date">跳到日期</string>
     <string name="journal_categories">分類</string>
     <string name="journal_search_hint">搜尋手帳</string>
-    <string name="journal_search_intro">找待辦、日程、日記、筆記和反省；標題、內容和標籤都會找，繁體簡體都可以。</string>
+    <string name="journal_search_intro">找待辦、日程、日記和筆記；標題、內容和標籤都會找，繁體簡體都可以。</string>
     <string name="journal_search_none">沒有找到「%1$s」</string>
     <string name="journal_close_day">收起這一天</string>
     <string name="journal_expand_day">展開這一天</string>
@@ -322,7 +317,6 @@
     <string name="panel_nothing_pending">沒有等你確認的事</string>
     <string name="panel_nothing_upcoming">接下來七天沒有定時的安排</string>
     <string name="panel_nothing_recent">這段對話還沒有替你記過事</string>
-    <string name="panel_rules_title">蓮寶的守則</string>
     <string name="about_me">關於我</string>
     <string name="about_me_summary">你讓蓮寶記住的事，可以改、可以刪</string>
     <string name="about_me_intro">蓮寶回答時會參考這裡的每一條，例如作息、家人、功課。它們只存在這台手機上，但每次和蓮寶對話時會一併送到你設定的模型服務。日記和功過格不會出現在這裡。</string>
@@ -333,19 +327,6 @@
     <string name="about_me_hint">例如：早上六點做早課</string>
     <string name="about_me_from_lotus">蓮寶記下，你確認過</string>
     <string name="tool_type_memory">「關於我」</string>
-    <string name="panel_rules">以十善為守則：說話、做事、存心都依它。點開看看。</string>
-    <string name="panel_rules_hide">收起守則</string>
-    <string name="panel_rules_intro">蓮寶以十善為守則。下面是每一條在蓮寶身上的樣子；改動你的手帳之前，也一定先給你確認。</string>
-    <string name="rule_no_killing">護念生命。聽到輕生、自傷或受暴力的念頭，先關懷傾聽，並建議你聯絡身邊信任的人和求助電話。</string>
-    <string name="rule_no_stealing">不取未經允許的東西：只讀你允許讀取的記錄，你的資料不拿去別處。</string>
-    <string name="rule_no_sexual">守持正行，不說輕慢、色情的話。</string>
-    <string name="rule_no_lying">只說查得到的：引用經典附上出處，並與原文逐字核對；查不到就直說。沒有記好的事，不說已經記好。</string>
-    <string name="rule_no_divisive">不搬弄是非，不在你和家人、同修之間挑撥。</string>
-    <string name="rule_no_harsh">言語柔和，不責備你，也不用罪責勸人。</string>
-    <string name="rule_no_idle">簡短具體，不說浮誇的空話，不奉承。</string>
-    <string name="rule_no_greed">不誘你多用、不推銷；你說不要，就不追問。</string>
-    <string name="rule_no_anger">你急躁、生氣的時候，也平和地回應。</string>
-    <string name="rule_no_wrong_view">深信因果，但不算命、不斷吉凶、不說某事是什麼業報；不以法師的身分說話。</string>
     <string name="lotus_mood_idle">在這裡</string>
     <string name="lotus_mood_working">正在想</string>
     <string name="lotus_mood_waiting">等你確認</string>
@@ -494,8 +475,7 @@
     <string name="tool_agenda">查看安排：%1$s</string>
     <string name="tool_lunar">查看農曆與聖誕：%1$s</string>
     <string name="tool_stats">查看念佛記錄：%1$s</string>
-    <string name="tool_ask_wenchao">請教文鈔：%1$s</string>
-    <string name="tool_ask_daan">請教文庫：%1$s</string>
+    <string name="tool_ask">翻開%1$s：%2$s</string>
     <string name="tool_create">新增%1$s</string>
     <string name="tool_update">修改%1$s</string>
     <string name="tool_delete">刪除%1$s</string>
@@ -523,6 +503,7 @@
     <string name="agent_wenchao">文鈔共讀</string>
     <string name="agent_wenchao_hint">依《印光大師文鈔》作答，句句附出處</string>
     <string name="agent_daan">文庫共讀</string>
+    <string name="book_ask">問這部書</string>
     <string name="agent_daan_hint">依大安法師講記與問答作答，句句附出處</string>
     <string name="chat_input_hint">請教一個修行或生活上的問題…</string>
     <string name="chat_send">送出</string>
@@ -641,5 +622,5 @@
     <string name="backup_confirm_title">恢復 %s 的資料？</string>
     <string name="backup_confirm_text">現在手機上的資料會先存成一份快照，之後仍可恢復回來。恢復後蓮寶會重新開啟。</string>
     <string name="settings_about">關於</string>
-    <string name="settings_about_text">蓮寶 · 以十善為準則的淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
+    <string name="settings_about_text">蓮寶 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

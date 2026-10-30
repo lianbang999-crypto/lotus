@@ -202,10 +202,6 @@ class ChatViewModel(
         }
     }
 
-    fun chooseAgent(a: Agent) {
-        if (_thread.value == null) _agent.value = a
-    }
-
     fun clearQuote() {
         _quote.value = null
     }

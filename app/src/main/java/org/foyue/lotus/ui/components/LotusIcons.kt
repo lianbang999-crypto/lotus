@@ -62,23 +62,20 @@ object LotusIcons {
         icon("Mala", listOf(circle(12f, 16.8f, 1.6f), "M12 18.4v2.6"), fills = beads)
     }
 
-    // 經冊: an open book of scripture, a line of text running down each page as Chinese is written.
+    // 經冊: an open book of scripture, two pages and the spine; nothing more, as Muse's marks are plain.
     private const val SUTRA_PAGES = "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0v13a9 9 0 0 0-9 0a9 9 0 0 0-9 0z"
-    val Book: ImageVector by lazy { icon("Book", listOf(SUTRA_PAGES, "M12 6v13", "M7.5 10v4", "M16.5 10v4")) }
+    val Book: ImageVector by lazy { icon("Book", listOf(SUTRA_PAGES, "M12 6v13")) }
     val BookSelected: ImageVector by lazy {
-        icon(
-            "BookSelected",
-            listOf(SUTRA_PAGES),
-            fills = listOf(SUTRA_PAGES + "M11.3 6h1.4v13h-1.4z" + "M6.8 9.3h1.4v5.4h-1.4z" + "M15.8 9.3h1.4v5.4h-1.4z"),
-            holes = true,
-        )
+        icon("BookSelected", listOf(SUTRA_PAGES), fills = listOf(SUTRA_PAGES + "M11.3 6h1.4v13h-1.4z"), holes = true)
     }
 
-    // 手帳 selected: Tabler's notebook made solid, the spine and its two lines cut out.
+    // 手帳: Tabler's notebook with its spine kept inside the cover (no tail below, plain as Muse's
+    // marks); solid, the spine and its two lines are cut out.
     private const val NOTEBOOK_COVER = "M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-11a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z"
-    val NotebookSelected: ImageVector by lazy {
+    val Journal: ImageVector by lazy { icon("Journal", listOf(NOTEBOOK_COVER, "M9 4v16", "M13 8h2", "M13 12h2")) }
+    val JournalSelected: ImageVector by lazy {
         icon(
-            "NotebookSelected",
+            "JournalSelected",
             listOf(NOTEBOOK_COVER),
             fills = listOf(NOTEBOOK_COVER + "M8.3 4h1.4v16h-1.4z" + "M13 7.3h2a.7 .7 0 0 1 0 1.4h-2a.7 .7 0 0 1 0-1.4z" + "M13 11.3h2a.7 .7 0 0 1 0 1.4h-2a.7 .7 0 0 1 0-1.4z"),
             holes = true,
@@ -90,9 +87,17 @@ object LotusIcons {
         icon("CalendarPage", listOf("M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2v-12z", "M16 3v4", "M8 3v4", "M4 9h16"))
     }
 
-    /** 功課: Muse's Goals mark made round, like the calendar's sign for a to-do. */
-    val Practice: ImageVector get() = CircleCheck
-    val PracticeSelected: ImageVector get() = CircleCheckFilled
+    // 功課: Muse's Goals mark made round, like the calendar's sign for a to-do, its tick drawn as
+    // large as Muse's. Solid, the tick is cut out of the disc: the outline of the 2px line, its
+    // ends and outer corner round, its inner corner mitred.
+    private const val PRACTICE_TICK = "M7.8 12.3l2.9 2.9l5.6-6"
+    private const val PRACTICE_TICK_CUT =
+        "M6.99 13.11L9.89 16.01A1.15 1.15 0 0 0 11.54 15.98L17.14 9.98A1.15 1.15 0 0 0 15.46 8.42" +
+            "L10.67 13.55L8.61 11.49A1.15 1.15 0 0 0 6.99 13.11Z"
+    val Practice: ImageVector by lazy { icon("Practice", listOf(circle(12f, 12f, 9f), PRACTICE_TICK)) }
+    val PracticeSelected: ImageVector by lazy {
+        icon("PracticeSelected", emptyList(), fills = listOf(circle(12f, 12f, 10f) + PRACTICE_TICK_CUT), holes = true)
+    }
 
     /** 功過格: a ledger on a clipboard. */
     val Reflection: ImageVector get() = ClipboardList

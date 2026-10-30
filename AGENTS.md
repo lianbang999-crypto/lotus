@@ -8,6 +8,9 @@ wenchao, Looka, 小蓮). Only scripture *text* is imported from them, via `tools
 Every feature, line of copy, interaction and price (allowance, credits, membership) is weighed against
 them before it ships: no overstated claims, nothing read that the user did not allow, no nudging to use
 more or pay more, no blame, no fortune-telling or ranking. See the rules below and `docs/PLAN.md`.
+The ten are 蓮寶's own rules, not a test set for the user: nothing asks the user to examine themselves
+by them (no 功過格 invitation, no reflection prompts). And because 蓮寶 is an agent, what the user does
+by hand is kept as few and as plain as it can be: one way to add, short menus, settings set once in 設定.
 
 ## Build and run
 
@@ -53,9 +56,14 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
   (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes).
-  The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛, 功過格)
-  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`.
-- `ask/` the scripture agents. `AgentRegistry` is the one list of who answers (蓮寶, 文鈔, 大安, plus any the
+  The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
+  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. 功過格 is no longer
+  offered anywhere; one already written still shows on its day and opens as before.
+- `ask/` the scripture agents. Only 蓮寶 has a face; a book agent's chat shows a book mark and its name, and is
+  opened from a book's page (問這部書), a passage (問這一段) or 今日一則, never switched to inside a chat. A quote in
+  an answer is set as scripture (reading face, source line) only when `AnswerFormat.sourceOf` finds it in an
+  exact citation; otherwise it reads as plain words.
+  The registry: `AgentRegistry` is the one list of who answers (蓮寶, 文鈔, 大安, plus any the
   book index lists from `tools/corpus/agents.json`); the prompt, `ask_scripture`, the reader and the menus follow it.
   A thread stores the agent's id, so an id never changes (蓮寶's stays "baolian").
 - `assistant/` 蓮寶: OpenAI-compatible streaming client with tool calling, the agent loop
@@ -90,7 +98,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   are `onShade`, black or white at 4.5:1, and a pale shade's ring is drawn darker by `outline` to show at 3:1;
   the 12 earlier keys still resolve, each to one of the 48) and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
   event is a bar, a to-do a ring). Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
-  solid): Tabler Icons (MIT) written in by `tools/icons/tabler.py` from `tools/icons/tabler/`, plus our own lotus
+  solid, a resting one `iconFaint`, Muse's lighter grey; the tab row is inset 32dp as Muse's is): Tabler Icons (MIT) written in by `tools/icons/tabler.py` from `tools/icons/tabler/`, plus our own lotus
   (`LOTUS_LINE`, also the launcher mark), mala and 經冊. Add a Tabler icon there and rerun the script; no Material icons.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.
 
@@ -103,8 +111,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - **No secrets in the APK.** Model/API keys live server-side only.
 - **Citations must be verifiable.** An AI answer that quotes the corpus links to the exact
   article/paragraph and the quote is checked against the local text before it is shown as a quote.
-- **蓮寶's rules are the ten wholesome deeds (十善).** `Prompt` lists what each means for the assistant and
-  the panel's 「蓮寶的守則」 shows the same ten (`rule_*` strings); change them together.
+- **蓮寶's rules are the ten wholesome deeds (十善).** `Prompt` lists what each means for the assistant.
+  They are practised, never shown or explained: no rules card, no value statements in the UI. 蓮寶 is a
+  善友 (a friend who keeps the ten) in conduct only.
 - **Agents never impersonate a master.** They answer "according to the 文鈔 …", not as 印光大師.
   No karma diagnoses, fortune-telling, rankings or guilt mechanics (no streak penalties).
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.

@@ -389,6 +389,8 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 .background(MaterialTheme.colorScheme.background)
                 .navigationBarsPadding()
                 .height(56.dp)
+                // As in Muse, the icons gather in from the edges.
+                .padding(horizontal = 32.dp)
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -416,7 +418,7 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 .semantics { contentDescription = label; this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(if (on) look.selected else look.icon, null, tint = if (on) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(26.dp))
+                            Icon(if (on) look.selected else look.icon, null, tint = if (on) Lotus.colors.ink else Lotus.colors.iconFaint, modifier = Modifier.size(26.dp))
                         }
                     }
                 }
@@ -435,7 +437,7 @@ internal fun Tab.look(): TabLook = when (this) {
     Tab.Home -> TabLook(LotusIcons.Lotus, LotusIcons.LotusSelected, R.string.tab_home)
     Tab.Read -> TabLook(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
     Tab.Nianfo -> TabLook(LotusIcons.Practice, LotusIcons.PracticeSelected, R.string.tab_practice)
-    Tab.Journal -> TabLook(LotusIcons.Notebook, LotusIcons.NotebookSelected, R.string.tab_journal)
+    Tab.Journal -> TabLook(LotusIcons.Journal, LotusIcons.JournalSelected, R.string.tab_journal)
 }
 
 /** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */

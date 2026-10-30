@@ -16,6 +16,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -56,7 +58,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -158,7 +159,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
 import org.foyue.lotus.core.FastDays
-import org.foyue.lotus.ui.components.Choice
 
 enum class CalendarMode { Month, Week }
 
@@ -308,17 +308,7 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.None)
 
-    fun setLunar(on: Boolean) {
-        viewModelScope.launch { c.settings.setCalendarLunar(on) }
-    }
-
-    fun setFastDays(kind: FastDays) {
-        viewModelScope.launch { c.settings.setFastDays(kind) }
-    }
-
-    fun setShowDaily(on: Boolean) {
-        viewModelScope.launch { c.settings.setMonthShowsDaily(on) }
-    }
+    // Whether to show daily routines, lunar dates and fast days is set in 設定 → 顯示.
 }
 
 @Composable
@@ -614,19 +604,12 @@ fun JournalScreen(
     if (menu) {
         ViewSheet(
             mode = mode,
-            showDaily = showDaily,
-            lunar = lunar,
-            fastDays = fastDays,
-            onLunar = vm::setLunar,
-            onFastDays = vm::setFastDays,
             onMode = { vm.setMode(it); vm.select(null); menu = false },
             onToday = { vm.goToday(); menu = false },
-            onJump = { menu = false; jump = true },
             onNotes = { menu = false; onOpen(Route.Notes) },
             onCategories = { menu = false; onOpen(Route.Categories) },
             onSearch = { menu = false; onOpen(Route.JournalSearch) },
             onStickers = { menu = false; vm.setMode(CalendarMode.Month); tray = true },
-            onShowDaily = vm::setShowDaily,
             onDismiss = { menu = false },
         )
     }
@@ -678,12 +661,17 @@ private fun JournalBar(
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkFaint,
             )
-            Text(
-                if (mode == CalendarMode.Month) stringResource(R.string.journal_month_only, anchor.monthValue) else weekRange(days),
-                style = if (mode == CalendarMode.Month) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (mode == CalendarMode.Month) stringResource(R.string.journal_month_only, anchor.monthValue) else weekRange(days),
+                    style = if (mode == CalendarMode.Month) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                // The one sign that the title picks a date; the menu no longer has a row for it.
+                Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 2.dp).size(18.dp))
+            }
         }
         if (mode == CalendarMode.Week) {
             IconButton(onClick = { onShift(-1) }) {
@@ -726,19 +714,12 @@ private fun weekRange(days: List<LocalDate>): String {
 @Composable
 private fun ViewSheet(
     mode: CalendarMode,
-    showDaily: Boolean,
-    lunar: Boolean,
-    fastDays: FastDays,
-    onLunar: (Boolean) -> Unit,
-    onFastDays: (FastDays) -> Unit,
     onMode: (CalendarMode) -> Unit,
     onToday: () -> Unit,
-    onJump: () -> Unit,
     onNotes: () -> Unit,
     onCategories: () -> Unit,
     onSearch: () -> Unit,
     onStickers: () -> Unit,
-    onShowDaily: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -760,39 +741,37 @@ private fun ViewSheet(
             Icon(LotusIcons.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
             Text(stringResource(R.string.journal_search_hint), color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 10.dp))
         }
-        SheetOption(stringResource(R.string.journal_mode_month), { CalendarGlyph("31", null) }, mode == CalendarMode.Month) { onMode(CalendarMode.Month) }
-        SheetOption(stringResource(R.string.journal_mode_week), { CalendarGlyph("7", null) }, mode == CalendarMode.Week) { onMode(CalendarMode.Week) }
-        Hairline()
+        // Month or week, side by side, as one choice.
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ModeTile(stringResource(R.string.journal_mode_month), "31", mode == CalendarMode.Month, Modifier.weight(1f)) { onMode(CalendarMode.Month) }
+            ModeTile(stringResource(R.string.journal_mode_week), "7", mode == CalendarMode.Week, Modifier.weight(1f)) { onMode(CalendarMode.Week) }
+        }
         SheetOption(stringResource(R.string.journal_today), { Icon(LotusIcons.CalendarDue, null) }, onClick = onToday)
-        SheetOption(stringResource(R.string.journal_jump_to_date), { Icon(LotusIcons.CalendarSearch, null) }, onClick = onJump)
         SheetOption(stringResource(R.string.stickers), { Icon(LotusIcons.MoodSmile, null) }, onClick = onStickers)
         SheetOption(stringResource(R.string.notes_title), { Icon(LotusIcons.FilePencil, null) }, onClick = onNotes)
         SheetOption(stringResource(R.string.journal_categories), { Icon(LotusIcons.Tag, null) }, onClick = onCategories)
-        Hairline()
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.journal_show_daily)) },
-            trailingContent = { Switch(checked = showDaily, onCheckedChange = null) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable(role = Role.Switch) { onShowDaily(!showDaily) },
-        )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.journal_lunar)) },
-            supportingContent = { Text(stringResource(R.string.journal_lunar_hint)) },
-            trailingContent = { Switch(checked = lunar, onCheckedChange = null) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable(role = Role.Switch) { onLunar(!lunar) },
-        )
-        if (lunar) {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.fast_days), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 4.dp))
-                FastDays.entries.forEach { k -> Choice(stringResource(k.label()), fastDays == k) { onFastDays(k) } }
-            }
-        }
         Spacer(Modifier.navigationBarsPadding().height(12.dp))
+    }
+}
+
+@Composable
+private fun ModeTile(label: String, number: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
+            .border(1.dp, if (selected) Lotus.colors.ink else Lotus.colors.hairline, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CalendarGlyph(number, null, size = 24.dp)
+        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(start = 10.dp))
     }
 }
 

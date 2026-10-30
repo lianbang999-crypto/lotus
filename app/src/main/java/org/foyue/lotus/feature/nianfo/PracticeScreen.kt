@@ -63,12 +63,10 @@ import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
-import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.home.PRACTICE_CATEGORY
 import org.foyue.lotus.feature.home.isPractice
-import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.journal.DeleteScope
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.clock
@@ -83,15 +81,6 @@ import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 import java.text.NumberFormat
-
-/** Today's reflection, as the 功課 page tells it: whether there is one, and how many of the ten were looked at. */
-data class ReflectionDay(val written: Boolean = false, val marked: Int = 0)
-
-fun reflectionDay(r: Record?): ReflectionDay {
-    if (r == null) return ReflectionDay()
-    val marks = Agenda.marksOf(r)
-    return ReflectionDay(written = marks.isNotEmpty() || r.body.isNotBlank(), marked = marks.size)
-}
 
 /** 定課 in the order the page lists them: what is still to do first, each part by time, untimed last. */
 fun orderPractices(all: List<Occurrence>): List<Occurrence> =
@@ -110,12 +99,6 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
         .map { all -> orderPractices(all.filter { isPractice(it.item) }) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val reflection: StateFlow<ReflectionDay> = c.time.dates()
-        .flatMapLatest { c.agenda.reflection(it) }
-        .map(::reflectionDay)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReflectionDay())
-
     /** The 修行 category's colour marks the 定課 section, as it marks them in the calendar. */
     val practiceColor: StateFlow<Color?> = c.agenda.categories()
         .map { list -> list.firstOrNull { it.id == PRACTICE_CATEGORY }?.let { CategoryColor.of(it.color).color } }
@@ -133,9 +116,10 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * The 功課 tab, laid out as Muse's Goals: 追蹤 first (today's 念佛, today's reflection on the ten
- * wholesome deeds), then 定課, each with a ring to mark today done. Every row says where today
- * stands in a line or two. Nothing counts days in a row, scores or compares.
+ * The 功課 tab, laid out as Muse's Goals: 追蹤 first (today's 念佛), then 定課, each with a ring
+ * to mark today done. Every row says where today stands in a line or two. Nothing counts days
+ * in a row, scores or compares, and nothing sets the user to examine themselves: the ten
+ * wholesome deeds are 蓮寶's own rules.
  */
 @Composable
 fun PracticeScreen(onOpen: (Route) -> Unit) {
@@ -144,7 +128,6 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     val lifetime by vm.lifetime.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
     val practices by vm.practices.collectAsStateWithLifecycle()
-    val reflection by vm.reflection.collectAsStateWithLifecycle()
     val practiceColor by vm.practiceColor.collectAsStateWithLifecycle()
     var stopping by remember { mutableStateOf<Occurrence?>(null) }
     val number = remember { NumberFormat.getIntegerInstance() }
@@ -185,21 +168,6 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     leading = { Icon(LotusIcons.Mala, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp)) },
                 )
             }
-            item {
-                GoalRow(
-                    title = stringResource(R.string.journal_section_reflection),
-                    lines = listOf(
-                        when {
-                            reflection.marked > 0 -> stringResource(R.string.practice_reflection_marked, reflection.marked)
-                            reflection.written -> stringResource(R.string.practice_reflection_written)
-                            else -> stringResource(R.string.journal_reflection_hint)
-                        },
-                    ),
-                    onClick = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) },
-                    leading = { Icon(LotusIcons.Reflection, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp)) },
-                )
-            }
-
             item { Hairline(Modifier.padding(vertical = 12.dp)) }
             item {
                 GoalSection(
