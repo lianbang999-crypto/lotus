@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.reader
 
+import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.LotusIcons
 import android.os.CancellationSignal
 import androidx.compose.foundation.background
@@ -176,12 +177,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                 color = Lotus.colors.inkFaint,
                 modifier = Modifier.padding(24.dp),
             )
-            r.hits.isEmpty() && !searching -> Text(
-                stringResource(R.string.search_empty),
-                style = MaterialTheme.typography.bodyLarge,
-                color = Lotus.colors.inkFaint,
-                modifier = Modifier.padding(24.dp),
-            )
+            r.hits.isEmpty() && !searching -> Spot(R.drawable.spot_search, stringResource(R.string.search_empty))
             else -> {
                 val titles = r.hits.filter { it.paragraph == null }
                 val passages = r.hits.filter { it.paragraph != null }

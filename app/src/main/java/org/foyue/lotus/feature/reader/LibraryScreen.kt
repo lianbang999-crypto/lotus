@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.reader
 
+import org.foyue.lotus.ui.components.Spot
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -123,7 +124,7 @@ fun LibraryScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         when {
             offline -> Notice(stringResource(R.string.library_offline))
             list == null -> Loading()
-            list.isEmpty() -> Notice(stringResource(R.string.library_empty))
+            list.isEmpty() -> Spot(R.drawable.spot_books, stringResource(R.string.library_empty))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Text(

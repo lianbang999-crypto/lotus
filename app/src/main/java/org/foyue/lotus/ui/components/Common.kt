@@ -1,5 +1,9 @@
 package org.foyue.lotus.ui.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.width
@@ -134,6 +138,23 @@ fun Loading(modifier: Modifier = Modifier) {
             CircularProgressIndicator(strokeWidth = 2.dp, color = Lotus.colors.accent)
             Text(stringResource(R.string.loading), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
         }
+    }
+}
+
+/**
+ * An empty page or list: one of the spot pictures over a line saying what is not there yet.
+ * The pictures are drawn as the stickers are (one sheet in ChatGPT, cut by tools/art/Slice.java),
+ * so the app's few pictures are of one hand. The words carry the meaning; the picture is silent.
+ */
+@Composable
+fun Spot(@DrawableRes art: Int, text: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(painterResource(art), contentDescription = null, modifier = Modifier.size(96.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
     }
 }
 

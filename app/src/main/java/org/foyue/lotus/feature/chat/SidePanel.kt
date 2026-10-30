@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.components.Spot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -141,11 +142,9 @@ fun SidePanel(
         SectionLabel(stringResource(R.string.chat_side_chats))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (shown.isEmpty()) {
-                Text(
+                Spot(
+                    if (query.isBlank()) R.drawable.spot_chats else R.drawable.spot_search,
                     stringResource(if (query.isBlank()) R.string.panel_side_empty else R.string.panel_side_none_found),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Lotus.colors.inkFaint,
-                    modifier = Modifier.padding(12.dp),
                 )
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {

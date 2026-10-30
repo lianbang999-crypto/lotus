@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -176,7 +177,7 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         val r = results
         when {
             r == null -> Faint(stringResource(R.string.journal_search_intro), Modifier.padding(16.dp))
-            r.records.isEmpty() -> Faint(stringResource(R.string.journal_search_none, query.trim()), Modifier.padding(16.dp))
+            r.records.isEmpty() -> Spot(R.drawable.spot_search, stringResource(R.string.journal_search_none, query.trim()))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(r.records, key = { it.id }) { record ->
                     ResultRow(record, r.terms, categories) { onOpen(routeFor(record)) }

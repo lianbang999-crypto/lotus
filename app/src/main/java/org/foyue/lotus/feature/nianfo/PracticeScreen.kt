@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.nianfo
 
+import org.foyue.lotus.ui.components.Spot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -175,10 +176,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             }
             if (practices.isEmpty()) {
                 item {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                        // The bar's ＋ adds one; the line only says there is none yet.
-                        Text(stringResource(R.string.practice_empty), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-                    }
+                    // The bar's ＋ adds one; the picture and line only say there is none yet.
+                    Spot(R.drawable.spot_practice, stringResource(R.string.practice_empty))
                 }
             }
             items(practices, key = { it.item.id }) { o ->

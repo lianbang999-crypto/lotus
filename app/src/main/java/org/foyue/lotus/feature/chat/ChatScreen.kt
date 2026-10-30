@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.components.Spot
+import androidx.annotation.DrawableRes
 import android.content.ClipData
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -345,6 +347,7 @@ fun ChatScreen(
                     empty = stringResource(R.string.chat_show_passage_empty),
                     rows = passages.map { n -> PickRow(n.id, n.refQuote.orEmpty(), n.refTitle.orEmpty(), reading = true) { vm.showPassage(n) } },
                     onDismiss = { picking = null },
+                    art = R.drawable.spot_marks,
                 )
             }
             Pick.Item -> {
@@ -921,11 +924,12 @@ private class PickRow(val key: String, val title: String, val detail: String, va
 /** A short list to choose one thing from; choosing closes it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickSheet(title: String, empty: String, rows: List<PickRow>, onDismiss: () -> Unit) {
+private fun PickSheet(title: String, empty: String, rows: List<PickRow>, onDismiss: () -> Unit, @DrawableRes art: Int? = null) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         if (rows.isEmpty()) {
-            Text(empty, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
+            if (art != null) Spot(art, empty)
+            else Text(empty, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             items(rows, key = { it.key }) { r ->

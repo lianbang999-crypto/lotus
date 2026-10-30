@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -69,7 +70,7 @@ fun ChatHistoryScreen(onOpen: (threadId: String?, agent: Agent) -> Unit, onBack:
             }
         }
         if (threads.isEmpty()) {
-            Message(stringResource(R.string.chat_empty_history))
+            Spot(R.drawable.spot_chats, stringResource(R.string.chat_empty_history))
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(threads, key = { it.id }) { t ->
