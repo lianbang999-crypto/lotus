@@ -84,6 +84,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.delay
+import org.foyue.lotus.ui.components.Choice
+import androidx.compose.ui.platform.LocalContext
+import java.time.LocalDate
 import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusMood
@@ -104,7 +107,14 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     val failed: StateFlow<Boolean> = c.counter.failed
 
     fun recite() = c.counter.recite(settings.value.phrase)
-    fun add(amount: Int) = c.counter.recite(settings.value.phrase, amount)
+    val undoable: StateFlow<Boolean> = c.counter.undoable
+
+    /** A 補記: [daysAgo] 0 is today, 1 yesterday, 2 the day before. Returns the day it went on. */
+    fun add(amount: Int, daysAgo: Int): LocalDate {
+        val day = c.time.now().toLocalDate().minusDays(daysAgo.toLong())
+        c.counter.recite(settings.value.phrase, amount, day.takeIf { daysAgo > 0 })
+        return day
+    }
     fun undo() = c.counter.undo()
     fun finish() = c.counter.close()
 
@@ -138,7 +148,9 @@ fun NianfoScreen(onBack: () -> Unit) {
     val pulse = remember { Animatable(1f) }
     var showSettings by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<Int?>(null) }
+    val undoable by vm.undoable.collectAsStateWithLifecycle()
+    var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     // The database is the only source of the count; a write is visible within a frame or two.
     val shown = today
@@ -254,7 +266,7 @@ fun NianfoScreen(onBack: () -> Unit) {
         Text(
             when {
                 failed -> stringResource(R.string.save_failed)
-                notice != null -> stringResource(notice!!)
+                notice != null -> notice!!
                 else -> stringResource(R.string.nianfo_lifetime, number.format(lifetime))
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -266,19 +278,29 @@ fun NianfoScreen(onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0) {
+            // A 補記 put on an earlier day can be taken back too, though today shows none.
+            ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0 || undoable) {
                 vm.undo()
             }
             ActionButton(LotusIcons.Plus, R.string.nianfo_add) { showAdd = true }
             ActionButton(LotusIcons.CircleCheck, R.string.nianfo_finish) {
                 vm.finish()
-                notice = R.string.nianfo_finished
+                notice = context.getString(R.string.nianfo_finished)
             }
         }
     }
 
     if (showAdd) {
-        AddDialog(onAdd = { counting = true; vm.add(it); showAdd = false }, onDismiss = { showAdd = false })
+        AddDialog(
+            onAdd = { amount, daysAgo ->
+                counting = daysAgo == 0
+                val day = vm.add(amount, daysAgo)
+                // Today's number does not move for an earlier day, so say where it went.
+                if (daysAgo > 0) notice = context.getString(R.string.nianfo_added_to, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth))
+                showAdd = false
+            },
+            onDismiss = { showAdd = false },
+        )
     }
     if (showSettings) {
         CounterSettingsSheet(settings, vm, onDismiss = { showSettings = false })
@@ -333,8 +355,10 @@ private fun PhrasePicker(phrase: String, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun AddDialog(onAdd: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun AddDialog(onAdd: (amount: Int, daysAgo: Int) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
+    // Beads are often counted one day and written down the next.
+    var daysAgo by remember { mutableIntStateOf(0) }
     val amount = text.toIntOrNull()?.takeIf { it in 1..100_000 }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -342,6 +366,11 @@ private fun AddDialog(onAdd: (Int) -> Unit, onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.nianfo_add_hint), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(R.string.journal_today, R.string.nianfo_yesterday, R.string.nianfo_day_before).forEachIndexed { i, label ->
+                        Choice(stringResource(label), daysAgo == i) { daysAgo = i }
+                    }
+                }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(6) },
@@ -355,7 +384,7 @@ private fun AddDialog(onAdd: (Int) -> Unit, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { amount?.let(onAdd) }, enabled = amount != null) { Text(stringResource(R.string.confirm)) } },
+        confirmButton = { TextButton(onClick = { amount?.let { onAdd(it, daysAgo) } }, enabled = amount != null) { Text(stringResource(R.string.confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

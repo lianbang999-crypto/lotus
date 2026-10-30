@@ -161,10 +161,13 @@
     <string name="nianfo_round_complete">第 %1$d 串圓滿</string>
     <string name="nianfo_goal_reached">今日目標圓滿 · 隨喜</string>
     <string name="nianfo_tap_hint">輕點念一聲</string>
-    <string name="nianfo_undo">撤銷一聲</string>
+    <string name="nianfo_undo">撤銷上一次</string>
     <string name="nianfo_add">補記</string>
     <string name="nianfo_add_title">補記念佛數</string>
-    <string name="nianfo_add_hint">用念珠或計數器念過的，可以在這裡補記</string>
+    <string name="nianfo_add_hint">用念珠或計數器念過的，可以在這裡補記。記錯了，按撤銷就整筆收回。</string>
+    <string name="nianfo_yesterday">昨天</string>
+    <string name="nianfo_day_before">前天</string>
+    <string name="nianfo_added_to">已補記到 %1$s</string>
     <string name="nianfo_finish">結束本座</string>
     <string name="nianfo_finished">本座已結束，下一聲開始新的一座</string>
     <string name="nianfo_phrase">佛號</string>

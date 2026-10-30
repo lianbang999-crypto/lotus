@@ -13,6 +13,7 @@ import org.foyue.lotus.data.RecitationDao
 import org.foyue.lotus.data.RecitationSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -99,6 +100,66 @@ class RecitationCounterTest {
         c.recite("南無阿彌陀佛", 1000)
         c.recite("南無阿彌陀佛")
         assertEquals(1001, dao.rows.single().count)
+    }
+
+    @Test
+    fun undoTakesBackAWholeBatch() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛", 3000)
+        c.undo()
+        assertEquals(0, dao.rows.sumOf { it.count })
+        assertFalse(c.undoable.value)
+    }
+
+    @Test
+    fun undoWalksBackTapsAndBatchesInOrder() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛", 1000)
+        repeat(2) { c.recite("南無阿彌陀佛") }
+        c.undo()
+        assertEquals(1001, dao.rows.sumOf { it.count })
+        c.undo()
+        assertEquals(1000, dao.rows.sumOf { it.count })
+        c.undo()
+        assertEquals(0, dao.rows.sumOf { it.count })
+    }
+
+    @Test
+    fun aCountPutOnAnEarlierDayStaysThere() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛")
+        c.recite("南無阿彌陀佛", 108, now.toLocalDate().minusDays(1))
+        c.recite("南無阿彌陀佛")
+        val byDay = dao.rows.groupBy { it.day }.mapValues { (_, l) -> l.sumOf { it.count } }
+        assertEquals(mapOf("2026-10-14" to 108, "2026-10-15" to 2), byDay)
+        // Today's sitting carried on across the 補記.
+        assertEquals(1, dao.rows.count { it.day == "2026-10-15" })
+    }
+
+    @Test
+    fun aCountPutOnAnEarlierDayCanBeTakenBack() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛", 108, now.toLocalDate().minusDays(2))
+        assertTrue(c.undoable.value)
+        c.undo()
+        assertEquals(0, dao.rows.sumOf { it.count })
+        assertFalse(c.undoable.value)
+    }
+
+    @Test
+    fun aDayStillToComeIsRefused() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        assertThrows(IllegalArgumentException::class.java) { c.recite("南無阿彌陀佛", 1, now.toLocalDate().plusDays(1)) }
+        assertTrue(dao.rows.isEmpty())
+    }
+
+    @Test
+    fun undoAfterMidnightLeavesYesterdaysBatch() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛", 500)
+        now = now.plusDays(1)
+        c.undo()
+        assertEquals(500, dao.rows.single().count)
     }
 
     @Test
