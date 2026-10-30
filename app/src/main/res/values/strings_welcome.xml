@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The first open: 蓮寶's welcome in the empty main conversation (feature/chat/Welcome.kt). -->
+    <string name="welcome_intro">我是蓮寶。有事跟我說一句就好：我替你記進手帳、按時提醒，陪你念佛做功課，也能從經典裡找出處。</string>
+    <string name="welcome_tabs">下面四個圖示是四頁：</string>
+    <string name="welcome_tab_home">在這裡和我說話</string>
+    <string name="welcome_tab_practice">念佛計數與每天的定課</string>
+    <string name="welcome_tab_journal">日程、待辦、日記和貼紙</string>
+    <string name="welcome_tab_read">經書、劃線和筆記</string>
+    <string name="welcome_try">可以這樣開始，點一下放進輸入框：</string>
+</resources>

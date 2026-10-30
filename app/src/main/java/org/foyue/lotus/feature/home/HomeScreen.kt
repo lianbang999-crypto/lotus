@@ -191,6 +191,7 @@ fun HomeScreen(
         onAboutMe = { onOpen(Route.AboutMe()) },
         openPanel = openPanel,
         onPanelOpened = onPanelOpened,
+        onTab = onSelectTab,
         main = true,
         startAtTop = top,
         headerItems = HEADER_ITEMS,

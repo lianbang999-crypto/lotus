@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.components.Spot
 import androidx.annotation.DrawableRes
 import android.content.ClipData
@@ -146,6 +147,8 @@ fun ChatScreen(
     main: Boolean = false,
     startAtTop: Boolean = false,
     headerItems: Int = 0,
+    /** For the main conversation's welcome: the bar's four pages, named and opened from it. */
+    onTab: ((Tab) -> Unit)? = null,
     header: (LazyListScope.(mood: LotusMood, openPanel: () -> Unit) -> Unit)? = null,
 ) {
     // [main]: the 蓮寶 tab itself, one long conversation (Muse's main chat). [header] puts the
@@ -272,7 +275,10 @@ fun ChatScreen(
                     ) {
                         header?.invoke(this, mood) { panel = true }
                         if (main && messages.isEmpty() && draft.isEmpty()) {
-                            item(key = "suggestions") { Suggestions(currentAgent, onSuggest = { draft = it }) }
+                            item(key = "suggestions") {
+                                if (onTab != null) Welcome(onTab, onSuggest = { draft = it })
+                                else Suggestions(currentAgent, onSuggest = { draft = it })
+                            }
                         }
                         itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
                             // What the user said next answers any choices in this message.
@@ -511,7 +517,7 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
 
 /** A few questions to start with, each put into the input with a tap. */
 @Composable
-private fun Suggestions(agent: Agent, onSuggest: (String) -> Unit) {
+internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val suggestions = if (agent == Agent.Lotus) {
             listOf(R.string.chat_suggest_lotus_1, R.string.chat_suggest_lotus_2, R.string.chat_suggest_lotus_3)
