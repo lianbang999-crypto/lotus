@@ -1,6 +1,8 @@
 package org.foyue.lotus
 
 import org.foyue.lotus.core.Speaker
+import org.foyue.lotus.core.AppLock
+import android.os.SystemClock
 
 import org.foyue.lotus.ask.AskFailure
 
@@ -103,6 +105,9 @@ class AppContainer(context: Context) {
 
     /** Reads answers aloud with the phone's own voice. */
     val speaker: Speaker by lazy { Speaker(appContext) }
+
+    /** App 鎖, off unless the user turns it on; `LotusApp` tells it when the app leaves and returns to the screen. */
+    val appLock = AppLock(settings.appLock, settings::setAppLock, appScope) { SystemClock.elapsedRealtime() }
 
     val chat: ChatEngine by lazy {
         ChatEngine(

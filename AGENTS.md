@@ -88,6 +88,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `core/Lunar` the lunar calendar 1900–2100 from the Hong Kong Observatory's month table (not ICU, which differs
   in 13 years; `LunarTableTest` checks the rest day by day); `core/HolyDays` the buddhas' and bodhisattvas' days and
   the six/ten fast days. Repeats include `LunarMonthly`/`LunarYearly`; 蓮寶 looks lunar days up with `lunar_calendar`.
+- `core/AppLock` App 鎖, off unless turned on in 設定: opens locked and locks again after a minute away (process
+  lifecycle in `LotusApp`); `MainActivity` asks the phone's own BiometricPrompt (screen lock allowed, the confirm-
+  credential screen before Android 10) and hides the recents picture; no credential ever passes through the app.
+  `ACTION_ASSIST` makes 蓮寶 choosable as the phone's assistant; called up, it opens a fresh 蓮寶 chat, keyboard up.
 - `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
   time, stopped when the chat is left. Dictation is `feature/chat/VoiceInput`.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own

@@ -1,6 +1,8 @@
 package org.foyue.lotus.feature.settings
 
 import org.foyue.lotus.ui.components.LotusIcons
+import android.app.KeyguardManager
+import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings as SystemSettings
@@ -174,6 +176,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    val appLock: StateFlow<Boolean> = c.settings.appLock.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAppLock(on: Boolean) = c.appLock.set(on)
+
     val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
 
     fun setScript(mode: ScriptMode) {
@@ -278,6 +284,8 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
 
     Group(stringResource(R.string.settings_group_data))
     SettingRow(stringResource(R.string.backup_title), subtitle = stringResource(R.string.settings_backup_summary)) { onOpen(SettingsPage.Backup) }
+    Hairline()
+    AppLockRow(vm)
 
     Group(stringResource(R.string.settings_group_lotus))
     SettingRow(stringResource(R.string.about_me), subtitle = stringResource(R.string.about_me_summary), onClick = onAboutMe)
@@ -290,6 +298,8 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
             else -> null
         },
     ) { onOpen(SettingsPage.Assistant) }
+    Hairline()
+    AssistantRoleRow()
 
     Text(
         stringResource(R.string.settings_about_text),
@@ -297,6 +307,52 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
         color = Lotus.colors.inkFaint,
         modifier = Modifier.padding(top = 32.dp),
     )
+}
+
+/** App 鎖: only a phone with a screen lock can be asked who is holding it. */
+@Composable
+private fun AppLockRow(vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val on by vm.appLock.collectAsStateWithLifecycle()
+    var resumed by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumed++
+        onPauseOrDispose {}
+    }
+    val secure = remember(resumed) { context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true }
+    if (secure || on) {
+        SwitchRow(stringResource(R.string.settings_app_lock), stringResource(R.string.settings_app_lock_hint), on) { vm.setAppLock(it) }
+    } else {
+        SettingRow(stringResource(R.string.settings_app_lock), subtitle = stringResource(R.string.settings_app_lock_needs_screen_lock)) {
+            context.startActivity(Intent(SystemSettings.ACTION_SECURITY_SETTINGS))
+        }
+    }
+}
+
+/**
+ * 蓮寶 as the phone's assistant. An app cannot make itself that, so the row opens the
+ * system's default apps, and says so once 蓮寶 holds the place.
+ */
+@Composable
+private fun AssistantRoleRow() {
+    val context = LocalContext.current
+    var resumed by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumed++
+        onPauseOrDispose {}
+    }
+    val held = remember(resumed) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+    }
+    SettingRow(
+        stringResource(R.string.settings_assistant_role),
+        value = if (held) stringResource(R.string.settings_assistant_role_on) else null,
+        subtitle = if (held) null else stringResource(R.string.settings_assistant_role_hint),
+    ) {
+        runCatching { context.startActivity(Intent(SystemSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+            .onFailure { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+    }
 }
 
 /** 每日一覽: on or off, and at what time. Off unless the user turns it on. */

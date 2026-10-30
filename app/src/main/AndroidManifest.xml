@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- App 鎖: the phone's own fingerprint or face prompt. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Voice input hands off to the phone's speech recognizer; this lets the app see whether one exists. -->
     <queries>
@@ -37,6 +39,11 @@
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- 蓮寶 as the phone's assistant: chosen in the system's default apps, a long press on home opens it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- Sharing a passage to 蓮寶 from anywhere. -->
             <intent-filter android:label="@string/ask_lotus">

@@ -1,6 +1,16 @@
 package org.foyue.lotus
 
+import android.app.KeyguardManager
 import android.content.Intent
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.foyue.lotus.core.AppLock
+import org.foyue.lotus.ui.LockScreen
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -38,6 +48,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as LotusApp).container
         holdLaunchScreen()
+        // With App 鎖 on, the recent-apps view shows no picture of the journal.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            lifecycleScope.launch { container.settings.appLock.collect { setRecentsScreenshotEnabled(!it) } }
+        }
         if (savedInstanceState == null) {
             openDay.value = intent.getStringExtra(EXTRA_OPEN_DAY)
             askText.value = askTextOf(intent)
@@ -49,13 +63,18 @@ class MainActivity : ComponentActivity() {
                     LocalVolumeKeys provides volumeKeys,
                     LocalLaunchReady provides { ready = true },
                 ) {
-                    LotusRoot(
-                        onExit = ::finish,
-                        openDay = openDay.value,
-                        onDayOpened = { openDay.value = null },
-                        askText = askText.value,
-                        onAskOpened = { askText.value = null },
-                    )
+                    // Locked, the app is not composed at all; what reminders or other apps handed over waits.
+                    when (container.appLock.state.collectAsState().value) {
+                        AppLock.State.Unknown -> Unit
+                        AppLock.State.Locked -> LockScreen(onUnlock = ::askOwner)
+                        AppLock.State.Open -> LotusRoot(
+                            onExit = ::finish,
+                            openDay = openDay.value,
+                            onDayOpened = { openDay.value = null },
+                            askText = askText.value,
+                            onAskOpened = { askText.value = null },
+                        )
+                    }
                 }
             }
         }
@@ -82,6 +101,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The screen lock asked for on phones older than Android 10, which have no prompt that also takes it. */
+    private val confirmCredential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) (application as LotusApp).container.appLock.unlock()
+    }
+
+    /**
+     * Asks the phone whether this is its owner: fingerprint or face, or the screen lock instead.
+     * A phone whose screen lock was taken away cannot say, so 蓮寶 opens rather than shutting its owner out.
+     */
+    private fun askOwner() {
+        val lock = (application as LotusApp).container.appLock
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+            lock.unlock()
+            return
+        }
+        val title = getString(R.string.lock_prompt)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val prompt = BiometricPrompt.Builder(this).setTitle(title).apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                } else {
+                    @Suppress("DEPRECATION")
+                    setDeviceCredentialAllowed(true)
+                }
+            }.build()
+            prompt.authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = lock.unlock()
+            })
+        } else {
+            @Suppress("DEPRECATION")
+            keyguard.createConfirmDeviceCredentialIntent(title, null)?.let(confirmCredential::launch) ?: lock.unlock()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -89,7 +143,8 @@ class MainActivity : ComponentActivity() {
         askTextOf(intent)?.let { askText.value = it }
     }
 
-    private fun askTextOf(intent: Intent): String? = sharedText(
+    /** What to ask 蓮寶 about; empty when it was called up as the phone's assistant, with nothing yet to ask. */
+    private fun askTextOf(intent: Intent): String? = if (intent.action == Intent.ACTION_ASSIST) "" else sharedText(
         action = intent.action,
         type = intent.type,
         processText = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),

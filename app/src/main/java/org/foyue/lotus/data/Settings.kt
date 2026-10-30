@@ -93,6 +93,11 @@ class Settings(context: Context) {
 
     suspend fun markBorn() = store.edit { it[BORN] = true }
 
+    /** App 鎖: opening 蓮寶 asks for the phone's own fingerprint, face or screen lock. Off unless the user turns it on. */
+    val appLock: Flow<Boolean> = store.data.map { it[APP_LOCK] ?: false }.distinctUntilChanged()
+
+    suspend fun setAppLock(on: Boolean) = store.edit { it[APP_LOCK] = on }
+
     /** 每日一覽: minutes past midnight for the day's quiet note, or null while it is off (the default). */
     val briefingAt: Flow<Int?> = store.data.map { it[BRIEFING] }.distinctUntilChanged()
 
@@ -167,6 +172,7 @@ class Settings(context: Context) {
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")
+        val APP_LOCK = booleanPreferencesKey("privacy.appLock")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
         val BRIEFING = intPreferencesKey("assistant.briefing_at")
         val LUNAR = booleanPreferencesKey("journal.lunar")

@@ -1,6 +1,9 @@
 package org.foyue.lotus
 
 import android.app.Application
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.launch
 import org.foyue.lotus.data.Backups
 import org.foyue.lotus.reminder.Briefing
@@ -15,6 +18,11 @@ class LotusApp : Application() {
         // A restore the user confirmed goes into place before anything opens the database.
         Backups.applyStaged(this)
         container = AppContainer(this)
+        // App 鎖 counts the time away from when the last screen of the app goes.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = container.appLock.onShown()
+            override fun onStop(owner: LifecycleOwner) = container.appLock.onHidden()
+        })
         // Expand the scripture database in the background so the shelf opens instantly.
         container.appScope.launch { runCatching { container.corpus.prepare() } }
         Reminders.createChannel(this)

@@ -129,7 +129,8 @@ fun LotusRoot(
     // Text brought from another app opens a new conversation with 蓮寶, ready to ask about it.
     LaunchedEffect(askText) {
         if (askText != null) {
-            nav.openFresh(Route.Chat(null, Agent.Lotus, shared = askText))
+            // Empty when called up as the phone's assistant: a fresh chat, the keyboard ready.
+            nav.openFresh(Route.Chat(null, Agent.Lotus, shared = askText.ifEmpty { null }))
             onAskOpened()
         }
     }
