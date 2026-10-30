@@ -9,14 +9,24 @@ workers_dev = true
 
 [vars]
 UPSTREAM = "https://api.siliconflow.cn/v1"
-# Questions per install per day; tool rounds within one question are free up to MAX_ROUNDS.
+# What users pay: 1 元 = this many credits. Fixed for good; to change what something costs,
+# change its price below (each kept at about twice its real cost; see GET /v1/admin/report).
+CREDITS_PER_YUAN = "50"
+# Credits: free ones each day (topped up, not added up), what a membership pays in each month,
+# and what a question costs. Tool rounds within one question are free up to MAX_ROUNDS.
+DAILY_FREE_CREDITS = "30"
+MEMBER_MONTHLY_CREDITS = "900"
+PRICE_QUESTION = "3"
+PRICE_SCRIPTURE = "2"
+# Before credits, the daily questions; kept for an older app's display only.
 DAILY_QUESTIONS = "10"
 MAX_ROUNDS = "8"
 # All installs together, per day: the ceiling on what the project pays.
 GLOBAL_DAILY_QUESTIONS = "3000"
 INSTALLS_PER_IP = "10"
-# Scripture questions (文鈔, through /v1/ask) per install per day, apart from 蓮寶's.
-DAILY_SCRIPTURE = "20"
+# Looks through a conversation for 關於我 (蓮寶's own work), per install per day; not the user's questions.
+DAILY_MEMORY = "6"
+MEMORY_MODEL = "Qwen/Qwen3-8B"
 
 [[durable_objects.bindings]]
 name = "QUOTA"

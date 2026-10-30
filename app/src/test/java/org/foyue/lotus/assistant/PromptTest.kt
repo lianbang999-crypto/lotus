@@ -28,6 +28,7 @@ class PromptTest {
         val p = Prompt.system(ZonedDateTime.of(2026, 10, 29, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
         assertTrue(p.contains("為每件事各呼叫一次 create_record"))
         assertTrue(p.contains("提醒不必問：有時間的日程預設提前 ${RecordTools.EVENT_REMIND_MINUTES} 分鐘"))
-        assertTrue(p.contains("一次只提一件，用戶婉拒了就不再提"))
+        // 關於我 is kept in the background; in chat it only remembers when asked.
+        assertTrue(p.contains("你不必在對話中主動提議記住什麼"))
     }
 }

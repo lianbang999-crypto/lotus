@@ -34,7 +34,7 @@ class AssistantEngineTest {
 
     private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null): Pair<AssistantEngine, ScriptedModel> {
         val model = ScriptedModel(turns.toList(), fail)
-        return AssistantEngine(dao, model, tools, { "規則" }, backgroundScope, time) to model
+        return AssistantEngine(dao, model, tools, { _ -> "規則" }, backgroundScope, time) to model
     }
 
     private fun read(id: String) = ToolCall(id, "read", "{}")
@@ -254,17 +254,68 @@ class AssistantEngineTest {
         e.send(thread, "查")
         advanceUntilIdle()
         assertEquals(AssistantEngine.MAX_ROUNDS, model.seen.size)
+        // The last round offers no tools and is told to answer with what it has.
+        assertEquals(0, model.offered.last())
+        assertTrue((model.seen.last().first() as LlmMessage.System).text.contains("上限"))
+        assertEquals(AssistantEngine.MAX_ROUNDS - 1, tools.executed.size)
+    }
+
+    @Test
+    fun roundsAfterACardCountTowardTheSameQuestion() = runTest(UnconfinedTestDispatcher()) {
+        val turns = listOf(LlmMessage.Assistant("", listOf(write("w1")))) + List(20) { LlmMessage.Assistant("", listOf(read("r$it"))) }
+        val (e, model) = engine(*turns.toTypedArray())
+        e.send(thread, "明天早課提醒我")
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = true)
+        advanceUntilIdle()
+        assertEquals(AssistantEngine.MAX_ROUNDS, model.seen.size)
+        // Every round names the same question.
+        val asked = dao.rows.first { it.fromUser }.id
+        assertTrue(model.turnIds.all { it == asked })
+    }
+
+    @Test
+    fun aSecondTapWhileTheFirstRunsIsNotLost() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(LlmMessage.Assistant("", listOf(write("w1"), write("w2"))), LlmMessage.Assistant("都記好了"))
+        e.send(thread, "早課和晚課")
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = true)
+        e.respond(thread, "w2", accept = true)
+        advanceUntilIdle()
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        assertEquals(Outcome.DONE, outcomes()["w2"])
+        assertEquals("都記好了", dao.rows.last().text)
+    }
+
+    @Test
+    fun theModelSeesOnlyRecentQuestionsAndOldResultsShortened() {
+        var at = 0L
+        fun m(user: Boolean, text: String, call: String? = null) = ChatMessage("${at}", "t", user, text, createdAt = at++, toolCallId = call)
+        val long = "很".repeat(2_000)
+        val rows = (0 until 20).flatMap { i -> listOf(m(true, "問$i"), m(false, long, call = "c$i"), m(false, "答$i")) }
+        val sent = with(AssistantEngine) { rows.window() }
+        assertTrue(sent.first().fromUser)
+        assertTrue(sent.count { it.fromUser } <= AssistantEngine.WINDOW_TURNS)
+        assertEquals("問19", sent.last { it.fromUser }.text)
+        // The current question's result is whole; earlier ones are cut.
+        assertEquals(long, sent.last { it.toolCallId != null }.text)
+        assertTrue(sent.filter { it.toolCallId != null }.dropLast(1).all { it.text.length < 100 })
     }
 }
 
 /** Replays [turns] in order; records every conversation it was shown. */
 private class ScriptedModel(private val turns: List<LlmMessage.Assistant>, private val fail: AskFailure?) : ChatModel {
     val seen = mutableListOf<List<LlmMessage>>()
+    val offered = mutableListOf<Int>()
+    val turnIds = mutableListOf<String?>()
 
-    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>): Flow<LlmEvent> = flow {
+    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent> = flow {
         fail?.let { throw it }
-        val turn = turns[seen.size]
+        val reply = turns[seen.size]
         seen += messages
+        offered += tools.size
+        turnIds += turn
+        val turn = reply
         if (turn.text.isNotEmpty()) emit(LlmEvent.Text(turn.text))
         emit(LlmEvent.Done(turn))
     }
@@ -303,13 +354,20 @@ private class FakeTools : AssistantTools {
     }
 }
 
-private class FakeChatDao : ChatDao {
+internal class FakeChatDao : ChatDao {
     private val state = MutableStateFlow<List<ChatMessage>>(emptyList())
     val rows: List<ChatMessage> get() = state.value.sortedBy { it.createdAt }
+    val threads = HashMap<String, ChatThread>()
 
-    override suspend fun insertThread(thread: ChatThread) = Unit
+    override suspend fun insertThread(thread: ChatThread) {
+        threads[thread.id] = thread
+    }
     override suspend fun touch(id: String, at: Long) = Unit
-    override fun thread(id: String): Flow<ChatThread?> = MutableStateFlow(null)
+    override fun thread(id: String): Flow<ChatThread?> = MutableStateFlow(threads[id])
+    override suspend fun threadNow(id: String): ChatThread? = threads[id]
+    override suspend fun setMemoryUntil(id: String, at: Long) {
+        threads[id]?.let { threads[id] = it.copy(memoryUntil = at) }
+    }
     override fun threads(): Flow<List<ChatThread>> = MutableStateFlow(emptyList())
     override fun startedBetween(from: Long, to: Long): Flow<List<ChatThread>> = MutableStateFlow(emptyList())
     override suspend fun deleteThread(id: String) = Unit

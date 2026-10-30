@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -98,6 +99,16 @@ class Settings(context: Context) {
 
     suspend fun setAppLock(on: Boolean) = store.edit { it[APP_LOCK] = on }
 
+    /** Whether 蓮寶 keeps 關於我 up to date from the user's own words in the background. On unless turned off. */
+    val memoryAuto: Flow<Boolean> = store.data.map { it[MEMORY_AUTO] ?: true }.distinctUntilChanged()
+
+    suspend fun setMemoryAuto(on: Boolean) = store.edit { it[MEMORY_AUTO] = on }
+
+    /** When 蓮寶 last tidied what it kept in 關於我 (ms); 0 before the first time. */
+    val memoryTidiedAt: Flow<Long> = store.data.map { it[MEMORY_TIDIED] ?: 0L }.distinctUntilChanged()
+
+    suspend fun setMemoryTidiedAt(at: Long) = store.edit { it[MEMORY_TIDIED] = at }
+
     /** 每日一覽: minutes past midnight for the day's quiet note, or null while it is off (the default). */
     val briefingAt: Flow<Int?> = store.data.map { it[BRIEFING] }.distinctUntilChanged()
 
@@ -178,6 +189,8 @@ class Settings(context: Context) {
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")
         val APP_LOCK = booleanPreferencesKey("privacy.appLock")
+        val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
+        val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
         val BRIEFING = intPreferencesKey("assistant.briefing_at")
         val LUNAR = booleanPreferencesKey("journal.lunar")

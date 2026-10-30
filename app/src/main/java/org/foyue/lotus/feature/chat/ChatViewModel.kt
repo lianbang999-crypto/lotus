@@ -101,7 +101,9 @@ private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Se
     val out = ArrayList<MessageUi>()
     for (m in list) {
         if (m.toolCallId != null) {
-            if (toolOf[m.toolCallId] == RecordTools.ASK) turnSources = turnSources + sourcesOf(m.text, turnSources.size)
+            if (toolOf[m.toolCallId] == RecordTools.ASK || toolOf[m.toolCallId] == RecordTools.SEARCH) {
+                turnSources = turnSources + sourcesOf(m.text, turnSources.size)
+            }
             continue
         }
         if (m.fromUser) {
@@ -128,7 +130,7 @@ private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Se
     return out
 }
 
-/** Sources from an ask_scripture outcome, numbered after those already in the turn. */
+/** Sources from an ask_scripture or search_corpus outcome, numbered after those already in the turn. */
 private fun sourcesOf(outcome: String, offset: Int): List<Citation> {
     val o = runCatching { json.parseToJsonElement(outcome) as? JsonObject }.getOrNull() ?: return emptyList()
     return (o["sources"] as? JsonArray).orEmpty().mapNotNull { e ->

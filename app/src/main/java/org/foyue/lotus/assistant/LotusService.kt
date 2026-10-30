@@ -9,6 +9,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,14 +23,45 @@ import org.foyue.lotus.ask.LenientJson
 import org.foyue.lotus.ask.failureFor
 import java.io.IOException
 
-/** Today's allowance on the project's service: questions asked and allowed. */
-data class Quota(val used: Int, val limit: Int) {
-    val left: Int get() = (limit - used).coerceAtLeast(0)
+/**
+ * The install's credits on the project's service: today's free ones ([used] of [limit],
+ * topped up at midnight), those bought or redeemed ([paid], kept until used), and
+ * membership months still to pay in. A question costs [price].
+ */
+data class Quota(
+    val used: Int,
+    val limit: Int,
+    val paid: Int = 0,
+    val memberLeft: Int = 0,
+    val price: Int = 1,
+    /** A question to a book agent. */
+    val scripturePrice: Int = 1,
+    /** 1 元 buys this many credits; fixed. */
+    val perYuan: Int = 0,
+) {
+    /** [credits] in 元 at the fixed rate, as "12" or "0.4"; null before the service said the rate. */
+    fun yuan(credits: Int): String? = perYuan.takeIf { it > 0 }?.let {
+        java.math.BigDecimal(credits).divide(java.math.BigDecimal(it), 2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    }
 
-    /** Four fifths gone: time to say so, once. */
-    val nearlyUsed: Boolean get() = limit > 0 && used * 5 >= limit * 4
+    /** Today's free credits left. */
+    val freeLeft: Int get() = (limit - used).coerceAtLeast(0)
 
-    val usedUp: Boolean get() = limit > 0 && used >= limit
+    /** Questions that can still be asked, free and bought together. */
+    val left: Int get() = (freeLeft + paid) / price.coerceAtLeast(1)
+
+    /** Four fifths of today's free credits gone and nothing bought: time to say so, once. */
+    val nearlyUsed: Boolean get() = paid < price && limit > 0 && used * 5 >= limit * 4
+
+    val usedUp: Boolean get() = left == 0
+}
+
+/** How a redeem code went. */
+sealed interface Redeemed {
+    data class Done(val credits: Int, val months: Int) : Redeemed
+
+    /** The service's own words: wrong code, used already, too many tries. */
+    data class Refused(val message: String) : Redeemed
 }
 
 /**
@@ -63,10 +97,51 @@ class LotusService(
                     val o = LenientJson.parseToJsonElement(r.body.string()) as? JsonObject ?: return@use null
                     val used = o["used"]?.jsonPrimitive?.intOrNull ?: return@use null
                     val limit = o["limit"]?.jsonPrimitive?.intOrNull ?: return@use null
-                    Quota(used, limit)
+                    val prices = o["prices"] as? JsonObject
+                    Quota(
+                        used,
+                        limit,
+                        paid = o["paid"]?.jsonPrimitive?.intOrNull ?: 0,
+                        memberLeft = o["memberLeft"]?.jsonPrimitive?.intOrNull ?: 0,
+                        price = (prices?.get("question") as? JsonPrimitive)?.intOrNull ?: 1,
+                        scripturePrice = (prices?.get("scripture") as? JsonPrimitive)?.intOrNull ?: 1,
+                        perYuan = o["perYuan"]?.jsonPrimitive?.intOrNull ?: 0,
+                    )
                 }
             }.getOrNull()?.let { _quota.value = it }
         }
+    }
+
+    /**
+     * Adds a redeem code's credits (or membership) to this install, then refreshes the
+     * balance. A network failure is thrown as [AskFailure]; a refused code is a [Redeemed.Refused].
+     */
+    suspend fun redeem(code: String): Redeemed {
+        val token = token()
+        val result = withContext(io) {
+            val body = buildJsonObject { put("code", code.trim()) }.toString()
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/redeem")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                if (r.isSuccessful) {
+                    Redeemed.Done(o?.get("credits")?.jsonPrimitive?.intOrNull ?: 0, o?.get("months")?.jsonPrimitive?.intOrNull ?: 0)
+                } else {
+                    val message = ((o?.get("error") as? JsonObject)?.get("message") as? JsonPrimitive)?.content
+                    if (r.code == 400 || r.code == 429) Redeemed.Refused(message.orEmpty()) else throw failureFor(r)
+                }
+            }
+        }
+        refreshQuota()
+        return result
     }
 
     /** This install's token, asking the service for one the first time. */

@@ -1,5 +1,6 @@
 package org.foyue.lotus.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -18,6 +19,8 @@ data class ChatThread(
     val title: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** 蓮寶 has looked through this thread for things to remember up to this message time. */
+    @ColumnInfo(defaultValue = "0") val memoryUntil: Long = 0,
 )
 
 enum class MessageStatus { Streaming, Done, Stopped, Failed }
@@ -66,6 +69,12 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_thread WHERE id = :id")
     fun thread(id: String): Flow<ChatThread?>
+
+    @Query("SELECT * FROM chat_thread WHERE id = :id")
+    suspend fun threadNow(id: String): ChatThread?
+
+    @Query("UPDATE chat_thread SET memoryUntil = :at WHERE id = :id")
+    suspend fun setMemoryUntil(id: String, at: Long)
 
     @Query("SELECT * FROM chat_thread ORDER BY updatedAt DESC")
     fun threads(): Flow<List<ChatThread>>

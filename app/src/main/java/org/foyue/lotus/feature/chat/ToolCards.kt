@@ -88,6 +88,8 @@ private fun ReadingLine(call: CallUi) {
             LocalAppContainer.current.agents.of(Agent(args["source"].orEmpty())).source,
             args["question"].orEmpty(),
         )
+        RecordTools.SEARCH -> LotusIcons.Search to stringResource(R.string.tool_search, args["text"].orEmpty())
+        RecordTools.FORGET -> LotusIcons.Trash to stringResource(R.string.tool_forget, args["text"] ?: stringResource(R.string.about_me))
         else -> LotusIcons.Search to call.name
     }
     Row(
@@ -164,8 +166,13 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 color = Lotus.colors.inkFaint,
             )
         }
-        if (p.action == Preview.Action.Delete && p.repeat != Repeat.None) {
-            Text(stringResource(R.string.tool_delete_repeating), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
+        val from = p.from?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        when {
+            p.action == Preview.Action.Delete && from != null ->
+                Text(stringResource(R.string.tool_delete_from, dayTitle(from)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
+            p.action == Preview.Action.Delete && p.repeat != Repeat.None ->
+                Text(stringResource(R.string.tool_delete_repeating), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
+            from != null -> Text(stringResource(R.string.tool_from, dayTitle(from)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
         }
         if (p.similar.isNotEmpty() && call.state == CallState.Pending) {
             Row(
@@ -188,7 +195,8 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                     colors = ButtonDefaults.buttonColors(containerColor = accent),
                 ) { Text(stringResource(if (danger) R.string.tool_confirm_delete else R.string.tool_confirm)) }
                 // Adjusting happens in the real editor, so a time or tag can be changed before anything is written.
-                if (p.action == Preview.Action.Create || p.action == Preview.Action.Update) {
+                // A change from one day on writes two records; the editor knows only one.
+                if ((p.action == Preview.Action.Create || p.action == Preview.Action.Update) && p.from == null) {
                     OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.tool_edit)) }
                 }
                 TextButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
@@ -226,7 +234,10 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
 private fun whenLine(p: Preview): String? {
     val date = p.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
     val parts = mutableListOf(dayTitle(date) + (p.time?.let { " " + clock(it) } ?: ""))
-    if (p.repeat != Repeat.None) parts += repeatText(p.repeat, p.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
+    if (p.repeat != Repeat.None) {
+        parts += repeatText(p.repeat, date)
+        p.repeatUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { parts += stringResource(R.string.tool_until, dayTitle(it)) }
+    }
     p.remindBefore?.let { m ->
         val lead = when {
             m == 0 -> stringResource(R.string.remind_on_time)

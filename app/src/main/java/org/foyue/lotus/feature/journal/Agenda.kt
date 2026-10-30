@@ -185,6 +185,23 @@ class Agenda(
         if (stamped.kind?.scheduled == true) reminders.update(stamped)
     }
 
+    /**
+     * A change to a repeating item from one day on: [old] ends the day before [fresh]
+     * starts, and [fresh] carries the change. Both are written together.
+     */
+    suspend fun split(old: Record, fresh: Record, tags: List<String>) {
+        val cut = old.copy(repeatUntil = LocalDate.parse(fresh.date).minusDays(1).toString(), updatedAt = now())
+        val started = fresh.copy(updatedAt = now())
+        db.withTransaction {
+            dao.save(cut)
+            dao.save(started)
+            dao.clearTags(started.id)
+            dao.addTags(normalizeTags(tags).map { RecordTag(started.id, it) })
+        }
+        reminders.update(cut)
+        reminders.update(started)
+    }
+
     suspend fun delete(record: Record, scope: DeleteScope = DeleteScope.All, day: LocalDate = LocalDate.parse(record.date)) {
         val start = LocalDate.parse(record.date)
         if (scope == DeleteScope.All || record.repeat == Repeat.None || day <= start) {

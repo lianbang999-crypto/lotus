@@ -59,7 +59,7 @@ class BackupTest {
         val file = ByteArrayOutputStream()
         val exported = backups.export(file)
         assertEquals(1, exported.memories)
-        assertEquals(7, exported.schema)
+        assertEquals(9, exported.schema)
 
         // Life goes on after the backup.
         db.memories().delete("早晚各念佛一千聲")

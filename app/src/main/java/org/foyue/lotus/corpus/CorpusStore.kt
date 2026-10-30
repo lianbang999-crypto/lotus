@@ -273,13 +273,15 @@ class CorpusStore(
      * small enough that a scan stays well under a second on current phones, and
      * it needs no Chinese word segmentation. [variants] are other spellings of
      * the query to match too (its simplified and traditional forms); [cancel]
-     * aborts a superseded search.
+     * aborts a superseded search. [titleLimit] keeps title matches from taking the
+     * whole [limit] when passages matter more.
      */
     suspend fun search(
         text: String,
         limit: Int = 60,
         cancel: CancellationSignal? = null,
         variants: List<String> = emptyList(),
+        titleLimit: Int = limit,
     ): List<SearchHit> {
         val terms = (listOf(text.trim()) + variants.map { it.trim() }).filter { it.isNotEmpty() }.distinct()
         if (terms.isEmpty()) return emptyList()
@@ -289,7 +291,7 @@ class CorpusStore(
             val titles = db.rawQuery(
                 "SELECT a.id, a.title, b.title, a.summary FROM article a JOIN book b ON b.id = a.book_id " +
                     "WHERE ${anyOf("a.title")} ORDER BY b.sort, a.sort LIMIT ?",
-                (patterns + limit.toString()).toTypedArray(),
+                (patterns + minOf(limit, titleLimit).toString()).toTypedArray(),
                 cancel,
             ).map { SearchHit(it.str(0), it.str(1), it.str(2), null, it.str(3)) }
 

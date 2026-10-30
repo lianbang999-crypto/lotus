@@ -3,6 +3,7 @@ package org.foyue.lotus.assistant
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.data.ChatDao
@@ -35,9 +40,12 @@ class AssistantEngine(
     private val dao: ChatDao,
     private val model: ChatModel,
     private val tools: AssistantTools,
-    private val systemPrompt: suspend () -> String,
+    /** 蓮寶's instructions for a question saying [latest], so what it keeps in mind can follow the question. */
+    private val systemPrompt: suspend (latest: String) -> String,
     private val scope: CoroutineScope,
     private val time: TimeSource,
+    /** Told when 蓮寶 finished an answer in a thread, for work that follows it (keeping 關於我). */
+    private val onAnswered: (threadId: String) -> Unit = {},
 ) {
     private val running = HashMap<String, Job>()
     private val _live = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -64,7 +72,7 @@ class AssistantEngine(
     fun resume(threadId: String) = launch(threadId) { converse(threadId) }
 
     /** The user's answer to a pending card. */
-    fun respond(threadId: String, callId: String, accept: Boolean) = launch(threadId) {
+    fun respond(threadId: String, callId: String, accept: Boolean) = launch(threadId, queue = true) {
         val history = dao.messagesNow(threadId)
         if (history.any { it.toolCallId == callId }) return@launch
         val call = history.flatMap { it.calls() }.firstOrNull { it.call.id == callId }?.call ?: return@launch
@@ -78,7 +86,7 @@ class AssistantEngine(
      * The user's yes to every card still open, given where all of them are shown.
      * Each change is carried out on its own, in order; the answer goes on once.
      */
-    fun acceptAll(threadId: String) = launch(threadId) {
+    fun acceptAll(threadId: String) = launch(threadId, queue = true) {
         openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, carryOut(s.call)) }
         if (openCalls(dao.messagesNow(threadId)).isEmpty()) converse(threadId)
     }
@@ -87,7 +95,7 @@ class AssistantEngine(
      * The user adjusted a card in the editor and saved [saved] there. That answers
      * the card; the model hears what was actually written.
      */
-    fun resolveEdited(threadId: String, callId: String, saved: Record, tags: List<String>) = launch(threadId) {
+    fun resolveEdited(threadId: String, callId: String, saved: Record, tags: List<String>) = launch(threadId, queue = true) {
         val history = dao.messagesNow(threadId)
         if (history.any { it.toolCallId == callId }) return@launch
         // The card shows what the editor wrote, not what was first proposed.
@@ -112,23 +120,41 @@ class AssistantEngine(
         synchronized(running) { running[threadId] }?.cancel()
     }
 
-    private fun launch(threadId: String, block: suspend () -> Unit) {
+    /**
+     * Runs [block] for the thread, one at a time. A new message while one runs is
+     * ignored (the screen offers stop instead); an answer to a card waits its turn,
+     * so a quick second tap is not lost. Stopping cancels the waiting one and the
+     * one it waits for.
+     */
+    private fun launch(threadId: String, queue: Boolean = false, block: suspend () -> Unit) {
         synchronized(running) {
-            if (running[threadId]?.isActive == true) return
-            running[threadId] = scope.launch {
+            val before = running[threadId]?.takeIf { it.isActive }
+            if (before != null && !queue) return
+            val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
+                    before?.join()
                     block()
+                } catch (e: CancellationException) {
+                    before?.cancel()
+                    throw e
                 } finally {
-                    synchronized(running) { running.remove(threadId) }
+                    synchronized(running) { if (running[threadId] === coroutineContext[Job]) running.remove(threadId) }
                 }
             }
+            running[threadId] = job
+            job.start()
         }
     }
 
     private suspend fun converse(threadId: String) {
-        repeat(MAX_ROUNDS) {
+        while (true) {
             val history = dao.messagesNow(threadId)
             if (openCalls(history).isNotEmpty()) return
+            // The rounds of this question so far, cards and retries included: the service allows a few per question.
+            val asked = history.indexOfLast { it.fromUser }
+            val used = history.drop(asked + 1).count { !it.fromUser && it.toolCallId == null }
+            // The last round has no tools, so it ends in words; one past it is a retry that the service may refuse.
+            val closing = used >= MAX_ROUNDS - 1
             var answer = ChatMessage(
                 id = UUID.randomUUID().toString(),
                 threadId = threadId,
@@ -139,15 +165,17 @@ class AssistantEngine(
             )
             dao.save(answer)
             val text = StringBuilder()
-            var turn: LlmMessage.Assistant? = null
+            var reply: LlmMessage.Assistant? = null
             try {
-                model.chat(listOf(LlmMessage.System(systemPrompt())) + history.toLlm(), tools.specs).collect { e ->
+                val system = systemPrompt(history.getOrNull(asked)?.text.orEmpty()) + if (closing) "\n\n$CLOSING" else ""
+                val turn = history.getOrNull(asked)?.id
+                model.chat(listOf(LlmMessage.System(system)) + history.window().toLlm(), if (closing) emptyList() else tools.specs, turn).collect { e ->
                     when (e) {
                         is LlmEvent.Text -> {
                             text.append(e.delta)
                             _live.update { it + (answer.id to text.toString()) }
                         }
-                        is LlmEvent.Done -> turn = e.message
+                        is LlmEvent.Done -> reply = e.message
                     }
                 }
             } catch (e: CancellationException) {
@@ -165,7 +193,8 @@ class AssistantEngine(
                 return
             }
 
-            val calls = turn?.calls.orEmpty()
+            // With no tools offered, a call is the model's mistake; its words are the answer.
+            val calls = if (closing) emptyList() else reply?.calls.orEmpty()
             // A changing call is checked now; one that cannot be done goes straight back to the model.
             val problems = HashMap<String, String>()
             val offered = HashSet<String>()
@@ -189,14 +218,17 @@ class AssistantEngine(
                 }
             }
             answer = answer.copy(
-                text = turn?.text ?: text.toString(),
+                text = reply?.text ?: text.toString(),
                 status = MessageStatus.Done,
                 toolCalls = if (stored.isEmpty()) null else json.encodeToString(CALLS, stored),
             )
             dao.save(answer)
             dao.touch(threadId, now())
             _live.update { it - answer.id }
-            if (calls.isEmpty()) return
+            if (calls.isEmpty() || closing) {
+                onAnswered(threadId)
+                return
+            }
 
             var waiting = false
             for (s in stored) {
@@ -285,8 +317,61 @@ class AssistantEngine(
     companion object {
         private const val TAG = "AssistantEngine"
 
-        /** Model turns per user message; enough to look something up, then act, then answer. */
+        /**
+         * Model rounds per user message, cards and retries included; enough to look something
+         * up, act, and answer. Kept under the service's MAX_ROUNDS (server/wrangler.toml).
+         */
         const val MAX_ROUNDS = 6
+
+        /** Told to the model on a question's last round, which offers no tools. */
+        private const val CLOSING = "（這個問題能查、能做的已經到上限。請依目前得到的結果直接回答用戶；沒辦完的事如實說明，請用戶再說一次。）"
+
+        /** The questions the model is sent at most, the current one included. */
+        const val WINDOW_TURNS = 12
+
+        /** About how many characters of history the model is sent; older questions go first. */
+        const val WINDOW_CHARS = 24_000
+
+        /** An earlier question's tool results longer than this are cut short. */
+        private const val OLD_RESULT_CHARS = 400
+
+        /**
+         * The part of a long conversation the model is sent: the last [WINDOW_TURNS]
+         * questions within about [WINDOW_CHARS], each whole from the user's message on,
+         * so no tool result is cut from its call. Earlier questions' long tool results
+         * are shortened; the current question's are kept whole. Nothing saved changes.
+         */
+        fun List<ChatMessage>.window(): List<ChatMessage> {
+            val starts = indices.filter { this[it].fromUser }
+            if (starts.isEmpty()) return this
+            var first = starts.takeLast(WINDOW_TURNS).first()
+            val current = starts.last()
+            fun size(from: Int) = subList(from, this.size).sumOf { it.text.length + (it.toolCalls?.length ?: 0) }
+            for (s in starts.filter { it >= first && it < current }) {
+                if (size(first) <= WINDOW_CHARS) break
+                first = starts.first { it > s }
+            }
+            return subList(first, this.size).mapIndexed { i, m ->
+                if (first + i < current && m.toolCallId != null && m.text.length > OLD_RESULT_CHARS) m.copy(text = shortened(m.text)) else m
+            }
+        }
+
+        /** A long earlier result kept as its gist: a scripture answer's opening and titles, otherwise a note to look again. */
+        private fun shortened(result: String): String {
+            val o = runCatching { json.parseToJsonElement(result) as? JsonObject }.getOrNull()
+            val answer = (o?.get("answer") as? JsonPrimitive)?.content
+            if (o != null && answer != null) {
+                val titles = (o["sources"] as? JsonArray).orEmpty().mapNotNull {
+                    ((it as? JsonObject)?.get("title") as? JsonPrimitive)?.content
+                }
+                return buildJsonObject {
+                    o["source"]?.let { put("source", it) }
+                    put("answer", JsonPrimitive(answer.take(OLD_RESULT_CHARS - 100) + "……"))
+                    put("sources", JsonPrimitive(titles.joinToString("、")))
+                }.toString()
+            }
+            return "（較早的結果，已省略；要用到時請再查一次）"
+        }
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
         private val CALLS = ListSerializer(StoredCall.serializer())

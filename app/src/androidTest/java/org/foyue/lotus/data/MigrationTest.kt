@@ -213,4 +213,51 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun v7ToV8KeepsMemoriesAndChatsAndAddsKindsAndAWatermark() {
+        helper.createDatabase(name, 7).use { db ->
+            db.execSQL("INSERT INTO memory (id, text, source, createdAt, updatedAt) VALUES ('m1', '早上六點做早課', 'user', 1, 1)")
+            db.execSQL("INSERT INTO chat_thread (id, agent, title, createdAt, updatedAt) VALUES ('t1', 'baolian', '主對話', 1, 2)")
+            db.execSQL("INSERT INTO chat_message (id, threadId, fromUser, text, status, createdAt) VALUES ('c1', 't1', 1, '我住在台中', 'Done', 3)")
+        }
+        helper.runMigrationsAndValidate(name, 8, true).use { db ->
+            db.query("SELECT text, source, kind, threadId FROM memory WHERE id = 'm1'").use {
+                it.moveToFirst()
+                assertEquals("早上六點做早課", it.getString(0))
+                assertEquals("user", it.getString(1))
+                assertTrue(it.isNull(2) && it.isNull(3))
+            }
+            db.query("SELECT memoryUntil, (SELECT text FROM chat_message WHERE id = 'c1') FROM chat_thread WHERE id = 't1'").use {
+                it.moveToFirst()
+                assertEquals(0L, it.getLong(0))
+                assertEquals("我住在台中", it.getString(1))
+            }
+            db.execSQL("INSERT INTO memory (id, text, source, createdAt, updatedAt, kind, threadId) VALUES ('m2', '住在台中', 'assistant', 4, 4, 'identity', 't1')")
+        }
+    }
+
+    @Test
+    fun v8ToV9KeepsMemoriesAndAddsTheirChangeLog() {
+        helper.createDatabase(name, 8).use { db ->
+            db.execSQL("INSERT INTO memory (id, text, source, createdAt, updatedAt, kind, threadId) VALUES ('m1', '住在台中', 'assistant', 1, 1, 'identity', 't1')")
+        }
+        helper.runMigrationsAndValidate(name, 9, true).use { db ->
+            db.query("SELECT text, kind FROM memory WHERE id = 'm1'").use {
+                it.moveToFirst()
+                assertEquals("住在台中", it.getString(0))
+                assertEquals("identity", it.getString(1))
+            }
+            db.execSQL(
+                "INSERT INTO memory_change (memoryId, before, after, kind, source, threadId, createdAt, `by`, at) " +
+                    "VALUES ('m1', NULL, '住在台中', 'identity', 'assistant', 't1', 1, 'assistant', 2)",
+            )
+            db.query("SELECT after, undone FROM memory_change").use {
+                it.moveToFirst()
+                assertEquals("住在台中", it.getString(0))
+                assertEquals(0, it.getInt(1))
+            }
+        }
+    }
 }
+

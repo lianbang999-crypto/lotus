@@ -52,7 +52,7 @@ class OpenAiCompatModelTest {
                 """{"choices":[{"delta":{},"finish_reason":"stop"}]}""",
             ),
         )
-        val events = model().chat(listOf(LlmMessage.User("你好")), emptyList()).toList()
+        val events = model().chat(listOf(LlmMessage.User("你好")), emptyList(), null).toList()
         assertEquals(listOf("阿彌", "陀佛"), events.filterIsInstance<LlmEvent.Text>().map { it.delta })
         assertEquals(LlmMessage.Assistant("阿彌陀佛"), (events.last() as LlmEvent.Done).message)
 
@@ -75,7 +75,7 @@ class OpenAiCompatModelTest {
                 """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""",
             ),
         )
-        val done = model().chat(listOf(LlmMessage.User("記一下")), listOf(tool)).toList().last() as LlmEvent.Done
+        val done = model().chat(listOf(LlmMessage.User("記一下")), listOf(tool), null).toList().last() as LlmEvent.Done
         assertEquals(
             listOf(
                 ToolCall("call_a", "create_record", """{"type":"todo","title":"早課"}"""),
@@ -97,7 +97,7 @@ class OpenAiCompatModelTest {
             LlmMessage.Assistant("", listOf(ToolCall("call_a", "create_record", "{}"))),
             LlmMessage.Tool("call_a", """{"status":"done"}"""),
         )
-        model().chat(history, listOf(tool)).toList()
+        model().chat(history, listOf(tool), null).toList()
         val messages = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject["messages"]!!.jsonArray
         assertEquals(listOf("system", "user", "assistant", "tool"), messages.map { it.jsonObject["role"]!!.jsonPrimitive.content })
         val assistant = messages[2].jsonObject
@@ -116,7 +116,7 @@ class OpenAiCompatModelTest {
             assertEquals(AskFailure.Kind.Protocol, e.kind)
         }
         try {
-            bad.chat(listOf(LlmMessage.User("hi")), emptyList()).toList()
+            bad.chat(listOf(LlmMessage.User("hi")), emptyList(), null).toList()
             fail("expected a failure")
         } catch (e: AskFailure) {
             assertEquals(AskFailure.Kind.Protocol, e.kind)
@@ -137,7 +137,7 @@ class OpenAiCompatModelTest {
     @Test
     fun noKeyFailsBeforeAnyRequest() = runBlocking {
         try {
-            model(key = " ").chat(listOf(LlmMessage.User("hi")), emptyList()).toList()
+            model(key = " ").chat(listOf(LlmMessage.User("hi")), emptyList(), null).toList()
             fail("expected a failure")
         } catch (e: AskFailure) {
             assertEquals(AskFailure.Kind.NeedsKey, e.kind)
@@ -149,7 +149,7 @@ class OpenAiCompatModelTest {
     fun aRefusedKeyKeepsTheServiceWords() = runBlocking {
         server.enqueue(MockResponse.Builder().code(401).body("""{"error":{"message":"Invalid token"}}""").build())
         try {
-            model().chat(listOf(LlmMessage.User("hi")), emptyList()).toList()
+            model().chat(listOf(LlmMessage.User("hi")), emptyList(), null).toList()
             fail("expected a failure")
         } catch (e: AskFailure) {
             assertEquals(AskFailure.Kind.Unauthorized, e.kind)
@@ -161,7 +161,7 @@ class OpenAiCompatModelTest {
     fun anErrorInsideTheStreamIsReported() = runBlocking {
         server.enqueue(sse("""{"error":{"message":"overloaded"}}"""))
         try {
-            model().chat(listOf(LlmMessage.User("hi")), emptyList()).toList()
+            model().chat(listOf(LlmMessage.User("hi")), emptyList(), null).toList()
             fail("expected a failure")
         } catch (e: AskFailure) {
             assertEquals(AskFailure.Kind.Unavailable, e.kind)

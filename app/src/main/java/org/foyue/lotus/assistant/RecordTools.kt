@@ -20,6 +20,7 @@ import org.foyue.lotus.ask.AskRequest
 import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.RawSource
 import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.corpus.SearchHit
 import org.foyue.lotus.core.schedule
 import org.foyue.lotus.data.AboutMe
 import org.foyue.lotus.data.LotusDatabase
@@ -48,6 +49,8 @@ class RecordTools(
     private val scripture: (Agent) -> AskClient?,
     private val resolver: CitationResolver,
     private val time: TimeSource,
+    /** The books on the phone, searched as the reader's search does (both scripts, few titles); nothing leaves the phone. */
+    private val searchBooks: suspend (text: String, limit: Int) -> List<SearchHit> = { _, _ -> emptyList() },
 ) : AssistantTools {
 
     // A getter: an agent the service lists later joins the next question's tools.
@@ -96,6 +99,16 @@ class RecordTools(
             ),
         ),
         ToolSpec(
+            SEARCH,
+            "在手機上已有的經書裡逐字搜尋一個詞或一句話，返回出現的篇名、所在段落和前後文，每條都是可核對的原文。" +
+                "用戶要找某句話出自哪裡、某個詞在哪些篇出現、想看原文時用；在手機上找，不必連網，也不扣積分。只能找到手機上已下載的書。",
+            schema(
+                listOf("text"),
+                "text" to string("要找的詞或句子，越短越容易找到；不要加標點"),
+                "limit" to integer("最多幾條，預設 8，最多 15"),
+            ),
+        ),
+        ToolSpec(
             CREATE,
             "新增一條記錄。用戶會先看到確認卡片，確認後才寫入。",
             schema(
@@ -106,6 +119,7 @@ class RecordTools(
                 "date" to string("日期 YYYY-MM-DD"),
                 "time" to string("時間 HH:MM（24 小時制），沒有固定時間就不填"),
                 "repeat" to string("重複", REPEATS.keys.toList()),
+                "repeat_until" to string("重複到哪天為止 YYYY-MM-DD（含）；一直重複就不填"),
                 "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時，-1 為不提醒；不填時，有 time 的日程提前 $EVENT_REMIND_MINUTES 分鐘、待辦準時提醒"),
                 "tags" to stringArray("1–3 個簡短標籤"),
                 "category" to string("分類名稱，從用戶的分類中選一個；拿不準就不填"),
@@ -113,7 +127,8 @@ class RecordTools(
         ),
         ToolSpec(
             UPDATE,
-            "修改一條記錄，只填要改的欄位。用戶會先看到確認卡片。",
+            "修改一條記錄，只填要改的欄位。重複的項目預設全部日子都改；填 from 就只從那天起改，之前的不變。" +
+                "不能只改其中一天。用戶會先看到確認卡片。",
             schema(
                 listOf("id"),
                 "id" to string("記錄 id，先用 query_records 或 list_agenda 查到"),
@@ -122,9 +137,11 @@ class RecordTools(
                 "date" to string("新日期 YYYY-MM-DD"),
                 "time" to string("新時間 HH:MM；空字串表示改為不定時"),
                 "repeat" to string("重複", REPEATS.keys.toList()),
+                "repeat_until" to string("重複到哪天為止 YYYY-MM-DD（含）；空字串表示一直重複"),
                 "remind_before_minutes" to integer("提前幾分鐘提醒；-1 表示不提醒"),
                 "tags" to stringArray("新的全部標籤"),
                 "category" to string("新的分類名稱；空字串表示改為未分類"),
+                "from" to string("只用於重複的項目：從這天起（含）才改，YYYY-MM-DD；不填則全部日子都改"),
             ),
         ),
         ToolSpec(
@@ -139,8 +156,12 @@ class RecordTools(
         ),
         ToolSpec(
             DELETE,
-            "刪除一條記錄（重複項目會刪除全部）。用戶會先看到確認卡片。",
-            schema(listOf("id"), "id" to string("記錄 id")),
+            "刪除一條記錄。重複的項目預設刪除全部日子；填 from 就只刪那天起的，之前的保留。不能只刪其中一天。用戶會先看到確認卡片。",
+            schema(
+                listOf("id"),
+                "id" to string("記錄 id"),
+                "from" to string("只用於重複的項目：從這天起（含）都刪除，YYYY-MM-DD；不填則全部刪除"),
+            ),
         ),
         ToolSpec(
             CHOICES,
@@ -150,6 +171,15 @@ class RecordTools(
                 listOf("options"),
                 "question" to string("要問的話，一句"),
                 "options" to stringArray("2–4 個選項，每個簡短，用用戶會說的話，例如「早上七點」「不用提醒」"),
+            ),
+        ),
+        ToolSpec(
+            FORGET,
+            "用戶要你忘記「關於我」裡的某件事時用：刪除 id 那一條，或內容含 text 的各條（最多 5 條）。立即生效，用戶可以在「關於我」復原。",
+            schema(
+                listOf(),
+                "id" to string("要刪的那一條的 id"),
+                "text" to string("要刪的事裡的幾個字，例如「高血壓」"),
             ),
         ),
         ToolSpec(
@@ -174,16 +204,19 @@ class RecordTools(
             UPDATE -> {
                 val before = readable(a.required("id"))
                 val beforeTags = agenda.tags(before.id)
-                val (after, tags) = updated(before, a)
+                val from = splitDay(before, a)
+                val (after, tags) = if (from != null) split(before, a, from) else updated(before, a)
                 preview(after, tags ?: beforeTags, Preview.Action.Update)
-                    .copy(id = before.id, before = preview(before, beforeTags, Preview.Action.Update))
+                    .copy(id = before.id, before = preview(before, beforeTags, Preview.Action.Update), from = from?.toString())
             }
             DONE -> {
                 val (todo, day, done) = completion(a)
                 preview(todo, agenda.tags(todo.id), if (done) Preview.Action.MarkDone else Preview.Action.MarkUndone)
                     .copy(id = todo.id, date = day.toString())
             }
-            DELETE -> readable(a.required("id")).let { preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id) }
+            DELETE -> readable(a.required("id")).let {
+                preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id, from = splitDay(it, a)?.toString())
+            }
             REMEMBER -> Preview(Preview.Action.Create, type = MEMORY, title = memoryText(a), aiReadable = true)
             else -> throw ToolArgumentException("${call.name} 不需要確認")
         }
@@ -196,6 +229,7 @@ class RecordTools(
             AGENDA -> agendaOf(a)
             STATS -> stats(a)
             ASK -> ask(a)
+            SEARCH -> searchCorpus(a)
             LUNAR -> lunarDays(a)
             CHOICES -> {
                 val c = Choices.of(call.arguments) ?: throw ToolArgumentException("options 需要 2–4 個不同的簡短選項")
@@ -205,15 +239,24 @@ class RecordTools(
                 val m = AboutMe(db.memories(), time).add(memoryText(a), Memory.SOURCE_ASSISTANT)
                 Outcome.done("id" to m.id, "text" to m.text)
             }
+            FORGET -> forget(a)
             CREATE -> {
                 val (r, tags) = created(a)
                 agenda.save(r, tags)
                 Outcome.done("id" to r.id, "date" to r.date)
             }
             UPDATE -> {
-                val (r, tags) = updated(readable(a.required("id")), a)
-                agenda.save(r, tags)
-                Outcome.done("id" to r.id, "date" to r.date)
+                val before = readable(a.required("id"))
+                val from = splitDay(before, a)
+                if (from != null) {
+                    val (fresh, tags) = split(before, a, from)
+                    agenda.split(before, fresh, tags ?: agenda.tags(before.id))
+                    Outcome.done("id" to fresh.id, "date" to fresh.date, "note" to "原來的記錄 ${before.id} 到 ${from.minusDays(1)} 為止；從 ${fresh.date} 起是新的這條")
+                } else {
+                    val (r, tags) = updated(before, a)
+                    agenda.save(r, tags)
+                    Outcome.done("id" to r.id, "date" to r.date)
+                }
             }
             DONE -> {
                 val (todo, day, done) = completion(a)
@@ -222,8 +265,9 @@ class RecordTools(
             }
             DELETE -> {
                 val r = readable(a.required("id"))
-                agenda.delete(r, DeleteScope.All)
-                Outcome.done("id" to r.id)
+                val from = splitDay(r, a)
+                if (from != null) agenda.delete(r, DeleteScope.FromDay, from) else agenda.delete(r, DeleteScope.All)
+                Outcome.done("id" to r.id, *listOfNotNull(from?.let { "kept_until" to it.minusDays(1).toString() }).toTypedArray())
             }
             else -> Outcome.error("沒有這個工具：${call.name}")
         }
@@ -260,6 +304,7 @@ class RecordTools(
                     o.item.time?.let { put("time", clock(it)) }
                     if (o.item.kind == RecordType.Todo) put("done", o.done)
                     if (o.item.repeat != Repeat.None) put("repeat", repeatId(o.item.repeat))
+                    o.item.repeatUntil?.let { put("repeat_until", it) }
                     if (o.item.body.isNotBlank()) put("note", o.item.body.take(120))
                     names[o.item.category]?.let { put("category", it) }
                 })
@@ -341,6 +386,33 @@ class RecordTools(
         }.toString()
     }
 
+    /** Passages on the phone, shaped as a scripture answer's sources, so the chat links each to the reader. */
+    private suspend fun searchCorpus(a: Args): String {
+        val text = a.required("text").take(40)
+        val limit = (a.int("limit") ?: 8).coerceIn(1, 15)
+        // The reader lists titles first; 蓮寶 needs passages to quote, so they lead and titles fill in.
+        val (titles, passages) = searchBooks(text, limit).partition { it.paragraph == null }
+        val hits = (passages + titles).take(limit)
+        return buildJsonObject {
+            put("query", text)
+            if (hits.isEmpty()) put("note", "手機上的書裡沒有找到；可以換個說法，或請用戶到「下載經書」下載更多書")
+            put("sources", buildJsonArray {
+                hits.forEachIndexed { i, h ->
+                    add(buildJsonObject {
+                        put("n", i + 1)
+                        put("title", h.articleTitle)
+                        put("book", h.bookTitle)
+                        put("excerpt", h.snippet.take(160))
+                        put("articleId", h.articleId)
+                        h.paragraph?.let { put("paragraph", it) }
+                        // Read from the text itself, so it is the source as it stands.
+                        put("verified", h.paragraph != null)
+                    })
+                }
+            })
+        }.toString()
+    }
+
     // Changing: each builds the record it would write, so propose and execute agree.
 
     private suspend fun created(a: Args): Pair<Record, List<String>> {
@@ -366,11 +438,13 @@ class RecordTools(
             type == RecordType.Event -> EVENT_REMIND_MINUTES
             else -> 0
         }
+        val repeat = if (type.scheduled) a.repeat("repeat") ?: Repeat.None else Repeat.None
         val record = agenda.create(type, date).copy(
             title = title,
             body = body,
             time = t,
-            repeat = if (type.scheduled) a.repeat("repeat") ?: Repeat.None else Repeat.None,
+            repeat = repeat,
+            repeatUntil = until(a, repeat, date),
             remindBefore = remind,
             category = category(a),
         )
@@ -390,6 +464,7 @@ class RecordTools(
         if (kind.scheduled) {
             if (a.has("time")) r = r.copy(time = a.time("time"))
             a.repeat("repeat")?.let { r = r.copy(repeat = it, repeatUntil = null) }
+            if (a.has("repeat_until")) r = r.copy(repeatUntil = until(a, r.repeat, LocalDate.parse(r.date)))
             a.int("remind_before_minutes")?.let { m -> r = r.copy(remindBefore = if (m < 0) null else m.coerceAtMost(10_080)) }
             if (r.time == null) r = r.copy(remindBefore = null)
         }
@@ -408,6 +483,45 @@ class RecordTools(
         return Triple(todo, day, a.bool("done") ?: true)
     }
 
+    /** The end the model gave a repeat; null for none. */
+    private fun until(a: Args, repeat: Repeat, start: LocalDate): String? {
+        val end = a.date("repeat_until") ?: return null
+        if (repeat == Repeat.None) throw ToolArgumentException("repeat_until 只用於重複的項目")
+        if (end < start) throw ToolArgumentException("repeat_until 不能早於開始的日子 $start")
+        return end.toString()
+    }
+
+    /**
+     * The day a change to a repeating record takes effect from, or null when it
+     * applies to every day: none was given, the record does not repeat, or the day
+     * is not after its first occurrence.
+     */
+    private fun splitDay(r: Record, a: Args): LocalDate? {
+        val from = a.date("from") ?: return null
+        if (r.repeat == Repeat.None || from <= LocalDate.parse(r.date)) return null
+        if (r.schedule.nextOnOrAfter(from) == null) throw ToolArgumentException("這個項目在 $from 之後沒有安排了")
+        return from
+    }
+
+    /**
+     * The new record that carries a change from [from] on. It starts on the first
+     * occurrence from that day (or the new date asked for) and keeps the old end.
+     */
+    private suspend fun split(before: Record, a: Args, from: LocalDate): Pair<Record, List<String>?> {
+        val start = a.date("date") ?: before.schedule.nextOnOrAfter(from)!!
+        if (start < from) throw ToolArgumentException("新的日期不能早於 from")
+        val fresh = agenda.create(before.kind ?: RecordType.Todo, start).let { n ->
+            before.copy(id = n.id, date = start.toString(), repeatUntil = before.repeatUntil?.takeIf { it >= start.toString() }, createdAt = n.createdAt)
+        }
+        // A new date is already the new start: moving the days on from [from] is a change of its own.
+        return try {
+            updated(fresh, a)
+        } catch (e: ToolArgumentException) {
+            if (!a.has("date")) throw e
+            fresh to null
+        }
+    }
+
     /**
      * To-dos and events already on [r]'s day whose titles look like its title
      * (one contains the other), as "title HH:MM". Private records count too: the
@@ -422,6 +536,22 @@ class RecordTools(
             val have = o.title.filterNot(Char::isWhitespace)
             have.length >= 2 && (have.contains(want) || want.contains(have))
         }.map { o -> o.title + (o.time?.let { " " + clock(it) } ?: "") }
+    }
+
+    /** Removes what the user asked to be forgotten, logged so 關於我 can put it back. */
+    private suspend fun forget(a: Args): String {
+        val aboutMe = AboutMe(db.memories(), time)
+        val all = aboutMe.allNow()
+        val id = a.optional("id")
+        val text = a.optional("text")
+        val gone = when {
+            id != null -> all.filter { it.id == id }
+            text != null -> all.filter { it.text.contains(text) }.take(5)
+            else -> throw ToolArgumentException("需要 id 或 text")
+        }
+        if (gone.isEmpty()) return Outcome.error("「關於我」裡沒有這件事" + (text?.let { "：$it" } ?: ""))
+        gone.forEach { aboutMe.delete(it.id, by = Memory.SOURCE_ASSISTANT) }
+        return Outcome.done("forgotten" to gone.joinToString("；") { it.text }, "note" to "已刪除；用戶可以在「關於我」復原")
     }
 
     private fun memoryText(a: Args): String =
@@ -458,6 +588,7 @@ class RecordTools(
         date = r.date,
         time = r.time,
         repeat = r.repeat,
+        repeatUntil = r.repeatUntil,
         remindBefore = r.remindBefore,
         tags = tags,
         aiReadable = r.aiReadable,
@@ -471,7 +602,8 @@ class RecordTools(
         if (body.isNotBlank()) put("body", body.take(300))
         put("date", date)
         time?.let { put("time", clock(it)) }
-        if (repeat != Repeat.None) put("repeat", repeat.name.lowercase())
+        if (repeat != Repeat.None) put("repeat", repeatId(repeat))
+        repeatUntil?.let { put("repeat_until", it) }
         if (tags.isNotEmpty()) put("tags", buildJsonArray { tags.forEach { add(JsonPrimitive(it)) } })
         categoryName?.let { put("category", it) }
         refTitle?.let { put("passage", buildJsonObject { put("title", it); refQuote?.let { q -> put("quote", q.take(80)) } }) }
@@ -524,12 +656,14 @@ class RecordTools(
         const val STATS = "recitation_stats"
         const val LUNAR = "lunar_calendar"
         const val ASK = "ask_scripture"
+        const val SEARCH = "search_corpus"
         const val CREATE = "create_record"
         const val UPDATE = "update_record"
         const val DONE = "set_todo_done"
         const val DELETE = "delete_record"
 
         const val REMEMBER = "remember"
+        const val FORGET = "forget"
         const val CHOICES = "offer_choices"
 
         /** The card type of a memory for 關於我. */
@@ -544,7 +678,7 @@ class RecordTools(
         )
 
         /** The name a repeat goes by in the tools, the same both ways. */
-        private val ASKS_TO_REMEMBER = Regex("記住|记住|記下|记下|記得|记得|別忘|别忘")
+        private val ASKS_TO_REMEMBER = Regex("記住|记住|記下|记下|別忘|别忘")
 
         /** A timed event is announced this long before, unless the user says otherwise; a timed to-do on time. */
         const val EVENT_REMIND_MINUTES = 30

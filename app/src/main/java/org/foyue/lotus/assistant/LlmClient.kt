@@ -51,8 +51,11 @@ sealed interface LlmEvent {
 }
 
 fun interface ChatModel {
-    /** A cold stream of [LlmEvent.Text] deltas ending in one [LlmEvent.Done]. */
-    fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>): Flow<LlmEvent>
+    /**
+     * A cold stream of [LlmEvent.Text] deltas ending in one [LlmEvent.Done]. [turn] names
+     * the user's question the rounds belong to, so the project's service counts it once.
+     */
+    fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent>
 }
 
 /** Where the model lives and who pays for it: the user's own key for now, the project's proxy later. */
@@ -67,9 +70,11 @@ class OpenAiCompatModel(
     private val http: OkHttpClient,
     private val endpoint: suspend () -> ModelEndpoint,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Sent with every request; the project's service reads [PURPOSE_HEADER] to count it apart. */
+    private val headers: Map<String, String> = emptyMap(),
 ) : ChatModel {
 
-    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>): Flow<LlmEvent> = flow {
+    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent> = flow {
         val e = endpoint()
         val key = e.key?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
         val body = buildJsonObject {
@@ -97,6 +102,9 @@ class OpenAiCompatModel(
             .post(body.toString().toRequestBody(JSON))
             .header("Authorization", "Bearer $key")
             .header("Accept", "text/event-stream")
+            // A header, not a body field: other services ignore it, where a strict one might refuse an unknown field.
+            .apply { turn?.let { header(TURN_HEADER, it) } }
+            .apply { headers.forEach { (k, v) -> header(k, v) } }
             .build()
 
         val text = StringBuilder()
@@ -168,6 +176,12 @@ class OpenAiCompatModel(
 
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
+
+        /** The question a request belongs to, read by `server/` (`turnOf`). */
+        const val TURN_HEADER = "X-Lotus-Turn"
+
+        /** Why a request is made, when it is not the user's question: `memory` for keeping 關於我. */
+        const val PURPOSE_HEADER = "X-Lotus-Purpose"
 
         /** True for an address the client can call: http(s) with a host. */
         fun isValidBaseUrl(url: String): Boolean =

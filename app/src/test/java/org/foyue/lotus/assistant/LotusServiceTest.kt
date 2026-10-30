@@ -86,4 +86,45 @@ class LotusServiceTest {
         assertEquals(0, Quota(12, 10).left)
         assertEquals(false, Quota(0, 0).nearlyUsed)
     }
+
+    @Test
+    fun boughtCreditsKeepTheFreeOnesFromRunningOut() {
+        val q = Quota(10, 10, paid = 25, memberLeft = 2)
+        assertEquals(25, q.left)
+        assertEquals(false, q.usedUp)
+        // Nothing to warn about while bought credits remain.
+        assertEquals(false, Quota(9, 10, paid = 5).nearlyUsed)
+        assertEquals(2, Quota(10, 10, paid = 5, price = 2).left)
+    }
+
+    @Test
+    fun aRedeemCodeAddsCreditsAndRefreshesTheBalance() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().body("""{"credits":300,"months":0}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"used":2,"limit":10,"paid":300,"memberLeft":0,"prices":{"question":1}}""").build())
+        val s = service()
+        assertEquals(Redeemed.Done(300, 0), s.redeem(" abcd-efgh-jkmn-pqrs "))
+        val request = server.takeRequest()
+        assertEquals("/v1/redeem", request.url.encodedPath)
+        assertEquals("Bearer abc.sig", request.headers["Authorization"])
+        assertEquals(Quota(2, 10, paid = 300), s.quota.value)
+    }
+
+    @Test
+    fun aRefusedCodeIsSaidInTheServicesWords() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().code(400).body("""{"error":{"message":"這個兌換碼已經用過了。","code":"used"}}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"used":0,"limit":10}""").build())
+        assertEquals(Redeemed.Refused("這個兌換碼已經用過了。"), service().redeem("ABCD-EFGH-JKMN-PQRS"))
+    }
+
+    @Test
+    fun creditsReadInYuanAtTheFixedRate() {
+        val q = Quota(0, 30, paid = 600, price = 3, scripturePrice = 2, perYuan = 50)
+        assertEquals("12", q.yuan(600))
+        assertEquals("0.06", q.yuan(3))
+        assertEquals(210, q.left)
+        assertEquals(null, Quota(0, 30).yuan(600))
+    }
 }
+

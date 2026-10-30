@@ -23,6 +23,7 @@ import org.foyue.lotus.ask.ServiceKind
 import org.foyue.lotus.ask.WenchaoAskClient
 import org.foyue.lotus.assistant.AssistantEngine
 import org.foyue.lotus.assistant.LotusService
+import org.foyue.lotus.assistant.MemoryOrganizer
 import org.foyue.lotus.assistant.ModelEndpoint
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Prompt
@@ -155,10 +156,44 @@ class AppContainer(context: Context) {
         AssistantEngine(
             dao = database.chat(),
             model = model,
-            tools = RecordTools(agenda, database, agents, ::scripture, CitationResolver(corpus), time),
-            systemPrompt = { Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, aboutMe.allNow().map { it.text }, agents.scripture) },
+            tools = RecordTools(agenda, database, agents, ::scripture, CitationResolver(corpus), time) { text, limit ->
+                corpus.search(text, limit, variants = script.variants(text), titleLimit = 2)
+            },
+            systemPrompt = { latest ->
+                val traditional = script.toTraditional()
+                val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
+                Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture)
+            },
             scope = appScope,
             time = time,
+            onAnswered = memoryOrganizer::afterAnswer,
+        )
+    }
+
+    /**
+     * Keeps 關於我 from the user's own words. Through the project's service it is counted
+     * apart from the user's questions, on a small free model the service picks; with the
+     * user's own key it uses their model.
+     */
+    val memoryOrganizer: MemoryOrganizer by lazy {
+        MemoryOrganizer(
+            chats = database.chat(),
+            aboutMe = aboutMe,
+            model = OpenAiCompatModel(
+                http,
+                endpoint = {
+                    val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                    val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                    if (own != null) ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
+                    else ModelEndpoint(service.baseUrl, model, service.token())
+                },
+                headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "memory"),
+            ),
+            enabled = { settings.memoryAuto.first() },
+            scope = appScope,
+            lastTidy = { settings.memoryTidiedAt.first() },
+            markTidy = { settings.setMemoryTidiedAt(it) },
+            now = { time.now().toInstant().toEpochMilli() },
         )
     }
 }

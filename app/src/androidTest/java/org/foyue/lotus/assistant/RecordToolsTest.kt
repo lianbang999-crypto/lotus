@@ -342,4 +342,87 @@ class RecordToolsTest {
         assertEquals("lunar_monthly", next["repeat"]!!.jsonPrimitive.content)
         assertEquals("2026-12-09", next["date"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun aRepeatCanEndOnADay() = runTest {
+        val (tools, agenda) = setup()
+        val c = call(RecordTools.CREATE, """{"type":"todo","title":"吃藥","date":"2026-10-25","time":"21:00","repeat":"daily","repeat_until":"2026-10-31"}""")
+        assertEquals("2026-10-31", tools.propose(c).repeatUntil)
+        val id = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
+        assertEquals("2026-10-31", agenda.get(id)!!.repeatUntil)
+        assertEquals(7, agenda.occurrences(java.time.LocalDate.parse("2026-10-20"), java.time.LocalDate.parse("2026-11-10")).first().size)
+        // Saying it goes on without end clears it.
+        tools.execute(call(RecordTools.UPDATE, """{"id":"$id","repeat_until":""}"""))
+        assertNull(agenda.get(id)!!.repeatUntil)
+        try {
+            tools.propose(call(RecordTools.CREATE, """{"type":"todo","title":"x","date":"2026-10-25","repeat_until":"2026-10-31"}"""))
+            fail("an end needs a repeat")
+        } catch (e: ToolArgumentException) {
+            assertTrue(e.message!!.contains("repeat_until"))
+        }
+    }
+
+    @Test
+    fun aRepeatChangedFromADayKeepsTheDaysBefore() = runTest {
+        val (tools, agenda) = setup()
+        val id = obj(tools.execute(call(RecordTools.CREATE, """{"type":"event","title":"共修","date":"2026-10-21","time":"15:00","repeat":"weekly","tags":["共修"]}""")))["id"]!!.jsonPrimitive.content
+        val c = call(RecordTools.UPDATE, """{"id":"$id","time":"16:00","from":"2026-11-02"}""")
+        val p = tools.propose(c)
+        assertEquals("2026-11-02", p.from)
+        assertEquals("2026-11-04", p.date)
+        val fresh = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
+        assertEquals("2026-11-03", agenda.get(id)!!.repeatUntil)
+        assertEquals(15 * 60, agenda.get(id)!!.time)
+        assertEquals(16 * 60, agenda.get(fresh)!!.time)
+        assertEquals(listOf("共修"), agenda.tags(fresh))
+        val days = agenda.occurrences(java.time.LocalDate.parse("2026-10-21"), java.time.LocalDate.parse("2026-11-11")).first()
+        assertEquals(listOf("2026-10-21" to 900, "2026-10-28" to 900, "2026-11-04" to 960, "2026-11-11" to 960), days.map { it.day.toString() to it.item.time })
+    }
+
+    @Test
+    fun aRepeatDeletedFromADayKeepsTheDaysBefore() = runTest {
+        val (tools, agenda) = setup()
+        val id = obj(tools.execute(call(RecordTools.CREATE, """{"type":"todo","title":"念佛","date":"2026-10-20","repeat":"daily"}""")))["id"]!!.jsonPrimitive.content
+        val c = call(RecordTools.DELETE, """{"id":"$id","from":"2026-10-26"}""")
+        assertEquals("2026-10-26", tools.propose(c).from)
+        tools.execute(c)
+        assertEquals("2026-10-25", agenda.get(id)!!.repeatUntil)
+        // A day at or before the start is every day.
+        val whole = call(RecordTools.DELETE, """{"id":"$id","from":"2026-10-20"}""")
+        assertNull(tools.propose(whole).from)
+        tools.execute(whole)
+        assertNull(agenda.get(id))
+    }
+
+    @Test
+    fun theBooksOnThePhoneAreSearchedWordForWordAndCiteTheirPassage() = runTest {
+        val corpus = CorpusStore(context)
+        val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
+        val tools = RecordTools(agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time) { text, limit -> corpus.search(text, limit, titleLimit = 2) }
+        val found = obj(tools.execute(call(RecordTools.SEARCH, """{"text":"念佛","limit":3}""")))
+        val sources = found["sources"]!!.jsonArray
+        assertTrue(sources.size in 1..3)
+        val first = sources.first { it.jsonObject["paragraph"] != null }.jsonObject
+        assertTrue(first["excerpt"]!!.jsonPrimitive.content.contains("念佛"))
+        assertEquals("true", first["verified"]!!.jsonPrimitive.content)
+        // Nothing found says so, in words the model can pass on.
+        val none = obj(tools.execute(call(RecordTools.SEARCH, """{"text":"這句話不在任何書裡XYZ"}""")))
+        assertEquals(0, none["sources"]!!.jsonArray.size)
+        assertTrue(none["note"]!!.jsonPrimitive.content.contains("沒有找到"))
+    }
+
+    @Test
+    fun forgettingRemovesAtOnceAndCanBeTakenBack() = runTest {
+        val (tools, _) = setup()
+        val about = org.foyue.lotus.data.AboutMe(db.memories(), time)
+        about.add("母親有高血壓", Memory.SOURCE_ASSISTANT)
+        about.add("早上六點做早課")
+        val done = obj(tools.execute(call(RecordTools.FORGET, """{"text":"高血壓"}""")))
+        assertEquals("母親有高血壓", done["forgotten"]!!.jsonPrimitive.content)
+        assertEquals(listOf("早上六點做早課"), about.allNow().map { it.text })
+        about.undo(about.recentByAssistant().first().first { it.removed })
+        assertEquals(2, about.allNow().size)
+        assertEquals("error", obj(tools.execute(call(RecordTools.FORGET, """{"text":"不存在的事"}""")))["status"]!!.jsonPrimitive.content)
+    }
 }
+

@@ -2,6 +2,14 @@ package org.foyue.lotus.feature.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import org.foyue.lotus.feature.journal.dayTitle
+import java.time.Instant
+import java.time.ZoneId
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +42,7 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.data.Memory
+import org.foyue.lotus.data.MemoryChange
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.TipIconButton
@@ -43,6 +52,16 @@ import org.foyue.lotus.ui.theme.Lotus
 
 class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
     val memories: StateFlow<List<Memory>> = c.aboutMe.all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val auto: StateFlow<Boolean> = c.settings.memoryAuto.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val recent: StateFlow<List<MemoryChange>> = c.aboutMe.recentByAssistant().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun undo(change: MemoryChange) {
+        viewModelScope.launch { c.aboutMe.undo(change) }
+    }
+
+    fun setAuto(on: Boolean) {
+        viewModelScope.launch { c.settings.setMemoryAuto(on) }
+    }
 
     fun add(text: String) {
         if (text.isNotBlank()) viewModelScope.launch { c.aboutMe.add(text) }
@@ -58,13 +77,16 @@ class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * 關於我: what 蓮寶 keeps in mind about the user. Every line is the user's to
- * change or delete; 蓮寶 can only add one after its card is confirmed.
+ * 關於我: what 蓮寶 keeps in mind about the user, grouped by kind. Every line is
+ * the user's to change or delete. 蓮寶 keeps it up to date in the background unless
+ * the switch at the top is off; what it kept is marked with the day it did.
  */
 @Composable
 fun AboutMeScreen(onBack: () -> Unit) {
     val vm = lotusViewModel { AboutMeViewModel(it) }
     val memories by vm.memories.collectAsStateWithLifecycle()
+    val auto by vm.auto.collectAsStateWithLifecycle()
+    val recent by vm.recent.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
 
@@ -82,6 +104,48 @@ fun AboutMeScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 )
                 Hairline()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .toggleable(value = auto, role = Role.Switch, onValueChange = vm::setAuto)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(stringResource(R.string.about_me_auto), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.about_me_auto_summary), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                    }
+                    Switch(checked = auto, onCheckedChange = null)
+                }
+                Hairline()
+            }
+            // 蓮寶 writes here on its own, so what it did lately stays in sight, each a tap from undone.
+            if (recent.isNotEmpty()) {
+                item(key = "recent-title") {
+                    Text(
+                        stringResource(R.string.about_me_recent),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Lotus.colors.inkFaint,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp),
+                    )
+                }
+                items(recent, key = { "change-${it.id}" }) { ch ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when {
+                                ch.added -> stringResource(R.string.about_me_change_added, ch.after.orEmpty())
+                                ch.removed -> stringResource(R.string.about_me_change_removed, ch.before.orEmpty())
+                                else -> stringResource(R.string.about_me_change_rewritten, ch.before.orEmpty(), ch.after.orEmpty())
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Lotus.colors.inkSoft,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.undo(ch) }) { Text(stringResource(R.string.about_me_undo)) }
+                    }
+                }
+                item(key = "recent-end") { Hairline(Modifier.padding(top = 8.dp)) }
             }
             if (memories.isEmpty()) {
                 item(key = "empty") {
@@ -93,7 +157,20 @@ fun AboutMeScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            items(memories, key = { it.id }) { m ->
+            // The kinds in order, then those kept before kinds or written without one.
+            val groups = memories.groupBy { it.kind?.takeIf { k -> k in Memory.KINDS } }
+            (Memory.KINDS + listOf(null)).forEach { kind ->
+                val group = groups[kind].orEmpty()
+                if (group.isEmpty()) return@forEach
+                if (groups.size > 1 || kind != null) item(key = "kind-$kind") {
+                    Text(
+                        stringResource(kindName(kind)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Lotus.colors.inkFaint,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 4.dp),
+                    )
+                }
+            items(group, key = { it.id }) { m ->
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -103,10 +180,12 @@ fun AboutMeScreen(onBack: () -> Unit) {
                 ) {
                     Text(m.text, style = MaterialTheme.typography.bodyLarge)
                     if (m.source == Memory.SOURCE_ASSISTANT) {
-                        Text(stringResource(R.string.about_me_from_lotus), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                        val day = Instant.ofEpochMilli(m.updatedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                        Text(stringResource(R.string.about_me_from_lotus, dayTitle(day)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                     }
                 }
                 Hairline(Modifier.padding(start = 16.dp))
+            }
             }
         }
     }
@@ -122,6 +201,14 @@ fun AboutMeScreen(onBack: () -> Unit) {
     if (adding) {
         MemoryDialog(initial = "", onSave = { vm.add(it); adding = false }, onDelete = null, onDismiss = { adding = false })
     }
+}
+
+private fun kindName(kind: String?): Int = when (kind) {
+    Memory.IDENTITY -> R.string.about_me_kind_identity
+    Memory.WORKFLOW -> R.string.about_me_kind_workflow
+    Memory.VOICE -> R.string.about_me_kind_voice
+    Memory.INSTRUCTION -> R.string.about_me_kind_instruction
+    else -> R.string.about_me_kind_other
 }
 
 @Composable

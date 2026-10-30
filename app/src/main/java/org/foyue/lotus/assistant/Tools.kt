@@ -19,6 +19,8 @@ data class Preview(
     val date: String? = null,
     val time: Int? = null,
     val repeat: Repeat = Repeat.None,
+    /** The last day a repeating record occurs on; null when it repeats without end. */
+    val repeatUntil: String? = null,
     val remindBefore: Int? = null,
     val tags: List<String> = emptyList(),
     /** Whether the assistant may read the record afterwards. */
@@ -31,6 +33,8 @@ data class Preview(
     val similar: List<String> = emptyList(),
     /** A category id; null for 未分類. */
     val category: String? = null,
+    /** For a change to a repeating record: the day it takes effect from; earlier days stay. Null for every day. */
+    val from: String? = null,
 ) {
     enum class Action { Create, Update, Delete, MarkDone, MarkUndone }
 
@@ -42,12 +46,14 @@ data class Preview(
         date = r.date,
         time = r.time,
         repeat = r.repeat,
+        repeatUntil = r.repeatUntil,
         remindBefore = r.remindBefore,
         tags = tags,
         aiReadable = r.aiReadable,
         id = r.id,
         similar = emptyList(),
         category = r.category,
+        from = null,
     )
 }
 

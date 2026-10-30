@@ -156,8 +156,14 @@ class ItemEditorViewModel(
         }
     }
 
+    /** The repeat and its end as proposed, so the end survives adjusting other fields. */
+    private var proposedRepeat: Repeat? = null
+    private var proposedUntil: String? = null
+
     /** What 蓮寶 proposed (or the quick-add sheet held), for the user to adjust. */
     private fun apply(p: Preview) {
+        proposedRepeat = p.repeat
+        proposedUntil = p.repeatUntil
         RecordType.of(p.type.orEmpty())?.takeIf { it.scheduled }?.let { kind = it }
         title = p.title
         note = p.body
@@ -186,8 +192,9 @@ class ItemEditorViewModel(
             date = date.toString(),
             time = time,
             repeat = repeat,
-            // Changing how an item repeats starts its rule afresh.
-            repeatUntil = if (base != null && base.repeat == repeat && base.date == date.toString()) base.repeatUntil else null,
+            // Changing how an item repeats starts its rule afresh; an end 蓮寶 proposed holds while the rule does.
+            repeatUntil = proposedUntil?.takeIf { repeat == proposedRepeat && it >= date.toString() }
+                ?: if (base != null && base.repeat == repeat && base.date == date.toString()) base.repeatUntil else null,
             remindBefore = remindBefore.takeIf { time != null },
             category = category,
         )

@@ -53,15 +53,19 @@ type Message = { role?: unknown; content?: unknown };
 
 /**
  * One question from the user, however many tool rounds it takes. Every round
- * resends the conversation, so the turn is known by how many user messages
- * there are and what the last one says.
+ * resends the conversation, so the turn is known by what the last user message
+ * says, together with the id the app gives that message (`X-Lotus-Turn`), or
+ * without one by how many user messages there are. The app sends only the recent
+ * part of a long conversation, so the count alone stops changing; and a reused id
+ * still names one question, since the words are part of it.
  */
-export async function turnOf(messages: Message[]): Promise<string | null> {
+export async function turnOf(messages: Message[], id: string | null = null): Promise<string | null> {
   const users = messages.filter((m) => m?.role === "user");
   const last = users[users.length - 1];
   if (!last) return null;
   const text = typeof last.content === "string" ? last.content : JSON.stringify(last.content ?? "");
-  return (await sha256(`${users.length}\n${text}`)).slice(0, 32);
+  const named = id && /^[\w-]{1,64}$/.test(id) ? `id:${id}` : `${users.length}`;
+  return (await sha256(`${named}\n${text}`)).slice(0, 32);
 }
 
 /**
@@ -77,9 +81,31 @@ export function upstreamBody(body: Record<string, unknown>): Record<string, unkn
     stream: body.stream === true,
     max_tokens: Math.max(1, Math.min(asked, MAX_TOKENS)),
   };
+  // The last streamed event carries what the answer used, for the cost record.
+  if (out.stream) out.stream_options = { include_usage: true };
   if (typeof body.temperature === "number") out.temperature = Math.max(0, Math.min(body.temperature, 1.5));
   if (Array.isArray(body.tools) && body.tools.length > 0) out.tools = body.tools;
   return out;
+}
+
+/** The small model that keeps 關於我 when the deployment names none: free on SiliconFlow. */
+export const MEMORY_MODEL = "Qwen/Qwen3-8B";
+export const MEMORY_MAX_TOKENS = 800;
+
+/**
+ * A request to keep 關於我 (`X-Lotus-Purpose: memory`): the conversation only, on the
+ * small model, short, with no tools and no thinking, whatever the app asked for.
+ */
+export function memoryBody(body: Record<string, unknown>, model: string = MEMORY_MODEL): Record<string, unknown> {
+  return {
+    model,
+    messages: body.messages,
+    stream: body.stream === true,
+    max_tokens: MEMORY_MAX_TOKENS,
+    temperature: 0.2,
+    enable_thinking: false,
+    ...(body.stream === true ? { stream_options: { include_usage: true } } : {}),
+  };
 }
 
 /** Where a scripture question goes, by agent; only these are answered through here. */
@@ -101,4 +127,115 @@ export function scriptureBody(body: Record<string, unknown> | null): Record<stri
   const out: Record<string, unknown> = { messages };
   if (typeof body.articleId === "string" && /^[\w.-]{1,120}$/.test(body.articleId)) out.articleId = body.articleId;
   return out;
+}
+
+// Credits. One currency for everything that costs the project money: a question to 蓮寶, a
+// question to a book agent, later read-aloud and more. Today's free credits are topped up to the
+// day's amount (never added up, nothing for coming back day after day); bought credits never run out
+// by time; a membership pays a month's credits in each month. Free credits are spent first.
+
+export type Wallet = {
+  /** Today's free credits left, for [freeDay]. */
+  free: number;
+  freeDay: string;
+  /** Bought or redeemed: kept until used. */
+  paid: number;
+  /** Membership months still to pay in, and when the next one comes due (ms). */
+  memberLeft: number;
+  memberNext: number;
+};
+
+export type CreditRules = { dailyFree: number; memberMonthly: number };
+
+export type Grant = { kind: "daily" | "member"; delta: number };
+
+export const MONTH_MS = 30 * 86400_000;
+
+export function emptyWallet(): Wallet {
+  return { free: 0, freeDay: "", paid: 0, memberLeft: 0, memberNext: 0 };
+}
+
+/** The wallet as of [day] and [now]: the free credits topped up for a new day, membership months come due paid in. */
+export function settle(w: Wallet, day: string, now: number, rules: CreditRules): { wallet: Wallet; grants: Grant[] } {
+  const out = { ...w };
+  const grants: Grant[] = [];
+  if (out.freeDay !== day) {
+    grants.push({ kind: "daily", delta: rules.dailyFree });
+    out.free = rules.dailyFree;
+    out.freeDay = day;
+  }
+  while (out.memberLeft > 0 && now >= out.memberNext) {
+    out.paid += rules.memberMonthly;
+    out.memberLeft -= 1;
+    out.memberNext += MONTH_MS;
+    grants.push({ kind: "member", delta: rules.memberMonthly });
+  }
+  return { wallet: out, grants };
+}
+
+/** [price] taken, free credits first; null when there is not enough. */
+export function spend(w: Wallet, price: number): { wallet: Wallet; fromFree: number; fromPaid: number } | null {
+  if (price <= 0) return { wallet: w, fromFree: 0, fromPaid: 0 };
+  if (w.free + w.paid < price) return null;
+  const fromFree = Math.min(w.free, price);
+  const fromPaid = price - fromFree;
+  return { wallet: { ...w, free: w.free - fromFree, paid: w.paid - fromPaid }, fromFree, fromPaid };
+}
+
+/** A membership of [months] starts now, or follows the months already bought. */
+export function addMembership(w: Wallet, months: number, now: number): Wallet {
+  return { ...w, memberLeft: w.memberLeft + months, memberNext: w.memberLeft > 0 ? w.memberNext : now };
+}
+
+/** Redeem codes: no 0/O or 1/I to misread; written in fours. */
+const CODE_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const CODE_LENGTH = 16;
+
+export function newCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  const raw = Array.from(bytes, (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
+  return raw.match(/.{4}/g)!.join("-");
+}
+
+/** A code as typed, made comparable; null when it cannot be one. */
+export function normalizeCode(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const c = input.toUpperCase().replace(/[\s-]/g, "");
+  if (c.length !== CODE_LENGTH || [...c].some((ch) => !CODE_LETTERS.includes(ch))) return null;
+  return c;
+}
+
+// What answers really cost, so each feature's price in credits can be kept well above it.
+// Prices are 元 per million tokens, as SiliconFlow bills them; check them against the bill.
+
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "deepseek-ai/DeepSeek-V3": { input: 2, output: 8 },
+  "Qwen/Qwen3-32B": { input: 1, output: 4 },
+  "Qwen/Qwen3-8B": { input: 0, output: 0 },
+};
+
+export type Usage = { prompt: number; completion: number };
+
+/** The last `usage` in an OpenAI-style answer, streamed or not; null when it gave none. */
+export function usageOf(text: string): Usage | null {
+  let found: Usage | null = null;
+  const bodies = text.includes("data:")
+    ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim())
+    : [text];
+  for (const b of bodies) {
+    if (!b.startsWith("{")) continue;
+    try {
+      const u = (JSON.parse(b) as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage;
+      if (u && typeof u.prompt_tokens === "number") found = { prompt: u.prompt_tokens, completion: u.completion_tokens ?? 0 };
+    } catch {
+      // A partial line is no usage.
+    }
+  }
+  return found;
+}
+
+/** What [usage] on [model] cost, in millionths of a 元; an unknown model costs as the default. */
+export function costMicro(model: string, usage: Usage): number {
+  const p = MODEL_PRICES[model] ?? MODEL_PRICES[DEFAULT_MODEL];
+  return Math.round(p.input * usage.prompt + p.output * usage.completion);
 }

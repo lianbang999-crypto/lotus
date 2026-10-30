@@ -50,8 +50,13 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
   user's own colour (家人, 修行…; defaults seeded on create and in the v5 migration); removing one
   leaves its records uncategorized. `Backups` writes all of it (database + settings, never keys) to one zip, keeps a
-  daily snapshot on the phone and one before every restore; a restore is staged and moved into place at the next start. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind, sent
-  with every assistant request; the user edits them, 蓮寶 only adds one through a confirmed card.
+  daily snapshot on the phone and one before every restore; a restore is staged and moved into place at the next start. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind (with each assistant request
+  at most 20: the user's requests of 蓮寶 first, then those sharing words with the question, `MemoryRank`, 繁簡 alike). As in Kelivo, `MemoryOrganizer` keeps them in the background:
+  every few questions it asks a small model once what the user's own words hold worth keeping (身份, 做事方式, 表達風格,
+  用戶指令), adds it and rewrites its own entries when they change; never from tool results, diaries or quoted text. A weekly
+  tidy-up merges and drops among 蓮寶's own entries (at most a fifth a pass). The user's own entries are never
+  rewritten. Every change is logged (`MemoryChange`, kept 30 days); 關於我 shows 蓮寶's recent ones, each with 復原.
+  設定 turns the background keeping off. When the user says 記住, `remember` still shows a card; 忘了 is `forget`, at once.
 - `feature/<name>/` one package per feature: screen + ViewModel together. The 蓮寶 tab (`feature/home`) is the
   main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
   (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`

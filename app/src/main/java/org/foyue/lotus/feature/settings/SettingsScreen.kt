@@ -79,6 +79,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Quota
+import org.foyue.lotus.assistant.Redeemed
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.reader.label
@@ -99,8 +100,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
 /**
- * Where to sign up with SiliconFlow for a key of one's own: the project's invite link. The project's
- * invite credit pays for everyone's free questions, and the screen says so.
+ * Where to sign up with SiliconFlow for a key of one's own: the project's invite link. After the
+ * real-name check both the new user and the project get SiliconFlow's voucher; the project's pays
+ * for everyone's free credits, and the screen says so.
  */
 private const val SILICONFLOW_INVITE = "https://cloud.siliconflow.cn/i/qnzpj5VH"
 
@@ -133,6 +135,33 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             c.secrets.put(SecretStore.MODEL_KEY, key.trim())
             done()
+        }
+    }
+
+    /** What the last redeem code did; null before one is tried. */
+    val redeemed = MutableStateFlow<String?>(null)
+    val redeeming = MutableStateFlow(false)
+
+    fun redeem(code: String, done: () -> Unit) {
+        if (code.isBlank() || redeeming.value) return
+        redeeming.value = true
+        viewModelScope.launch {
+            redeemed.value = try {
+                when (val r = c.service.redeem(code)) {
+                    is Redeemed.Done -> {
+                        done()
+                        listOfNotNull(
+                            r.credits.takeIf { it > 0 }?.let { c.appContext.getString(R.string.redeem_done_credits, it) },
+                            r.months.takeIf { it > 0 }?.let { c.appContext.getString(R.string.redeem_done_months, it) },
+                        ).joinToString("，")
+                    }
+                    is Redeemed.Refused -> r.message.ifBlank { c.appContext.getString(R.string.redeem_failed) }
+                }
+            } catch (e: AskFailure) {
+                c.appContext.getString(R.string.redeem_failed)
+            } finally {
+                redeeming.value = false
+            }
         }
     }
 
@@ -440,6 +469,28 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
             style = MaterialTheme.typography.bodySmall,
             color = Lotus.colors.inkFaint,
         )
+        if (quota.paid > 0 || quota.memberLeft > 0) {
+            Text(
+                listOfNotNull(
+                    quota.paid.takeIf { it > 0 }?.let { p ->
+                        quota.yuan(p)?.let { stringResource(R.string.settings_usage_paid_yuan, p, it) } ?: stringResource(R.string.settings_usage_paid, p)
+                    },
+                    quota.memberLeft.takeIf { it > 0 }?.let { stringResource(R.string.settings_usage_member, it) },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        // The price list, in plain sight: what each thing takes, and what a credit is worth.
+        if (quota.perYuan > 0) {
+            Text(
+                stringResource(R.string.settings_usage_prices, quota.price, quota.scripturePrice, quota.perYuan),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
     }
 }
 
@@ -539,6 +590,8 @@ private fun AssistantPage(vm: SettingsViewModel) {
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
     UsageCard(quota, modelKeySet)
+    if (!modelKeySet) RedeemRow(vm)
+    Hairline(Modifier.padding(vertical = 8.dp))
     KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
     Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     if (!modelKeySet) {
@@ -550,6 +603,29 @@ private fun AssistantPage(vm: SettingsViewModel) {
     KeyEditor(stringResource(R.string.settings_key_input), isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
     Hairline(Modifier.padding(vertical = 8.dp))
     EndpointEditor(vm)
+}
+
+/** A redeem code adds credits or a membership to this phone; what it did is said in words. */
+@Composable
+private fun RedeemRow(vm: SettingsViewModel) {
+    var code by remember { mutableStateOf("") }
+    val result by vm.redeemed.collectAsStateWithLifecycle()
+    val busy by vm.redeeming.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+        OutlinedTextField(
+            value = code,
+            onValueChange = { code = it.uppercase().take(24) },
+            label = { Text(stringResource(R.string.redeem_label)) },
+            placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(onClick = { vm.redeem(code) { code = "" } }, enabled = code.isNotBlank() && !busy) {
+            Text(stringResource(R.string.redeem_action))
+        }
+    }
+    result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp)) }
 }
 
 @Composable
