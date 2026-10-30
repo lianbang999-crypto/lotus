@@ -159,6 +159,9 @@ import androidx.compose.ui.text.drawText
 import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.HolyDays
 
+/** How far back today's drawer looks for to-dos left undone. */
+private const val EARLIER_DAYS = 60L
+
 /** The weekday names above the month (growing with the font), and the rule under them. */
 @Composable
 private fun weekdayRow(): Dp = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + 0.5.dp
@@ -228,6 +231,17 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     val detail: StateFlow<DayDetail?> = _selected
         .flatMapLatest { d -> d?.let { c.agenda.day(it) } ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * One-off to-dos of the last [EARLIER_DAYS] days left undone, newest first, for today's drawer.
+     * They stay on their own days: shown, never moved. Routines that repeat are left out, so a
+     * missed day of practice does not pile up.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val earlier: StateFlow<List<Occurrence>> = today
+        .flatMapLatest { t -> c.agenda.occurrences(t.minusDays(EARLIER_DAYS), t.minusDays(1)) }
+        .map { list -> list.filter { it.item.kind == RecordType.Todo && it.item.repeat == Repeat.None && !it.done }.sortedByDescending { it.day } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val categories: StateFlow<Map<String, Category>> = c.agenda.categories()
         .map { list -> list.associateBy { it.id } }
@@ -320,6 +334,7 @@ fun JournalScreen(
     val fastDays by vm.fastDays.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
+    val earlier by vm.earlier.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     var jump by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
@@ -537,6 +552,7 @@ fun JournalScreen(
                             onNote = { onAdd(open, it) },
                             onStickers = { full = false; tray = true },
                             onRemoveSticker = ::remove,
+                            earlier = if (open == today) earlier else emptyList(),
                             modifier = Modifier.height(drawer),
                         )
                     }
@@ -1090,9 +1106,12 @@ private fun DayDrawer(
     onNote: (String) -> Unit,
     onStickers: () -> Unit,
     onRemoveSticker: (Sticker) -> Unit,
+    /** Earlier to-dos left undone, under today only. */
+    earlier: List<Occurrence>,
     modifier: Modifier,
 ) {
     var dragged by remember { mutableFloatStateOf(0f) }
+    var earlierOpen by rememberSaveable { mutableStateOf(false) }
     val threshold = with(LocalDensity.current) { 48.dp.toPx() }
     val expand = stringResource(R.string.journal_expand_day)
     val collapse = stringResource(R.string.journal_close_day)
@@ -1151,7 +1170,14 @@ private fun DayDrawer(
         Hairline()
         if (detail != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab, onRemoveSticker = onRemoveSticker, onNote = onNote)
+                dayEntries(
+                    day, detail, isToday, categories, onDone, onOpen, onSelectTab,
+                    onRemoveSticker = onRemoveSticker,
+                    onNote = onNote,
+                    earlier = earlier,
+                    earlierOpen = earlierOpen,
+                    onEarlier = { earlierOpen = !earlierOpen },
+                )
             }
         }
     }

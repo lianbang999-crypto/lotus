@@ -95,6 +95,10 @@ fun LazyListScope.dayEntries(
     onRemoveSticker: ((Sticker) -> Unit)? = null,
     /** 「記一筆」 on a sticker: a new record starting from its name. */
     onNote: ((String) -> Unit)? = null,
+    /** Earlier to-dos left undone (today only), behind one quiet line that opens them. */
+    earlier: List<Occurrence> = emptyList(),
+    earlierOpen: Boolean = false,
+    onEarlier: () -> Unit = {},
 ) {
     val date = day.toString()
     // The time column is there only when some item has a time (or is an all-day event); otherwise rows start at the edge.
@@ -115,6 +119,37 @@ fun LazyListScope.dayEntries(
     d.occurrences.forEach { o ->
         item(key = "o-" + o.item.id) {
             ItemRow(o, categoryColor(o.item, categories), timed, onDone) { onOpen(Route.JournalItem(o.item.id, date)) }
+        }
+    }
+
+    // Earlier to-dos left undone: one plain line, opened on request; each stays on its own day
+    // and is ticked there. No count of days missed, no red.
+    if (earlier.isNotEmpty()) {
+        item(key = "earlier") {
+            val label = stringResource(R.string.journal_earlier, earlier.size)
+            Column {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button, onClick = onEarlier)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
+                    Icon(if (earlierOpen) LotusIcons.ChevronDown else LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+                }
+                Hairline(Modifier.padding(start = 16.dp))
+            }
+        }
+        if (earlierOpen) {
+            earlier.forEach { o ->
+                item(key = "earlier-" + o.item.id + "-" + o.day) {
+                    ItemRow(o, categoryColor(o.item, categories), timed = true, onDone, label = "${o.day.monthValue}/${o.day.dayOfMonth}") {
+                        onOpen(Route.JournalItem(o.item.id, o.day.toString()))
+                    }
+                }
+            }
         }
     }
 
@@ -210,7 +245,15 @@ fun LazyListScope.dayEntries(
 
 /** A to-do (with its tick circle) or an event (with its dot), coloured by category. */
 @Composable
-fun ItemRow(o: Occurrence, color: Color, timed: Boolean, onDone: (Occurrence, Boolean) -> Unit, onClick: () -> Unit) {
+fun ItemRow(
+    o: Occurrence,
+    color: Color,
+    timed: Boolean,
+    onDone: (Occurrence, Boolean) -> Unit,
+    /** What the left column says instead of the time, e.g. an earlier to-do's own date. */
+    label: String? = null,
+    onClick: () -> Unit,
+) {
     val todo = o.item.kind == RecordType.Todo
     Column {
         Row(
@@ -223,7 +266,7 @@ fun ItemRow(o: Occurrence, color: Color, timed: Boolean, onDone: (Occurrence, Bo
         ) {
             if (timed) {
                 Text(
-                    o.item.time?.let(::clock) ?: if (todo) "" else stringResource(R.string.journal_all_day),
+                    label ?: o.item.time?.let(::clock) ?: if (todo) "" else stringResource(R.string.journal_all_day),
                     style = MaterialTheme.typography.labelMedium,
                     color = Lotus.colors.inkFaint,
                     modifier = Modifier.width(labelWidth()),

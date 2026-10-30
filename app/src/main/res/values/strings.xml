@@ -298,6 +298,7 @@
     <string name="quick_more">更多</string>
     <string name="quick_time">時間</string>
     <string name="quick_hint">記下什麼…</string>
+    <string name="journal_earlier">之前還沒完成的 %1$d 項</string>
     <string name="journal_search_more">已顯示最近 %1$d 筆 · 載入更早的</string>
     <string name="quick_save_failed">沒有存成功，內容還在，再按一次就重試。</string>
     <string name="quick_close">關閉</string>

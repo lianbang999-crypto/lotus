@@ -62,4 +62,33 @@ class QuickParseTest {
         assertNull(p("八正道").time)
         assertNull(p("25:70 會").time)
     }
+
+    @Test
+    fun moreWaysOfSayingTheDay() {
+        assertEquals(LocalDate.of(2026, 11, 2), p("三天後 回電").date)
+        assertEquals(LocalDate.of(2026, 10, 31), p("週末 大掃除").date)
+        assertEquals(LocalDate.of(2026, 11, 7), p("下週末 爬山").date)
+        assertEquals(LocalDate.of(2026, 11, 5), p("下個月5號 繳費").date)
+        assertEquals("繳費", p("下個月5號 繳費").title)
+    }
+
+    @Test
+    fun lunarDaysAreTheNextSuchDay() {
+        // 2026-10-30 is 九月廿一; 十月初一 falls on 9 November.
+        assertEquals(LocalDate.of(2026, 11, 9), p("初一 去寺裡").date)
+        assertEquals("去寺裡", p("初一 去寺裡").title)
+        assertEquals(LocalDate.of(2026, 11, 23), p("十五 放生").date)
+        assertEquals(LocalDate.of(2026, 11, 1), p("廿三 拜佛").date)
+        assertEquals(Lunar.toDate(2026, 12, 8), p("臘月初八 煮粥").date)
+        // 九月十九 has passed this year, so it is next year's.
+        val guanyin = p("農曆九月十九 觀音出家日").date!!
+        val lunar = Lunar.of(guanyin)!!
+        assertEquals(9 to 19, lunar.month to lunar.day)
+        assertEquals(true, guanyin > today)
+        // Numbers that are not lunar days stay where they are.
+        assertEquals(LocalDate.of(2026, 10, 15), p("十月十五號 補記").date)
+        assertEquals(8 * 60 + 15, p("八點十五分 開會").time)
+        assertNull(p("八點十五分 開會").date)
+        assertNull(p("十五個人吃飯").date)
+    }
 }

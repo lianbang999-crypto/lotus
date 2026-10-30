@@ -11,7 +11,9 @@ import java.time.temporal.TemporalAdjusters
  * corrects it with a tap, so it only has to be right in the plain cases.
  *
  * - A time ("8點", "下午三點半", "19:30") makes it an event at that time; a day word ("明天",
- *   "下週五", "11月3日", "15號") gives its date. Both are taken out of the title.
+ *   "三天後", "週末", "下週五", "下個月5號", "11月3日", "15號") gives its date, as do lunar days
+ *   ("初一", "十五", "廿三", "農曆九月十九", "臘月初八"), taken as the next such day from today.
+ *   Both are taken out of the title.
  * - Several lines, or a long passage with no time, is a diary entry, kept word for word.
  * - A short line naming a gathering (會議, 共修, 法會…) is an all-day event; anything else a to-do.
  */
@@ -41,6 +43,28 @@ object QuickParse {
         if (date == null) take(Regex("[後后]天")) { date = today.plusDays(2); true }
         if (date == null) take(Regex("明[天日兒儿]")) { date = today.plusDays(1); true }
         if (date == null) take(Regex("今[天日]")) { date = today; true }
+        if (date == null) take(Regex("($NUM)\\s*天[後后]")) { m -> date = today.plusDays(number(m.groupValues[1]).toLong()); true }
+        if (date == null) take(Regex("(下)?(?:這|这)?(?:個|个)?(?:週末|周末)")) { m ->
+            val saturday = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
+            // On a Sunday, 週末 is today; 下週末 is the one after.
+            val coming = if (today.dayOfWeek == DayOfWeek.SUNDAY) today else saturday
+            date = if (m.groupValues[1].isNotEmpty()) saturday.plusWeeks(if (today.dayOfWeek == DayOfWeek.SUNDAY) 0 else 1) else coming
+            true
+        }
+        // Lunar days, before the common calendar's 月 and 號 can take them.
+        if (date == null) take(Regex("(?:農曆|农历)?\\s*(閏|闰)?($LUNAR_MONTH)月\\s*($LUNAR_DAY)")) { m ->
+            val lunarWords = m.value.startsWith("農") || m.value.startsWith("农") || m.groupValues[3].first() in "初廿" ||
+                m.groupValues[2] in setOf("正", "冬", "臘", "腊")
+            if (!lunarWords) return@take false
+            nextLunar(today, lunarMonth(m.groupValues[2]), number(m.groupValues[3].removePrefix("初")))?.also { date = it } != null
+        }
+        if (date == null) take(Regex("(?<![點点時时:：\\d一二三四五六七八九十])(?:農曆|农历)?\\s*(初[一二三四五六七八九十]|十五|廿[一二三四五六七八九]?|三十)(?![月點点時时號号日分秒個个歲岁人年本頁页元塊块次遍])")) { m ->
+            nextLunar(today, null, number(m.groupValues[1].removePrefix("初")))?.also { date = it } != null
+        }
+        if (date == null) take(Regex("下(?:個|个)?月\\s*($NUM)\\s*[號号日]")) { m ->
+            val next = today.plusMonths(1)
+            dateOf(next.year, next.monthValue, number(m.groupValues[1]))?.also { date = it } != null
+        }
         if (date == null) take(Regex("(下)?(?:週|周|星期|禮拜|礼拜)([一二三四五六日天])")) { m ->
             val day = WEEKDAYS.getValue(m.groupValues[2][0])
             date = if (m.groupValues[1].isNotEmpty()) {
@@ -102,6 +126,8 @@ object QuickParse {
     }
 
     private const val NUM = "\\d{1,2}|[零〇一二兩两三四五六七八九十廿]{1,3}"
+    private const val LUNAR_MONTH = "正|一|二|三|四|五|六|七|八|九|十|十一|十二|冬|臘|腊"
+    private const val LUNAR_DAY = "初[一二三四五六七八九十]|十[一二三四五六七八九]?|二十|廿[一二三四五六七八九]?|三十"
     private const val PERIOD = "凌晨|清晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜裡|夜里"
 
     private val WEEKDAYS = mapOf(
@@ -110,6 +136,33 @@ object QuickParse {
     )
 
     private val EVENT_WORDS = Regex("會議|会议|開會|开会|聚會|聚会|聚餐|共修|法會|法会|佛七|講座|讲座|生日|約了|约了|看醫生|看医生|門診|门诊|面試|面试|航班|婚禮|婚礼|活動|活动")
+
+    private fun lunarMonth(name: String): Int = when (name) {
+        "正" -> 1
+        "冬" -> 11
+        "臘", "腊" -> 12
+        else -> number(name)
+    }
+
+    /**
+     * The next day on or after [today] that is lunar [day] of [month] (any month when null), in a
+     * regular month. A 30th in a month of 29 days is its last day, as [Lunar.toDate] gives it.
+     */
+    private fun nextLunar(today: LocalDate, month: Int?, day: Int): LocalDate? {
+        if (day !in 1..30 || (month != null && month !in 1..12)) return null
+        val now = Lunar.of(today) ?: return null
+        if (month != null) {
+            return listOf(now.year, now.year + 1).firstNotNullOfOrNull { y -> Lunar.toDate(y, month, day)?.takeIf { it >= today } }
+        }
+        // This lunar month, else the next one(s) in turn.
+        var y = now.year
+        var m = now.month
+        repeat(3) {
+            Lunar.toDate(y, m, day)?.takeIf { it >= today }?.let { return it }
+            if (m == 12) { y++; m = 1 } else m++
+        }
+        return null
+    }
 
     private fun dateOf(year: Int, month: Int, day: Int): LocalDate? =
         runCatching { LocalDate.of(year, month, day) }.getOrNull()
