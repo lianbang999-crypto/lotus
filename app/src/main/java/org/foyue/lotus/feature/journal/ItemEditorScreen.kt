@@ -82,7 +82,6 @@ import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
-import org.foyue.lotus.ui.components.Choice
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -489,14 +488,6 @@ private fun <T> OptionSheet(title: String, options: List<Pair<T, String>>, selec
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun Field(label: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = Lotus.colors.inkSoft)
-        content()
     }
 }
 

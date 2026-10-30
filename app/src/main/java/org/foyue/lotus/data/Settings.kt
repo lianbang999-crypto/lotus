@@ -134,7 +134,6 @@ class Settings(context: Context) {
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
 
     /** Whether the reflection page also keeps a traditional list of good deeds and faults. */
-    val keepDeeds: Flow<Boolean> = store.data.map { it[DEEDS] ?: false }.distinctUntilChanged()
 
     val reader: Flow<ReaderSettings> = store.data.map { p ->
         ReaderSettings(
@@ -166,7 +165,6 @@ class Settings(context: Context) {
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
     suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
-    suspend fun setKeepDeeds(on: Boolean) = store.edit { it[DEEDS] = on }
     suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
     suspend fun setAssistantBaseUrl(url: String) = store.edit { it[ASSISTANT_URL] = url.trim() }
     suspend fun setAssistantModel(model: String) = store.edit { it[ASSISTANT_MODEL] = model.trim() }
@@ -181,7 +179,6 @@ class Settings(context: Context) {
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
         val SCRIPT = stringPreferencesKey("display.script")
-        val DEEDS = booleanPreferencesKey("journal.deeds")
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")

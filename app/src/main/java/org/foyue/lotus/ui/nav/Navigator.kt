@@ -50,8 +50,6 @@ sealed interface Route {
         val note: Boolean = false,
         override val tab: Tab = Tab.Journal,
     ) : Route
-    /** Reading notes, opened from the 經藏 shelf. */
-    data object Notes : Route { override val tab = Tab.Read }
     /** The books one may download, opened from the 經藏 shelf. */
     data object Library : Route { override val tab = Tab.Read }
     data object Categories : Route { override val tab = Tab.Journal }
@@ -150,8 +148,6 @@ class Navigator : ViewModel() {
             else -> false
         }
     }
-
-    val canGoBack: Boolean get() = stacks.getValue(tab).size > 1 || tab != Tab.Home
 
     private fun popToRoot(target: Tab) {
         val stack = stacks.getValue(target)

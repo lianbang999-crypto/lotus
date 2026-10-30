@@ -97,7 +97,6 @@ import org.foyue.lotus.feature.journal.DiaryEditorScreen
 import org.foyue.lotus.feature.journal.ItemEditorScreen
 import org.foyue.lotus.feature.journal.JournalScreen
 import org.foyue.lotus.feature.journal.JournalSearchScreen
-import org.foyue.lotus.feature.journal.NotesScreen
 import org.foyue.lotus.feature.reader.LibraryScreen
 import org.foyue.lotus.feature.journal.ReflectionScreen
 import org.foyue.lotus.feature.nianfo.NianfoScreen
@@ -367,7 +366,6 @@ private fun Screen(
         is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
         is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
-        Route.Notes -> NotesScreen(onOpen = open, onBack = { nav.back() })
         Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })
         Route.Categories -> CategoriesScreen(onBack = { nav.back() })
         Route.JournalSearch -> JournalSearchScreen(onOpen = open, onBack = { nav.back() })

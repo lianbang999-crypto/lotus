@@ -64,7 +64,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   a day opens only in its drawer (`Route.JournalDay` from links and reminders is turned into that by `LotusRoot`).
   The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
   and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. 功過格 is no longer
-  offered anywhere; one already written still shows on its day and opens as before.
+  offered anywhere; one already written still shows on its day and opens read-only, to be deleted or left.
 - `feature/reader/` the reader. A tap on the text hides or shows its bars; a double tap or long press selects a
   sentence (`Selector`, `Passage`), handles stretch it a character at a time, and a bar at the foot offers 劃線, 筆記,
   問, 朗讀, 複製, 分享. A 劃線 is a reading note with no words, its place (source offsets) in `Record.data`

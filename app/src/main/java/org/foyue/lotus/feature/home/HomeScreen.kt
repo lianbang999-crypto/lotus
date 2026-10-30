@@ -1,17 +1,13 @@
 package org.foyue.lotus.feature.home
 
-import androidx.compose.foundation.Image
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.Hairline
-import org.foyue.lotus.ui.components.FloatingCircle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,10 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,18 +49,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import org.foyue.lotus.assistant.Preview
-import org.foyue.lotus.data.Repeat
-import org.foyue.lotus.feature.journal.clock
-import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.stateDescription
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.feature.chat.ChatScreen
-import androidx.compose.material3.TextButton
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.LocalLaunchReady
@@ -114,11 +100,6 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
-
-    /** Marks a 定課 done for its day, or not; a tap on its ring. */
-    fun toggle(o: Occurrence) {
-        viewModelScope.launch { c.agenda.setDoneNow(o.item, o.day, !o.done) }
-    }
 
     private var passages: List<Passage>? = null
 
@@ -297,30 +278,19 @@ fun HomeScreen(
                         caption = others.firstOrNull { !it.done }?.item?.title ?: stringResource(R.string.home_agenda_empty),
                         onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
                     )
-                    Hairline()
-                    agenda.filter { isPractice(it.item) }.forEach { o ->
-                        PracticeRow(
-                            o,
-                            onToggle = { vm.toggle(o) },
-                            onOpen = { onOpen(Route.JournalItem(o.item.id, o.day.toString(), tab = Tab.Home)) },
-                        )
+                    // 定課 are kept and ticked on the 功課 tab; here only how today stands.
+                    val practices = agenda.filter { isPractice(it.item) }
+                    if (practices.isNotEmpty()) {
                         Hairline()
+                        val left = practices.count { !it.done }
+                        TodayRow(
+                            icon = LotusIcons.Practice,
+                            title = stringResource(R.string.practice_routines),
+                            value = if (left == 0) stringResource(R.string.home_practice_all_done) else stringResource(R.string.home_practice_left, left),
+                            caption = practices.firstOrNull { !it.done }?.item?.title,
+                            onClick = { onSelectTab(Tab.Nianfo) },
+                        )
                     }
-                    TipIconButton(
-                        LotusIcons.Plus,
-                        stringResource(R.string.home_practice_add),
-                        {
-                            onOpen(
-                                Route.JournalItem(
-                                    null,
-                                    vm.todayKey,
-                                    tab = Tab.Home,
-                                    preset = Preview(Preview.Action.Create, type = RecordType.Todo.id, repeat = Repeat.Daily, category = PRACTICE_CATEGORY),
-                                ),
-                            )
-                        },
-                        tint = Lotus.colors.inkSoft,
-                    )
                 }
             }
         },
@@ -381,51 +351,6 @@ private fun TodayRow(
                 )
             }
         }
-    }
-}
-
-/**
- * One 定課: a ring to mark it done today (the calendar's sign for a to-do), its name and
- * time. Done is shown quietly; there is no tally of days.
- */
-@Composable
-private fun PracticeRow(o: Occurrence, onToggle: () -> Unit, onOpen: () -> Unit) {
-    val name = o.item.title
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val state = stringResource(if (o.done) R.string.home_practice_done else R.string.home_practice_open)
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .toggleable(value = o.done, role = Role.Checkbox, onValueChange = { onToggle() })
-                .semantics { contentDescription = name; stateDescription = state },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (o.done) Modifier.background(Lotus.colors.accent)
-                        else Modifier.border(1.5.dp, Lotus.colors.inkSoft, CircleShape),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (o.done) Icon(LotusIcons.Check, null, tint = Lotus.colors.paper, modifier = Modifier.size(14.dp))
-            }
-        }
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
-            modifier = Modifier.weight(1f).padding(start = 4.dp),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        o.item.time?.let { t -> Text(clock(t), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint) }
     }
 }
 

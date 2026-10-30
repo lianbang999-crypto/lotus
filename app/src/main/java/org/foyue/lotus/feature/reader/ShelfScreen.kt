@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -184,14 +183,8 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
 
     // The bar stays put; the shelf scrolls under it.
     Column(Modifier.fillMaxSize()) {
-        // The bar's one action: the notes taken while reading, which belong with the books.
-        TabTopBar(
-            action = {
-                IconButton(onClick = { onOpen(Route.Notes) }) {
-                    Icon(LotusIcons.FilePencil, stringResource(R.string.notes_title))
-                }
-            },
-        )
+        // No action of its own: a book's 劃線與筆記 open from its page, search from the shelf.
+        TabTopBar()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val s = shelf) {
                 null -> Loading()

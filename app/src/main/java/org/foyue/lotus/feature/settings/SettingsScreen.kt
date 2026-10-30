@@ -592,6 +592,17 @@ private fun AssistantPage(vm: SettingsViewModel) {
     UsageCard(quota, modelKeySet)
     if (!modelKeySet) RedeemRow(vm)
     Hairline(Modifier.padding(vertical = 8.dp))
+    // Most never bring a key of their own, so its fields stay folded until asked for.
+    var own by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { own = !own }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.settings_lotus_own_key), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (modelKeySet) Text(stringResource(R.string.settings_key_saved_short), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        Icon(if (own) LotusIcons.ChevronDown else LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
+    }
+    if (!own) return
     KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
     Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     if (!modelKeySet) {
