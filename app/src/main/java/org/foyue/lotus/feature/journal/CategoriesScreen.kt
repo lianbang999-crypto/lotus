@@ -2,7 +2,6 @@ package org.foyue.lotus.feature.journal
 
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import org.foyue.lotus.ui.theme.outline
 import androidx.compose.foundation.background
@@ -197,7 +196,7 @@ private fun CategoryDialog(
         confirmButton = {
             TextButton(onClick = { onSave(name.trim(), color) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.item_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.journal_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -231,7 +230,7 @@ private fun ColorGrid(selected: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Categories as chips with their colour, plus 未分類; for the editors. [oneLine] keeps them to one line that scrolls sideways. */
+/** Categories as chips with their colour, plus 未分類; for the editors. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryPicker(
@@ -239,21 +238,10 @@ fun CategoryPicker(
     selected: String?,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
-    oneLine: Boolean = false,
-    /** A last chip to add, rename or recolour categories, where there is no other way to them. */
-    onEdit: (() -> Unit)? = null,
 ) {
-    val chips: @Composable () -> Unit = {
+    FlowRow(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         categories.forEach { c -> CategoryChip(c.name, CategoryColor.of(c.color).color, c.id == selected) { onSelect(c.id) } }
         CategoryChip(stringResource(R.string.category_none), CategoryColor.Uncategorized.color, selected == null || categories.none { it.id == selected }) { onSelect(null) }
-        if (onEdit != null) {
-            TipIconButton(LotusIcons.Pencil, stringResource(R.string.category_edit), onEdit, tint = Lotus.colors.inkSoft, modifier = Modifier.size(40.dp))
-        }
-    }
-    if (oneLine) {
-        Row(modifier.horizontalScroll(rememberScrollState()).padding(end = 16.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
-    } else {
-        FlowRow(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
     }
 }
 

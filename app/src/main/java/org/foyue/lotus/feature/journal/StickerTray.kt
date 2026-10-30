@@ -10,8 +10,6 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.spring
@@ -30,7 +28,6 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +35,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,6 +80,10 @@ import org.foyue.lotus.ui.components.StickerPack
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -255,7 +255,7 @@ fun Modifier.stickerGestures(
         val down = awaitFirstDown().also { it.consume() }
         var ended = false
         var up: PointerInputChange? = null
-        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        withTimeoutOrNull(LIFT_MS) {
             up = waitForUpOrCancellation()
             ended = true
         }
@@ -273,6 +273,9 @@ fun Modifier.stickerGestures(
         if (done) onDrop() else onCancel()
     }
 }
+
+/** How long a sticker is held before it lifts: a little quicker than the system's long press, so it comes up as soon as it is meant. */
+private const val LIFT_MS = 300L
 
 /**
  * The lifted sticker, drawn above the finger so the finger never hides it. [center]
@@ -304,50 +307,83 @@ fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean, size: Dp = 2
 }
 
 /**
- * Lifebear's little bar over a sticker: 記一筆｜移除 side by side, just above it (below it when
- * there is no room above), kept inside the screen. [anchor] is the sticker's centre in the parent.
- * A tap elsewhere or Back closes it.
+ * Lifebear's little bubble over a sticker: two icons, 記一筆｜移除 (named for TalkBack and on a long
+ * press), just above it (below it when there is no room above) and kept inside the screen. As in
+ * Lifebear it is small and plain, white with a thin line and a point toward its sticker, and no
+ * shadow; each half still answers across a full 48dp. [anchor] is the sticker's centre in the
+ * parent. A tap elsewhere or Back closes it.
  */
 @Composable
-fun StickerMenu(anchor: Offset, onNote: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+fun StickerMenu(anchor: Offset, onNote: () -> Unit, onRemove: (() -> Unit)?, onDismiss: () -> Unit) {
     val density = LocalDensity.current
-    val provider = remember(density) { AboveSticker(gap = with(density) { 20.dp.roundToPx() }, margin = with(density) { 8.dp.roundToPx() }) }
-    val shape = RoundedCornerShape(10.dp)
+    val provider = remember(density) { AboveSticker(gap = with(density) { 14.dp.roundToPx() }, margin = with(density) { 8.dp.roundToPx() }) }
+    val fill = MaterialTheme.colorScheme.background
+    val line = Lotus.colors.inkSoft
     Box(Modifier.offset { IntOffset(anchor.x.roundToInt(), anchor.y.roundToInt()) }.size(1.dp)) {
         Popup(popupPositionProvider = provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
             Row(
-                Modifier
-                    .shadow(6.dp, shape)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(0.5.dp, Lotus.colors.hairline, shape)
-                    .height(IntrinsicSize.Min),
+                Modifier.drawBehind {
+                    // The bubble is drawn inside the row's 48dp; its point reaches out toward the sticker.
+                    val top = (size.height - BUBBLE.toPx()) / 2
+                    val bottom = size.height - top
+                    val r = 8.dp.toPx()
+                    val w = POINT.toPx()
+                    val x = provider.point.toFloat().coerceIn(r + w, size.width - r - w)
+                    val shape = Path().apply {
+                        addRoundRect(RoundRect(0f, top, size.width, bottom, CornerRadius(r)))
+                        if (provider.below) {
+                            moveTo(x - w, top); lineTo(x, top - w); lineTo(x + w, top); close()
+                        } else {
+                            moveTo(x - w, bottom); lineTo(x, bottom + w); lineTo(x + w, bottom); close()
+                        }
+                    }
+                    // The line drawn first and the fill over it leave one outline round bubble and point.
+                    drawPath(shape, line, style = Stroke(2.dp.toPx()))
+                    drawPath(shape, fill)
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MenuWord(stringResource(R.string.sticker_note), onNote)
-                Box(Modifier.width(0.5.dp).fillMaxHeight().padding(vertical = 12.dp).background(Lotus.colors.hairline))
-                MenuWord(stringResource(R.string.sticker_remove), onRemove)
+                MenuIcon(LotusIcons.FilePencil, stringResource(R.string.sticker_note), onNote)
+                if (onRemove != null) {
+                    Box(Modifier.width(1.dp).height(BUBBLE - 14.dp).background(Lotus.colors.hairline))
+                    MenuIcon(LotusIcons.Trash, stringResource(R.string.sticker_remove), onRemove)
+                }
             }
         }
     }
 }
 
+/** How tall the bubble looks, as Lifebear's; the touch area around it is 48dp. */
+private val BUBBLE = 34.dp
+
+/** How far the bubble's point reaches toward its sticker. */
+private val POINT = 6.dp
+
 @Composable
-private fun MenuWord(text: String, onClick: () -> Unit) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    )
+private fun MenuIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Tip(label) {
+        Box(
+            Modifier
+                .size(width = 52.dp, height = 48.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = Lotus.colors.ink, modifier = Modifier.size(20.dp))
+        }
+    }
 }
 
+/** Places the menu over its sticker and remembers, for its point, where the sticker is across it and on which side. */
 private class AboveSticker(val gap: Int, val margin: Int) : PopupPositionProvider {
+    var point = 0
+    var below = false
+
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = (anchorBounds.left - popupContentSize.width / 2).coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
         val above = anchorBounds.top - gap - popupContentSize.height
-        return IntOffset(x, if (above >= margin) above else anchorBounds.top + gap)
+        point = anchorBounds.left - x
+        below = above < margin
+        return IntOffset(x, if (below) anchorBounds.top + gap else above)
     }
 }

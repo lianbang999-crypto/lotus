@@ -4,6 +4,8 @@ import org.foyue.lotus.ui.theme.outline
 import org.foyue.lotus.ui.theme.onShade
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +18,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
@@ -51,10 +56,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -162,12 +163,54 @@ import org.foyue.lotus.core.HolyDays
 /** How far back today's drawer looks for to-dos left undone. */
 private const val EARLIER_DAYS = 60L
 
+/** A change that can be taken back: what was done, said to TalkBack, and how to undo it. */
+class UndoStep(val said: String, val revert: () -> Unit)
+
+/**
+ * Lifebear's small round ↶ in the corner after a sticker is put down, moved or taken off: no bar
+ * of words over the month. It goes by itself after a few seconds; TalkBack hears what was done.
+ */
+@Composable
+private fun UndoButton(step: UndoStep, onUndo: () -> Unit, onGone: () -> Unit, modifier: Modifier) {
+    val label = stringResource(R.string.sticker_undo)
+    LaunchedEffect(step) {
+        delay(UNDO_MS)
+        onGone()
+    }
+    // Placed by the outer box: the tooltip's own box would not carry the alignment.
+    Box(modifier) {
+    Tip(label) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "${step.said}，$label" }
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onUndo),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).border(1.dp, Lotus.colors.hairline, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LotusIcons.Undo, null, tint = Lotus.colors.ink, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+    }
+}
+
+/** How long the ↶ stays. */
+private const val UNDO_MS = 5_000L
+
 /** The weekday names above the month (growing with the font), and the rule under them. */
 @Composable
 private fun weekdayRow(): Dp = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + 0.5.dp
 
-/** Where tapped stickers go in a cell, in turn, so a second one does not cover the first. */
-private val SPOTS = listOf(0.74f to 0.3f, 0.3f to 0.72f, 0.74f to 0.72f, 0.3f to 0.34f)
+/** Where tapped stickers go in a cell, in turn, so a second one does not cover the first; low first, clear of the date and a holy day's name. */
+private val SPOTS = listOf(0.74f to 0.72f, 0.3f to 0.72f, 0.74f to 0.5f, 0.3f to 0.5f)
+
+/** How long the drawer and the tray take to come up or go. */
+private const val PANEL_MS = 220
 
 /**
  * The month's cells on screen, in root coordinates, to find the day a sticker is dropped on.
@@ -309,9 +352,9 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 
 /**
  * The journal: one scrolling month, and one way to do each thing. A tap on a day opens it in
- * the drawer (drag it up for the whole day); ＋ adds, to the open day or today; stickers are
- * put down, moved and taken off only while their tray is out, so they never compete with the day
- * under them for a tap. There is no menu: search sits in the bar, the title picks a month, and
+ * the drawer (drag it up for the whole day); ＋ adds, to the open day or today. Stickers come from
+ * the tray, as in Lifebear; one already on a day answers on its own, tray or not: a tap brings its
+ * little menu, a press held lifts it to carry elsewhere. There is no menu: search sits in the bar, the title picks a month, and
  * 「今天」 comes up only when today has scrolled away.
  */
 @Composable
@@ -347,7 +390,8 @@ fun JournalScreen(
     // The sticker that has just landed, which settles into its place.
     var landed by remember { mutableStateOf<String?>(null) }
     val recent by vm.recentStickers.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    // The last sticker change, which a small ↶ can take back for a few seconds, as in Lifebear.
+    var undo by remember { mutableStateOf<UndoStep?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -386,22 +430,14 @@ fun JournalScreen(
                 placed = s to at
                 return@launch
             }
-            val r = snackbar.showSnackbar(
-                context.getString(R.string.sticker_placed, context.getString(art.label)),
-                context.getString(R.string.sticker_undo),
-                duration = SnackbarDuration.Short,
-            )
-            if (r == SnackbarResult.ActionPerformed) vm.removeSticker(s.id)
+            undo = UndoStep(context.getString(R.string.sticker_placed, context.getString(art.label))) { vm.removeSticker(s.id) }
         }
     }
 
     fun remove(s: Sticker) {
         vm.removeSticker(s.id)
-        scope.launch {
-            val name = StickerArt.of(s.key)?.let { context.getString(it.label) }.orEmpty()
-            val r = snackbar.showSnackbar(context.getString(R.string.sticker_removed, name), context.getString(R.string.sticker_undo), duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed) vm.restoreSticker(s)
-        }
+        val name = StickerArt.of(s.key)?.let { context.getString(it.label) }.orEmpty()
+        undo = UndoStep(context.getString(R.string.sticker_removed, name)) { vm.restoreSticker(s) }
     }
 
     /** A sticker picked up (a light tap in the hand) or carried on. */
@@ -414,13 +450,8 @@ fun JournalScreen(
     fun move(from: Sticker, day: LocalDate, x: Float, y: Float) {
         vm.moveSticker(from.id, day, x, y)
         landed = from.id
-        scope.launch {
-            val r = snackbar.showSnackbar(
-                context.getString(R.string.sticker_moved, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth)),
-                context.getString(R.string.sticker_undo),
-                duration = SnackbarDuration.Short,
-            )
-            if (r == SnackbarResult.ActionPerformed) vm.moveSticker(from.id, LocalDate.parse(from.date), from.x, from.y)
+        undo = UndoStep(context.getString(R.string.sticker_moved, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth))) {
+            vm.moveSticker(from.id, LocalDate.parse(from.date), from.x, from.y)
         }
     }
 
@@ -457,7 +488,8 @@ fun JournalScreen(
                     full -> total - header - rowHeight
                     else -> total * 0.56f
                 }
-                val drawer by animateDpAsState(target, label = "drawer")
+                // Quick and without bounce, as Lifebear's panels come and go.
+                val drawer by animateDpAsState(target, tween(PANEL_MS, easing = FastOutSlowInEasing), label = "drawer")
                 val rows = remember(vm.weekStart) { WeekRows(vm.weekStart) }
                 val list = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOf(YearMonth.from(anchor).atDay(1)))
                 val goto by vm.goto.collectAsStateWithLifecycle()
@@ -509,9 +541,8 @@ fun JournalScreen(
                         summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
                         onDay = { d -> vm.select(if (d == open) null else d) },
                         onGeometry = { grid = it },
-                        // Placed stickers answer only while the tray is out: a tap brings their menu, a long press lifts them.
+                        // As in Lifebear, a sticker on a day answers at any time: a tap brings its menu, a long press lifts it.
                         stickers = StickerMoves(
-                            active = tray,
                             lifted = drag?.moving?.id,
                             landed = landed,
                             onTap = { st, at -> placed = st to at },
@@ -572,7 +603,14 @@ fun JournalScreen(
                 onDismiss = { placed = null },
             )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tray) trayHeight + 8.dp else 16.dp))
+        undo?.let { step ->
+            UndoButton(
+                step,
+                onUndo = { step.revert(); undo = null },
+                onGone = { if (undo === step) undo = null },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (tray) trayHeight + 8.dp else 12.dp),
+            )
+        }
     }
 
     if (jump) {
@@ -979,12 +1017,10 @@ private fun DayCell(
 }
 
 /**
- * What a month cell needs for its stickers. While [active] (the tray is out) a tap opens a
- * sticker's menu and a long press lifts it; otherwise they are only drawn, and the day takes the tap.
- * One just put down settles either way.
+ * What a month cell needs for its stickers: a tap opens a sticker's menu, a long press lifts it,
+ * and one just put down settles into place. A press that starts a scroll is the month's.
  */
 class StickerMoves(
-    val active: Boolean,
     val lifted: String?,
     val landed: String?,
     val onTap: (Sticker, Offset) -> Unit,
@@ -994,9 +1030,9 @@ class StickerMoves(
 )
 
 /**
- * A sticker on a day. With the tray out, a tap brings its little menu and a press held lifts it to
- * carry to another day (it hides while it is carried); otherwise it is only paper. One that has just landed is set down like
- * a stamp: a touch larger, then into its place.
+ * A sticker on a day. A tap brings its little menu and a press held lifts it to carry to another
+ * day (it hides while it is carried). One that has just landed is set down like a stamp: a touch
+ * larger, then into its place.
  */
 @Composable
 private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: StickerMoves, modifier: Modifier) {
@@ -1021,16 +1057,14 @@ private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: Sticker
                 scaleY = scale.value
                 alpha = if (moves.lifted == st.id) 0f else 1f
             }
-            .then(
-                if (!moves.active) Modifier else Modifier.stickerGestures(
-                    key = st.id,
-                    origin = { bounds.topLeft },
-                    onTap = { m.onTap(st, bounds.center) },
-                    onLift = { m.onDrag(StickerDrag(art, it, moving = st)) },
-                    onMove = { m.onDrag(StickerDrag(art, it, moving = st)) },
-                    onDrop = { m.onDrop() },
-                    onCancel = { m.onDrag(null) },
-                ),
+            .stickerGestures(
+                key = st.id,
+                origin = { bounds.topLeft },
+                onTap = { m.onTap(st, bounds.center) },
+                onLift = { m.onDrag(StickerDrag(art, it, moving = st)) },
+                onMove = { m.onDrag(StickerDrag(art, it, moving = st)) },
+                onDrop = { m.onDrop() },
+                onCancel = { m.onDrag(null) },
             ),
     )
 }

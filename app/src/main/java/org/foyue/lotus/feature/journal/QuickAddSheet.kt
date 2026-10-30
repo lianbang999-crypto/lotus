@@ -75,6 +75,8 @@ import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.ui.theme.CategoryColor
+import org.foyue.lotus.ui.theme.outline
 
 
 /**
@@ -120,6 +122,7 @@ fun QuickAddSheet(
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var kinds by remember { mutableStateOf(false) }
+    var sorts by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -240,23 +243,46 @@ fun QuickAddSheet(
                         }
                     }
                 }
-                Chip(null, dayTitle(date), label = stringResource(R.string.item_date)) { pickDate = true }
+                // Today and tomorrow by name, as said; other days by their date.
+                val day = when (date) {
+                    today -> stringResource(R.string.journal_today)
+                    today.plusDays(1) -> stringResource(R.string.journal_tomorrow)
+                    else -> dayTitle(date)
+                }
+                Chip(null, day, label = stringResource(R.string.item_date)) { pickDate = true }
                 if (!diary) {
                     // Unset, the time is only its clock; set, it shows the hour.
                     Chip(LotusIcons.Clock, time?.let(::clock), label = stringResource(R.string.quick_time)) { pickTime = true }
+                    // The category as its colour, one chip like the rest; its menu ends with editing them.
+                    val chosen = categories.firstOrNull { it.id == category }
+                    Box {
+                        CategoryDot(
+                            chosen?.let { CategoryColor.of(it.color).color } ?: CategoryColor.Uncategorized.color,
+                            chosen?.name,
+                            label = stringResource(R.string.item_category),
+                        ) { sorts = true }
+                        DropdownMenu(expanded = sorts, onDismissRequest = { sorts = false }) {
+                            categories.forEach { k ->
+                                DropdownMenuItem(
+                                    text = { Text(k.name, fontWeight = if (k.id == category) FontWeight.Bold else FontWeight.Normal) },
+                                    leadingIcon = { Dot(CategoryColor.of(k.color).color) },
+                                    onClick = { category = k.id; sorts = false },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.category_none), fontWeight = if (chosen == null) FontWeight.Bold else FontWeight.Normal) },
+                                leadingIcon = { Dot(CategoryColor.Uncategorized.color) },
+                                onClick = { category = null; sorts = false },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.category_edit)) },
+                                leadingIcon = { Icon(LotusIcons.Pencil, null) },
+                                onClick = { sorts = false; close(); onOpen(Route.Categories) },
+                            )
+                        }
+                    }
                     Chip(LotusIcons.Adjustments, null, label = stringResource(R.string.quick_more), onClick = ::more)
                 }
-            }
-            if (!diary) {
-                // One line of categories that scrolls sideways, to the screen's edge; its last chip edits them.
-                CategoryPicker(
-                    categories,
-                    category,
-                    onSelect = { category = it },
-                    oneLine = true,
-                    onEdit = { close(); onOpen(Route.Categories) },
-                    modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-                )
             }
             Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp))
         }
@@ -309,6 +335,34 @@ internal fun KindTab(icon: ImageVector, label: String, selected: Boolean, onClic
                     Text(label, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.paper, modifier = Modifier.padding(start = 6.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun Dot(color: Color) {
+    Box(Modifier.size(12.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
+}
+
+/** The category chip: its colour, and its name once one is chosen. */
+@Composable
+private fun CategoryDot(color: Color, name: String?, label: String, onClick: () -> Unit) {
+    val said = name?.let { "$label $it" } ?: label
+    Tip(name ?: label) {
+        Row(
+            Modifier
+                .heightIn(min = 40.dp)
+                .widthIn(min = 48.dp)
+                .clip(CircleShape)
+                .border(1.dp, Lotus.colors.hairline, CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = said }
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Dot(color)
+            if (name != null) Text(name, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.ink, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

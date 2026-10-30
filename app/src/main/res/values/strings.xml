@@ -187,6 +187,7 @@
     <string name="journal_next_year">下一年</string>
     <string name="journal_recited_total">%1$s 聲</string>
     <string name="journal_today">今天</string>
+    <string name="journal_tomorrow">明天</string>
     <string name="journal_show_daily">月曆顯示每天重複的項目</string>
     <string name="journal_cell_recited">念佛 %1$d 聲</string>
     <string name="journal_done">已完成</string>

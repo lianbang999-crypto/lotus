@@ -10,8 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -397,11 +396,15 @@ private fun StickerRow(stickers: List<Sticker>, timed: Boolean, onRemove: ((Stic
                             contentDescription = label,
                             modifier = Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.padding(8.dp),
                         )
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.sticker_note)) }, onClick = { menu = false; onNote(label) })
-                            if (onRemove != null) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.sticker_remove), color = Lotus.colors.fault) }, onClick = { menu = false; onRemove(st) })
-                            }
+                        // The same little bubble as on the month.
+                        if (menu) {
+                            val half = with(LocalDensity.current) { 24.dp.toPx() }
+                            StickerMenu(
+                                anchor = Offset(half, half),
+                                onNote = { menu = false; onNote(label) },
+                                onRemove = onRemove?.let { remove -> { menu = false; remove(st) } },
+                                onDismiss = { menu = false },
+                            )
                         }
                     }
                 }
