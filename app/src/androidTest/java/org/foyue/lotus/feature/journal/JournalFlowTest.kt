@@ -7,9 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,8 +24,8 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Drives the real app on a device: add a to-do with the centre 「＋」, find it in
- * today's cell, open the day drawer, tick it, and check the tick reached the database.
+ * Drives the real app on a device: add a to-do with the journal's 「＋」, see today's
+ * drawer open on it, tick it, and check the tick reached the database.
  */
 @RunWith(AndroidJUnit4::class)
 class JournalFlowTest {
@@ -47,15 +45,14 @@ class JournalFlowTest {
 
     @Test
     fun addATodoThenTickItOnItsDay() {
-        rule.onNodeWithText("手帳").performClick()
+        rule.onNodeWithContentDescription("手帳").performClick()
         rule.onNodeWithContentDescription("新增").performClick()
 
         rule.onNodeWithContentDescription("待辦名稱").performTextInput(title)
-        rule.onNodeWithText("保存").performClick()
+        rule.onNodeWithContentDescription("保存").performClick()
 
-        // The to-do shows in today's cell; tapping the day opens its drawer over the month.
+        // Once stored, the journal opens the day it went to: its drawer lists the to-do.
         rule.waitUntil(5_000) { rule.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodesWithText(title, useUnmergedTree = true).onFirst().performClick()
 
         // The tick circle in this to-do's own row; the day may hold other to-dos.
         val tick = isToggleable() and hasParent(hasText(title, substring = true))

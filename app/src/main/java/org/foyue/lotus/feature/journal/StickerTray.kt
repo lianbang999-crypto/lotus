@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.journal
 
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.Tip
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
@@ -160,8 +161,15 @@ fun StickerTray(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (recent.isNotEmpty()) PackTab(stringResource(R.string.stickers_recent), page == RECENT) { chosen = RECENT }
-                StickerPack.entries.forEach { p -> PackTab(stringResource(p.label), page == p.name) { chosen = p.name } }
+                // Each set is shown by its first sticker, as in Lifebear; the recent ones by a clock.
+                if (recent.isNotEmpty()) PackTab(stringResource(R.string.stickers_recent), page == RECENT, onClick = { chosen = RECENT }) {
+                    Icon(LotusIcons.History, null, tint = if (page == RECENT) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(22.dp))
+                }
+                StickerPack.entries.forEach { p ->
+                    PackTab(stringResource(p.label), page == p.name, onClick = { chosen = p.name }) {
+                        Image(painterResource(StickerArt.entries.first { it.pack == p }.image), null, modifier = Modifier.size(26.dp))
+                    }
+                }
             }
             IconButton(onClick = onClose) { Icon(LotusIcons.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
         }
@@ -179,20 +187,20 @@ private val TRAY_ITEM = 64.dp
 val TRAY_HEIGHT = 200.dp
 val TRAY_HINT = 22.dp
 
+/** A set of stickers as a picture: the chosen one sits on a grey disc; its name for TalkBack and a long press. */
 @Composable
-private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-        color = if (selected) Lotus.colors.paper else Lotus.colors.inkSoft,
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(CircleShape)
-            .background(if (selected) Lotus.colors.accent else Color.Transparent)
-            .border(1.dp, if (selected) Color.Transparent else Lotus.colors.hairline, CircleShape)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-    )
+private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Tip(label) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { icon() }
+    }
 }
 
 @Composable

@@ -70,6 +70,7 @@ ICONS = [
     ("ClipboardList", "outline", "clipboard-list"),
     ("Notes", "outline", "notes"),
     ("Volume", "outline", "volume"),
+    ("Highlight", "outline", "highlight"),
     ("Bookmark", "outline", "bookmark"),
     ("Lock", "outline", "lock"),
     ("Notebook", "outline", "notebook"),

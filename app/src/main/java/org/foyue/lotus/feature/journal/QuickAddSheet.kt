@@ -3,6 +3,8 @@ package org.foyue.lotus.feature.journal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -62,24 +65,24 @@ import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.today
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
-import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.components.rememberVoiceInput
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
 
+
 /**
- * The one way to add, from the composer's 「＋」, the journal's, a day's, or a long press on a day:
- * a to-do, event or diary in a few taps without leaving the screen, on [initialDate] or today.
- * Title, date, time and category first; 「顯示更多」 opens the full editor with what was typed.
- * Or hand it to 蓮寶 in words. [onSaved] is told the day and its name once the record is stored.
+ * The one way to add, from the composer's 「＋」, the journal's ＋ and a day's ＋: a to-do, event or
+ * diary without leaving the screen, on [initialDate] or today. A line to write, sent with the
+ * arrow or the keyboard's ✓; under it, small chips for the date, the time and 「更多」 (the full
+ * editor, with what was typed), and one row of categories. [onSaved] is told the day and its name
+ * once the record is stored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickAddSheet(
     onOpen: (Route) -> Unit,
-    onAsk: () -> Unit,
-    onStickers: () -> Unit,
     onDismiss: () -> Unit,
     initialDate: LocalDate? = null,
     /** A title to start from, e.g. a sticker's name; it starts as an event, as Lifebear's 予定登録 does. */
@@ -118,6 +121,17 @@ fun QuickAddSheet(
         onDismiss()
     }
 
+    fun more() {
+        onDismiss()
+        onOpen(
+            Route.JournalItem(
+                null,
+                date.toString(),
+                preset = Preview(Preview.Action.Create, type = kind.id, title = text.trim(), date = date.toString(), time = time, category = category),
+            ),
+        )
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -126,30 +140,20 @@ fun QuickAddSheet(
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) { Icon(LotusIcons.Close, stringResource(R.string.quick_close)) }
+                Spacer(Modifier.width(4.dp))
                 val kindsLabel = stringResource(R.string.quick_kinds)
                 Row(Modifier.selectableGroup().semantics { contentDescription = kindsLabel }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    KindTab(stringResource(R.string.item_kind_todo), kind == RecordType.Todo) { kind = RecordType.Todo }
-                    KindTab(stringResource(R.string.item_kind_event), kind == RecordType.Event) { kind = RecordType.Event }
-                    KindTab(stringResource(R.string.journal_section_diary), diary) { kind = RecordType.Diary }
-                    KindTab(stringResource(R.string.stickers), false) { onDismiss(); onStickers() }
+                    KindTab(LotusIcons.CircleCheck, stringResource(R.string.item_kind_todo), kind == RecordType.Todo) { kind = RecordType.Todo }
+                    KindTab(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), kind == RecordType.Event) { kind = RecordType.Event }
+                    KindTab(LotusIcons.Notebook, stringResource(R.string.journal_section_diary), diary) { kind = RecordType.Diary }
                 }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.item_save),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = if (canSave) Lotus.colors.paper else Lotus.colors.inkFaint,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (canSave) Lotus.colors.accent else Lotus.colors.accentSoft)
-                        .clickable(enabled = canSave, role = Role.Button) { save() }
-                        .padding(horizontal = 18.dp, vertical = 9.dp),
-                )
             }
 
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+            // A title's line sits level with its button; a diary's lines grow down from the top.
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = if (diary) Alignment.Top else Alignment.CenterVertically) {
                 if (!diary) {
                     Box(
-                        Modifier.padding(top = 4.dp, end = 12.dp).size(22.dp).clip(CircleShape)
+                        Modifier.padding(end = 12.dp).size(22.dp).clip(CircleShape)
                             .border(1.8.dp, if (kind == RecordType.Todo) Lotus.colors.inkFaint else Color.Transparent, CircleShape)
                             .background(if (kind == RecordType.Event) Lotus.colors.inkFaint else Color.Transparent),
                     )
@@ -161,11 +165,11 @@ fun QuickAddSheet(
                         else -> R.string.quick_todo_hint
                     },
                 )
+                val style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
                 BasicTextField(
                     value = field,
                     onValueChange = { field = it.copy(text = it.text.take(if (diary) 2_000 else 200)) },
-                    textStyle = (if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium))
-                        .copy(color = Lotus.colors.ink),
+                    textStyle = style.copy(color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
                     singleLine = !diary,
                     minLines = if (diary) 4 else 1,
@@ -175,74 +179,52 @@ fun QuickAddSheet(
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
                     decorationBox = { inner ->
                         Box {
-                            if (text.isEmpty()) {
-                                Text(
-                                    hint,
-                                    style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = Lotus.colors.inkFaint,
-                                )
-                            }
+                            if (text.isEmpty()) Text(hint, style = style, color = Lotus.colors.inkFaint)
                             inner()
                         }
                     },
                 )
-                if (voice != null) {
-                    IconButton(onClick = voice, modifier = Modifier.size(40.dp)) {
+                // Empty, the line offers the voice; written, it offers to save, as the composer does.
+                if (!canSave && voice != null) {
+                    IconButton(onClick = voice) {
                         Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
+                    }
+                } else {
+                    IconButton(onClick = ::save, enabled = canSave) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(if (canSave) Lotus.colors.accent else Lotus.colors.accentSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(LotusIcons.ArrowUp, stringResource(R.string.item_save), tint = if (canSave) Lotus.colors.paper else Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
-            Hairline()
-            SheetRow(LotusIcons.Calendar, dayTitle(date)) { pickDate = true }
-            if (!diary) {
-                SheetRow(LotusIcons.Clock, time?.let(::clock) ?: stringResource(R.string.item_no_time), faint = time == null) { pickTime = true }
-                // One line of categories that scrolls sideways, to the screen's edge.
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(LotusIcons.Tag, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(16.dp))
-                    CategoryPicker(categories, category, onSelect = { category = it }, oneLine = true)
-                }
-                Text(
-                    stringResource(R.string.quick_more),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Lotus.colors.inkSoft,
-                    modifier = Modifier
-                        .padding(start = 44.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) {
-                            onDismiss()
-                            onOpen(
-                                Route.JournalItem(
-                                    null,
-                                    date.toString(),
-                                    preset = Preview(Preview.Action.Create, type = kind.id, title = text.trim(), date = date.toString(), time = time, category = category),
-                                ),
-                            )
-                        }
-                        .padding(horizontal = 4.dp, vertical = 12.dp),
-                )
-            }
-            Hairline(Modifier.padding(top = 8.dp))
+
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button) { onDismiss(); onAsk() }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).border(1.dp, Lotus.colors.hairline, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(LotusIcons.Lotus, null, tint = Lotus.colors.lotus, modifier = Modifier.size(22.dp)) }
-                Text(
-                    stringResource(R.string.quick_ask),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Lotus.colors.inkSoft,
-                    modifier = Modifier.padding(start = 12.dp),
+                // The date reads for itself; an icon by it would look like the 日程 one above.
+                Chip(null, dayTitle(date), label = stringResource(R.string.item_date)) { pickDate = true }
+                if (!diary) {
+                    // Unset, the time is only its clock; set, it shows the hour.
+                    Chip(LotusIcons.Clock, time?.let(::clock), label = stringResource(R.string.quick_time)) { pickTime = true }
+                    Chip(LotusIcons.Adjustments, null, label = stringResource(R.string.quick_more), onClick = ::more)
+                }
+            }
+            if (!diary) {
+                // One line of categories that scrolls sideways, to the screen's edge; its last chip edits them.
+                CategoryPicker(
+                    categories,
+                    category,
+                    onSelect = { category = it },
+                    oneLine = true,
+                    onEdit = { onDismiss(); onOpen(Route.Categories) },
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp),
                 )
             }
-            Spacer(Modifier.navigationBarsPadding().padding(bottom = 8.dp))
+            Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp))
         }
     }
 
@@ -251,32 +233,50 @@ fun QuickAddSheet(
     if (pickTime) TimeDialog(time ?: (8 * 60), onPick = { time = it; pickTime = false }, onDismiss = { pickTime = false })
 }
 
+/** A kind of record as an icon: filled in ink when chosen; its name for TalkBack and a long press. */
 @Composable
-private fun KindTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-        color = if (selected) Lotus.colors.paper else Lotus.colors.inkSoft,
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(CircleShape)
-            .background(if (selected) Lotus.colors.accent else Color.Transparent)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-    )
+internal fun KindTab(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Tip(label) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(if (selected) Lotus.colors.accent else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = if (selected) Lotus.colors.paper else Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
 }
 
+/** A small rounded chip under the line: an icon and what it is set to, or the icon alone (named by [label]) while unset. */
 @Composable
-private fun SheetRow(icon: ImageVector, text: String, faint: Boolean = false, onClick: () -> Unit) {
-    Column {
+private fun Chip(icon: ImageVector?, text: String?, label: String? = null, onClick: () -> Unit) {
+    val name = text ?: label.orEmpty()
+    Tip(name) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+            Modifier
+                .heightIn(min = 40.dp)
+                .widthIn(min = 48.dp)
+                .clip(CircleShape)
+                .border(1.dp, Lotus.colors.hairline, CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = if (label != null && text != null) "$label $text" else name }
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(16.dp))
-            Text(text, style = MaterialTheme.typography.bodyLarge, color = if (faint) Lotus.colors.inkFaint else Lotus.colors.ink)
+            if (icon != null) Icon(icon, null, tint = if (text == null) Lotus.colors.inkSoft else Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+            if (text != null) {
+                if (icon != null) Spacer(Modifier.width(6.dp))
+                Text(text, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.ink)
+            }
         }
-        Hairline(Modifier.padding(start = 52.dp))
     }
 }

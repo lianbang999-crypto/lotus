@@ -36,6 +36,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.data.Memory
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
@@ -69,10 +70,7 @@ fun AboutMeScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.about_me), onBack = onBack) {
-            TextButton(onClick = { adding = true }) {
-                Icon(LotusIcons.Plus, null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.about_me_add), modifier = Modifier.padding(start = 4.dp))
-            }
+            TipIconButton(LotusIcons.Plus, stringResource(R.string.about_me_add), { adding = true })
         }
         Hairline()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

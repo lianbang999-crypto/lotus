@@ -45,27 +45,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,6 +137,8 @@ import org.foyue.lotus.data.Sticker
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.StickerArt
+import org.foyue.lotus.ui.components.Tip
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
@@ -159,8 +157,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
 import org.foyue.lotus.core.FastDays
-
-enum class CalendarMode { Month, Week }
+import org.foyue.lotus.core.HolyDays
 
 /** The weekday names above the month (growing with the font), and the rule under them. */
 @Composable
@@ -200,14 +197,11 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     val weekStart: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val today: StateFlow<LocalDate> = c.time.dates().stateIn(viewModelScope, SharingStarted.Eagerly, c.time.today())
 
-    private val _mode = MutableStateFlow(CalendarMode.Month)
-    val mode: StateFlow<CalendarMode> = _mode.asStateFlow()
-
-    /** A day inside the month or week on screen. */
+    /** A day inside the month on screen. */
     private val _anchor = MutableStateFlow(c.time.today())
     val anchor: StateFlow<LocalDate> = _anchor.asStateFlow()
 
-    /** A day the scrolling month should bring into view (arrows, today, a picked date), until it has. */
+    /** A day the scrolling month should bring into view (today, a picked month), until it has. */
     private val _goto = MutableStateFlow<LocalDate?>(null)
     val goto: StateFlow<LocalDate?> = _goto.asStateFlow()
 
@@ -218,13 +212,10 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     /** The first and last months with days on screen in the scrolling month. */
     private val _months = MutableStateFlow<Pair<YearMonth, YearMonth>?>(null)
 
-    private val shown = combine(_mode, _anchor, _months) { m, a, months ->
-        when (m) {
-            // What is on screen, and a month either side for the next scroll; it reloads only when that changes.
-            CalendarMode.Month -> (months ?: (YearMonth.from(a) to YearMonth.from(a))).let { (first, last) ->
-                listOf(weekStartOf(first.minusMonths(1).atDay(1), weekStart), last.plusMonths(1).atEndOfMonth().plusDays(6))
-            }
-            CalendarMode.Week -> weekOf(a, weekStart)
+    // What is on screen, and a month either side for the next scroll; it reloads only when that changes.
+    private val shown = combine(_anchor, _months) { a, months ->
+        (months ?: (YearMonth.from(a) to YearMonth.from(a))).let { (first, last) ->
+            listOf(weekStartOf(first.minusMonths(1).atDay(1), weekStart), last.plusMonths(1).atEndOfMonth().plusDays(6))
         }
     }.distinctUntilChanged()
 
@@ -242,26 +233,18 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
         .map { list -> list.associateBy { it.id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    fun setMode(m: CalendarMode) {
-        _mode.value = m
+    /** Today, with its drawer open: one tap from anywhere to what today holds. */
+    fun goToday() {
+        // The open drawer scrolls its day's week into view; no separate jump is needed.
+        _anchor.value = today.value
+        _selected.value = today.value
     }
-
-    fun shift(by: Long) {
-        when (_mode.value) {
-            CalendarMode.Month -> jumpTo(YearMonth.from(_anchor.value).plusMonths(by).atDay(1))
-            CalendarMode.Week -> _anchor.value = _anchor.value.plusWeeks(by)
-        }
-    }
-
-    fun goToday() = jumpTo(today.value)
 
     fun jumpTo(day: LocalDate) {
         _anchor.value = day
-        if (_mode.value == CalendarMode.Month) {
-            // Going elsewhere closes the open day, which would otherwise hold the screen on its week.
-            _selected.value = null
-            _goto.value = day
-        }
+        // Going elsewhere closes the open day, which would otherwise hold the screen on its week.
+        _selected.value = null
+        _goto.value = day
     }
 
     /** The scrolling month has brought [goto] into view. */
@@ -303,38 +286,41 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.agenda.restoreSticker(sticker) }
     }
 
-    val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
-    val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.None)
-
     // Whether to show daily routines, lunar dates and fast days is set in 設定 → 顯示.
+    val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val lunarEveryDay: StateFlow<Boolean> = c.settings.lunarEveryDay.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.Default)
 }
 
+/**
+ * The journal: one scrolling month, and one way to do each thing. A tap on a day opens it in
+ * the drawer (drag it up for the whole day); ＋ adds, to the open day or today; stickers are
+ * put down, moved and taken off only while their tray is out, so they never compete with the day
+ * under them for a tap. There is no menu: search sits in the bar, the title picks a month, and
+ * 「今天」 comes up only when today has scrolled away.
+ */
 @Composable
 fun JournalScreen(
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
     /** Opens the quick-add sheet on a day (today with null), optionally starting from a title. */
     onAdd: (LocalDate?, String?) -> Unit = { _, _ -> },
-    openStickers: Boolean = false,
-    onStickersOpened: () -> Unit = {},
-    /** A day something was just added to, to open so it shows. */
+    /** A day to open, e.g. one something was just added to or a reminder points at. */
     reveal: LocalDate? = null,
     onRevealed: () -> Unit = {},
 ) {
     val vm = lotusViewModel { JournalViewModel(it) }
-    val mode by vm.mode.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     val summaries by vm.summaries.collectAsStateWithLifecycle()
     val showDaily by vm.showDaily.collectAsStateWithLifecycle()
     val lunar by vm.lunar.collectAsStateWithLifecycle()
+    val lunarEveryDay by vm.lunarEveryDay.collectAsStateWithLifecycle()
     val fastDays by vm.fastDays.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    var menu by remember { mutableStateOf(false) }
     var jump by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
     var tray by rememberSaveable { mutableStateOf(false) }
@@ -356,16 +342,10 @@ fun JournalScreen(
 
     LaunchedEffect(reveal) {
         val day = reveal ?: return@LaunchedEffect
-        // The month opens the day under its drawer (scrolling it into view); the week turns to it.
-        if (mode == CalendarMode.Month) vm.select(day) else vm.jumpTo(day)
+        // The day opens under its drawer, scrolled into view.
+        tray = false
+        vm.select(day)
         onRevealed()
-    }
-    LaunchedEffect(openStickers) {
-        if (openStickers) {
-            vm.setMode(CalendarMode.Month)
-            tray = true
-            onStickersOpened()
-        }
     }
     // As in Lifebear, the tray takes the bottom bar's place while it is out.
     val shell = LocalShell.current
@@ -447,142 +427,120 @@ fun JournalScreen(
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         Column(Modifier.fillMaxSize()) {
             // ＋ adds to the open day, as in Lifebear, or else to today.
-            JournalBar(mode, anchor, vm.weekStart, onShift = vm::shift, onAdd = { onAdd(selected, null) }, onMenu = { menu = true }, onJump = { jump = true })
+            JournalBar(anchor, today, buddhistYear = lunar, onToday = vm::goToday, onSearch = { onOpen(Route.JournalSearch) }, onAdd = { onAdd(selected, null) }, onJump = { jump = true })
 
-            val swipe = Modifier.pointerInput(mode) {
-                val threshold = with(density) { 72.dp.toPx() }
-                var dragged = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onDragEnd = { if (abs(dragged) > threshold) vm.shift(if (dragged < 0) 1 else -1) },
-                ) { _, dx -> dragged += dx }
-            }
-            when (mode) {
-                CalendarMode.Month -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val total = maxHeight
-                    val open = selected
-                    // Six weeks fill the screen; rows keep their height when a drawer comes up.
-                    val header = weekdayRow()
-                    val rowHeight = (total - header) / 6
-                    val target = when {
-                        tray -> trayHeight
-                        open == null -> 0.dp
-                        // Over the whole page but the chosen week.
-                        full -> total - header - rowHeight
-                        else -> total * 0.56f
-                    }
-                    val drawer by animateDpAsState(target, label = "drawer")
-                    val rows = remember(vm.weekStart) { WeekRows(vm.weekStart) }
-                    val list = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOf(YearMonth.from(anchor).atDay(1)))
-                    val goto by vm.goto.collectAsStateWithLifecycle()
-                    val rowPx = with(density) { rowHeight.toPx() }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val total = maxHeight
+                val open = selected
+                // Six weeks fill the screen; rows keep their height when a drawer comes up.
+                val header = weekdayRow()
+                val rowHeight = (total - header) / 6
+                val target = when {
+                    tray -> trayHeight
+                    open == null -> 0.dp
+                    // Over the whole page but the chosen week.
+                    full -> total - header - rowHeight
+                    else -> total * 0.56f
+                }
+                val drawer by animateDpAsState(target, label = "drawer")
+                val rows = remember(vm.weekStart) { WeekRows(vm.weekStart) }
+                val list = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOf(YearMonth.from(anchor).atDay(1)))
+                val goto by vm.goto.collectAsStateWithLifecycle()
+                val rowPx = with(density) { rowHeight.toPx() }
 
-                    // Load what is on screen.
-                    LaunchedEffect(list, rows) {
-                        snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.index } }.collect { shown ->
-                            if (shown.isNotEmpty()) vm.showing(YearMonth.from(rows.week(shown.first()).first()), YearMonth.from(rows.week(shown.last()).last()))
-                        }
-                    }
-                    // The header follows the month that fills the screen, or the open day's month.
-                    LaunchedEffect(list, rows) {
-                        snapshotFlow { selected to list.layoutInfo.visibleItemsInfo.map { it.index } }
-                            .map { (day, shown) -> day?.let(YearMonth::from) ?: monthInView(shown.map(rows::week)) }
-                            .filterNotNull()
-                            .distinctUntilChanged()
-                            .collect(vm::showMonth)
-                    }
-                    // Arrows, today and a picked date: bring the month up from its first week, or the day's own week if the month does not fit.
-                    LaunchedEffect(goto) {
-                        val d = goto ?: return@LaunchedEffect
-                        val start = rows.indexOf(d.withDayOfMonth(1))
-                        val row = rows.indexOf(d)
-                        val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
-                        val to = if (row - start < fits) start else row
-                        if (abs(to - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(to) else list.scrollToItem(to)
-                        vm.arrived()
-                    }
-                    // A drawer coming up keeps the chosen day's week in sight.
-                    LaunchedEffect(open, full, tray) {
-                        val d = open ?: return@LaunchedEffect
-                        val row = rows.indexOf(d)
-                        val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
-                        val first = list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0
-                        if (row < first || row >= first + fits) list.animateScrollToItem(row)
-                    }
-                    Column(Modifier.fillMaxSize()) {
-                        MonthView(
-                            list = list,
-                            rows = rows,
-                            rowHeight = rowHeight,
-                            fastDays = if (lunar) fastDays else null,
-                            today = today,
-                            selected = open,
-                            categories = categories,
-                            // Daily routines fill every cell; the week view and the day drawer still show them.
-                            summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
-                            onDay = { d -> vm.select(if (d == open) null else d) },
-                            // While stickers are being put down a long press does not start a record.
-                            onNew = if (tray) null else { d -> onAdd(d, null) },
-                            onGeometry = { grid = it },
-                            // As in Lifebear, a placed sticker answers a tap with its menu and a long press by lifting.
-                            stickers = StickerMoves(
-                                lifted = drag?.moving?.id,
-                                landed = landed,
-                                onTap = { st, at -> placed = st to at },
-                                onDrag = ::carry,
-                                onDrop = ::drop,
-                                onLanded = { landed = null },
-                            ),
-                            modifier = Modifier.height(total - drawer),
-                        )
-                        if (tray) {
-                            StickerTray(
-                                recent = recent,
-                                hasDay = open != null,
-                                onTap = { art ->
-                                    val day = open ?: today
-                                    val (x, y) = SPOTS[(summaries[day]?.stickers?.size ?: 0) % SPOTS.size]
-                                    place(day, art, x, y)
-                                },
-                                onDrag = ::carry,
-                                onDrop = { drop() },
-                                onClose = { tray = false },
-                                modifier = Modifier.height(drawer),
-                            )
-                        } else if (open != null && drawer > 0.dp) {
-                            DayDrawer(
-                                day = open,
-                                lunar = if (lunar) lunarLine(open, fastDays) else null,
-                                detail = detail,
-                                isToday = open == today,
-                                categories = categories,
-                                full = full,
-                                onFull = { full = it },
-                                onClose = { full = false; vm.select(null) },
-                                onDone = vm::setDone,
-                                onOpen = onOpen,
-                                onSelectTab = onSelectTab,
-                                onAdd = { onAdd(open, null) },
-                                onNote = { onAdd(open, it) },
-                                onAddSticker = { full = false; tray = true },
-                                onRemoveSticker = ::remove,
-                                modifier = Modifier.height(drawer),
-                            )
-                        }
+                // Load what is on screen.
+                LaunchedEffect(list, rows) {
+                    snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.index } }.collect { shown ->
+                        if (shown.isNotEmpty()) vm.showing(YearMonth.from(rows.week(shown.first()).first()), YearMonth.from(rows.week(shown.last()).last()))
                     }
                 }
-                CalendarMode.Week -> WeekGrid(
-                    days = weekOf(anchor, vm.weekStart),
-                    today = today,
-                    summaries = summaries,
-                    categories = categories,
-                    onDay = { onOpen(Route.JournalDay(it.toString())) },
-                    onItem = { o -> onOpen(Route.JournalItem(o.item.id, o.day.toString())) },
-                    onNew = { d, minutes ->
-                        onOpen(Route.JournalItem(null, d.toString(), preset = Preview(Preview.Action.Create, type = RecordType.Event.id, date = d.toString(), time = minutes)))
-                    },
-                    modifier = Modifier.weight(1f).then(swipe),
-                )
+                // The header follows the month that fills the screen, or the open day's month.
+                LaunchedEffect(list, rows) {
+                    snapshotFlow { selected to list.layoutInfo.visibleItemsInfo.map { it.index } }
+                        .map { (day, shown) -> day?.let(YearMonth::from) ?: monthInView(shown.map(rows::week)) }
+                        .filterNotNull()
+                        .distinctUntilChanged()
+                        .collect(vm::showMonth)
+                }
+                // Today and a picked month: bring the month up from its first week, or the day's own week if the month does not fit.
+                LaunchedEffect(goto) {
+                    val d = goto ?: return@LaunchedEffect
+                    val start = rows.indexOf(d.withDayOfMonth(1))
+                    val row = rows.indexOf(d)
+                    val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
+                    val to = if (row - start < fits) start else row
+                    if (abs(to - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(to) else list.scrollToItem(to)
+                    vm.arrived()
+                }
+                // A drawer coming up keeps the chosen day's week in sight.
+                LaunchedEffect(open, full, tray) {
+                    val d = open ?: return@LaunchedEffect
+                    val row = rows.indexOf(d)
+                    val fits = floor((total - header - target) / rowHeight).toInt().coerceAtLeast(1)
+                    val first = list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0
+                    if (row < first || row >= first + fits) list.animateScrollToItem(row)
+                }
+                Column(Modifier.fillMaxSize()) {
+                    MonthView(
+                        list = list,
+                        rows = rows,
+                        rowHeight = rowHeight,
+                        fastDays = if (lunar) fastDays else null,
+                        lunarEveryDay = lunarEveryDay,
+                        today = today,
+                        selected = open,
+                        categories = categories,
+                        // Daily routines fill every cell; the day drawer still shows them.
+                        summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
+                        onDay = { d -> vm.select(if (d == open) null else d) },
+                        onGeometry = { grid = it },
+                        // Placed stickers answer only while the tray is out: a tap brings their menu, a long press lifts them.
+                        stickers = StickerMoves(
+                            active = tray,
+                            lifted = drag?.moving?.id,
+                            landed = landed,
+                            onTap = { st, at -> placed = st to at },
+                            onDrag = ::carry,
+                            onDrop = ::drop,
+                            onLanded = { landed = null },
+                        ),
+                        modifier = Modifier.height(total - drawer),
+                    )
+                    if (tray) {
+                        StickerTray(
+                            recent = recent,
+                            hasDay = open != null,
+                            onTap = { art ->
+                                val day = open ?: today
+                                val (x, y) = SPOTS[(summaries[day]?.stickers?.size ?: 0) % SPOTS.size]
+                                place(day, art, x, y)
+                            },
+                            onDrag = ::carry,
+                            onDrop = { drop() },
+                            onClose = { tray = false },
+                            modifier = Modifier.height(drawer),
+                        )
+                    } else if (open != null && drawer > 0.dp) {
+                        DayDrawer(
+                            day = open,
+                            lunar = if (lunar) lunarLine(open, fastDays) else null,
+                            detail = detail,
+                            isToday = open == today,
+                            categories = categories,
+                            full = full,
+                            onFull = { full = it },
+                            onClose = { full = false; vm.select(null) },
+                            onDone = vm::setDone,
+                            onOpen = onOpen,
+                            onSelectTab = onSelectTab,
+                            onAdd = { onAdd(open, null) },
+                            onNote = { onAdd(open, it) },
+                            onStickers = { full = false; tray = true },
+                            onRemoveSticker = ::remove,
+                            modifier = Modifier.height(drawer),
+                        )
+                    }
+                }
             }
         }
         drag?.let { d ->
@@ -601,41 +559,25 @@ fun JournalScreen(
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tray) trayHeight + 8.dp else 16.dp))
     }
 
-    if (menu) {
-        ViewSheet(
-            mode = mode,
-            onMode = { vm.setMode(it); vm.select(null); menu = false },
-            onToday = { vm.goToday(); menu = false },
-            onNotes = { menu = false; onOpen(Route.Notes) },
-            onCategories = { menu = false; onOpen(Route.Categories) },
-            onSearch = { menu = false; onOpen(Route.JournalSearch) },
-            onStickers = { menu = false; vm.setMode(CalendarMode.Month); tray = true },
-            onDismiss = { menu = false },
-        )
-    }
     if (jump) {
-        // It starts on the open day, or the month on screen.
-        JumpDialog(selected ?: anchor, onPick = { vm.jumpTo(it); jump = false }, onDismiss = { jump = false })
+        // It starts on the open day's month, or the month on screen.
+        MonthPicker(
+            initial = YearMonth.from(selected ?: anchor),
+            today = today,
+            onPick = { vm.jumpTo(it.atDay(1)); jump = false },
+            onToday = { vm.goToday(); jump = false },
+            onDismiss = { jump = false },
+        )
     }
 }
 
 /**
- * The journal's one bar, as Lifebear's: the year small over the month, and on the right
- * ＋ and the calendar page that holds the views, today, search and the rest. The month
- * scrolls, so it has no arrows; the week, which turns a page at a time, keeps them.
- * It takes the place of the bar with 蓮寶 on it, to leave the month its height; ≡ stays
- * where it is on every tab.
+ * The journal's one bar: ≡, the year small over the month (a tap picks another month), and three
+ * icons: today (a calendar page with today's date, as Lifebear's), search and ＋. It takes the
+ * place of the bar with 蓮寶 on it, to leave the month its height.
  */
 @Composable
-private fun JournalBar(
-    mode: CalendarMode,
-    anchor: LocalDate,
-    weekStart: DayOfWeek,
-    onShift: (Long) -> Unit,
-    onAdd: () -> Unit,
-    onMenu: () -> Unit,
-    onJump: () -> Unit,
-) {
+private fun JournalBar(anchor: LocalDate, today: LocalDate, buddhistYear: Boolean, onToday: () -> Unit, onSearch: () -> Unit, onAdd: () -> Unit, onJump: () -> Unit) {
     val shell = LocalShell.current
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
@@ -644,9 +586,6 @@ private fun JournalBar(
         IconButton(onClick = shell.openSidePanel) {
             Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(22.dp))
         }
-        val days = weekOf(anchor, weekStart)
-        // The title takes what the buttons leave, so the week's arrows sit by ＋ and a long range is not cut short.
-        // A tap on it picks a date to go to.
         val jumpLabel = stringResource(R.string.journal_jump_to_date)
         Column(
             Modifier
@@ -656,149 +595,101 @@ private fun JournalBar(
                 .padding(horizontal = 4.dp)
                 .semantics(mergeDescendants = true) { heading() },
         ) {
+            // With the Buddhist calendar on, the 佛曆 year stands beside the common one.
             Text(
-                (if (mode == CalendarMode.Month) anchor.year else days.last().year).toString(),
+                if (buddhistYear) stringResource(R.string.journal_year_with_buddhist, anchor.year, HolyDays.buddhistYear(anchor.year)) else anchor.year.toString(),
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkFaint,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (mode == CalendarMode.Month) stringResource(R.string.journal_month_only, anchor.monthValue) else weekRange(days),
-                    style = if (mode == CalendarMode.Month) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge,
+                    stringResource(R.string.journal_month_only, anchor.monthValue),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                // The one sign that the title picks a date; the menu no longer has a row for it.
+                // The one sign that the title picks a month.
                 Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 2.dp).size(18.dp))
             }
         }
-        if (mode == CalendarMode.Week) {
-            IconButton(onClick = { onShift(-1) }) {
-                Icon(LotusIcons.ChevronLeft, stringResource(R.string.journal_previous), tint = Lotus.colors.inkFaint)
+        TodayButton(today, onToday)
+        TipIconButton(LotusIcons.Search, stringResource(R.string.journal_search_hint), onSearch)
+        TipIconButton(LotusIcons.Plus, stringResource(R.string.quick_add), onAdd)
+    }
+}
+
+/** Today, as a small calendar page with today's date on it. */
+@Composable
+private fun TodayButton(today: LocalDate, onClick: () -> Unit) {
+    val label = stringResource(R.string.journal_today)
+    Tip(label) {
+        IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(LotusIcons.CalendarPage, null, tint = Lotus.colors.ink, modifier = Modifier.size(26.dp))
+                Text(
+                    today.dayOfMonth.toString(),
+                    fontSize = 10.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Lotus.colors.ink,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
             }
-            IconButton(onClick = { onShift(1) }) {
-                Icon(LotusIcons.ChevronRight, stringResource(R.string.journal_next), tint = Lotus.colors.inkFaint)
-            }
-        }
-        IconButton(onClick = onAdd) {
-            Icon(LotusIcons.Plus, stringResource(R.string.quick_add), tint = Lotus.colors.ink)
-        }
-        IconButton(onClick = onMenu) {
-            CalendarGlyph(if (mode == CalendarMode.Month) "31" else "7", contentDescription = stringResource(R.string.journal_view_menu), size = 28.dp)
         }
     }
 }
 
-/** A desk-calendar page with the view's number on it (31 for the month, 7 for the week). */
+/**
+ * Another month, in two taps: the year turns with its arrows, the twelve months sit in a grid.
+ * The month on show is filled in ink; this month has an ink ring. The today icon goes back to today.
+ */
 @Composable
-private fun CalendarGlyph(number: String, contentDescription: String?, size: Dp = 30.dp) {
-    Box(
-        Modifier.size(size).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(LotusIcons.CalendarPage, null, tint = Lotus.colors.ink, modifier = Modifier.size(size))
-        Text(number, fontSize = 10.sp * (size / 30.dp), lineHeight = 10.sp * (size / 30.dp), fontWeight = FontWeight.Bold, color = Lotus.colors.ink, modifier = Modifier.padding(top = size / 5))
-    }
-}
-
-@Composable
-private fun weekRange(days: List<LocalDate>): String {
-    val (first, last) = days.first() to days.last()
-    // 10月25日 – 31日, or 10月28日 – 11月3日 across a month end.
-    val end = if (first.month == last.month) stringResource(R.string.journal_day_only, last.dayOfMonth) else shortDate(last)
-    return shortDate(first) + " – " + end
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ViewSheet(
-    mode: CalendarMode,
-    onMode: (CalendarMode) -> Unit,
-    onToday: () -> Unit,
-    onNotes: () -> Unit,
-    onCategories: () -> Unit,
-    onSearch: () -> Unit,
-    onStickers: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Row(
+private fun MonthPicker(initial: YearMonth, today: LocalDate, onPick: (YearMonth) -> Unit, onToday: () -> Unit, onDismiss: () -> Unit) {
+    val current = YearMonth.from(today)
+    var year by remember { mutableIntStateOf(initial.year) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
             Modifier
-                .padding(horizontal = 16.dp, vertical = 4.dp)
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Lotus.colors.accentSoft)
-                .clickable(role = Role.Button, onClick = onSearch)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
         ) {
-            Icon(LotusIcons.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
-            Text(stringResource(R.string.journal_search_hint), color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.journal_previous_year), { year-- }, tint = Lotus.colors.inkSoft)
+                Text(
+                    stringResource(R.string.journal_year, year),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                TipIconButton(LotusIcons.ChevronRight, stringResource(R.string.journal_next_year), { year++ }, tint = Lotus.colors.inkSoft)
+                TodayButton(today, onToday)
+            }
+            Spacer(Modifier.height(8.dp))
+            (1..12).chunked(3).forEach { months ->
+                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    months.forEach { m ->
+                        val ym = YearMonth.of(year, m)
+                        val on = ym == initial
+                        Text(
+                            stringResource(R.string.journal_month_only, m),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+                            color = if (on) Lotus.colors.paper else Lotus.colors.ink,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 4.dp)
+                                .clip(CircleShape)
+                                .background(if (on) Lotus.colors.accent else Color.Transparent)
+                                .then(if (ym == current && !on) Modifier.border(1.5.dp, Lotus.colors.accent, CircleShape) else Modifier)
+                                .selectable(selected = on, role = Role.RadioButton) { onPick(ym) }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            }
         }
-        // Month or week, side by side, as one choice.
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ModeTile(stringResource(R.string.journal_mode_month), "31", mode == CalendarMode.Month, Modifier.weight(1f)) { onMode(CalendarMode.Month) }
-            ModeTile(stringResource(R.string.journal_mode_week), "7", mode == CalendarMode.Week, Modifier.weight(1f)) { onMode(CalendarMode.Week) }
-        }
-        SheetOption(stringResource(R.string.journal_today), { Icon(LotusIcons.CalendarDue, null) }, onClick = onToday)
-        SheetOption(stringResource(R.string.stickers), { Icon(LotusIcons.MoodSmile, null) }, onClick = onStickers)
-        SheetOption(stringResource(R.string.notes_title), { Icon(LotusIcons.FilePencil, null) }, onClick = onNotes)
-        SheetOption(stringResource(R.string.journal_categories), { Icon(LotusIcons.Tag, null) }, onClick = onCategories)
-        Spacer(Modifier.navigationBarsPadding().height(12.dp))
     }
-}
-
-@Composable
-private fun ModeTile(label: String, number: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier
-            .heightIn(min = 52.dp)
-            .clip(shape)
-            .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
-            .border(1.dp, if (selected) Lotus.colors.ink else Lotus.colors.hairline, shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CalendarGlyph(number, null, size = 24.dp)
-        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(start = 10.dp))
-    }
-}
-
-@Composable
-private fun SheetOption(text: String, icon: @Composable () -> Unit, selected: Boolean = false, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(text, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
-        leadingContent = icon,
-        trailingContent = if (selected) ({ Icon(LotusIcons.Check, null) }) else null,
-        colors = ListItemDefaults.colors(containerColor = if (selected) Lotus.colors.accentSoft else Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick).semantics { this.selected = selected },
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun JumpDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } ?: onDismiss()
-            }) { Text(stringResource(R.string.journal_ok)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.journal_cancel)) } },
-    ) { DatePicker(state) }
 }
 
 @Composable
@@ -812,7 +703,7 @@ private fun weekdayColor(day: DayOfWeek): Color = when (day) {
  * The month as Lifebear shows it: week after week in one scrolling list that settles on a
  * row, months taking turns on white and grey with their number large and faint behind
  * them. Events are solid bars in their category colour, to-dos a ring and a title; what
- * does not fit shows as +N. Tapping a day opens its drawer; a long press adds an item.
+ * does not fit shows as +N. Tapping a day opens its drawer; that is all a day does.
  */
 @Composable
 private fun MonthView(
@@ -821,13 +712,13 @@ private fun MonthView(
     rowHeight: Dp,
     /** The fast days to mark, or null when lunar dates are off. */
     fastDays: FastDays?,
+    /** Every day's lunar date, or only 初一, 十五, fast days and holy days. */
+    lunarEveryDay: Boolean,
     today: LocalDate,
     selected: LocalDate?,
     categories: Map<String, Category>,
     summaries: Map<LocalDate, DaySummary>,
     onDay: (LocalDate) -> Unit,
-    /** A long press on a day, or null while it means nothing. */
-    onNew: ((LocalDate) -> Unit)?,
     onGeometry: (GridGeometry) -> Unit,
     stickers: StickerMoves,
     modifier: Modifier,
@@ -899,7 +790,7 @@ private fun MonthView(
         ) {
             items(rows.count, key = { it }) { i ->
                 val week = rows.week(i)
-                val labels = remember(i, fastDays) { week.map { d -> fastDays?.let { lunarLabel(d, it) } } }
+                val labels = remember(i, fastDays, lunarEveryDay) { week.map { d -> fastDays?.let { lunarLabel(d, it, lunarEveryDay) } } }
                 Row(Modifier.fillMaxWidth().height(rowHeight)) {
                     week.forEachIndexed { col, d ->
                         DayCell(
@@ -914,7 +805,6 @@ private fun MonthView(
                             capacity = capacity,
                             line = line,
                             onClick = { onDay(d) },
-                            onLongClick = onNew?.let { n -> { n(d) } },
                             stickers = stickers,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -925,7 +815,6 @@ private fun MonthView(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DayCell(
     day: LocalDate,
@@ -939,7 +828,6 @@ private fun DayCell(
     capacity: Int,
     line: Dp,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)?,
     stickers: StickerMoves,
     modifier: Modifier,
 ) {
@@ -964,7 +852,7 @@ private fun DayCell(
                 if (!lastColumn) drawLine(rule, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
             }
             .then(if (isSelected) Modifier.border(2.dp, Lotus.colors.accent) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = describe; this.selected = isSelected },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1074,8 +962,13 @@ private fun DayCell(
     }
 }
 
-/** What a month cell needs for its stickers: a tap opens a sticker's menu, a long press lifts it, and one just put down settles. */
+/**
+ * What a month cell needs for its stickers. While [active] (the tray is out) a tap opens a
+ * sticker's menu and a long press lifts it; otherwise they are only drawn, and the day takes the tap.
+ * One just put down settles either way.
+ */
 class StickerMoves(
+    val active: Boolean,
     val lifted: String?,
     val landed: String?,
     val onTap: (Sticker, Offset) -> Unit,
@@ -1085,8 +978,8 @@ class StickerMoves(
 )
 
 /**
- * A sticker on a day. As in Lifebear, a tap brings its little menu and a press held lifts it to
- * carry to another day; it hides while it is carried. One that has just landed is set down like
+ * A sticker on a day. With the tray out, a tap brings its little menu and a press held lifts it to
+ * carry to another day (it hides while it is carried); otherwise it is only paper. One that has just landed is set down like
  * a stamp: a touch larger, then into its place.
  */
 @Composable
@@ -1112,14 +1005,16 @@ private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: Sticker
                 scaleY = scale.value
                 alpha = if (moves.lifted == st.id) 0f else 1f
             }
-            .stickerGestures(
-                key = st.id,
-                origin = { bounds.topLeft },
-                onTap = { m.onTap(st, bounds.center) },
-                onLift = { m.onDrag(StickerDrag(art, it, moving = st)) },
-                onMove = { m.onDrag(StickerDrag(art, it, moving = st)) },
-                onDrop = { m.onDrop() },
-                onCancel = { m.onDrag(null) },
+            .then(
+                if (!moves.active) Modifier else Modifier.stickerGestures(
+                    key = st.id,
+                    origin = { bounds.topLeft },
+                    onTap = { m.onTap(st, bounds.center) },
+                    onLift = { m.onDrag(StickerDrag(art, it, moving = st)) },
+                    onMove = { m.onDrag(StickerDrag(art, it, moving = st)) },
+                    onDrop = { m.onDrop() },
+                    onCancel = { m.onDrag(null) },
+                ),
             ),
     )
 }
@@ -1172,8 +1067,9 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
 }
 
 /**
- * The selected day, rising from the bottom while the month stays in view. Drag
- * the handle up for the whole day (the month keeps its selected week), down to close.
+ * The selected day, rising from the bottom while the month stays in view. Drag its head up
+ * for the whole day (the month keeps its selected week), down to close; a tap on the same day
+ * or Back closes it too, so it has no ✕. Its head holds the day's two actions: stickers and ＋.
  */
 @Composable
 private fun DayDrawer(
@@ -1192,7 +1088,7 @@ private fun DayDrawer(
     onAdd: () -> Unit,
     /** 記一筆 under a sticker: a new record named after it. */
     onNote: (String) -> Unit,
-    onAddSticker: () -> Unit,
+    onStickers: () -> Unit,
     onRemoveSticker: (Sticker) -> Unit,
     modifier: Modifier,
 ) {
@@ -1240,12 +1136,8 @@ private fun DayDrawer(
                     Text(stringResource(R.string.journal_today), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 8.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onAdd) {
-                    Icon(LotusIcons.Plus, stringResource(R.string.journal_add_on_day))
-                }
-                IconButton(onClick = onClose) {
-                    Icon(LotusIcons.Close, stringResource(R.string.journal_close_day), tint = Lotus.colors.inkFaint)
-                }
+                TipIconButton(LotusIcons.MoodSmile, stringResource(R.string.stickers), onStickers, tint = Lotus.colors.inkSoft)
+                TipIconButton(LotusIcons.Plus, stringResource(R.string.journal_add_on_day), onAdd)
             }
             if (lunar != null) {
                 Text(
@@ -1259,7 +1151,7 @@ private fun DayDrawer(
         Hairline()
         if (detail != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab, onAddSticker = onAddSticker, onRemoveSticker = onRemoveSticker, onAdd = onAdd, onNote = onNote)
+                dayEntries(day, detail, isToday, categories, onDone, onOpen, onSelectTab, onRemoveSticker = onRemoveSticker, onNote = onNote)
             }
         }
     }

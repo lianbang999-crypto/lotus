@@ -93,12 +93,12 @@ import org.foyue.lotus.feature.chat.ChatHistoryScreen
 import org.foyue.lotus.feature.chat.ChatScreen
 import org.foyue.lotus.feature.home.HomeScreen
 import org.foyue.lotus.feature.journal.CategoriesScreen
-import org.foyue.lotus.feature.journal.DayScreen
 import org.foyue.lotus.feature.journal.DiaryEditorScreen
 import org.foyue.lotus.feature.journal.ItemEditorScreen
 import org.foyue.lotus.feature.journal.JournalScreen
 import org.foyue.lotus.feature.journal.JournalSearchScreen
 import org.foyue.lotus.feature.journal.NotesScreen
+import org.foyue.lotus.feature.reader.LibraryScreen
 import org.foyue.lotus.feature.journal.ReflectionScreen
 import org.foyue.lotus.feature.nianfo.NianfoScreen
 import org.foyue.lotus.feature.nianfo.PracticeScreen
@@ -134,12 +134,6 @@ fun LotusRoot(
             onAskOpened()
         }
     }
-    LaunchedEffect(openDay) {
-        if (openDay != null) {
-            nav.openFresh(Route.JournalDay(openDay))
-            onDayOpened()
-        }
-    }
 
     // Scripture lettering (source / traditional / simplified), applied wherever corpus text is shown.
     val container = LocalAppContainer.current
@@ -162,11 +156,25 @@ fun LotusRoot(
     // And a title to start from: a sticker's name when 「記一筆」 is chosen on it.
     var quickAddTitle by rememberSaveable { mutableStateOf<String?>(null) }
     val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAdd = true }
-    // A day the journal should open to show what was just added there.
+    // A day the journal should open in its drawer: one just added to, or one a link or reminder points at.
     var reveal by remember { mutableStateOf<LocalDate?>(null) }
+    // A day is never a page of its own: it opens in the journal's drawer.
+    val open: (Route) -> Unit = { route ->
+        if (route is Route.JournalDay) {
+            nav.openFresh(Route.Journal)
+            reveal = LocalDate.parse(route.date)
+        } else {
+            nav.push(route)
+        }
+    }
+    LaunchedEffect(openDay) {
+        if (openDay != null) {
+            open(Route.JournalDay(openDay))
+            onDayOpened()
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var stickerRequest by remember { mutableStateOf(false) }
     // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
     var lotusRequest by remember { mutableStateOf(false) }
 
@@ -225,7 +233,7 @@ fun LotusRoot(
                             saveable.SaveableStateProvider(e.key) {
                                 CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
                                     Screen(
-                                        e, nav, stickerRequest, onStickersOpened = { stickerRequest = false }, onAdd = add,
+                                        e, nav, open, onAdd = add,
                                         lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
                                         reveal = reveal, onRevealed = { reveal = null },
                                     )
@@ -263,18 +271,13 @@ fun LotusRoot(
         if (quickAdd) {
             QuickAddSheet(
                 onOpen = nav::push,
-                onAsk = { nav.push(Route.Chat(null, Agent.Lotus, tab = nav.tab)) },
-                onStickers = { nav.openFresh(Route.Journal); stickerRequest = true },
                 onDismiss = { quickAdd = false },
                 initialDate = quickAddDay?.let(LocalDate::parse),
                 initialTitle = quickAddTitle,
                 onSaved = { day, name ->
-                    // Show where it went: the journal opens that day, the day's own page already lists it,
-                    // anywhere else a short note names the day, with a way there.
-                    val route = nav.current.route
-                    when {
-                        route == Route.Journal -> reveal = day
-                        route is Route.JournalDay && route.date == day.toString() -> Unit
+                    // Show where it went: the journal opens that day; anywhere else a short note names the day, with a way there.
+                    when (nav.current.route) {
+                        Route.Journal -> reveal = day
                         else -> scope.launch {
                             val result = snackbar.showSnackbar(
                                 context.getString(R.string.quick_saved, name),
@@ -282,7 +285,7 @@ fun LotusRoot(
                                 // It carries a way there, so it stays long enough to reach.
                                 duration = SnackbarDuration.Long,
                             )
-                            if (result == SnackbarResult.ActionPerformed) nav.push(Route.JournalDay(day.toString()))
+                            if (result == SnackbarResult.ActionPerformed) open(Route.JournalDay(day.toString()))
                         }
                     }
                 },
@@ -293,14 +296,14 @@ fun LotusRoot(
 
 private val Route.showsTabBar: Boolean
     get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo || this is Route.Counter ||
-        this is Route.Journal || this is Route.JournalDay
+        this is Route.Journal
 
 @Composable
 private fun Screen(
     entry: NavEntry,
     nav: Navigator,
-    stickerRequest: Boolean,
-    onStickersOpened: () -> Unit,
+    /** Opens a route; a day opens in the journal's drawer. */
+    open: (Route) -> Unit,
     onAdd: (LocalDate?, String?) -> Unit,
     lotusRequest: Boolean,
     onLotusOpened: () -> Unit,
@@ -309,15 +312,15 @@ private fun Screen(
 ) {
     when (val r = entry.route) {
         Route.Home -> HomeScreen(
-            onOpen = nav::push,
+            onOpen = open,
             onSelectTab = nav::select,
             onEditDraft = { nav.push(draftRoute(it, Tab.Home)) },
             onAdd = { onAdd(null, null) },
             openPanel = lotusRequest,
             onPanelOpened = onLotusOpened,
         )
-        Route.Shelf -> ShelfScreen(onOpen = nav::push)
-        is Route.Book -> BookScreen(r.bookId, onOpen = nav::push, onBack = { nav.back() })
+        Route.Shelf -> ShelfScreen(onOpen = open)
+        is Route.Book -> BookScreen(r.bookId, onOpen = open, onBack = { nav.back() })
         is Route.Reader -> ReaderScreen(
             articleId = r.articleId,
             jumpTo = r.paragraph,
@@ -335,7 +338,7 @@ private fun Screen(
             onHistory = { nav.push(Route.ChatHistory(r.tab)) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
-            onOpenDay = { nav.push(Route.JournalDay(it)) },
+            onOpenDay = { open(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
             onAdd = { onAdd(null, null) },
         )
@@ -345,33 +348,25 @@ private fun Screen(
         )
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() })
-        Route.Search -> SearchScreen(onOpen = nav::push, onBack = { nav.back() })
-        Route.Nianfo -> PracticeScreen(onOpen = nav::push)
+        Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
+        Route.Nianfo -> PracticeScreen(onOpen = open)
         Route.Counter -> NianfoScreen(onBack = { nav.back() })
         Route.Journal -> JournalScreen(
-            onOpen = nav::push,
+            onOpen = open,
             onSelectTab = nav::select,
             onAdd = onAdd,
-            openStickers = stickerRequest,
-            onStickersOpened = onStickersOpened,
             reveal = reveal,
             onRevealed = onRevealed,
         )
-        is Route.JournalDay -> DayScreen(
-            date = r.date,
-            onBack = { nav.back() },
-            onOpen = nav::push,
-            onGoToDay = { nav.replace(Route.JournalDay(it.toString())) },
-            onSelectTab = nav::select,
-            onAdd = { onAdd(LocalDate.parse(r.date), null) },
-            onNote = { onAdd(LocalDate.parse(r.date), it) },
-        )
+        // Opened through [open], which shows the day in the journal instead.
+        is Route.JournalDay -> Unit
         is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
         is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
         Route.Notes -> NotesScreen(onOpen = nav::push, onBack = { nav.back() })
+        Route.Library -> LibraryScreen(onOpen = nav::push, onBack = { nav.back() })
         Route.Categories -> CategoriesScreen(onBack = { nav.back() })
-        Route.JournalSearch -> JournalSearchScreen(onOpen = nav::push, onBack = { nav.back() })
+        Route.JournalSearch -> JournalSearchScreen(onOpen = open, onBack = { nav.back() })
     }
 }
 

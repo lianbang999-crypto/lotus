@@ -5,7 +5,10 @@ import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
@@ -19,9 +22,18 @@ class Speaker(context: Context) {
     private val app = context.applicationContext
     private var engine: TextToSpeech? = null
     private var ready = false
-    private var pending: Pair<String, String>? = null
+    private var pending: Pair<String, List<String>>? = null
     private val _speaking = MutableStateFlow<String?>(null)
     val speaking: StateFlow<String?> = _speaking.asStateFlow()
+
+    /** Which of the parts given to [read] is being spoken now. */
+    private val _part = MutableStateFlow(0)
+    val part: StateFlow<Int> = _part.asStateFlow()
+    @Volatile private var lastPart = 0
+
+    /** The id of a reading that ran to its end (not stopped, not failed). */
+    private val _completed = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val completed: SharedFlow<String> = _completed.asSharedFlow()
 
     /** Reads [text] as [id], or stops if [id] is already being read. False when the phone has no Chinese voice. */
     fun toggle(id: String, text: String): Boolean {
@@ -29,18 +41,24 @@ class Speaker(context: Context) {
             stop()
             return true
         }
+        return read(id, pieces(text))
+    }
+
+    /** Reads [parts] one after another as [id]; [part] follows them. */
+    fun read(id: String, parts: List<String>): Boolean {
         _speaking.value = id
+        _part.value = 0
         val tts = engine
         if (tts == null) {
-            pending = id to text
+            pending = id to parts
             engine = TextToSpeech(app) { status -> onReady(status) }
             return true
         }
         if (!ready) {
-            pending = id to text
+            pending = id to parts
             return true
         }
-        return say(tts, id, text)
+        return say(tts, id, parts)
     }
 
     fun stop() {
@@ -62,37 +80,47 @@ class Speaker(context: Context) {
         tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         tts.setSpeechRate(0.95f)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String) {}
+            override fun onStart(utteranceId: String) {
+                val (id, i) = split(utteranceId) ?: return
+                if (_speaking.value == id) _part.value = i
+            }
             override fun onDone(utteranceId: String) = finished(utteranceId)
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String) = finished(utteranceId, last = true)
-            override fun onError(utteranceId: String, errorCode: Int) = finished(utteranceId, last = true)
+            override fun onError(utteranceId: String) = finished(utteranceId, failed = true)
+            override fun onError(utteranceId: String, errorCode: Int) = finished(utteranceId, failed = true)
         })
-        pending?.let { (id, text) -> pending = null; say(tts, id, text) }
+        pending?.let { (id, parts) -> pending = null; say(tts, id, parts) }
     }
 
-    /** The last piece of an id ends the reading; an error ends it at once. */
-    private fun finished(utterance: String, last: Boolean = false) {
-        val id = utterance.substringBeforeLast('#')
-        if ((last || utterance.endsWith(LAST)) && _speaking.value == id) _speaking.value = null
+    /** The last part of an id ends the reading; an error ends it at once. */
+    private fun finished(utterance: String, failed: Boolean = false) {
+        val (id, i) = split(utterance) ?: return
+        if (_speaking.value != id) return
+        if (failed || i >= lastPart) {
+            _speaking.value = null
+            if (!failed) _completed.tryEmit(id)
+        }
     }
 
-    private fun say(tts: TextToSpeech, id: String, text: String): Boolean {
-        val parts = pieces(text)
+    private fun split(utterance: String): Pair<String, Int>? {
+        val i = utterance.substringAfterLast('#').toIntOrNull() ?: return null
+        return utterance.substringBeforeLast('#') to i
+    }
+
+    private fun say(tts: TextToSpeech, id: String, parts: List<String>): Boolean {
         if (parts.isEmpty()) {
             _speaking.value = null
             return true
         }
+        lastPart = parts.lastIndex
         parts.forEachIndexed { i, part ->
             val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            tts.speak(part, mode, Bundle(), if (i == parts.lastIndex) "$id$LAST" else "$id#$i")
+            tts.speak(part, mode, Bundle(), "$id#$i")
         }
         return true
     }
 
     companion object {
-        private const val LAST = "#last"
-
         /** Text in pieces the engine accepts, broken at the end of a sentence where it can be. */
         fun pieces(text: String, max: Int = 1000): List<String> {
             val out = mutableListOf<String>()

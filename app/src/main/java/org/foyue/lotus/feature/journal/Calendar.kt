@@ -61,8 +61,11 @@ fun shadedMonth(day: LocalDate): Boolean = day.monthValue % 2 == 1
 /** What a month cell shows by its number: a holy day's short name, the lunar month on its first day, else the lunar day. */
 data class LunarLabel(val text: String, val holy: Boolean, val fast: Boolean)
 
-/** The lunar label for [day], or null outside the lunar table. */
-fun lunarLabel(day: LocalDate, fast: FastDays): LunarLabel? {
+/**
+ * The lunar label for [day], or null outside the lunar table. Unless [everyDay], a quiet month
+ * marks only what a practitioner looks for: 初一, 十五, fast days and holy days.
+ */
+fun lunarLabel(day: LocalDate, fast: FastDays, everyDay: Boolean = true): LunarLabel? {
     val l = Lunar.of(day) ?: return null
     val length = Lunar.monthLength(day) ?: 30
     val isFast = HolyDays.isFastDay(l, length, fast)
@@ -70,7 +73,8 @@ fun lunarLabel(day: LocalDate, fast: FastDays): LunarLabel? {
     return when {
         holy != null -> LunarLabel(holy.short, holy = true, fast = isFast)
         l.day == 1 -> LunarLabel(l.monthName, holy = false, fast = isFast)
-        else -> LunarLabel(l.dayName, holy = false, fast = isFast)
+        everyDay || isFast || l.day == 15 -> LunarLabel(l.dayName, holy = false, fast = isFast)
+        else -> null
     }
 }
 

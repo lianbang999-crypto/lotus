@@ -58,7 +58,7 @@
     <string name="home_daily">今日一則</string>
     <string name="home_daily_open">讀全文</string>
     <string name="home_today">今日功課</string>
-    <string name="home_practice_add">＋ 訂一項定課</string>
+    <string name="home_practice_add">訂一項定課</string>
     <!-- The 功課 tab, after Muse's Goals. Where today stands, never a tally of days. -->
     <string name="practice_tracking">追蹤</string>
     <string name="practice_routines">定課</string>
@@ -96,7 +96,12 @@
     <string name="shelf_update_cd">更新《%1$s》</string>
     <string name="shelf_download_failed">《%1$s》沒有下載成功，請稍後再試</string>
     <string name="shelf_remove">從手機移除這本書</string>
-    <string name="shelf_offline">現在連不上網絡，只顯示手機裡的書；連上後可以下載更多。</string>
+    <string name="library_title">下載經書</string>
+    <string name="library_entry_count">還有 %1$d 部可下載</string>
+    <string name="library_entry_updates">還有 %1$d 部可下載 · %2$d 部有新版本</string>
+    <string name="library_note">這些書不在 App 裡，需要時再下載到手機；下載後不用網絡也能讀。長按已下載的書可以移除。</string>
+    <string name="library_offline">現在連不上網絡。連上後，這裡會列出可以下載的書。</string>
+    <string name="library_empty">目前沒有其他可下載的書。</string>
     <string name="shelf_title">經藏</string>
     <string name="shelf_search_hint">搜尋篇名或原文</string>
     <string name="shelf_continue">繼續閱讀</string>
@@ -130,6 +135,15 @@
     <string name="script_traditional">繁體</string>
     <string name="script_simplified">簡體</string>
     <string name="reader_write_note">寫筆記</string>
+    <string name="reader_mark">劃線</string>
+    <string name="book_marks">劃線與筆記</string>
+    <string name="book_marks_export">匯出成文字</string>
+    <string name="book_marks_note">筆記：</string>
+    <string name="reader_read_all">朗讀全文</string>
+    <string name="reader_sleep">定時停止</string>
+    <string name="reader_sleep_left">%1$d 分後停</string>
+    <string name="reader_unmark">取消劃線</string>
+    <string name="reader_select_paragraph">選取這一段</string>
     <string name="reader_note_title">閱讀筆記</string>
     <string name="reader_note_hint">寫下這一段給你的體會…</string>
     <string name="reader_note_saved">筆記已保存</string>
@@ -175,13 +189,7 @@
     <string name="journal_month_only">%1$d月</string>
     <string name="journal_day_only">%1$d日</string>
     <string name="journal_recited_total">%1$s 聲</string>
-    <string name="journal_mode_month">月</string>
-    <string name="journal_mode_week">週</string>
     <string name="journal_today">今天</string>
-    <string name="journal_previous">上一頁</string>
-    <string name="journal_next">下一頁</string>
-    <string name="journal_previous_day">前一天</string>
-    <string name="journal_next_day">後一天</string>
     <string name="journal_add">新增</string>
     <string name="journal_legend_recited">數字是念佛聲數</string>
     <string name="journal_legend_read">閱讀</string>
@@ -200,12 +208,11 @@
 
     <!-- Journal: day -->
     <string name="journal_section_items">日程與待辦</string>
-    <string name="journal_no_items">這天沒有安排</string>
+    <string name="journal_no_items">這天空著</string>
     <string name="journal_section_nianfo">念佛</string>
     <string name="journal_go_nianfo">去念佛</string>
     <string name="journal_session_line">%1$s　%2$s　%3$s 聲</string>
     <string name="journal_section_diary">日記</string>
-    <string name="journal_write_diary">寫日記</string>
     <string name="journal_no_diary">這天還沒有寫日記</string>
     <string name="journal_section_reflection">功過格</string>
     <string name="journal_reflection_open">查看</string>
@@ -214,8 +221,7 @@
     <string name="journal_no_reading">這天沒有閱讀記錄</string>
     <string name="journal_note_line">筆記：%1$s</string>
     <string name="journal_section_chats">對話</string>
-    <string name="journal_view_menu">月曆、週曆與顯示設定</string>
-    <string name="journal_jump_to_date">跳到日期</string>
+    <string name="journal_jump_to_date">選月份</string>
     <string name="journal_categories">分類</string>
     <string name="journal_search_hint">搜尋手帳</string>
     <string name="journal_search_intro">找待辦、日程、日記和筆記；標題、內容和標籤都會找，繁體簡體都可以。</string>
@@ -223,7 +229,6 @@
     <string name="journal_close_day">收起這一天</string>
     <string name="journal_expand_day">展開這一天</string>
     <string name="journal_add_on_day">在這天新增</string>
-    <string name="journal_write_something">寫點什麼…</string>
     <string name="journal_more_items">另有 %1$d 項</string>
     <string name="journal_has_records">有日記、閱讀或反省</string>
     <string name="journal_sessions">%1$d 座</string>
@@ -279,7 +284,6 @@
     <string name="category_hint">分類以顏色在月曆上區分；類型看形狀：日程是色條，待辦是圓圈。刪除分類不會刪除記錄。</string>
     <string name="item_category">分類</string>
     <string name="item_remind_add">加提醒</string>
-    <string name="item_tags_add">加標籤</string>
     <string name="virtue_unmarked">未記</string>
     <string name="virtue_cycle_hint">輕點一條切換：做到了 → 有疏失 → 未記</string>
     <string name="quick_add">新增</string>
@@ -289,8 +293,8 @@
     <string name="quick_todo_hint">待辦名稱</string>
     <string name="quick_event_hint">日程名稱</string>
     <string name="quick_diary_hint">今天想記點什麼…</string>
-    <string name="quick_more">顯示更多：重複、提醒、備註</string>
-    <string name="quick_ask">也可以直接跟蓮寶說，整理好再給你確認</string>
+    <string name="quick_more">更多</string>
+    <string name="quick_time">時間</string>
     <string name="quick_close">關閉</string>
     <string name="voice_input">用說的</string>
     <string name="voice_prompt">請說…</string>
@@ -350,9 +354,9 @@
     <string name="item_clear_time">不定時</string>
     <string name="item_repeat">重複</string>
     <string name="item_remind">提醒</string>
-    <string name="item_remind_needs_time">設定時間後就可以提醒</string>
     <string name="item_remind_none">不提醒</string>
     <string name="item_notifications_off">通知已關閉，提醒無法顯示。請在系統設定中允許蓮寶發送通知。</string>
+    <string name="item_clear_time_label">清除時間</string>
     <string name="item_inexact">系統可能把提醒延後，最長約一小時。允許「鬧鐘與提醒」後會準時送達。</string>
     <string name="item_allow_exact">去允許</string>
     <string name="item_note">備註</string>
@@ -383,6 +387,8 @@
     <string name="remind_hours">提前 %1$d 小時</string>
     <string name="remind_days">提前 %1$d 天</string>
 
+    <string name="journal_lunar_every_day">每天都標農曆</string>
+    <string name="journal_lunar_every_day_hint">關著時只標初一、十五、齋日與聖誕</string>
     <!-- Journal: diary and shared record fields -->
     <string name="diary_title">日記 · %1$s</string>
     <string name="note_title">筆記 · %1$s</string>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -76,11 +77,10 @@ fun categoryColor(record: Record, categories: Map<String, Category>): Color =
     CategoryColor.of(categories[record.category]?.color).color
 
 /**
- * Everything on one day as a flat list: schedule, recitation, reading, reflection,
- * chats and the diary. Shared by the month's day drawer and the day page.
- * As in Lifebear, a day shows what it holds: empty kinds are left out, except the
- * schedule (a quiet line saying there is none) and the diary, which invites a first
- * entry. A 功過格 shows only on a day one was written; no day asks for one (the ten
+ * Everything on one day as a flat list: schedule, stickers, recitation, reading, reflection,
+ * chats and the diary, shown in the month's day drawer. A day shows only what it holds; an
+ * empty one says so in one quiet line. Nothing here adds: the drawer's ＋ is the one way to add
+ * (a diary too). A 功過格 shows only on a day one was written; no day asks for one (the ten
  * wholesome deeds are 蓮寶's own rules, not a test the user is set).
  */
 fun LazyListScope.dayEntries(
@@ -92,42 +92,35 @@ fun LazyListScope.dayEntries(
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
     tab: Tab = Tab.Journal,
-    onAddSticker: (() -> Unit)? = null,
     onRemoveSticker: ((Sticker) -> Unit)? = null,
-    onAdd: (() -> Unit)? = null,
     /** 「記一筆」 on a sticker: a new record starting from its name. */
     onNote: ((String) -> Unit)? = null,
 ) {
     val date = day.toString()
-    if (d.occurrences.isEmpty()) {
-        item(key = "no-items") {
-            Column {
-                // A tap on the empty line adds to this day, as the ＋ above does.
-                val add = stringResource(R.string.journal_add_on_day)
-                Text(
-                    stringResource(R.string.journal_no_items),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Lotus.colors.inkFaint,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .then(if (onAdd != null) Modifier.clickable(onClickLabel = add, role = Role.Button, onClick = onAdd) else Modifier)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                )
-                Hairline()
-            }
+    // The time column is there only when some item has a time (or is an all-day event); otherwise rows start at the edge.
+    val timed = d.occurrences.any { it.item.time != null || it.item.kind == RecordType.Event }
+    val empty = d.occurrences.isEmpty() && d.stickers.isEmpty() && d.sessions.isEmpty() && d.read.isEmpty() &&
+        d.notes.isEmpty() && !d.reflected && d.chats.isEmpty() && d.diaries.isEmpty()
+    if (empty) {
+        item(key = "empty") {
+            Text(
+                stringResource(R.string.journal_no_items),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.inkFaint,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+            )
         }
     }
     d.occurrences.forEach { o ->
         item(key = "o-" + o.item.id) {
-            ItemRow(o, categoryColor(o.item, categories), onDone) { onOpen(Route.JournalItem(o.item.id, date)) }
+            ItemRow(o, categoryColor(o.item, categories), timed, onDone) { onOpen(Route.JournalItem(o.item.id, date)) }
         }
     }
 
     if (d.stickers.isNotEmpty()) {
         item(key = "stickers") {
-            StickerRow(d.stickers, onAddSticker, onRemoveSticker) { art ->
+            StickerRow(d.stickers, timed, onRemoveSticker) { art ->
                 onNote?.invoke(art) ?: onOpen(Route.JournalItem(null, date, preset = Preview(Preview.Action.Create, type = RecordType.Event.id, title = art, date = date)))
             }
         }
@@ -138,6 +131,7 @@ fun LazyListScope.dayEntries(
         item(key = "nianfo") {
             val number = NumberFormat.getIntegerInstance()
             DayRow(
+                timed = timed,
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
                 title = stringResource(R.string.journal_recited_total, number.format(total)),
@@ -151,7 +145,7 @@ fun LazyListScope.dayEntries(
     d.read.forEach { r ->
         item(key = "read-" + r.articleId) {
             val s = script.current
-            DayRow(stringResource(R.string.journal_section_reading), LotusIcons.Book, s(r.title), s(r.bookTitle)) {
+            DayRow(timed, stringResource(R.string.journal_section_reading), LotusIcons.Book, s(r.title), s(r.bookTitle)) {
                 onOpen(Route.Reader(r.articleId, tab = tab))
             }
         }
@@ -159,7 +153,7 @@ fun LazyListScope.dayEntries(
     d.notes.forEach { n ->
         item(key = "note-" + n.id) {
             val s = script.current
-            DayRow(stringResource(R.string.notes_title), LotusIcons.Book, stringResource(R.string.journal_note_line, n.body), s(n.refTitle.orEmpty())) {
+            DayRow(timed, stringResource(R.string.notes_title), LotusIcons.FilePencil, if (n.body.isBlank()) stringResource(R.string.journal_mark_line, s(n.refQuote.orEmpty())) else stringResource(R.string.journal_note_line, n.body), s(n.refTitle.orEmpty())) {
                 n.refArticle?.let { onOpen(Route.Reader(it, n.refParagraph, tab = tab)) }
             }
         }
@@ -169,6 +163,7 @@ fun LazyListScope.dayEntries(
         item(key = "reflection") {
             val words = d.reflection?.body?.takeIf { it.isNotBlank() }
             DayRow(
+                timed = timed,
                 label = stringResource(R.string.journal_section_reflection),
                 icon = LotusIcons.Reflection,
                 title = words ?: stringResource(R.string.journal_reflected),
@@ -180,19 +175,21 @@ fun LazyListScope.dayEntries(
         item(key = "chat-" + t.id) {
             val agent = Agent(t.agent)
             val at = Instant.ofEpochMilli(t.createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
-            DayRow(stringResource(R.string.journal_section_chats), LotusIcons.MessageCircle, t.title, agent.label() + " · " + clock(at.hour * 60 + at.minute)) {
+            DayRow(timed, stringResource(R.string.journal_section_chats), LotusIcons.MessageCircle, t.title, agent.label() + " · " + clock(at.hour * 60 + at.minute)) {
                 onOpen(Route.Chat(t.id, agent, tab = tab))
             }
         }
     }
 
-    item(key = "diary-label") {
-        Text(
-            stringResource(R.string.journal_section_diary),
-            style = MaterialTheme.typography.labelLarge,
-            color = Lotus.colors.inkFaint,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-        )
+    if (d.diaries.isNotEmpty()) {
+        item(key = "diary-label") {
+            Text(
+                stringResource(R.string.journal_section_diary),
+                style = MaterialTheme.typography.labelLarge,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+            )
+        }
     }
     d.diaries.forEach { r ->
         item(key = "diary-" + r.id) {
@@ -209,29 +206,11 @@ fun LazyListScope.dayEntries(
             )
         }
     }
-    item(key = "diary-new") {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable { onOpen(Route.Diary(null, date)) }
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(if (d.diaries.isEmpty()) R.string.journal_write_something else R.string.journal_write_diary),
-                style = MaterialTheme.typography.bodyLarge,
-                color = Lotus.colors.inkFaint,
-            )
-            Icon(LotusIcons.Pencil, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
-        }
-    }
 }
 
 /** A to-do (with its tick circle) or an event (with its dot), coloured by category. */
 @Composable
-fun ItemRow(o: Occurrence, color: Color, onDone: (Occurrence, Boolean) -> Unit, onClick: () -> Unit) {
+fun ItemRow(o: Occurrence, color: Color, timed: Boolean, onDone: (Occurrence, Boolean) -> Unit, onClick: () -> Unit) {
     val todo = o.item.kind == RecordType.Todo
     Column {
         Row(
@@ -242,12 +221,14 @@ fun ItemRow(o: Occurrence, color: Color, onDone: (Occurrence, Boolean) -> Unit, 
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                o.item.time?.let(::clock) ?: if (todo) "" else stringResource(R.string.journal_all_day),
-                style = MaterialTheme.typography.labelMedium,
-                color = Lotus.colors.inkFaint,
-                modifier = Modifier.width(labelWidth()),
-            )
+            if (timed) {
+                Text(
+                    o.item.time?.let(::clock) ?: if (todo) "" else stringResource(R.string.journal_all_day),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.width(labelWidth()),
+                )
+            }
             if (todo) {
                 TickCircle(o.done, color, onToggle = { onDone(o, it) })
             } else {
@@ -307,9 +288,14 @@ fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
     }
 }
 
-/** One flat row of the day list: a small label, an icon, a line or two, and a chevron when it opens something. */
+/**
+ * One flat row of the day list: an icon (its [label] for TalkBack and a long press) and a line or two.
+ * The whole row opens what it names, so it needs no chevron. With [timed] it keeps the time column's
+ * room, so its icon lines up with the to-dos' circles.
+ */
 @Composable
 private fun DayRow(
+    timed: Boolean,
     label: String,
     icon: ImageVector,
     title: String,
@@ -326,9 +312,9 @@ private fun DayRow(
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(labelWidth()))
+            if (timed) Spacer(Modifier.width(labelWidth()))
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp))
+                Icon(icon, label, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(
@@ -343,9 +329,6 @@ private fun DayRow(
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (onClick != null) {
-                Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
-            }
         }
         Hairline(Modifier.padding(start = 16.dp))
     }
@@ -353,13 +336,13 @@ private fun DayRow(
 
 /** The day's stickers; tapping one offers to remove it or to make a record of it. */
 @Composable
-private fun StickerRow(stickers: List<Sticker>, onAdd: (() -> Unit)?, onRemove: ((Sticker) -> Unit)?, onNote: (String) -> Unit) {
+private fun StickerRow(stickers: List<Sticker>, timed: Boolean, onRemove: ((Sticker) -> Unit)?, onNote: (String) -> Unit) {
     Column {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.stickers), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint, maxLines = 1, modifier = Modifier.width(labelWidth()))
+            if (timed) Spacer(Modifier.width(labelWidth()))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 stickers.forEach { st ->
                     val art = StickerArt.of(st.key) ?: return@forEach
@@ -377,17 +360,6 @@ private fun StickerRow(stickers: List<Sticker>, onAdd: (() -> Unit)?, onRemove: 
                                 DropdownMenuItem(text = { Text(stringResource(R.string.sticker_remove), color = Lotus.colors.fault) }, onClick = { menu = false; onRemove(st) })
                             }
                         }
-                    }
-                }
-                if (onAdd != null) {
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onAdd),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.size(36.dp).border(1.5.dp, Lotus.colors.inkFaint, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(LotusIcons.Plus, stringResource(R.string.stickers), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp)) }
                     }
                 }
             }

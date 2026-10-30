@@ -96,4 +96,14 @@ class LunarTest {
         assertEquals(listOf(1, 8, 14, 15, 18, 23, 24, 27, 28, 29), (1..29).filter { ten(it, 29) })
         assertFalse(HolyDays.isFastDay(LunarDate(2026, 3, 15), 30, FastDays.None))
     }
+
+    @Test
+    fun theFullerTableAndTheBuddhistYear() {
+        // The days added from the common table, and 佛曆 = the year + 544.
+        assertEquals("龍樹聖誕", HolyDays.on(Lunar.toDate(2026, 7, 24)!!)?.short)
+        assertEquals("韋馱菩薩聖誕", HolyDays.on(Lunar.toDate(2026, 6, 3)!!)?.name)
+        assertEquals("華嚴菩薩聖誕", HolyDays.on(LunarDate(2026, 12, 29), 30)?.name)
+        assertEquals(2570, HolyDays.buddhistYear(2026))
+        assertEquals(FastDays.Ten, FastDays.Default)
+    }
 }

@@ -189,7 +189,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     // How the journal's month looks; set once, so here rather than in the journal's menu.
     val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.None)
+    val lunarEveryDay: StateFlow<Boolean> = c.settings.lunarEveryDay.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.Default)
 
     fun setShowDaily(on: Boolean) {
         viewModelScope.launch { c.settings.setMonthShowsDaily(on) }
@@ -197,6 +198,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setLunar(on: Boolean) {
         viewModelScope.launch { c.settings.setCalendarLunar(on) }
+    }
+
+    fun setLunarEveryDay(on: Boolean) {
+        viewModelScope.launch { c.settings.setLunarEveryDay(on) }
     }
 
     fun setFastDays(kind: FastDays) {
@@ -472,11 +477,13 @@ private fun DisplayPage(vm: SettingsViewModel) {
 
     val showDaily by vm.showDaily.collectAsStateWithLifecycle()
     val lunar by vm.lunar.collectAsStateWithLifecycle()
+    val lunarEveryDay by vm.lunarEveryDay.collectAsStateWithLifecycle()
     val fastDays by vm.fastDays.collectAsStateWithLifecycle()
     Text(stringResource(R.string.tab_journal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
     SwitchRow(stringResource(R.string.journal_show_daily), null, showDaily) { vm.setShowDaily(it) }
     SwitchRow(stringResource(R.string.journal_lunar), stringResource(R.string.journal_lunar_hint), lunar) { vm.setLunar(it) }
     if (lunar) {
+        SwitchRow(stringResource(R.string.journal_lunar_every_day), stringResource(R.string.journal_lunar_every_day_hint), lunarEveryDay) { vm.setLunarEveryDay(it) }
         Text(stringResource(R.string.fast_days), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FastDays.entries.forEach { k -> Choice(stringResource(k.label()), fastDays == k) { vm.setFastDays(k) } }

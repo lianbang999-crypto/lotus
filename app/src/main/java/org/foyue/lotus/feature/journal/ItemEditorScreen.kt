@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.journal
 
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TipIconButton
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -243,9 +244,10 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
             return@Column
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice(stringResource(R.string.item_kind_todo), vm.kind == RecordType.Todo) { vm.kind = RecordType.Todo }
-                Choice(stringResource(R.string.item_kind_event), vm.kind == RecordType.Event) { vm.kind = RecordType.Event }
+            // The same two icons as in quick add.
+            Row(Modifier.padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                KindTab(LotusIcons.CircleCheck, stringResource(R.string.item_kind_todo), vm.kind == RecordType.Todo) { vm.kind = RecordType.Todo }
+                KindTab(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), vm.kind == RecordType.Event) { vm.kind = RecordType.Event }
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -277,21 +279,19 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                 vm.time?.let(::clock) ?: stringResource(R.string.item_no_time),
                 set = vm.time != null,
                 trailing = if (vm.time != null) ({
-                    TextButton(onClick = { vm.pickTime(null) }) { Text(stringResource(R.string.item_clear_time), color = Lotus.colors.inkSoft) }
+                    TipIconButton(LotusIcons.Close, stringResource(R.string.item_clear_time_label), { vm.pickTime(null) }, tint = Lotus.colors.inkFaint)
                 }) else null,
             ) { sheet = EditorSheet.Time }
             EditorRow(LotusIcons.Repeat, repeatText(vm.repeat, vm.date), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
-            EditorRow(
-                LotusIcons.Bell,
-                when {
-                    vm.time == null -> stringResource(R.string.item_remind_needs_time)
-                    vm.remindBefore == null -> stringResource(R.string.item_remind_add)
-                    else -> remindLabel(vm.remindBefore!!)
-                },
-                set = vm.time != null && vm.remindBefore != null,
-                enabled = vm.time != null,
-            ) { sheet = EditorSheet.Remind }
-            if (vm.time != null && vm.remindBefore != null) ReminderHints(vm)
+            // A reminder needs a time, so its line comes only once there is one.
+            if (vm.time != null) {
+                EditorRow(
+                    LotusIcons.Bell,
+                    vm.remindBefore?.let { remindLabel(it) } ?: stringResource(R.string.item_remind_add),
+                    set = vm.remindBefore != null,
+                ) { sheet = EditorSheet.Remind }
+                if (vm.remindBefore != null) ReminderHints(vm)
+            }
             EditorRow(
                 LotusIcons.Tag,
                 vm.categories.firstOrNull { it.id == vm.category }?.name ?: stringResource(R.string.category_none),
@@ -316,11 +316,10 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                 )
             }
             Hairline(Modifier.padding(start = 52.dp))
-            EditorRow(
-                LotusIcons.Hash,
-                if (vm.tags.isEmpty()) stringResource(R.string.item_tags_add) else vm.tags.joinToString("  ") { "#$it" },
-                set = vm.tags.isNotEmpty(),
-            ) { sheet = EditorSheet.Tags }
+            // Categories are the one way to sort by hand; tags show only where a record already has some (蓮寶 may add them).
+            if (vm.tags.isNotEmpty()) {
+                EditorRow(LotusIcons.Hash, vm.tags.joinToString("  ") { "#$it" }, set = true) { sheet = EditorSheet.Tags }
+            }
             if (!vm.isNew && !vm.fromAssistant) {
                 Text(
                     stringResource(R.string.item_delete),

@@ -5,6 +5,7 @@ import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.LocalAppContainer
 
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TipIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -207,7 +208,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 }
                 Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.good, modifier = Modifier.weight(1f))
                 if (p.action != Preview.Action.Delete && p.date != null) {
-                    TextButton(onClick = { onOpenDay(p.date) }) { Text(stringResource(R.string.tool_open_day), color = Lotus.colors.accent) }
+                    TipIconButton(LotusIcons.Calendar, stringResource(R.string.tool_open_day), { onOpenDay(p.date) })
                 }
             }
             CallState.Declined -> Text(stringResource(R.string.tool_declined), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)

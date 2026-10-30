@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.home
 
 import androidx.compose.foundation.Image
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.FloatingCircle
 import androidx.compose.ui.semantics.Role
@@ -305,8 +306,10 @@ fun HomeScreen(
                         )
                         Hairline()
                     }
-                    TextButton(
-                        onClick = {
+                    TipIconButton(
+                        LotusIcons.Plus,
+                        stringResource(R.string.home_practice_add),
+                        {
                             onOpen(
                                 Route.JournalItem(
                                     null,
@@ -316,8 +319,8 @@ fun HomeScreen(
                                 ),
                             )
                         },
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) { Text(stringResource(R.string.home_practice_add), color = Lotus.colors.accent) }
+                        tint = Lotus.colors.inkSoft,
+                    )
                 }
             }
         },
@@ -457,9 +460,7 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, m
             )
         }
         if (onAsk != null) {
-            TextButton(onClick = onAsk, modifier = Modifier.padding(start = 4.dp)) {
-                Text(stringResource(R.string.reader_ask), color = Lotus.colors.accent)
-            }
+            TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.reader_ask), onAsk, tint = Lotus.colors.inkSoft)
         }
     }
 }

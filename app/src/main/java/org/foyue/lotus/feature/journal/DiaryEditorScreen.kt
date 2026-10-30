@@ -174,11 +174,10 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
                 modifier = Modifier.heightIn(min = 240.dp).padding(horizontal = 20.dp, vertical = 16.dp),
             )
             Hairline()
-            EditorRow(
-                LotusIcons.Hash,
-                if (vm.tags.isEmpty()) stringResource(R.string.item_tags_add) else vm.tags.joinToString("  ") { "#$it" },
-                set = vm.tags.isNotEmpty(),
-            ) { tagsOpen = true }
+            // Tags show only where an entry already has some (蓮寶 may add them); categories and dates do the sorting.
+            if (vm.tags.isNotEmpty()) {
+                EditorRow(LotusIcons.Hash, vm.tags.joinToString("  ") { "#$it" }, set = true) { tagsOpen = true }
+            }
             Box(Modifier.padding(horizontal = 16.dp)) { AiReadableRow(vm.aiReadable, onChange = { vm.aiReadable = it }) }
             Hairline()
             if (!vm.isNew && !vm.fromAssistant) {

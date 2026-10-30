@@ -54,13 +54,13 @@ class NavigatorTest {
     @Test
     fun openFreshLandsOnTheTabRootThenTheRoute() {
         val nav = Navigator()
-        nav.push(Route.Notes)
-        nav.select(Tab.Read)
-        nav.openFresh(Route.JournalDay("2026-10-25"))
-        assertEquals(Tab.Journal, nav.tab)
-        assertEquals(Route.JournalDay("2026-10-25"), nav.current.route)
+        nav.push(Route.Book("jx"))
+        nav.select(Tab.Home)
+        nav.openFresh(Route.Reader("jx-001"))
+        assertEquals(Tab.Read, nav.tab)
+        assertEquals(Route.Reader("jx-001"), nav.current.route)
         nav.back()
-        assertEquals(Route.Journal, nav.current.route)
+        assertEquals(Route.Shelf, nav.current.route)
     }
 
     @Test

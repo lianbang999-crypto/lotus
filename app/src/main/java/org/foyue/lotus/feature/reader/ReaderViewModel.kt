@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.core.today
 import org.foyue.lotus.corpus.Article
-import org.foyue.lotus.corpus.Paragraph
 import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
 import org.foyue.lotus.data.ReadingMode
@@ -22,6 +21,9 @@ import org.foyue.lotus.data.ReadingPosition
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.ScriptMode
+
+/** What a note is written on: a paragraph, or a run of words in it ([span], in source offsets). */
+data class NoteTarget(val paragraph: Int, val quote: String, val span: Span? = null)
 
 sealed interface ReaderState {
     data object Loading : ReaderState
@@ -116,25 +118,36 @@ class ReaderViewModel(
     }
 
     /**
-     * Writes a new note on [p], or new text for [existing], then calls [onSaved].
+     * Writes a new note on [target], or new text for [existing], then calls [onSaved].
      * The passage is kept with the note in its source script.
      */
-    fun saveNote(p: Paragraph, existing: Record?, text: String, onSaved: () -> Unit) {
-        val ready = _state.value as? ReaderState.Ready ?: return
+    fun saveNote(target: NoteTarget, existing: Record?, text: String, onSaved: () -> Unit) {
         val body = text.trim()
         if (body.isEmpty()) return
-        val note = existing?.copy(body = body) ?: c.agenda.create(RecordType.Note, c.time.today()).copy(
-            body = body,
-            refArticle = articleId,
-            refParagraph = p.index,
-            refTitle = ready.article.title,
-            refQuote = p.orig.take(EXCERPT_CHARS),
-            refHash = ready.article.contentHash,
-        )
+        val note = existing?.copy(body = body) ?: newNote(target)?.copy(body = body) ?: return
         viewModelScope.launch {
             withContext(NonCancellable) { c.agenda.save(note) }
             onSaved()
         }
+    }
+
+    /** Draws a 劃線 under [span]: a reading note with no words of its own. */
+    fun mark(span: Span, quote: String) {
+        val note = newNote(NoteTarget(span.from.paragraph, quote, span)) ?: return
+        c.appScope.launch { c.agenda.save(note) }
+    }
+
+    private fun newNote(target: NoteTarget): Record? {
+        val ready = _state.value as? ReaderState.Ready ?: return null
+        return c.agenda.create(RecordType.Note, c.time.today()).copy(
+            refArticle = articleId,
+            refParagraph = target.paragraph,
+            refTitle = ready.article.title,
+            // A marked run keeps its words whole, so it can be found again in the text.
+            refQuote = if (target.span != null) target.quote else target.quote.take(EXCERPT_CHARS),
+            refHash = ready.article.contentHash,
+            data = target.span?.let { PassageMark.of(it).encode() },
+        )
     }
 
     fun deleteNote(note: Record, onDeleted: () -> Unit) {

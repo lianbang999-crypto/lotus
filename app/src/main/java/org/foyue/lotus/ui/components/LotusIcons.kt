@@ -65,6 +65,8 @@ object LotusIcons {
     // 經冊: an open book of scripture, two pages and the spine; nothing more, as Muse's marks are plain.
     private const val SUTRA_PAGES = "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0v13a9 9 0 0 0-9 0a9 9 0 0 0-9 0z"
     val Book: ImageVector by lazy { icon("Book", listOf(SUTRA_PAGES, "M12 6v13")) }
+    /** 請經: the same 經冊, its spine turned into an arrow coming down, for the books one may download. */
+    val BookDownload: ImageVector by lazy { icon("BookDownload", listOf(SUTRA_PAGES, "M12 6.5v9.5", "M9 13l3 3l3 -3")) }
     val BookSelected: ImageVector by lazy {
         icon("BookSelected", listOf(SUTRA_PAGES), fills = listOf(SUTRA_PAGES + "M11.3 6h1.4v13h-1.4z"), holes = true)
     }
@@ -155,6 +157,7 @@ object LotusIcons {
     val ClipboardList: ImageVector by lazy { icon("ClipboardList", listOf("M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2", "M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z", "M9 12l.01 0", "M13 12l2 0", "M9 16l.01 0", "M13 16l2 0")) }
     val Notes: ImageVector by lazy { icon("Notes", listOf("M5 3m0 2a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z", "M9 7l6 0", "M9 11l6 0", "M9 15l4 0"), mirrored = true) }
     val Volume: ImageVector by lazy { icon("Volume", listOf("M15 8a5 5 0 0 1 0 8", "M17.7 5a9 9 0 0 1 0 14", "M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5")) }
+    val Highlight: ImageVector by lazy { icon("Highlight", listOf("M3 19h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M12.5 5.5l4 4", "M4.5 13.5l4 4", "M21 15v4h-8l4 -4z")) }
     val Bookmark: ImageVector by lazy { icon("Bookmark", listOf("M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4z")) }
     val Lock: ImageVector by lazy { icon("Lock", listOf("M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6", "M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0", "M8 11v-4a4 4 0 1 1 8 0v4")) }
     val Notebook: ImageVector by lazy { icon("Notebook", listOf("M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-11a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1m3 0v18", "M13 8l2 0", "M13 12l2 0")) }

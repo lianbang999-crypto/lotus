@@ -179,10 +179,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             if (practices.isEmpty()) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+                        // The section's ＋ above adds one; the line only says there is none yet.
                         Text(stringResource(R.string.practice_empty), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-                        TextButton(onClick = addPractice, modifier = Modifier.padding(top = 4.dp)) {
-                            Text(stringResource(R.string.home_practice_add), color = Lotus.colors.accent)
-                        }
                     }
                 }
             }

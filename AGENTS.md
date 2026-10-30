@@ -55,10 +55,19 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `feature/<name>/` one package per feature: screen + ViewModel together. The 蓮寶 tab (`feature/home`) is the
   main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
   (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`
-  is the journal's by-date view over every kind of record (and its writes).
+  is the journal's by-date view over every kind of record (and its writes). The journal is one scrolling month;
+  a day opens only in its drawer (`Route.JournalDay` from links and reminders is turned into that by `LotusRoot`).
   The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
   and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. 功過格 is no longer
   offered anywhere; one already written still shows on its day and opens as before.
+- `feature/reader/` the reader. A tap on the text hides or shows its bars; a double tap or long press selects a
+  sentence (`Selector`, `Passage`), handles stretch it a character at a time, and a bar at the foot offers 劃線, 筆記,
+  問, 朗讀, 複製, 分享. A 劃線 is a reading note with no words, its place (source offsets) in `Record.data`
+  (`PassageMark`), found again by its words if the text is revised. 註釋 terms are marked in the text and open in a
+  card. `ReadAloud` reads a whole article sentence by sentence, app-wide so it runs on into the next article with the
+  screen off; never counted as recitation. A book's 劃線與筆記 open from its page and export as text.
+  The shelf holds only the books on the phone; every other book waits on 下載經書 (`LibraryScreen`, icon
+  `BookDownload`), one entry at the shelf's end, where the reader chooses what to take and can remove it again.
 - `ask/` the scripture agents. Only 蓮寶 has a face; a book agent's chat shows a book mark and its name, and is
   opened from a book's page (問這部書), a passage (問這一段) or 今日一則, never switched to inside a chat. A quote in
   an answer is set as scripture (reading face, source line) only when `AnswerFormat.sourceOf` finds it in an
@@ -133,8 +142,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - UI copy is in `res/values/strings.xml` (Traditional Chinese default). Scripture text keeps
   its source script; display-time conversion is a separate concern.
 - The audience is adults of every age (roughly 18–50), not seniors in particular. Design for
-  everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. The bottom bar is
-  icons only (as in Muse): each icon has a TalkBack name and shows it on a long press.
+  everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. Wherever an icon can
+  stand for words it does (as in Muse's icon-only bottom bar), wrapped in `Tip`/`TipIconButton` so it keeps a TalkBack
+  name and shows it on a long press; dialog confirmations and destructive actions keep their words.
 
 ## Testing
 

@@ -1,6 +1,8 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.core.FastDays
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
@@ -89,5 +91,19 @@ class CalendarTest {
         assertTrue(shadedMonth(LocalDate.of(2026, 11, 30)))
         assertTrue(!shadedMonth(LocalDate.of(2026, 12, 1)))
         assertTrue(shadedMonth(LocalDate.of(2027, 1, 1)))
+    }
+
+    @Test
+    fun aQuietMonthMarksOnlyWhatIsLookedFor() {
+        fun quiet(d: Int, fast: FastDays = FastDays.None) = lunarLabel(LocalDate.of(2026, 10, d), fast, everyDay = false)?.text
+        // 1 Oct 2026 is 八月廿一: an ordinary day is left bare, unless every day is asked for.
+        assertNull(quiet(1))
+        assertEquals("廿一", lunarLabel(LocalDate.of(2026, 10, 1), FastDays.None)?.text)
+        assertEquals("燃燈佛誕", quiet(2))
+        assertEquals("九月", quiet(10))
+        assertEquals("十五", quiet(24))
+        // 九月初八 is one of the six fast days, marked only when they are chosen.
+        assertNull(quiet(17))
+        assertEquals("初八", quiet(17, FastDays.Six))
     }
 }

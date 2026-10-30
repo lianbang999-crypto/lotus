@@ -24,6 +24,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import kotlinx.coroutines.flow.combine
+import org.foyue.lotus.data.Record
+import org.foyue.lotus.ui.components.TipIconButton
+import org.foyue.lotus.ui.components.drawLeftRule
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +83,14 @@ class BookViewModel(private val c: AppContainer, private val bookId: String) : V
         .map { it.toHashSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** The reader's 劃線s and notes in this book, in the book's order. */
+    val notes: StateFlow<List<Record>> = combine(c.agenda.allNotes(), _contents) { all, contents ->
+        val order = contents?.entries?.withIndex()?.associate { (i, e) -> e.id to i } ?: return@combine emptyList()
+        all.filter { it.refArticle in order }.sortedWith(
+            compareBy<Record>({ order[it.refArticle] }, { it.refParagraph ?: 0 }, { PassageMark.decode(it.data)?.fromOffset ?: 0 }),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     init {
         viewModelScope.launch {
             val book = c.corpus.book(bookId)
@@ -87,13 +107,18 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val contents by vm.contents.collectAsStateWithLifecycle()
     val missing by vm.missing.collectAsStateWithLifecycle()
     val read by vm.read.collectAsStateWithLifecycle()
+    val notes by vm.notes.collectAsStateWithLifecycle()
     val script = LocalScript.current
+    var showNotes by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         // The book's own agent, if one reads it: a new chat that answers only from these texts.
         val agents by LocalAppContainer.current.agents.all.collectAsStateWithLifecycle()
         val reader = contents?.book?.collectionId?.let { id -> agents.firstOrNull { it.service != null && id in it.collections } }
         TopBar(title = script(contents?.book?.title.orEmpty()), onBack = onBack) {
+            if (notes.isNotEmpty()) {
+                TipIconButton(LotusIcons.Highlight, stringResource(R.string.book_marks), onClick = { showNotes = true })
+            }
             if (reader != null) {
                 IconButton(onClick = { onOpen(Route.Chat(null, reader.agent)) }) {
                     Icon(LotusIcons.MessageCircle, stringResource(R.string.book_ask))
@@ -130,6 +155,87 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                     }
                 }
                 item { Spacer(Modifier.navigationBarsPadding()) }
+            }
+        }
+    }
+
+    val c = contents
+    if (showNotes && c != null) {
+        BookNotesSheet(
+            book = c.book,
+            titles = c.entries.associate { it.id to it.title },
+            notes = notes,
+            onOpen = { n ->
+                showNotes = false
+                n.refArticle?.let { onOpen(Route.Reader(it, n.refParagraph)) }
+            },
+            onDismiss = { showNotes = false },
+        )
+    }
+}
+
+/**
+ * Every 劃線 and note in one book, in the book's order, each opening its passage.
+ * The whole list can be sent on as plain text.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookNotesSheet(
+    book: BookInfo,
+    titles: Map<String, String>,
+    notes: List<Record>,
+    onOpen: (Record) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val script = LocalScript.current
+    val context = LocalContext.current
+    val heading = stringResource(R.string.book_marks)
+    val notePrefix = stringResource(R.string.book_marks_note)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(heading, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TipIconButton(LotusIcons.Share, stringResource(R.string.book_marks_export), onClick = {
+                val text = buildString {
+                    append("《${script(book.title)}》$heading\n")
+                    notes.groupBy { it.refArticle }.forEach { (id, group) ->
+                        append("\n〈${script(titles[id] ?: group.first().refTitle.orEmpty())}〉\n")
+                        group.forEach { n ->
+                            append("「${script(n.refQuote.orEmpty())}」\n")
+                            if (n.body.isNotBlank()) append("$notePrefix${n.body}\n")
+                        }
+                    }
+                }
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+            })
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            notes.groupBy { it.refArticle }.forEach { (id, group) ->
+                item(key = "t-$id") {
+                    Text(
+                        script(titles[id] ?: group.first().refTitle.orEmpty()),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Lotus.colors.inkSoft,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+                items(group, key = { it.id }) { n ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable { onOpen(n) }.padding(horizontal = 24.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            script(n.refQuote.orEmpty()),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontFamily = ReadingFont,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.drawLeftRule(if (n.data != null) Lotus.colors.gold else Lotus.colors.hairline).padding(start = 12.dp),
+                        )
+                        if (n.body.isNotBlank()) {
+                            Text(n.body, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.padding(start = 14.dp))
+                        }
+                    }
+                }
             }
         }
     }

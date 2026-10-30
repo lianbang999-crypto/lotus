@@ -59,6 +59,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.CategoryColor
@@ -92,10 +93,7 @@ fun CategoriesScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.journal_categories), onBack = onBack) {
-            TextButton(onClick = { adding = true }) {
-                Icon(LotusIcons.Plus, null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.category_add), modifier = Modifier.padding(start = 4.dp))
-            }
+            TipIconButton(LotusIcons.Plus, stringResource(R.string.category_add), { adding = true })
         }
         Hairline()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -236,10 +234,21 @@ private fun ColorGrid(selected: String, onPick: (String) -> Unit) {
 /** Categories as chips with their colour, plus 未分類; for the editors. [oneLine] keeps them to one line that scrolls sideways. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CategoryPicker(categories: List<Category>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, oneLine: Boolean = false) {
+fun CategoryPicker(
+    categories: List<Category>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    oneLine: Boolean = false,
+    /** A last chip to add, rename or recolour categories, where there is no other way to them. */
+    onEdit: (() -> Unit)? = null,
+) {
     val chips: @Composable () -> Unit = {
         categories.forEach { c -> CategoryChip(c.name, CategoryColor.of(c.color).color, c.id == selected) { onSelect(c.id) } }
         CategoryChip(stringResource(R.string.category_none), CategoryColor.Uncategorized.color, selected == null || categories.none { it.id == selected }) { onSelect(null) }
+        if (onEdit != null) {
+            TipIconButton(LotusIcons.Pencil, stringResource(R.string.category_edit), onEdit, tint = Lotus.colors.inkSoft, modifier = Modifier.size(40.dp))
+        }
     }
     if (oneLine) {
         Row(modifier.horizontalScroll(rememberScrollState()).padding(end = 16.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }

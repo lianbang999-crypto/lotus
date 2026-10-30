@@ -72,13 +72,14 @@ fun NotesScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                                 .padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(n.body, style = MaterialTheme.typography.bodyLarge)
+                            // A 劃線 has no words of its own: the marked passage is what it shows.
+                            if (n.body.isNotBlank()) Text(n.body, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 script(n.refQuote.orEmpty()),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = ReadingFont,
-                                color = Lotus.colors.inkSoft,
-                                maxLines = 2,
+                                color = if (n.body.isBlank()) Lotus.colors.ink else Lotus.colors.inkSoft,
+                                maxLines = if (n.body.isBlank()) 4 else 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(script(n.refTitle.orEmpty()), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)

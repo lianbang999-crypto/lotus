@@ -48,14 +48,16 @@ interface CategoryDao {
     }
 }
 
-/** The categories a new journal starts with. Ids are stable so the assistant and tests can name them. */
+/**
+ * The categories a new journal starts with: three, no more; the rest are the user's own to make.
+ * Ids are stable so the assistant and tests can name them. Journals that started with more
+ * (健康, 生活 until 2026-10-29) keep them: they are the user's now.
+ */
 object DefaultCategories {
     val all = listOf(
         Category("family", "家人", "c46", 0, 0),
         Category("practice", "修行", "c39", 1, 0),
         Category("work", "工作", "c34", 2, 0),
-        Category("health", "健康", "c20", 3, 0),
-        Category("life", "生活", "c03", 4, 0),
     )
 
     /** Inserts the defaults, leaving any category with the same id alone. */

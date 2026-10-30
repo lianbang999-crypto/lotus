@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +76,7 @@ import org.foyue.lotus.ui.theme.ReadingFont
 
 data class RecentArticle(val articleId: String, val title: String, val bookTitle: String)
 
-/** Where a book on the shelf is: on the phone, or to be downloaded (again, for a newer version). */
+/** Where a book is: on the phone, or to be downloaded (again, for a newer version). */
 sealed interface BookState {
     /** In the APK or downloaded; [downloaded] ones can be removed again. */
     data class Here(val downloaded: Boolean) : BookState
@@ -88,50 +89,59 @@ data class ShelfBook(val info: BookInfo, val state: BookState)
 data class ShelfCollection(val id: String, val title: String, val subtitle: String, val books: List<ShelfBook>)
 
 /**
- * The shelf: every book on the phone, and in each collection the books that can
- * be downloaded. Without the network it shows what is here, and says so.
+ * The shelf: only the books on the phone. What else may be had waits on the download
+ * page, for the reader to go and choose; the shelf does not offer it.
  */
-internal fun shelfOf(
+internal fun shelfOf(local: Shelf, versions: Map<String, String>, progress: Map<String, Float>): List<ShelfCollection> =
+    local.collections.mapNotNull { col ->
+        if (col.books.isEmpty()) return@mapNotNull null
+        val books = col.books.map { b ->
+            ShelfBook(b, progress[b.id]?.let { BookState.Downloading(it) } ?: BookState.Here(downloaded = b.id in versions))
+        }
+        ShelfCollection(col.id, col.title, col.subtitle, books)
+    }
+
+/**
+ * The download page: every book the index lists, by collection, each with where it
+ * stands: to download, newer than the one here, coming down, or already here.
+ */
+internal fun libraryOf(
     local: Shelf,
-    remote: List<RemoteBook>?,
+    remote: List<RemoteBook>,
     versions: Map<String, String>,
     progress: Map<String, Float>,
 ): List<ShelfCollection> {
-    val listed = remote.orEmpty().associateBy { it.id }
-    return local.collections.map { col ->
-        val here = col.books.map { b ->
-            val r = listed[b.id]
+    val collections = local.collections.associateBy { it.id }
+    return remote.groupBy { it.collection }.map { (id, books) ->
+        val col = collections[id]
+        val shelfBooks = books.sortedBy { it.sort }.map { r ->
             val state = when {
-                b.id in progress -> BookState.Downloading(progress.getValue(b.id))
-                r != null && b.id in versions && versions[b.id] != r.version -> BookState.Available(r, update = true)
-                else -> BookState.Here(downloaded = b.id in versions)
+                r.id in progress -> BookState.Downloading(progress.getValue(r.id))
+                r.id !in versions -> BookState.Available(r, update = false)
+                versions[r.id] != r.version -> BookState.Available(r, update = true)
+                else -> BookState.Here(downloaded = true)
             }
-            ShelfBook(b, state)
+            ShelfBook(BookInfo(r.id, r.collection, r.title, r.subtitle, r.articles, r.sort), state)
         }
-        val ids = col.books.mapTo(HashSet()) { it.id }
-        val away = remote.orEmpty().filter { it.collection == col.id && it.id !in ids }.map { r ->
-            val info = BookInfo(r.id, r.collection, r.title, r.subtitle, r.articles, r.sort)
-            ShelfBook(info, progress[r.id]?.let { BookState.Downloading(it) } ?: BookState.Available(r, update = false))
-        }
-        ShelfCollection(col.id, col.title, col.subtitle, (here + away).sortedBy { it.info.sort })
-    }
+        ShelfCollection(id, col?.title ?: id, col?.subtitle.orEmpty(), shelfBooks)
+    }.sortedBy { c -> local.collections.indexOfFirst { it.id == c.id }.let { if (it < 0) Int.MAX_VALUE else it } }
 }
+
+/** What the download page holds that is not here yet, for the plain line under its entry. */
+data class LibraryCount(val notHere: Int, val updates: Int)
 
 class ShelfViewModel(private val c: AppContainer) : ViewModel() {
     private val local = MutableStateFlow<Result<Shelf>?>(null)
     private val versions = MutableStateFlow<Map<String, String>>(emptyMap())
     private val remote = MutableStateFlow<List<RemoteBook>?>(null)
 
-    /** True once the list of downloadable books could not be had at all. */
-    private val _offline = MutableStateFlow(false)
-    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+    val shelf: StateFlow<Result<List<ShelfCollection>>?> = combine(local, versions, c.books.progress) { l, v, p ->
+        l?.map { shelfOf(it, v, p) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** A download that failed, by book title, until the screen has said so. */
-    private val _failed = MutableStateFlow<String?>(null)
-    val failed: StateFlow<String?> = _failed.asStateFlow()
-
-    val shelf: StateFlow<Result<List<ShelfCollection>>?> = combine(local, remote, versions, c.books.progress) { l, r, v, p ->
-        l?.map { shelfOf(it, r, v, p) }
+    /** How many books the download page has that are not here, or newer; null until the list is had. */
+    val library: StateFlow<LibraryCount?> = combine(remote, versions) { r, v ->
+        r?.let { books -> LibraryCount(books.count { it.id !in v }, books.count { it.id in v && v[it.id] != it.version }) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val recent: StateFlow<List<RecentArticle>> = c.database.reading().recent(3)
@@ -143,10 +153,9 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch { refresh() }
-        viewModelScope.launch {
-            remote.value = c.books.index()
-            _offline.value = remote.value == null
-        }
+        viewModelScope.launch { remote.value = c.books.index() }
+        // A book downloaded or removed on the download page shows here as soon as it is done.
+        viewModelScope.launch { c.books.progress.collect { refresh() } }
     }
 
     private suspend fun refresh() {
@@ -154,24 +163,11 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
         versions.value = runCatching { c.corpus.packVersions() }.getOrDefault(emptyMap())
     }
 
-    /** Runs in the app scope: leaving the shelf does not stop a download. */
-    fun download(book: RemoteBook) {
-        if (book.id in c.books.progress.value) return
-        c.appScope.launch {
-            runCatching { c.books.install(book) }.onFailure { _failed.value = book.title }
-            refresh()
-        }
-    }
-
     fun remove(bookId: String) {
         viewModelScope.launch {
             c.corpus.removeBook(bookId)
             refresh()
         }
-    }
-
-    fun failureShown() {
-        _failed.value = null
     }
 }
 
@@ -184,39 +180,27 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
     val vm = lotusViewModel { ShelfViewModel(it) }
     val shelf by vm.shelf.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
-    val offline by vm.offline.collectAsStateWithLifecycle()
-    val failed by vm.failed.collectAsStateWithLifecycle()
-
-    val context = LocalContext.current
-    val failedText = failed?.let { stringResource(R.string.shelf_download_failed, LocalScript.current(it)) }
-    LaunchedEffect(failedText) {
-        failedText?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            vm.failureShown()
-        }
-    }
+    val library by vm.library.collectAsStateWithLifecycle()
 
     // The bar stays put; the shelf scrolls under it.
     Column(Modifier.fillMaxSize()) {
-        TabTopBar()
-        Box(Modifier.weight(1f).fillMaxWidth()) { ShelfBody(shelf, recent, offline, onOpen, vm) }
-    }
-}
-
-@Composable
-private fun ShelfBody(shelf: Result<List<ShelfCollection>>?, recent: List<RecentArticle>, offline: Boolean, onOpen: (Route) -> Unit, vm: ShelfViewModel) {
-    when (val s = shelf) {
-        null -> Loading()
-        else -> s.fold(
-            onSuccess = {
-                ShelfContent(
-                    it, recent, offline, onOpen,
-                    onDownload = vm::download,
-                    onRemove = vm::remove,
-                )
+        // The bar's one action: the notes taken while reading, which belong with the books.
+        TabTopBar(
+            action = {
+                IconButton(onClick = { onOpen(Route.Notes) }) {
+                    Icon(LotusIcons.FilePencil, stringResource(R.string.notes_title))
+                }
             },
-            onFailure = { Message(stringResource(R.string.not_found)) },
         )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (val s = shelf) {
+                null -> Loading()
+                else -> s.fold(
+                    onSuccess = { ShelfContent(it, recent, library, onOpen, onRemove = vm::remove) },
+                    onFailure = { Message(stringResource(R.string.not_found)) },
+                )
+            }
+        }
     }
 }
 
@@ -224,9 +208,8 @@ private fun ShelfBody(shelf: Result<List<ShelfCollection>>?, recent: List<Recent
 private fun ShelfContent(
     shelf: List<ShelfCollection>,
     recent: List<RecentArticle>,
-    offline: Boolean,
+    library: LibraryCount?,
     onOpen: (Route) -> Unit,
-    onDownload: (RemoteBook) -> Unit,
     onRemove: (String) -> Unit,
 ) {
     val script = LocalScript.current
@@ -245,17 +228,6 @@ private fun ShelfContent(
             }
         }
 
-        if (offline) {
-            item {
-                Text(
-                    stringResource(R.string.shelf_offline),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Lotus.colors.inkFaint,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
-            }
-        }
-
         shelf.forEach { collection ->
             item(key = "c-" + collection.id) {
                 SectionHeader(script(collection.title), script(collection.subtitle), Modifier.padding(top = 16.dp))
@@ -266,7 +238,7 @@ private fun ShelfContent(
                 BookRow(
                     book,
                     onOpen = { onOpen(Route.Book(book.info.id)) },
-                    onDownload = onDownload,
+                    onDownload = {},
                     onRemove = { onRemove(book.info.id) },
                 )
             }
@@ -287,6 +259,37 @@ private fun ShelfContent(
                 }
             }
         }
+
+        // The one way to more books: a door at the end of the shelf, said plainly, never pressed on the reader.
+        item(key = "library") { LibraryEntry(library, onClick = { onOpen(Route.Library) }) }
+    }
+}
+
+@Composable
+private fun LibraryEntry(count: LibraryCount?, onClick: () -> Unit) {
+    val line = when {
+        count == null -> null
+        count.updates > 0 -> stringResource(R.string.library_entry_updates, count.notHere, count.updates)
+        else -> stringResource(R.string.library_entry_count, count.notHere)
+    }
+    Row(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(LotusIcons.BookDownload, contentDescription = null, tint = Lotus.colors.ink)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.library_title), style = MaterialTheme.typography.titleMedium)
+            line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint) }
+        }
+        Icon(LotusIcons.ChevronRight, contentDescription = null, tint = Lotus.colors.inkFaint)
     }
 }
 
@@ -334,7 +337,7 @@ private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBook) -> Unit, onRemove: () -> Unit) {
+internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBook) -> Unit, onRemove: () -> Unit) {
     val script = LocalScript.current
     val context = LocalContext.current
     val state = book.state

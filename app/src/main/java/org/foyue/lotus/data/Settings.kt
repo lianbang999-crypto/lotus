@@ -108,9 +108,14 @@ class Settings(context: Context) {
 
     suspend fun setCalendarLunar(on: Boolean) = store.edit { it[LUNAR] = on }
 
-    /** Which fast days (齋日) the calendar marks; none unless the user chooses. */
+    /** Whether every day of the month shows its lunar day, or only 初一, 十五, fast days and holy days (the default). */
+    val lunarEveryDay: Flow<Boolean> = store.data.map { it[LUNAR_DAILY] ?: false }.distinctUntilChanged()
+
+    suspend fun setLunarEveryDay(on: Boolean) = store.edit { it[LUNAR_DAILY] = on }
+
+    /** Which fast days (齋日) the calendar marks; the ten unless the user chooses otherwise. */
     val fastDays: Flow<FastDays> =
-        store.data.map { p -> p[FAST]?.let { runCatching { FastDays.valueOf(it) }.getOrNull() } ?: FastDays.None }.distinctUntilChanged()
+        store.data.map { p -> p[FAST]?.let { runCatching { FastDays.valueOf(it) }.getOrNull() } ?: FastDays.Default }.distinctUntilChanged()
 
     suspend fun setFastDays(kind: FastDays) = store.edit { it[FAST] = kind.name }
 
@@ -176,6 +181,7 @@ class Settings(context: Context) {
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
         val BRIEFING = intPreferencesKey("assistant.briefing_at")
         val LUNAR = booleanPreferencesKey("journal.lunar")
+        val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
         val FAST = stringPreferencesKey("journal.fastDays")
     }
 }

@@ -27,6 +27,7 @@ sealed interface Route {
     data object Nianfo : Route { override val tab = Tab.Nianfo }
     data object Counter : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }
+    /** A day to show: the journal opens with its drawer on it (`LotusRoot` turns it into that); never a page. */
     data class JournalDay(val date: String) : Route { override val tab = Tab.Journal }
     /**
      * [draft] pre-fills the editor from one of 蓮寶's cards; saving answers that card.
@@ -49,7 +50,10 @@ sealed interface Route {
         val note: Boolean = false,
         override val tab: Tab = Tab.Journal,
     ) : Route
-    data object Notes : Route { override val tab = Tab.Journal }
+    /** Reading notes, opened from the 經藏 shelf. */
+    data object Notes : Route { override val tab = Tab.Read }
+    /** The books one may download, opened from the 經藏 shelf. */
+    data object Library : Route { override val tab = Tab.Read }
     data object Categories : Route { override val tab = Tab.Journal }
     data object JournalSearch : Route { override val tab = Tab.Journal }
 
