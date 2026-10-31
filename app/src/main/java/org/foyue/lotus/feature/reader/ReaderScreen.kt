@@ -1,69 +1,53 @@
 package org.foyue.lotus.feature.reader
 
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.Image
-import org.foyue.lotus.ui.components.LotusIcons
 import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import org.foyue.lotus.ui.components.TipIconButton
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import org.foyue.lotus.ui.components.Hairline
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -79,36 +63,55 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -134,8 +137,11 @@ import org.foyue.lotus.data.ReadingMode
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.ui.components.Choice
+import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.Loading
+import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Message
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -203,8 +209,8 @@ fun ReaderScreen(
             exit = fadeOut() + slideOutVertically { -it },
         ) {
             TopBar(
-                // With the mode switch there is no room for the book's name; the article's own title is just below.
-                title = if (ready?.article?.hasTrans == true) "" else script(ready?.article?.book?.title.orEmpty()),
+                // The book's name opens the page itself, above the article's title, so the bar carries only its actions.
+                title = "",
                 onBack = onBack,
                 modifier = Modifier.background(paperColor(settings.paper)).onSizeChanged { barHeight = it.height },
             ) {
@@ -600,37 +606,71 @@ private fun NoteDialog(excerpt: String, initial: String, onSave: (String) -> Uni
     )
 }
 
+/**
+ * An article opens as a chapter of a printed book does: the book's name small above, the title
+ * centred, a small lotus under it, then the 導讀 in a quieter voice. No boxes.
+ */
 @Composable
 private fun ArticleHeader(article: Article, settings: ReaderSettings) {
     val script = LocalScript.current
+    val size = settings.fontSize
     Column(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.textColumn().padding(start = PageMargin, end = PageMargin, top = 28.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Text(
+            script(article.book.title),
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.2.em),
+            color = Lotus.colors.inkFaint,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(14.dp))
         Text(
             script(article.title),
             fontFamily = ReadingFont,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (settings.fontSize + 5).sp,
-            lineHeight = (settings.fontSize + 5).sp * 1.4f,
+            fontSize = (size * 1.4f).sp,
+            lineHeight = (size * 1.4f * 1.45f).sp,
+            letterSpacing = 0.06.em,
+            textAlign = TextAlign.Center,
             color = Lotus.colors.ink,
         )
         if (article.translator.isNotBlank()) {
-            Text(script(article.translator), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+            Spacer(Modifier.height(6.dp))
+            Text(script(article.translator), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
         }
+        Spacer(Modifier.height(16.dp))
+        Ornament(R.drawable.ornament_title, height = 14.dp)
         if (article.summary.isNotBlank()) {
+            Spacer(Modifier.height(20.dp))
             Text(
                 script(article.summary),
-                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = ReadingFont,
+                fontSize = (size * 0.86f).sp,
+                lineHeight = (size * 0.86f * 1.7f).sp,
                 color = Lotus.colors.inkSoft,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
+}
+
+/** The page's side margin; the text keeps to a column a book could hold, even on a tablet. */
+private val PageMargin = 26.dp
+private val TextWidth = 640.dp
+
+private fun Modifier.textColumn(): Modifier = fillMaxWidth().wrapContentWidth().widthIn(max = TextWidth)
+
+/** A small line ornament, drawn in ink and tinted with the page, so it reads on white, paper and dark alike. */
+@Composable
+private fun Ornament(@DrawableRes id: Int, height: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painterResource(id),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(Lotus.colors.inkFaint),
+        contentScale = ContentScale.FillHeight,
+        modifier = modifier.height(height),
+    )
 }
 
 @Composable
@@ -643,10 +683,12 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
         label = "highlight",
     )
     val size = settings.fontSize.sp
+    // A little air between characters, as Chinese is set in print; the line spacing is the reader's.
     val origStyle = TextStyle(
         fontFamily = ReadingFont,
         fontSize = size,
         lineHeight = size * settings.lineSpacing,
+        letterSpacing = 0.03.em,
         color = Lotus.colors.ink,
     )
     val transStyle = origStyle.copy(
@@ -663,7 +705,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
 
     Column(
         Modifier
-            .fillMaxWidth()
+            .textColumn()
             .background(bg)
             .onGloballyPositioned { coords = it }
             .then(
@@ -678,41 +720,48 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
                         }
                     },
             )
-            .padding(horizontal = 24.dp, vertical = 6.dp),
+            // Paragraphs stand apart by a little under half a line, as in a printed page.
+            .padding(horizontal = PageMargin, vertical = (settings.fontSize * 0.4f).dp),
     ) {
         when (p.kind) {
+            // A heading inside an article is centred, with a line's room above it.
             ParagraphKind.Heading -> PieceText(
                 orig,
-                style = origStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = size * 1.08f),
-                paragraph = p.index, layer = Layer.Orig, base = 0,
-                modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
-            )
-            ParagraphKind.Verse -> PieceText(
-                orig,
-                style = origStyle,
+                style = origStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = size * 1.1f, letterSpacing = 0.08.em),
                 paragraph = p.index, layer = Layer.Orig, base = 0,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = (settings.fontSize * 0.9f).dp, bottom = 2.dp),
+            )
+            // A 偈 is centred and spaced wider, so its lines read as verse.
+            ParagraphKind.Verse -> PieceText(
+                orig,
+                style = origStyle.copy(letterSpacing = 0.12.em),
+                paragraph = p.index, layer = Layer.Orig, base = 0,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
             ParagraphKind.Source -> Text(
-                orig,
+                "——" + orig,
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkFaint,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
-            ParagraphKind.Question -> Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(12.dp),
-            ) {
-                Text(stringResource(R.string.reader_question), style = origStyle.copy(color = Lotus.colors.accent, fontWeight = FontWeight.SemiBold))
+            // 問 is a small square mark in the margin of the question, as a printed 問答 sets it; no box around the words.
+            ParagraphKind.Question -> Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text(
+                    stringResource(R.string.reader_question),
+                    style = origStyle.copy(fontSize = size * 0.78f, lineHeight = size * 0.78f, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+                    color = Lotus.colors.inkSoft,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(top = ((settings.lineSpacing - 1f) * settings.fontSize / 2f + 1f).dp)
+                        .border(1.dp, Lotus.colors.hairline, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                )
                 Spacer(Modifier.width(10.dp))
                 val asked = orig.removePrefix("问：").removePrefix("問：")
-                PieceText(asked, style = origStyle.copy(color = Lotus.colors.inkSoft), paragraph = p.index, layer = Layer.Orig, base = orig.length - asked.length)
+                PieceText(asked, style = origStyle.copy(color = Lotus.colors.inkSoft, fontWeight = FontWeight.Medium), paragraph = p.index, layer = Layer.Orig, base = orig.length - asked.length)
             }
             ParagraphKind.Text, ParagraphKind.Answer -> when {
                 showOrig && showTrans -> Paired(p.index, orig, trans, origStyle, transStyle)
@@ -726,7 +775,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
         if (loose.isNotEmpty() && showTrans) Notes(loose, transStyle, script)
         if (!p.source.isNullOrBlank()) {
             Text(
-                script(p.source),
+                "——" + script(p.source),
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkFaint,
                 textAlign = TextAlign.End,
@@ -826,8 +875,8 @@ private fun Notes(notes: List<org.foyue.lotus.corpus.Note>, style: TextStyle, sc
 }
 
 /**
- * The end of an article: a small lotus to close the text, then the next article by name, to
- * read on with one tap, and the previous one quietly beneath it.
+ * The end of an article: a small lotus on a cloud closes the text, as a 尾花 ends a printed
+ * chapter, then the next article by name, to read on with one tap, and the previous one quietly beneath it.
  */
 @Composable
 private fun ArticleFooter(article: Article, onOpenArticle: (String) -> Unit) {
@@ -837,11 +886,11 @@ private fun ArticleFooter(article: Article, onOpenArticle: (String) -> Unit) {
         value = article.nextId?.let { id -> corpus.titles(listOf(id))[id]?.first }
     }
     Column(
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp).navigationBarsPadding(),
+        Modifier.textColumn().padding(start = PageMargin, end = PageMargin, top = 40.dp, bottom = 24.dp).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(R.drawable.ornament_lotus), contentDescription = null, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(24.dp))
+        Ornament(R.drawable.ornament_end, height = 30.dp)
+        Spacer(Modifier.height(40.dp))
         Hairline()
         article.nextId?.let { id ->
             Row(
