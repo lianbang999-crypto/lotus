@@ -48,7 +48,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
   writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
   record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
-  user's own colour (家人, 修行…; defaults seeded on create and in the v5 migration); removing one
+  user's own colour (修行 and 生活 seeded; any other the user makes; earlier unused defaults tidied once); removing one
   leaves its records uncategorized. `Backups` writes all of it (database + settings, never keys) to one zip, keeps a
   daily snapshot on the phone and one before every restore; a restore is staged and moved into place at the next start. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind (with each assistant request
   at most 20: the user's requests of 蓮寶 first, then those sharing words with the question, `MemoryRank`, 繁簡 alike). As in Kelivo, `MemoryOrganizer` keeps them in the background:

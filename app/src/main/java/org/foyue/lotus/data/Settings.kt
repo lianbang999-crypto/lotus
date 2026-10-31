@@ -167,6 +167,11 @@ class Settings(context: Context) {
 
     suspend fun setMemoryAuto(on: Boolean) = store.edit { it[MEMORY_AUTO] = on }
 
+    /** Whether the journal's categories were brought to 修行 and 生活 (`DefaultCategories.tidy`). */
+    val categoriesTidied: Flow<Boolean> = store.data.map { it[CATEGORIES_TIDIED] ?: false }.distinctUntilChanged()
+
+    suspend fun setCategoriesTidied() = store.edit { it[CATEGORIES_TIDIED] = true }
+
     /** When 蓮寶 last tidied what it kept in 關於我 (ms); 0 before the first time. */
     val memoryTidiedAt: Flow<Long> = store.data.map { it[MEMORY_TIDIED] ?: 0L }.distinctUntilChanged()
 
@@ -308,6 +313,7 @@ class Settings(context: Context) {
         val BORN = booleanPreferencesKey("assistant.born")
         val APP_LOCK = booleanPreferencesKey("privacy.appLock")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
+        val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
         val BRIEFING = intPreferencesKey("assistant.briefing_at")

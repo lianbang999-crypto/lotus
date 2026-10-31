@@ -104,12 +104,12 @@ class RecordToolsTest {
     fun aRecordIsFiledUnderTheCategoryTheModelNames() = runTest {
         val (tools, agenda) = setup()
         DefaultCategories.seed(db.openHelper.writableDatabase)
-        val c = call(RecordTools.CREATE, """{"type":"event","title":"陪媽媽看醫生","date":"2026-10-27","category":"家人"}""")
-        assertEquals("family", tools.propose(c).category)
+        val c = call(RecordTools.CREATE, """{"type":"event","title":"陪媽媽看醫生","date":"2026-10-27","category":"生活"}""")
+        assertEquals("life", tools.propose(c).category)
         val id = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
-        assertEquals("family", agenda.get(id)!!.category)
+        assertEquals("life", agenda.get(id)!!.category)
         // The model sees the name back, and can clear it.
-        assertEquals("家人", arr(tools.execute(call(RecordTools.QUERY, """{"text":"醫生"}"""))).single().jsonObject["category"]!!.jsonPrimitive.content)
+        assertEquals("生活", arr(tools.execute(call(RecordTools.QUERY, """{"text":"醫生"}"""))).single().jsonObject["category"]!!.jsonPrimitive.content)
         tools.execute(call(RecordTools.UPDATE, """{"id":"$id","category":""}"""))
         assertNull(agenda.get(id)!!.category)
 

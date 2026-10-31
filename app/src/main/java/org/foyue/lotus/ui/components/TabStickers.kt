@@ -59,31 +59,28 @@ private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r} ${cy}a$r $r 0 1
 
 /** Each mark as paths (24 grid), each with its fill or none; drawn in order, lines over fills. */
 private fun stickerOf(tab: Tab): List<Pair<String, Color?>> = when (tab) {
-    // 蓮寶: a pink lotus sitting on a round green pad.
+    // 蓮寶: a pink speech bubble, three small dots of talk in it.
     Tab.Home -> listOf(
-        "M4.5 19.2c0-1.2 3.4-2 7.5-2s7.5 .8 7.5 2s-3.4 2-7.5 2s-7.5-.8-7.5-2z" to LEAF,
-        "M12 17.6c-4 0-7-2.9-7.6-7.6c2.9 .2 5.2 1.5 6.5 3.6c-1.1-3.2-.5-6.8 1.1-9" +
-            "c1.6 2.2 2.2 5.8 1.1 9c1.3-2.1 3.6-3.4 6.5-3.6c-.6 4.7-3.6 7.6-7.6 7.6z" to PINK,
-    )
-    // 功課: 念珠, amber beads in a round, a coral guru bead closing it, and its tassel.
-    Tab.Nianfo -> listOf(
-        12f to 3.6f, 15.6f to 4.9f, 17.5f to 8.2f, 16.8f to 11.9f, 13.9f to 14.3f,
-        10.1f to 14.3f, 7.2f to 11.9f, 6.5f to 8.2f, 8.4f to 4.9f,
-    ).map { (x, y) -> circle(x, y, 1.55f) to AMBER } + listOf(
-        circle(12f, 17f, 1.7f) to CORAL,
-        "M12 18.7v2.3M10.8 21h2.4" to null,
-    )
-    // 手帳: a sky-blue notebook, its spine, a coral ribbon marking the day.
+        "M5 5h14a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-8l-4 3v-3h-2a2.5 2.5 0 0 1-2.5-2.5v-8a2.5 2.5 0 0 1 2.5-2.5z" to PINK,
+    ) + listOf(8f, 12f, 16f).map { x -> circle(x, 11.5f, 0.45f) to null }
+    // 功課: 念珠 in a full round, amber beads and one coral bead at its foot.
+    Tab.Nianfo -> (0 until 12).map { k ->
+        val a = Math.toRadians(90.0 + 30.0 * k)
+        val x = (12 + 7.4 * Math.cos(a)).toFloat()
+        val y = (12 + 7.4 * Math.sin(a)).toFloat()
+        circle(x, y, if (k == 0) 1.9f else 1.5f) to if (k == 0) CORAL else AMBER
+    }
+    // 手帳: a calendar page, its coral head and two rings, today marked in sky blue.
     Tab.Journal -> listOf(
-        "M6.5 3.8h10.5a2 2 0 0 1 2 2v12.4a2 2 0 0 1-2 2h-10.5a1.5 1.5 0 0 1-1.5-1.5v-13.4a1.5 1.5 0 0 1 1.5-1.5z" to SKY,
-        "M14.2 3.8v6l1.4-1.1l1.4 1.1v-6z" to CORAL,
-        "M8.6 3.8v16.4" to null,
+        "M5 6h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z" to CREAM,
+        "M3 10.5v-2.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2.5z" to CORAL,
+        circle(12f, 15.5f, 2f) to SKY,
+        "M8 3.8v4M16 3.8v4" to null,
     )
-    // 閱讀: an open book of cream pages, a small green leaf laid on the right page.
+    // 閱讀: a closed book, a green cover with a cream label, its cream pages at the foot.
     Tab.Read -> listOf(
-        "M3 6.2a9 9 0 0 1 9 0a9 9 0 0 1 9 0v12.6a9 9 0 0 0-9 0a9 9 0 0 0-9 0z" to CREAM,
-        "M12 6.2v12.6" to null,
-        "M14.6 14.6c.2-2.6 1.8-4.3 4.2-4.6c-.1 2.5-1.7 4.3-4.2 4.6z" to LEAF,
-        "M14.6 14.6l2.2-2.4" to null,
+        "M7 3.5h12v14h-12a2 2 0 0 0-2 2v-14a2 2 0 0 1 2-2z" to LEAF,
+        "M5 19.5a2 2 0 0 1 2-2h12v4h-12a2 2 0 0 1-2-2z" to CREAM,
+        "M9.5 7h6v3h-6z" to CREAM,
     )
 }

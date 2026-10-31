@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.foyue.lotus.data.Backups
+import org.foyue.lotus.data.DefaultCategories
 import org.foyue.lotus.reminder.Briefing
 import org.foyue.lotus.reminder.Reminders
 
@@ -34,5 +36,14 @@ class LotusApp : Application() {
         container.appScope.launch { runCatching { container.books.loadAgents() } }
         // Today's snapshot of the user's data, kept on the phone.
         container.appScope.launch { runCatching { container.backups.snapshotIfDue() } }
+        // Once: the journal's categories become 修行 and 生活, an earlier default kept if anything is filed under it.
+        container.appScope.launch {
+            runCatching {
+                if (!container.settings.categoriesTidied.first()) {
+                    DefaultCategories.tidy(container.database.categories())
+                    container.settings.setCategoriesTidied()
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,11 @@
+# 蓮寶's website, served as static files by a Worker at lotus.foyue.org.
+#   npx wrangler@4.45.0 deploy        (from this folder)
+name = "lotus-site"
+compatibility_date = "2026-10-01"
+
+[assets]
+directory = "."
+
+[[routes]]
+pattern = "lotus.foyue.org"
+custom_domain = true
