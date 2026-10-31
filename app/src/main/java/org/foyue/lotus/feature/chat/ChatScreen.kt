@@ -13,7 +13,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -85,7 +83,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -96,6 +93,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import java.time.Instant
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -280,6 +278,7 @@ fun ChatScreen(
                         EmptyChat(currentAgent, onSuggest = { draft = it })
                     }
                 } else {
+                    val zone = LocalAppContainer.current.time.now().zone
                     LazyColumn(
                         state = list,
                         modifier = Modifier.fillMaxSize(),
@@ -296,11 +295,15 @@ fun ChatScreen(
                         itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
                             // What the user said next answers any choices in this message.
                             val next = if (m.fromUser) null else messages.subList(i + 1, messages.size).firstOrNull { it.fromUser }?.text
-                            if (m.fromUser) UserMessage(m, onReply = reply) else AnswerMessage(
+                            if (m.fromUser) {
+                                // After hours of quiet, or on a new day, the talk shows when it began again.
+                                Column {
+                                    if (opensTalk(messages.getOrNull(i - 1)?.at, m.at, zone)) TimeLine(m.at)
+                                    UserMessage(m, onReply = reply)
+                                }
+                            } else AnswerMessage(
                                 m = m,
                                 agent = currentAgent,
-                                // One header per run of answers, not one per tool round.
-                                showHeader = i == 0 || messages[i - 1].fromUser,
                                 onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
                                 onRetry = { vm.retry(m.id) },
                                 onSettings = onSettings,
@@ -320,13 +323,11 @@ fun ChatScreen(
                     // Reading back through a conversation: a way down to the newest without losing the place by accident.
                     val behind by remember { derivedStateOf { list.canScrollForward } }
                     if (behind && !stick && messages.isNotEmpty()) {
-                        SmallFloatingActionButton(
+                        // Centred above the input, as in Muse; the same white circle as the bar's, not a tinted FAB.
+                        FloatingCircle(
                             onClick = { scope.launch { stick = true; list.animateScrollToItem(first + messages.lastIndex); toEnd(list, first + messages.lastIndex) } },
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = Lotus.colors.inkSoft,
-                            // Centred above the input, as in Muse.
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-                        ) { Icon(LotusIcons.ChevronDown, stringResource(R.string.chat_to_latest)) }
+                        ) { Icon(LotusIcons.ChevronDown, stringResource(R.string.chat_to_latest), tint = Lotus.colors.ink, modifier = Modifier.size(22.dp)) }
                     }
                 }
             }
@@ -577,11 +578,30 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
     }
 }
 
+/** A quiet centred line of when the talk began again: 今天 21:19, 昨天 08:05, 10月29日 週四 21:19. */
+@Composable
+private fun TimeLine(at: Long) {
+    val now = LocalAppContainer.current.time.now()
+    val t = Instant.ofEpochMilli(at).atZone(now.zone)
+    val hm = clock(t.hour * 60 + t.minute)
+    val text = when (t.toLocalDate()) {
+        now.toLocalDate() -> stringResource(R.string.chat_time_today, hm)
+        now.toLocalDate().minusDays(1) -> stringResource(R.string.chat_time_yesterday, hm)
+        else -> "${dayTitle(t.toLocalDate())} $hm"
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = Lotus.colors.inkFaint,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+    )
+}
+
 @Composable
 private fun AnswerMessage(
     m: MessageUi,
     agent: Agent,
-    showHeader: Boolean,
     onCite: (Int) -> Unit,
     onRetry: () -> Unit,
     onSettings: () -> Unit,
@@ -598,14 +618,8 @@ private fun AnswerMessage(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    // No name over an answer, as in Muse: who is speaking is the one at the top of the page.
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (showHeader) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.lotus_idle), null, Modifier.size(26.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(agent.label(), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
-            }
-        }
         val style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink)
         if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
             Thinking(agent.thinking())

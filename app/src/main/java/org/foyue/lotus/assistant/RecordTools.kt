@@ -145,7 +145,7 @@ class RecordTools(
                 "repeat" to string("重複", REPEATS.keys.toList()),
                 "repeat_until" to string("重複到哪天為止 YYYY-MM-DD（含）；一直重複就不填"),
                 "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時，-1 為不提醒；不填時，有 time 的日程提前 $EVENT_REMIND_MINUTES 分鐘、待辦準時提醒"),
-                "tags" to stringArray("1–3 個簡短標籤"),
+                "tags" to stringArray("用戶說了的，或用戶已有、正好合用的標籤；通常不填"),
                 "category" to string("分類名稱，從用戶的分類中選一個；拿不準就不填"),
             ),
         ),

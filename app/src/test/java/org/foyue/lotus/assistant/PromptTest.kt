@@ -39,4 +39,11 @@ class PromptTest {
         // A done result means it is already written.
         assertTrue(p.contains("status 是 done，表示用戶已經確認、已經寫好"))
     }
+
+    @Test
+    fun itMakesUpNoTags() {
+        val p = Prompt.system(ZonedDateTime.of(2026, 10, 30, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
+        assertTrue(p.contains("標籤不必加"))
+        assertTrue(p.contains("不要自己想新的"))
+    }
 }

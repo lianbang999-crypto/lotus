@@ -503,6 +503,8 @@
     <string name="chat_input_hint">說點什麼…</string>
     <string name="chat_send">送出</string>
     <string name="chat_to_latest">回到最新</string>
+    <string name="chat_time_today">今天 %s</string>
+    <string name="chat_time_yesterday">昨天 %s</string>
     <string name="chat_reply">回覆</string>
     <string name="chat_select">選取文字</string>
     <string name="chat_select_hint">按住文字即可選取，拖動兩端調整範圍。</string>

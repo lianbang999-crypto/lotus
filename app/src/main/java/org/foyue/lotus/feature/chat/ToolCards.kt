@@ -94,17 +94,14 @@ private fun ReadingLine(call: CallUi) {
         RecordTools.READ_PAGE -> LotusIcons.World to stringResource(R.string.tool_read_page, RecordTools.hostOf(args["url"].orEmpty()).ifBlank { args["url"].orEmpty() })
         else -> LotusIcons.Search to call.name
     }
+    // One quiet line, no box: what was looked at is a footnote; a card asking for a yes is the thing to see.
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Icon(icon, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         StateMark(call.state)
     }
 }

@@ -67,6 +67,8 @@ data class MessageUi(
     val failureText: String?,
     val faithful: Boolean?,
     val calls: List<CallUi> = emptyList(),
+    /** When it was said, in epoch milliseconds. */
+    val at: Long = 0L,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -87,6 +89,7 @@ private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), s
         failureText = words,
         faithful = faithful,
         calls = calls,
+        at = createdAt,
     )
 }
 
