@@ -128,7 +128,7 @@ class AssistantEngine(
         val history = dao.messagesNow(threadId)
         if (history.any { it.toolCallId == callId }) return@launch
         val call = history.flatMap { it.calls() }.firstOrNull { it.call.id == callId }?.call ?: return@launch
-        val outcome = if (accept) carryOut(call) else Outcome.declined("用戶選擇不要")
+        val outcome = if (accept) Outcome.confirmed(carryOut(call)) else Outcome.declined("用戶選擇不要")
         saveOutcome(threadId, callId, outcome)
         // Go on once every card of that answer is settled.
         goOn(threadId)
@@ -139,7 +139,7 @@ class AssistantEngine(
      * Each change is carried out on its own, in order; the answer goes on once.
      */
     fun acceptAll(threadId: String) = launch(threadId, queue = true) {
-        openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, carryOut(s.call)) }
+        openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, Outcome.confirmed(carryOut(s.call))) }
         goOn(threadId)
     }
 
@@ -162,7 +162,7 @@ class AssistantEngine(
             "time" to (saved.time?.let { "%02d:%02d".format(it / 60, it % 60) } ?: ""),
             "remind_before_minutes" to (saved.remindBefore?.toString() ?: ""),
             "repeat" to saved.repeat.name.lowercase(),
-            "note" to "用戶在編輯頁修改後才保存，請以這些內容為準",
+            "note" to "用戶在編輯頁修改後才保存，請以這些內容為準；已經寫好，不要再請用戶確認",
         )
         saveOutcome(threadId, callId, outcome)
         goOn(threadId)

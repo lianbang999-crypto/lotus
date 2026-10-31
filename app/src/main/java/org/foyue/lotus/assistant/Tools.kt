@@ -3,6 +3,7 @@ package org.foyue.lotus.assistant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -93,6 +94,19 @@ object Outcome {
         put("status", ERROR)
         put("reason", reason)
     }.toString()
+
+    /**
+     * A card's outcome after the user's yes, saying so in words: a bare "done" left the model
+     * asking the user to tap 確認 on a card already confirmed. Anything else passes unchanged.
+     */
+    fun confirmed(result: String): String {
+        val o = runCatching { Json.parseToJsonElement(result) as? JsonObject }.getOrNull() ?: return result
+        if (o["status"]?.jsonPrimitive?.content != DONE) return result
+        return JsonObject(o + ("confirmed" to JsonPrimitive(CONFIRMED))).toString()
+    }
+
+    /** What [confirmed] tells the model. */
+    const val CONFIRMED = "用戶已在卡片上按了確認，已經寫好；不要再請用戶確認"
 
     /** The status of a changing tool's outcome; null for a reading tool's plain result. */
     fun statusOf(result: String): String? =

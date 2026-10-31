@@ -31,4 +31,12 @@ class PromptTest {
         // 關於我 is kept in the background; in chat it only remembers when asked.
         assertTrue(p.contains("你不必在對話中主動提議記住什麼"))
     }
+
+    @Test
+    fun theCardAsksForTheYesSoTheWordsDoNot() {
+        val p = Prompt.system(ZonedDateTime.of(2026, 10, 30, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
+        assertTrue(p.contains("不要說「請按確認」"))
+        // A done result means it is already written.
+        assertTrue(p.contains("status 是 done，表示用戶已經確認、已經寫好"))
+    }
 }

@@ -70,6 +70,8 @@ class AssistantEngineTest {
         advanceUntilIdle()
         assertEquals(listOf("w1"), tools.executed)
         assertEquals(Outcome.DONE, outcomes()["w1"])
+        // The model is told in words that the card is confirmed, so it does not ask for the tap again.
+        assertTrue(dao.rows.single { it.toolCallId == "w1" }.text.contains(Outcome.CONFIRMED))
         assertEquals(2, model.seen.size)
         assertEquals("記好了", dao.rows.last().text)
     }
