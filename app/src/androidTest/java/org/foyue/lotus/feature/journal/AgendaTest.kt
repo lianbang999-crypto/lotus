@@ -211,6 +211,19 @@ class AgendaTest {
     }
 
     @Test
+    fun beansAreTheWritersAloneAndCanBeTakenBack() = runTest {
+        val a = agenda()
+        a.addDeed(d("2026-10-31"), RecordType.Merit, "")
+        a.addDeed(d("2026-10-31"), RecordType.Fault, "說了重話")
+        val beans = a.deeds(d("2026-10-31")).first()
+        assertEquals(setOf(RecordType.Merit, RecordType.Fault), beans.map { it.kind }.toSet())
+        // Never readable by 蓮寶, a line or not.
+        assertTrue(beans.none { it.aiReadable })
+        a.delete(beans.first { it.kind == RecordType.Merit })
+        assertEquals(listOf("說了重話"), a.deeds(d("2026-10-31")).first().map { it.title })
+    }
+
+    @Test
     fun readingLogKeepsTheFirstOpening() = runTest {
         db.reading().logRead("2026-10-25", "jx-001", 10)
         db.reading().logRead("2026-10-25", "jx-001", 99)

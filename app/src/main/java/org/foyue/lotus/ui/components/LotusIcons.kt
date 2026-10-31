@@ -53,14 +53,21 @@ object LotusIcons {
     val Lotus: ImageVector by lazy { icon("Lotus", listOf(LOTUS_LINE)) }
     val LotusSelected: ImageVector by lazy { icon("LotusSelected", listOf(LOTUS_LINE), fills = listOf(LOTUS_LINE)) }
 
-    /** 念珠: nine beads in a round, the larger guru bead closing it below, and its tassel. */
-    val Mala: ImageVector by lazy {
-        val beads = listOf(
-            12f to 3f, 15.86f to 4.4f, 17.91f to 7.96f, 17.2f to 12f, 14.05f to 14.64f,
-            9.95f to 14.64f, 6.8f to 12f, 6.09f to 7.96f, 8.14f to 4.4f,
-        ).map { (x, y) -> circle(x, y, 1.7f) }
-        icon("Mala", listOf(circle(12f, 16.8f, 1.6f), "M12 18.4v2.6"), fills = beads)
-    }
+    // 蓮寶's tab, as Muse's main chat: a speech bubble, its tail at the lower left. Solid when chosen.
+    private const val BUBBLE = "M8.63 17.95A9 7.5 0 1 0 4.63 15.3Q4.9 18.5 3.5 20.5Q6.6 20.3 8.63 17.95Z"
+    val Chat: ImageVector by lazy { icon("Chat", listOf(BUBBLE)) }
+    val ChatSelected: ImageVector by lazy { icon("ChatSelected", listOf(BUBBLE), fills = listOf(BUBBLE)) }
+
+    /**
+     * 念珠: eleven beads in a round, the larger guru bead closing it below, and its tassel. The beads
+     * are as heavy as the set's line; chosen ([MalaSelected]), they swell until they nearly touch.
+     */
+    private fun mala(bead: Float, guru: Float): List<String> = (1 until 12).map { k ->
+        val a = Math.toRadians(90.0 + 30.0 * k)
+        circle((12 + 6.6 * Math.cos(a)).toFloat(), (9.6 + 6.6 * Math.sin(a)).toFloat(), bead)
+    } + circle(12f, 16.2f, guru)
+    val Mala: ImageVector by lazy { icon("Mala", listOf("M12 18.3v2.7"), fills = mala(1.3f, 1.8f)) }
+    val MalaSelected: ImageVector by lazy { icon("MalaSelected", listOf("M12 18.3v2.7"), fills = mala(1.65f, 2.3f)) }
 
     // 經冊: an open book of scripture, two pages and the spine; nothing more, as Muse's marks are plain.
     private const val SUTRA_PAGES = "M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0v13a9 9 0 0 0-9 0a9 9 0 0 0-9 0z"
@@ -71,17 +78,12 @@ object LotusIcons {
         icon("BookSelected", listOf(SUTRA_PAGES), fills = listOf(SUTRA_PAGES + "M11.3 6h1.4v13h-1.4z"), holes = true)
     }
 
-    // 手帳: Tabler's notebook with its spine kept inside the cover (no tail below, plain as Muse's
-    // marks); solid, the spine and its two lines are cut out.
-    private const val NOTEBOOK_COVER = "M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-11a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z"
-    val Journal: ImageVector by lazy { icon("Journal", listOf(NOTEBOOK_COVER, "M9 4v16", "M13 8h2", "M13 12h2")) }
+    // 手帳: a calendar page, its two rings and the line under its head, nothing written on it;
+    // solid, the line is cut out of the page.
+    private const val CALENDAR_PAGE = "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2z"
+    val Journal: ImageVector by lazy { icon("Journal", listOf(CALENDAR_PAGE, "M16 3v4", "M8 3v4", "M4 10h16")) }
     val JournalSelected: ImageVector by lazy {
-        icon(
-            "JournalSelected",
-            listOf(NOTEBOOK_COVER),
-            fills = listOf(NOTEBOOK_COVER + "M8.3 4h1.4v16h-1.4z" + "M13 7.3h2a.7 .7 0 0 1 0 1.4h-2a.7 .7 0 0 1 0-1.4z" + "M13 11.3h2a.7 .7 0 0 1 0 1.4h-2a.7 .7 0 0 1 0-1.4z"),
-            holes = true,
-        )
+        icon("JournalSelected", listOf(CALENDAR_PAGE, "M16 3v4", "M8 3v4"), fills = listOf(CALENDAR_PAGE + "M5 9.3h14v1.4h-14z"), holes = true)
     }
 
     /** A calendar page with room under its line for a number (31, 7) drawn over it. */
@@ -89,17 +91,8 @@ object LotusIcons {
         icon("CalendarPage", listOf("M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2v-12z", "M16 3v4", "M8 3v4", "M4 9h16"))
     }
 
-    // 功課: Muse's Goals mark made round, like the calendar's sign for a to-do, its tick drawn as
-    // large as Muse's. Solid, the tick is cut out of the disc: the outline of the 2px line, its
-    // ends and outer corner round, its inner corner mitred.
-    private const val PRACTICE_TICK = "M7.8 12.3l2.9 2.9l5.6-6"
-    private const val PRACTICE_TICK_CUT =
-        "M6.99 13.11L9.89 16.01A1.15 1.15 0 0 0 11.54 15.98L17.14 9.98A1.15 1.15 0 0 0 15.46 8.42" +
-            "L10.67 13.55L8.61 11.49A1.15 1.15 0 0 0 6.99 13.11Z"
-    val Practice: ImageVector by lazy { icon("Practice", listOf(circle(12f, 12f, 9f), PRACTICE_TICK)) }
-    val PracticeSelected: ImageVector by lazy {
-        icon("PracticeSelected", emptyList(), fills = listOf(circle(12f, 12f, 10f) + PRACTICE_TICK_CUT), holes = true)
-    }
+    /** A practice of the day (定課): Muse's Goals mark made round, like the calendar's sign for a to-do. */
+    val Practice: ImageVector by lazy { icon("Practice", listOf(circle(12f, 12f, 9f), "M7.8 12.3l2.9 2.9l5.6-6")) }
 
     /** 功過格: a ledger on a clipboard. */
     val Reflection: ImageVector get() = ClipboardList

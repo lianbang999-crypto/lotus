@@ -143,6 +143,17 @@ class AppContainer(context: Context) {
     }
 
     /**
+     * A recording made into words, for [org.foyue.lotus.core.Ear]: through the project's service
+     * (SiliconFlow's SenseVoice, its own free allowance, nothing kept), or straight to SiliconFlow
+     * when the user's own key is for it.
+     */
+    suspend fun transcribe(wav: ByteArray): String {
+        val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+            ?.takeIf { settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trimEnd('/') == OpenAiCompatModel.SILICONFLOW }
+        return service.transcribe(wav, own)
+    }
+
+    /**
      * 蓮寶's model: the project's service by default; with a key of the user's
      * own, straight to their service (SiliconFlow unless they named another), with no limit.
      */

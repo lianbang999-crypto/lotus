@@ -6,6 +6,8 @@
 # The canon writes 布施 and 流布, not 佈施 / 流佈.
 布施	布施
 流布	流布
+# 印光大師 and 大安法師 write 回向, not OpenCC's 迴向.
+回向	回向
 回归	回歸
 # 卷上、卷下 are volumes in these texts, not 捲上 "to roll up".
 卷上	卷上

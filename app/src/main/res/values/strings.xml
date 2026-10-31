@@ -164,9 +164,6 @@
     <string name="nianfo_goal_reached">今日目標圓滿 · 隨喜</string>
     <string name="nianfo_tap_hint">輕點計數</string>
     <string name="nianfo_undo">撤銷上一次</string>
-    <string name="nianfo_add">補記</string>
-    <string name="nianfo_add_title">補記「%1$s」</string>
-    <string name="nianfo_add_hint">用念珠或計數器念過的，可以在這裡補記。記錯了，按撤銷就整筆收回。</string>
     <string name="nianfo_phrase_add">自定義</string>
     <string name="nianfo_unit">計數單位</string>
     <string name="unit_sheng">聲</string>
@@ -175,9 +172,17 @@
     <string name="nianfo_phrase_hint">例如：大悲咒、阿彌陀經、拜佛</string>
     <string name="nianfo_phrase_save">加入</string>
     <string name="nianfo_phrase_remove">移除「%1$s」</string>
+    <string name="nianfo_correct">改數目</string>
+    <string name="nianfo_correct_title">改「%1$s」的數目</string>
+    <string name="nianfo_correct_hint">七天內的數目都能改：補上用念珠念過的，或改正記錯的。</string>
+    <string name="nianfo_correct_recorded">這天記了 %1$s %2$s</string>
+    <string name="nianfo_corrected_on">%1$s 改為 %2$s %3$s</string>
+    <string name="vow_dedication">回向偈</string>
+    <string name="vow_lianchi">蓮池大師發願文</string>
+    <string name="vow_open">打開原文</string>
+    <string name="vow_missing">手機上的書裡沒有找到回向文。</string>
     <string name="nianfo_yesterday">昨天</string>
     <string name="nianfo_day_before">前天</string>
-    <string name="nianfo_added_to">已補記到 %1$s</string>
     <string name="nianfo_finish">結束本座</string>
     <string name="nianfo_finished">本座已結束，下一聲開始新的一座</string>
     <string name="nianfo_phrase">功課</string>
@@ -301,6 +306,9 @@
     <string name="voice_waiting_card">在卡片上按確認，或點不要</string>
     <string name="voice_idle">點一下再說</string>
     <string name="voice_failed">現在聽不到，點一下再試</string>
+    <string name="voice_working">在轉成文字…</string>
+    <string name="voice_offline">沒有連上網絡，說的話轉不成文字</string>
+    <string name="voice_unavailable">現在聽不到，請直接打字</string>
     <string name="voice_tap_done">說完了</string>
     <string name="voice_tap_speak">換我說</string>
     <string name="voice_end">結束語音對話</string>
@@ -450,6 +458,22 @@
     <string name="reflection_merits">善行</string>
     <string name="reflection_faults">過失與改正</string>
     <string name="reflection_delete_title">刪除這天的功過格？</string>
+    <!-- 功過格 as white and black beans: the user's own, turned on in 設定; nothing totals or scores them. -->
+    <string name="settings_ledger">功過格</string>
+    <string name="settings_ledger_hint">在功課頁放白豆、黑豆，只有你看得到</string>
+    <string name="ledger_hint">白豆記善，黑豆記過</string>
+    <string name="ledger_add_white">放一顆白豆</string>
+    <string name="ledger_add_black">放一顆黑豆</string>
+    <string name="ledger_words_hint">一句話，可不寫</string>
+    <string name="ledger_put">放下</string>
+    <string name="ledger_put_white">放了一顆白豆</string>
+    <string name="ledger_dedicate">回向</string>
+    <string name="ledger_hide">不再顯示功過格</string>
+    <string name="ledger_today">今天放了白豆 %1$d 顆、黑豆 %2$d 顆</string>
+    <string name="ledger_white">白豆</string>
+    <string name="ledger_black">黑豆</string>
+    <string name="ledger_remove_title">拿掉這顆%1$s？</string>
+    <string name="ledger_remove">拿掉</string>
 
     <!-- Journal: reading notes -->
     <string name="notes_title">閱讀筆記</string>
@@ -551,8 +575,6 @@
     <string name="chat_history">對話記錄</string>
     <string name="chat_side_chats">旁聊</string>
     <string name="chat_main_title">主對話</string>
-    <string name="chat_new">新對話</string>
-    <string name="chat_empty_history">還沒有對話</string>
     <string name="chat_delete">刪除對話</string>
     <string name="chat_thinking_wenchao">正在查閱文鈔…</string>
     <string name="chat_thinking_daan">正在查閱文庫…</string>

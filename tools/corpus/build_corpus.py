@@ -69,6 +69,11 @@ def clean(s):
     return s.replace("　", "　").strip()
 
 
+# One printing's back cover (the publisher's contacts and website), run into the book's last
+# article: 嘉言錄's 回向偈 ends "…同證無上道（包含 : 恭請法寶…".
+BACK_COVER = re.compile(r"（包含\s*[:：]\s*恭请法宝.*$", re.S)
+
+
 class Corpus:
     def __init__(self, path):
         if os.path.exists(path):
@@ -128,7 +133,7 @@ def build_wenchao(corpus, root):
             a = json.load(open(os.path.join(root, "articles", aid + ".json"), encoding="utf-8"))
             paras, notes = [], []
             for seg in a["segments"]:
-                orig = "\n".join(clean(x) for x in seg["orig"] if clean(x))
+                orig = "\n".join(clean(x) for x in (BACK_COVER.sub("", y) for y in seg["orig"]) if clean(x))
                 trans = "\n".join(clean(x) for x in seg.get("trans", []) if clean(x)) or None
                 if not orig and not trans:
                     continue

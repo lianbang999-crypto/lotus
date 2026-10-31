@@ -37,6 +37,12 @@ class ChineseScriptTest {
         assertEquals("默念佛號", t("默念佛号"))
         assertEquals("念經", t("念经"))
         assertEquals("布施", t("布施"))
+        assertEquals("回向偈", t("回向偈"))
+        // 云 "says" after the one who says it, though no stop follows.
+        assertEquals("彼云法界，則包括無遺。汝云大千", t("彼云法界，则包括无遗。汝云大千"))
+        assertEquals("佛經云", t("佛经云"))
+        assertEquals("白雲浮雲", t("白云浮云"))
+        assertEquals("回向西方", t("回向西方"))
         // A book's volumes, not 捲上 "to roll up".
         assertEquals("卷上 · 書", t("卷上 · 书"))
         assertEquals("卷下 · 記", t("卷下 · 记"))

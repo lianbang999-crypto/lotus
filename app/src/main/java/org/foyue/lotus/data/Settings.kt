@@ -167,6 +167,11 @@ class Settings(context: Context) {
 
     suspend fun setMemoryAuto(on: Boolean) = store.edit { it[MEMORY_AUTO] = on }
 
+    /** 功過格: the 功課 page keeps today's 白豆 and 黑豆. Off unless the user turns it on; 蓮寶 never asks. */
+    val ledger: Flow<Boolean> = store.data.map { it[LEDGER] ?: false }.distinctUntilChanged()
+
+    suspend fun setLedger(on: Boolean) = store.edit { it[LEDGER] = on }
+
     /** Whether the journal's categories were brought to 修行 and 生活 (`DefaultCategories.tidy`). */
     val categoriesTidied: Flow<Boolean> = store.data.map { it[CATEGORIES_TIDIED] ?: false }.distinctUntilChanged()
 
@@ -313,6 +318,7 @@ class Settings(context: Context) {
         val BORN = booleanPreferencesKey("assistant.born")
         val APP_LOCK = booleanPreferencesKey("privacy.appLock")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
+        val LEDGER = booleanPreferencesKey("practice.ledger")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")

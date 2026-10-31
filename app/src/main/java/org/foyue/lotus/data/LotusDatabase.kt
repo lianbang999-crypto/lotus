@@ -12,6 +12,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -170,4 +171,39 @@ interface RecitationDao {
 
     @Query("SELECT * FROM recitation_session WHERE day = :day AND count > 0 ORDER BY startedAt")
     fun sessionsOn(day: String): Flow<List<RecitationSession>>
+
+    /** One 功課's sittings on a day that still hold a count, the latest first. */
+    @Query("SELECT * FROM recitation_session WHERE day = :day AND phrase = :phrase AND count > 0 ORDER BY updatedAt DESC, rowid DESC")
+    suspend fun sittings(day: String, phrase: String): List<RecitationSession>
+
+    /**
+     * Sets [phrase]'s count on [day] to [total], all or nothing: what is missing becomes a sitting of
+     * its own (id [newId]), what is too much comes off the latest sittings first, none below zero.
+     * Returns each change as (sitting, amount), so it can be taken back whole.
+     */
+    @Transaction
+    suspend fun setDayTotal(day: String, phrase: String, total: Int, now: Long, newId: String): List<Pair<String, Int>> {
+        val sittings = sittings(day, phrase)
+        val delta = total - sittings.sumOf { it.count }
+        if (delta > 0) {
+            insert(RecitationSession(newId, day, phrase, delta, startedAt = now, updatedAt = now))
+            return listOf(newId to delta)
+        }
+        var left = -delta
+        val changes = mutableListOf<Pair<String, Int>>()
+        for (s in sittings) {
+            if (left == 0) break
+            val take = minOf(s.count, left)
+            check(add(s.id, -take, now) == 1) { "Sitting ${s.id} vanished" }
+            changes += s.id to -take
+            left -= take
+        }
+        return changes
+    }
+
+    /** Applies (sitting, amount) changes together: an undo of [setDayTotal]. */
+    @Transaction
+    suspend fun shift(changes: List<Pair<String, Int>>, now: Long) {
+        changes.forEach { (id, amount) -> add(id, amount, now) }
+    }
 }

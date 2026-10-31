@@ -1,6 +1,7 @@
 # Lotus V2 (蓮寶) — working notes for agents
 
-Native Android practice-and-life assistant for Pure Land practitioners. Brand-new codebase;
+Native Android practice-and-life assistant for Pure Land practitioners, built on 印光大師's 文鈔 and 大安法師's
+文庫: what 蓮寶 says of the Dharma rests on them (信願持名, 求生西方; 敦倫盡分 as the ground). Brand-new codebase;
 no code, API or account system is shared with any older project (baolian-android, foyue01,
 wenchao, Looka, 小蓮). Only scripture *text* is imported from them, via `tools/corpus`.
 
@@ -63,8 +64,14 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   is the journal's by-date view over every kind of record (and its writes). The journal is one scrolling month;
   a day opens only in its drawer (`Route.JournalDay` from links and reminders is turned into that by `LotusRoot`).
   The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
-  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. 功過格 is no longer
-  offered anywhere; one already written still shows on its day and opens read-only, to be deleted or left.
+  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. A day's count can be set
+  right for seven days (改數目, `RecitationCounter.correct`); 結束本座 opens the 回向偈 or 蓮池大師's 發願文
+  (`Dedication.kt`), read word for word from the bundled 嘉言錄 and 600問, nothing kept or counted. 功過格 is the
+  user's own, as 印光大師 asks (為己之學), kept with 大安法師's white and black beans: off unless turned on in 設定, it is
+  a row among the 定課 (`Ledger.kt`) where a 白豆 or 黑豆 is put down for today, with a line if the user likes (`Merit`
+  / `Fault` records, never readable by 蓮寶, who never brings it up); a white bean offers the 回向偈. Nothing totals
+  beans across days, scores them or counts days in a row; the day's 功過格 page lets any bean be taken back, and an
+  older one (ten-deed marks and words) still shows there as it was.
 - `feature/reader/` the reader. A tap on the text hides or shows its bars; a double tap or long press selects a
   sentence (`Selector`, `Passage`), handles stretch it a character at a time, and a bar at the foot offers 劃線, 筆記,
   問, 朗讀, 複製, 分享. A 劃線 is a reading note with no words, its place (source offsets) in `Record.data`
@@ -116,10 +123,13 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   credential screen before Android 10) and hides the recents picture; no credential ever passes through the app.
   `ACTION_ASSIST` makes 蓮寶 choosable as the phone's assistant; called up, it opens a fresh 蓮寶 chat, keyboard up.
 - `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
-  time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. `core/Listener`
-  listens in the app (the phone's own recognizer first, then the default; the system dialog only where neither
-  exists), only while the microphone is on: a tap on the chat's microphone is dictation into the box, a long press
-  the voice conversation (`feature/chat/Voice`), which reads cards out but never confirms one by voice.
+  time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. `core/Ear` is
+  the one voice path, only while the microphone is on: the phone's own recognizer (`core/Listener`) first; where it
+  is missing, fails or never answers, a recording held in memory (`core/Recorder`, ended by `Endpoint` when the
+  speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. No system
+  dialog. `rememberDictation` gives every box the same tap-to-dictate (the chat and the journal's quick add); a
+  long press on the chat's microphone is the voice conversation (`feature/chat/Voice`), which reads cards out but
+  never confirms one by voice.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
   quotes sent to the AI, saved note excerpts and searches keep the source text.
@@ -145,7 +155,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 
 - **User data is sacred.** Every Room schema change ships a migration and a migration test.
   Never enable destructive fallback. Persist before claiming success.
-- **Recitation counts are exact.** Only `RecitationCounter` writes them, in order, one op at a time.
+- **Recitation counts are exact.** Only `RecitationCounter` writes them, in order, one op at a time; a
+  correction within the last seven days goes through it too, all or nothing.
   Audio playback or a scheduled practice is never counted as recitation.
 - **No secrets in the APK.** Model/API keys live server-side only.
 - **Citations must be verifiable.** An AI answer that quotes the corpus links to the exact

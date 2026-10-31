@@ -2,14 +2,10 @@ package org.foyue.lotus.feature.chat
 
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.combinedClickable
-import org.foyue.lotus.core.Listener
-import org.foyue.lotus.core.Recorder
-import org.foyue.lotus.core.SecretStore
-import org.foyue.lotus.assistant.OpenAiCompatModel
-import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.first
 import org.foyue.lotus.assistant.Attachment
-import org.foyue.lotus.ui.nav.Tab
 import android.content.ClipData
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -124,7 +120,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.DisposableEffect
 import org.foyue.lotus.ui.components.TabTopBar
-import org.foyue.lotus.ui.components.rememberVoiceInput
+import org.foyue.lotus.ui.components.Dictation
+import org.foyue.lotus.ui.components.rememberDictation
+import org.foyue.lotus.ui.components.LocalShell
+import org.foyue.lotus.ui.components.rememberMicrophone
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.text
@@ -143,7 +142,6 @@ fun ChatScreen(
     shared: String? = null,
     onBack: () -> Unit,
     onOpenSource: (articleId: String, paragraph: Int?) -> Unit,
-    onHistory: () -> Unit,
     /** 下載經書: a source from a book not on the phone is checked once it is downloaded. */
     onLibrary: () -> Unit = {},
     onSettings: () -> Unit,
@@ -157,7 +155,6 @@ fun ChatScreen(
     startAtTop: Boolean = false,
     headerItems: Int = 0,
     /** For the main conversation's welcome: the bar's four pages, named and opened from it. */
-    onTab: ((Tab) -> Unit)? = null,
     /** Turned on once, after the lotus birth: the page scrolls down to the welcome. */
     revealWelcome: Boolean = false,
     header: (LazyListScope.(mood: LotusMood, openPanel: () -> Unit) -> Unit)? = null,
@@ -220,56 +217,12 @@ fun ChatScreen(
             else -> null
         }
     }
-    // Speaking instead of typing: a tap on the microphone listens inside the app, the words coming
-    // into the box as they are heard (the phone's dialog only where it cannot); a long press is the
-    // voice conversation, which takes the box's place until it ends.
-    val context = LocalContext.current
-    val listener = remember { Listener(context) }
-    DisposableEffect(listener) { onDispose { listener.cancel() } }
+    // Speaking instead of typing: a tap on the microphone is dictation into the box, the same as in
+    // the journal's quick add; a long press is the voice conversation, which takes the box's place.
+    val dictation = rememberDictation(text = { draft }, onText = { draft = it })
     val microphone = rememberMicrophone()
-    val systemVoice = rememberVoiceInput { spoken -> draft = if (draft.isBlank()) spoken else draft + spoken }
-    var dictating by remember { mutableStateOf(false) }
-    val recorder = remember { Recorder() }
-    val voiceScope = rememberCoroutineScope()
-    DisposableEffect(recorder) { onDispose { recorder.stop() } }
-    var dictatedFrom by remember { mutableStateOf("") }
     var talking by remember { mutableStateOf(false) }
-    val dictate: (() -> Unit)? = if (listener.available) ({
-        // A second tap: what was heard stays in the box; with nothing heard yet it simply stops.
-        if (dictating) {
-            if (draft == dictatedFrom) { listener.cancel(); dictating = false } else listener.stop()
-        } else microphone {
-            val before = draft
-            dictatedFrom = before
-            dictating = true
-            listener.listen { h ->
-                when (h) {
-                    is Listener.Heard.Partial -> draft = before + h.text
-                    is Listener.Heard.Final -> { draft = before + h.text; dictating = false }
-                    Listener.Heard.Failed -> { draft = before; dictating = false; systemVoice?.invoke() }
-                }
-            }
-        }
-    }) else ({
-        // No recognizer on the phone (most phones sold in China): the words are recorded here, in
-        // memory only, and turned into text by the service; a second tap ends the take.
-        if (dictating) recorder.stop() else microphone {
-            dictating = true
-            voiceScope.launch {
-                val words = recorder.record()?.let { wav ->
-                    runCatching {
-                        val own = container.secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
-                            ?.takeIf { container.settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trimEnd('/') == OpenAiCompatModel.SILICONFLOW }
-                        container.service.transcribe(wav, own)
-                    }.getOrNull()
-                }
-                dictating = false
-                if (words.isNullOrBlank()) Toast.makeText(context, R.string.voice_not_heard, Toast.LENGTH_SHORT).show()
-                else draft += words
-            }
-        }
-    })
-    val talk: (() -> Unit)? = if (listener.available) ({ microphone { talking = true } }) else null
+    val talk = { microphone { talking = true } }
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
 
     CompositionLocalProvider(LocalCategories provides categories) {
@@ -298,7 +251,6 @@ fun ChatScreen(
                 ChatTopBar(
                     agent = currentAgent,
                     onBack = onBack,
-                    onHistory = onHistory,
                     pending = pendingCalls,
                     mood = mood,
                     onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
@@ -352,8 +304,8 @@ fun ChatScreen(
                         header?.invoke(this, mood) { panel = true }
                         if (main && messages.isEmpty() && draft.isEmpty()) {
                             item(key = "suggestions") {
-                                if (onTab != null) Welcome(onTab, onSuggest = { draft = it })
-                                else Suggestions(currentAgent, onSuggest = { draft = it })
+                                // No introduction: a few things one might say, a tap puts one in the box.
+                                Suggestions(currentAgent, onSuggest = { draft = it })
                             }
                         }
                         itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
@@ -402,7 +354,6 @@ fun ChatScreen(
 
             if (talking) {
                 VoiceBar(
-                    listener = listener,
                     speaker = LocalAppContainer.current.speaker,
                     mood = mood,
                     messages = messages,
@@ -428,8 +379,7 @@ fun ChatScreen(
                 // The 蓮寶 tab is a page to look at first; the keyboard waits for a tap.
                 autoFocus = !main && threadId == null && quote == null,
                 focusKey = focusKey,
-                onVoice = dictate,
-                listening = dictating,
+                dictation = dictation,
                 onTalk = talk,
                 // As in Muse, 「＋」 attaches a picture or a file for 蓮寶 to look at; a thing to keep is simply said.
                 onAttach = if (currentAgent == Agent.Lotus) attach else null,
@@ -470,7 +420,6 @@ fun ChatScreen(
 private fun ChatTopBar(
     agent: Agent,
     onBack: () -> Unit,
-    onHistory: () -> Unit,
     pending: Int,
     mood: LotusMood,
     onAvatar: (() -> Unit)?,
@@ -543,7 +492,9 @@ private fun ChatTopBar(
                 }
             }
         }
-        FloatingCircle(onClick = onHistory, Modifier.align(Alignment.TopEnd)) {
+        // The other conversations are in the side panel, as in Muse; there is no list of its own.
+        val shell = LocalShell.current
+        FloatingCircle(onClick = shell.openSidePanel, Modifier.align(Alignment.TopEnd)) {
             Icon(LotusIcons.History, stringResource(R.string.chat_history), modifier = Modifier.size(22.dp))
         }
     }
@@ -870,11 +821,11 @@ private fun Composer(
     onStop: () -> Unit,
     autoFocus: Boolean,
     focusKey: Int,
-    onVoice: (() -> Unit)?,
+    dictation: Dictation,
     onAttach: ((AttachFrom) -> Unit)?,
-    listening: Boolean = false,
-    onTalk: (() -> Unit)? = null,
+    onTalk: () -> Unit,
 ) {
+    val listening = dictation.listening
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -936,10 +887,11 @@ private fun Composer(
             LaunchedEffect(draft) {
                 if (draft != field.text) field = TextFieldValue(draft, TextRange(draft.length))
             }
+            val style = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink)
             BasicTextField(
                 value = field,
                 onValueChange = { field = it; onDraft(it.text) },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
+                textStyle = style,
                 cursorBrush = SolidColor(Lotus.colors.accent),
                 maxLines = 6,
                 modifier = Modifier.weight(1f).focusRequester(focus),
@@ -947,7 +899,7 @@ private fun Composer(
                 // more lines grow upwards while the buttons stay at the foot.
                 decorationBox = { inner ->
                     Box(Modifier.heightIn(min = 44.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
-                        if (draft.isEmpty()) Text(stringResource(if (listening) R.string.voice_listening else R.string.chat_input_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                        if (draft.isEmpty()) Text(stringResource(if (dictation.working) R.string.voice_working else if (listening) R.string.voice_listening else R.string.chat_input_hint), style = style.copy(color = Lotus.colors.inkFaint), maxLines = 1)
                         inner()
                     }
                 },
@@ -955,12 +907,23 @@ private fun Composer(
             val canSend = draft.isNotBlank() || quote != null || attachments.isNotEmpty()
             // One place on the right, as in Muse: the microphone while there is nothing to send,
             // the send arrow once there is, the stop square while 蓮寶 answers.
-            if (listening && onVoice != null) {
-                // Listening: the microphone stands out, and a tap says the words are done.
-                IconButton(onClick = onVoice, modifier = Modifier.size(44.dp).clip(CircleShape).background(Lotus.colors.accent)) {
-                    Icon(LotusIcons.Microphone, stringResource(R.string.voice_stop_listening), tint = Lotus.colors.paper)
+            if (listening) {
+                // Listening: the microphone stands out, a soft ring around it moving with the voice,
+                // and a tap says the words are done.
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    val ring by animateFloatAsState(if (dictation.working) 0f else dictation.level, tween(90), label = "voice")
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .graphicsLayer { scaleX = 1f + ring * 0.3f; scaleY = 1f + ring * 0.3f }
+                            .clip(CircleShape)
+                            .background(Lotus.colors.accentSoft),
+                    )
+                    IconButton(onClick = dictation.toggle, modifier = Modifier.size(44.dp).clip(CircleShape).background(Lotus.colors.accent)) {
+                        Icon(LotusIcons.Microphone, stringResource(R.string.voice_stop_listening), tint = Lotus.colors.paper)
+                    }
                 }
-            } else if (!streaming && !canSend && onVoice != null) {
+            } else if (!streaming && !canSend) {
                 Box(
                     Modifier
                         .size(44.dp)
@@ -968,9 +931,9 @@ private fun Composer(
                         .combinedClickable(
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.voice_input),
-                            onLongClickLabel = onTalk?.let { stringResource(R.string.voice_talk) },
+                            onLongClickLabel = stringResource(R.string.voice_talk),
                             onLongClick = onTalk,
-                            onClick = onVoice,
+                            onClick = dictation.toggle,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {

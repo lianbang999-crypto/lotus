@@ -72,7 +72,7 @@ import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Tip
-import org.foyue.lotus.ui.components.rememberVoiceInput
+import org.foyue.lotus.ui.components.rememberDictation
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.CategoryColor
@@ -126,7 +126,7 @@ fun QuickAddSheet(
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val voice = rememberVoiceInput { spoken -> (if (field.text.isBlank()) spoken else field.text + spoken).let { field = TextFieldValue(it, TextRange(it.length)) } }
+    val voice = rememberDictation(text = { field.text }, onText = { field = TextFieldValue(it, TextRange(it.length)) })
     val canSave = text.isNotBlank() && !saving
     val where = dayTitle(date)
 
@@ -196,14 +196,20 @@ fun QuickAddSheet(
                     modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
                     decorationBox = { inner ->
                         Box {
-                            if (text.isEmpty()) Text(hint, style = style, color = Lotus.colors.inkFaint)
+                            if (text.isEmpty()) Text(if (voice.listening) stringResource(if (voice.working) R.string.voice_working else R.string.voice_listening) else hint, style = style, color = Lotus.colors.inkFaint)
                             inner()
                         }
                     },
                 )
                 // Empty, the line offers the voice; written, it offers to save, as the composer does.
-                if (text.isBlank() && voice != null) {
-                    IconButton(onClick = voice) {
+                if (voice.listening) {
+                    IconButton(onClick = voice.toggle) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(Lotus.colors.accent), contentAlignment = Alignment.Center) {
+                            Icon(LotusIcons.Microphone, stringResource(R.string.voice_stop_listening), tint = Lotus.colors.paper, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                } else if (text.isBlank()) {
+                    IconButton(onClick = voice.toggle) {
                         Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
                     }
                 } else {

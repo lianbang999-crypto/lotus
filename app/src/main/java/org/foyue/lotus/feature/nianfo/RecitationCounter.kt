@@ -27,9 +27,11 @@ import java.util.UUID
  * next is applied; nothing is held only in memory. Lives in the app scope so a
  * tap made just before leaving the screen is still saved.
  *
- * Undo takes back the last entry whole: one tap, or a whole 補記, so a batch typed
- * wrong is one press away from gone. The entries live only while the app runs;
- * after a restart undo falls back to one count off today's latest sitting.
+ * A day's count can be set right for [EDIT_DAYS] days ([correct]): beads counted
+ * elsewhere are put in, a number tapped wrong is taken down, and the record is the
+ * user's word for that day. Undo takes back the last entry whole: one tap, a whole
+ * correction. The entries live only while the app runs; after a restart undo falls
+ * back to one count off today's latest sitting, and [correct] is the way to fix more.
  */
 class RecitationCounter(
     private val dao: RecitationDao,
@@ -41,6 +43,8 @@ class RecitationCounter(
 
         /** [day] is set for a 補記 put on an earlier day; null counts on the day it is made. */
         data class Add(val phrase: String, val amount: Int, override val at: Long, val day: LocalDate? = null) : Op
+        /** Sets [phrase]'s count on [day] to [total]. */
+        data class Set(val phrase: String, val day: LocalDate, val total: Int, override val at: Long) : Op
         data class Undo(override val at: Long) : Op
         data class Close(override val at: Long) : Op
     }
@@ -50,8 +54,10 @@ class RecitationCounter(
     /** The open session. Touched only by the worker coroutine. */
     private var open: RecitationSession? = null
 
-    /** What was added, newest last, and the day each was made on. Touched only by the worker coroutine. */
-    private class Entry(val session: String, val amount: Int, val madeOn: String)
+    /** What was changed, newest last, as (sitting, amount), and the day it was made on. Touched only by the worker coroutine. */
+    private class Entry(val changes: List<Pair<String, Int>>, val madeOn: String) {
+        constructor(session: String, amount: Int, madeOn: String) : this(listOf(session to amount), madeOn)
+    }
     private val entries = ArrayDeque<Entry>()
     private val _undoable = MutableStateFlow(false)
 
@@ -84,6 +90,19 @@ class RecitationCounter(
         require(day == null || !day.isAfter(time.now().toLocalDate())) { "A count cannot be put on a day still to come" }
         ops.trySend(Op.Add(phrase, amount, millis(), day))
     }
+
+    /**
+     * Sets the count of [phrase] on [day], today or one of the [EDIT_DAYS] - 1 days before it, to
+     * [total]: more than recorded becomes a sitting of its own; fewer comes off the latest sittings.
+     */
+    fun correct(phrase: String, day: LocalDate, total: Int) {
+        require(total >= 0)
+        require(day in editableDays()) { "Only the last $EDIT_DAYS days can be set right" }
+        ops.trySend(Op.Set(phrase, day, total, millis()))
+    }
+
+    /** The days whose counts may still be set right, today first. */
+    fun editableDays(): List<LocalDate> = time.now().toLocalDate().let { today -> (0 until EDIT_DAYS).map { today.minusDays(it.toLong()) } }
 
     fun undo() {
         ops.trySend(Op.Undo(millis()))
@@ -148,6 +167,13 @@ class RecitationCounter(
                 }
             }
 
+            is Op.Set -> {
+                val changes = dao.setDayTotal(op.day.toString(), op.phrase, op.total, op.at, UUID.randomUUID().toString())
+                // The open sitting may have been taken down; the next tap starts afresh.
+                if (changes.any { it.first == open?.id }) open = null
+                if (changes.isNotEmpty()) remember(Entry(changes, day))
+            }
+
             is Op.Undo -> {
                 // Only what was done today is taken back whole; yesterday's taps stay where they are.
                 if (entries.lastOrNull()?.madeOn != day) entries.clear()
@@ -155,8 +181,14 @@ class RecitationCounter(
                 _undoable.value = entries.isNotEmpty()
                 val current = open
                 if (last != null) {
-                    if (dao.add(last.session, -last.amount, op.at) == 1 && current?.id == last.session) {
-                        open = current.copy(count = current.count - last.amount, updatedAt = op.at)
+                    if (last.changes.size == 1) {
+                        val (session, amount) = last.changes.single()
+                        if (dao.add(session, -amount, op.at) == 1 && current?.id == session) {
+                            open = current.copy(count = current.count - amount, updatedAt = op.at)
+                        }
+                    } else {
+                        dao.shift(last.changes.map { (id, amount) -> id to -amount }, op.at)
+                        if (last.changes.any { it.first == current?.id }) open = null
                     }
                     return
                 }
@@ -177,13 +209,16 @@ class RecitationCounter(
         _undoable.value = true
     }
 
-    private companion object {
-        const val TAG = "RecitationCounter"
+    companion object {
+        private const val TAG = "RecitationCounter"
 
         /** A pause longer than this starts a new sitting. */
-        const val IDLE_MS = 10 * 60 * 1000L
+        private const val IDLE_MS = 10 * 60 * 1000L
 
         /** Enough to undo a long run of taps one by one; older entries fall back to one count at a time. */
-        const val MAX_ENTRIES = 2_000
+        private const val MAX_ENTRIES = 2_000
+
+        /** How many days, today among them, a count can still be set right. */
+        const val EDIT_DAYS = 7
     }
 }

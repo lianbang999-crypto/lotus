@@ -568,7 +568,8 @@ class RecordTools(
 
     private suspend fun updated(before: Record, a: Args): Pair<Record, List<String>?> {
         val kind = before.kind ?: throw ToolArgumentException("找不到這條記錄")
-        if (kind == RecordType.Reflection) throw ToolArgumentException("功過格請用戶自己在手帳中填寫")
+        // 功過格 is the user's alone: 蓮寶 neither writes nor changes it.
+        if (kind == RecordType.Reflection || kind == RecordType.Merit || kind == RecordType.Fault) throw ToolArgumentException("功過格是用戶自己的，不能改")
         var r = before
         a.optional("title")?.let { r = r.copy(title = it.take(200)) }
         if (a.has("body")) r = r.copy(body = a.optional("body").orEmpty().take(5_000))

@@ -21,6 +21,8 @@ class PromptTest {
         val p = Prompt.system(ZonedDateTime.of(2026, 10, 29, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
         assertTrue(p.contains("你的守則是十善"))
         assertTrue(p.contains("不勸用戶反省、不提功過格"))
+        // Asked about it, 蓮寶 says where the user keeps one, and that it is theirs alone.
+        assertTrue(p.contains("你看不到，也不替他記"))
     }
 
     @Test

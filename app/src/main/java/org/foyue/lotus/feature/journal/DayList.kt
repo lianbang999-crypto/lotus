@@ -57,6 +57,7 @@ import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.feature.nianfo.white
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.chat.label
 import org.foyue.lotus.ui.components.Hairline
@@ -74,6 +75,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Dp
+import org.foyue.lotus.ui.components.LotusMood
+import org.foyue.lotus.ui.components.LotusAvatar
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /** The colour [record] is shown in: its category's, or the uncategorized grey. */
 fun categoryColor(record: Record, categories: Map<String, Category>): Color =
@@ -110,13 +114,17 @@ fun LazyListScope.dayEntries(
         d.notes.isEmpty() && !d.reflected && d.chats.isEmpty() && d.diaries.isEmpty()
     if (empty) {
         item(key = "empty") {
-            Text(
-                stringResource(R.string.journal_no_items),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Lotus.colors.inkFaint,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-            )
+            // 蓮寶 waits on an empty day, small and still; the line says it, the picture only keeps it company.
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.clearAndSetSemantics {}) { LotusAvatar(LotusMood.Waiting, Modifier.size(64.dp)) }
+                Text(
+                    stringResource(R.string.journal_no_items),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Lotus.colors.inkFaint,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
     d.occurrences.forEach { o ->
@@ -201,12 +209,18 @@ fun LazyListScope.dayEntries(
 
     if (d.reflected) {
         item(key = "reflection") {
+            // The day's own words if there are any, else which beans it has; never how many.
             val words = d.reflection?.body?.takeIf { it.isNotBlank() }
+                ?: d.deeds.map { it.title }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString("、")
+            val beans = listOfNotNull(
+                stringResource(R.string.ledger_white).takeIf { d.deeds.any { it.white } },
+                stringResource(R.string.ledger_black).takeIf { d.deeds.any { !it.white } },
+            ).joinToString("、").ifEmpty { null }
             DayRow(
                 timed = timed,
                 label = stringResource(R.string.journal_section_reflection),
                 icon = LotusIcons.Reflection,
-                title = words ?: stringResource(R.string.journal_reflected),
+                title = words ?: beans ?: stringResource(R.string.journal_reflected),
             ) { onOpen(Route.Reflection(date)) }
         }
     }

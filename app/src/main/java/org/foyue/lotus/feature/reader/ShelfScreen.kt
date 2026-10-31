@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -88,6 +87,20 @@ data class ShelfBook(val info: BookInfo, val state: BookState)
 data class ShelfCollection(val id: String, val title: String, val subtitle: String, val books: List<ShelfBook>)
 
 /**
+ * Whether a set's line says again what the rows under it say: a list of its books' names
+ * ("嘉言錄 · 白話精選 · …"), or words a book's title already holds (淨土五經 over 淨土五經
+ * (印光大師校訂本)). [same] puts all into one script, as titles and lines may be written in either.
+ */
+internal fun namesBooks(subtitle: String, titles: List<String>, same: (String) -> String = { it }): Boolean {
+    val line = same(subtitle.trim())
+    if (line.isEmpty()) return false
+    val names = titles.map(same)
+    if (names.any { line in it }) return true
+    val parts = line.split('·', '、').map { it.trim() }.filter { it.isNotEmpty() }
+    return parts.size >= 2 && parts.any { p -> names.any { it.startsWith(p) || p.startsWith(it) } }
+}
+
+/**
  * The shelf: only the books on the phone. What else may be had waits on the download
  * page, for the reader to go and choose; the shelf does not offer it.
  */
@@ -135,7 +148,13 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
     private val remote = MutableStateFlow<List<RemoteBook>?>(null)
 
     val shelf: StateFlow<Result<List<ShelfCollection>>?> = combine(local, versions, c.books.progress) { l, v, p ->
-        l?.map { shelfOf(it, v, p) }
+        val traditional = c.script.toTraditional()
+        l?.map { shelf ->
+            // A set's line is left out where it only names the books listed under it.
+            shelfOf(shelf, v, p).map { col ->
+                if (namesBooks(col.subtitle, col.books.map { it.info.title }, traditional::convert)) col.copy(subtitle = "") else col
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** How many books the download page has that are not here, or newer; null until the list is had. */
@@ -315,8 +334,7 @@ private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Lotus.colors.accent))
-        Spacer(Modifier.width(14.dp))
+        // Plain rows, as the books below are: no bullet in front.
         Column(Modifier.weight(1f)) {
             Text(script(item.title), style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(script(item.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)

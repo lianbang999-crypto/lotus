@@ -1,9 +1,5 @@
 package org.foyue.lotus.feature.chat
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,45 +29,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import org.foyue.lotus.R
-import org.foyue.lotus.core.Listener
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.core.Ear
 import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
-
-/**
- * Runs [action] once the microphone may be used, asking the first time. A refusal does
- * nothing more: the box is still there to type in.
- */
-@Composable
-fun rememberMicrophone(): (action: () -> Unit) -> Unit {
-    val context = LocalContext.current
-    var then by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) then?.invoke()
-        then = null
-    }
-    return { action ->
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) action()
-        else {
-            then = action
-            ask.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-}
 
 /** Where the voice conversation stands. */
 private enum class Phase { Listening, Thinking, Speaking, Card, Idle, Failed }
@@ -86,7 +62,6 @@ private enum class Phase { Listening, Thinking, Speaking, Card, Idle, Failed }
  */
 @Composable
 fun VoiceBar(
-    listener: Listener,
     speaker: Speaker,
     mood: LotusMood,
     messages: List<MessageUi>,
@@ -95,8 +70,14 @@ fun VoiceBar(
     onStopAnswer: () -> Unit,
     onEnd: () -> Unit,
 ) {
+    // Its own ear, on any phone: the phone's recognizer, or a recording the service makes into words.
+    val context = LocalContext.current
+    val container = LocalAppContainer.current
+    val scope = rememberCoroutineScope()
+    val ear = remember { Ear(context, scope, container::transcribe) }
     var phase by remember { mutableStateOf(Phase.Listening) }
     var heard by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
     // Where this turn's messages begin, and how much of each answer has been read out.
     var turnStart by remember { mutableIntStateOf(messages.size) }
     val read = remember { mutableStateMapOf<String, Int>() }
@@ -108,11 +89,14 @@ fun VoiceBar(
     fun listen() {
         speaker.stop()
         heard = ""
+        working = false
         phase = Phase.Listening
-        listener.listen { h ->
+        ear.listen { h ->
             when (h) {
-                is Listener.Heard.Partial -> heard = h.text
-                is Listener.Heard.Final -> if (h.text.isBlank()) phase = Phase.Idle else {
+                is Ear.Heard.Partial -> heard = h.text
+                Ear.Heard.Working -> working = true
+                is Ear.Heard.Final -> if (h.text.isBlank()) phase = Phase.Idle else {
+                    working = false
                     heard = h.text
                     turn += 1
                     turnStart = latest.size
@@ -121,7 +105,7 @@ fun VoiceBar(
                     phase = Phase.Thinking
                     onSay(h.text)
                 }
-                Listener.Heard.Failed -> phase = Phase.Failed
+                is Ear.Heard.Failed -> phase = Phase.Failed
             }
         }
     }
@@ -129,7 +113,7 @@ fun VoiceBar(
     LaunchedEffect(Unit) { listen() }
     DisposableEffect(Unit) {
         onDispose {
-            listener.cancel()
+            ear.cancel()
             speaker.stop()
         }
     }
@@ -165,7 +149,7 @@ fun VoiceBar(
     }
 
     val line = when (phase) {
-        Phase.Listening -> heard.ifEmpty { stringResource(R.string.voice_listening) }
+        Phase.Listening -> heard.ifEmpty { stringResource(if (working) R.string.voice_working else R.string.voice_listening) }
         Phase.Thinking -> heard
         Phase.Speaking -> stringResource(R.string.voice_speaking)
         Phase.Card -> stringResource(R.string.voice_waiting_card)
@@ -187,8 +171,8 @@ fun VoiceBar(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .clickable(onClickLabel = tap) {
                 when (phase) {
-                    // Done speaking: what was heard is sent; nothing heard yet, it simply stops.
-                    Phase.Listening -> if (heard.isEmpty()) { listener.cancel(); phase = Phase.Idle } else listener.stop()
+                    // Done speaking: what was said is sent; with nothing said it simply stops.
+                    Phase.Listening -> ear.stop()
                     Phase.Thinking -> { onStopAnswer(); phase = Phase.Idle }
                     Phase.Card -> {}
                     else -> listen()

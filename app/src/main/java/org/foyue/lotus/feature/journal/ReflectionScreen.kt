@@ -3,10 +3,12 @@ package org.foyue.lotus.feature.journal
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -42,9 +46,10 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.data.Record
-import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.data.VirtueState
+import org.foyue.lotus.feature.nianfo.Bean
+import org.foyue.lotus.feature.nianfo.white
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
@@ -53,8 +58,9 @@ import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
 /**
- * A 功過格 written before it stopped being offered: shown as it was, never asked for
- * or added to. The writer can still let 蓮寶 read it, or remove the day's.
+ * A day's 功過格: the 白豆 and 黑豆 put down on the 功課 page, any of which can be taken back,
+ * and, from before the beans, the ten-deed marks and words, shown as they were. Only the
+ * writer sees it; an old reflection can still be let for 蓮寶 to read. Nothing is scored.
  */
 class ReflectionViewModel(private val c: AppContainer, val day: LocalDate) : ViewModel() {
     val reflection: StateFlow<Record?> = c.agenda.reflection(day)
@@ -69,6 +75,11 @@ class ReflectionViewModel(private val c: AppContainer, val day: LocalDate) : Vie
     fun setAiReadable(on: Boolean) {
         val r = reflection.value ?: return
         c.appScope.launch { c.agenda.setAiReadable(r, on) }
+    }
+
+    /** Takes one bean back. */
+    fun remove(bean: Record) {
+        c.appScope.launch { c.agenda.delete(bean) }
     }
 
     fun deleteDay() {
@@ -91,6 +102,7 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
     val marks by vm.marks.collectAsStateWithLifecycle()
     val deeds by vm.deeds.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Record?>(null) }
     val body = reflection?.body.orEmpty()
 
     Column(Modifier.fillMaxSize()) {
@@ -103,6 +115,8 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            BeanList(R.string.ledger_white, deeds.filter { it.white }) { removing = it }
+            BeanList(R.string.ledger_black, deeds.filter { !it.white }) { removing = it }
             GROUPS.forEach { (title, virtues) ->
                 val marked = virtues.filter { it in marks }
                 if (marked.isNotEmpty()) {
@@ -118,8 +132,6 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
                     )
                 }
             }
-            DeedList(R.string.reflection_merits, deeds.filter { it.kind == RecordType.Merit })
-            DeedList(R.string.reflection_faults, deeds.filter { it.kind == RecordType.Fault })
             if (reflection != null) {
                 Column(Modifier.padding(horizontal = 4.dp)) { AiReadableRow(reflection!!.aiReadable, vm::setAiReadable) }
             }
@@ -135,6 +147,19 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
                 TextButton(onClick = { vm.deleteDay(); deleting = false; onBack() }) { Text(stringResource(R.string.delete), color = Lotus.colors.fault) }
             },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    removing?.let { bean ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            icon = { Bean(bean.white, 24.dp) },
+            title = { Text(stringResource(R.string.ledger_remove_title, stringResource(if (bean.white) R.string.ledger_white else R.string.ledger_black))) },
+            text = bean.title.takeIf { it.isNotBlank() }?.let { words -> { Text(words) } },
+            confirmButton = {
+                TextButton(onClick = { vm.remove(bean); removing = null }) { Text(stringResource(R.string.ledger_remove), color = Lotus.colors.fault) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -182,12 +207,27 @@ internal fun Virtue.labels(): Pair<Int, Int> = when (this) {
     Virtue.NoWrongView -> R.string.virtue_no_wrong_view to R.string.virtue_no_wrong_view_hint
 }
 
+/** The day's beans of one colour, each with its line, or when it was put down; a tap offers to take it back. */
 @Composable
-private fun DeedList(title: Int, deeds: List<Record>) {
-    if (deeds.isEmpty()) return
+private fun BeanList(title: Int, beans: List<Record>, onTap: (Record) -> Unit) {
+    if (beans.isEmpty()) return
     DaySection(stringResource(title)) {
-        deeds.forEach { d ->
-            Text(d.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 12.dp))
+        beans.sortedBy { it.createdAt }.forEach { b ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onTap(b) }.padding(horizontal = 8.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Bean(b.white, 12.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    b.title.ifBlank {
+                        val at = Instant.ofEpochMilli(b.createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
+                        clock(at.hour * 60 + at.minute)
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (b.title.isBlank()) Lotus.colors.inkFaint else Lotus.colors.ink,
+                )
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -137,18 +138,25 @@ val LocalDarkTheme = staticCompositionLocalOf { false }
 val ReadingFont: FontFamily = FontFamily.Serif
 
 // Close to Material's sizes, a step larger for body text: Chinese reads better a little bigger.
+// Every line shares its extra height evenly above and below the words, so a line of Chinese
+// sits on the centre line of the icons and buttons beside it (in an input, a row, a chip).
+private val Centred = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
+private fun style(size: Int, line: Int, weight: FontWeight? = null) =
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, lineHeightStyle = Centred)
+
 private val LotusTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    headlineMedium = style(26, 34, FontWeight.SemiBold),
+    headlineSmall = style(22, 30, FontWeight.SemiBold),
+    titleLarge = style(20, 28, FontWeight.SemiBold),
+    titleMedium = style(17, 24, FontWeight.Medium),
+    titleSmall = style(15, 21, FontWeight.Medium),
+    bodyLarge = style(17, 26),
+    bodyMedium = style(15, 22),
+    bodySmall = style(13, 18),
+    labelLarge = style(15, 20, FontWeight.Medium),
+    labelMedium = style(13, 18, FontWeight.Medium),
+    labelSmall = style(12, 16, FontWeight.Medium),
 )
 
 @Composable

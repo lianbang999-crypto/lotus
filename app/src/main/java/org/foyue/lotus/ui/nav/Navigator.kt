@@ -68,7 +68,6 @@ sealed interface Route {
         /** Text chosen or shared in another app, put in the input to ask about. */
         val shared: String? = null,
     ) : Route
-    data class ChatHistory(override val tab: Tab = Tab.Home) : Route
     data class Settings(override val tab: Tab = Tab.Home) : Route
     data class AboutMe(override val tab: Tab = Tab.Home) : Route
 

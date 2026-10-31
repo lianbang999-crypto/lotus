@@ -68,6 +68,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import java.text.NumberFormat
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
 import kotlin.math.min
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -119,12 +121,15 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     fun recite() = c.counter.recite(settings.value.phrase)
     val undoable: StateFlow<Boolean> = c.counter.undoable
 
-    /** A 補記: [daysAgo] 0 is today, 1 yesterday, 2 the day before. Returns the day it went on. */
-    fun add(amount: Int, daysAgo: Int): LocalDate {
-        val day = c.time.now().toLocalDate().minusDays(daysAgo.toLong())
-        c.counter.recite(settings.value.phrase, amount, day.takeIf { daysAgo > 0 })
-        return day
-    }
+    /** The days whose count can still be set right, today first. */
+    fun editableDays(): List<LocalDate> = c.counter.editableDays()
+
+    /** The chosen 功課's count on [day], as it stands now. */
+    fun countOn(day: LocalDate): Flow<Int> =
+        c.database.recitation().dayByPhrase(day.toString()).map { l -> l.firstOrNull { it.phrase == settings.value.phrase }?.total?.toInt() ?: 0 }
+
+    /** Sets the chosen 功課's count on [day] to [total]: beads counted elsewhere put in, or a wrong number set right. */
+    fun correct(day: LocalDate, total: Int) = c.counter.correct(settings.value.phrase, day, total)
     fun undo() = c.counter.undo()
     fun finish() = c.counter.close()
 
@@ -155,7 +160,7 @@ fun reachesGoal(before: Int, after: Int, goal: Int, byUser: Boolean): Boolean =
     byUser && goal > 0 && before < goal && after >= goal
 
 @Composable
-fun NianfoScreen(onBack: () -> Unit) {
+fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
     val vm = lotusViewModel { NianfoViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val todayByPhrase by vm.todayByPhrase.collectAsStateWithLifecycle()
@@ -166,7 +171,8 @@ fun NianfoScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val pulse = remember { Animatable(1f) }
     var showSettings by remember { mutableStateOf(false) }
-    var showAdd by remember { mutableStateOf(false) }
+    var showCorrect by remember { mutableStateOf(false) }
+    var showVow by remember { mutableStateOf(false) }
     val undoable by vm.undoable.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -310,7 +316,9 @@ fun NianfoScreen(onBack: () -> Unit) {
             when {
                 failed -> stringResource(R.string.save_failed)
                 notice != null -> notice!!
-                else -> stringResource(R.string.nianfo_lifetime, number.format(lifetime), unitLabel)
+                // The whole count only once there is more of it than today's, as on the 功課 page; the line keeps its place.
+                lifetime > shown -> stringResource(R.string.nianfo_lifetime, number.format(lifetime), unitLabel)
+                else -> ""
             },
             style = MaterialTheme.typography.bodyMedium,
             color = if (failed) Lotus.colors.fault else Lotus.colors.inkFaint,
@@ -325,27 +333,36 @@ fun NianfoScreen(onBack: () -> Unit) {
             ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0 || undoable) {
                 vm.undo()
             }
-            ActionButton(LotusIcons.Plus, R.string.nianfo_add) { showAdd = true }
+            ActionButton(LotusIcons.Pencil, R.string.nianfo_correct) { showCorrect = true }
+            // The sitting ends with its 回向, as the teachers ask; the sheet only offers the words.
             ActionButton(LotusIcons.CircleCheck, R.string.nianfo_finish) {
                 vm.finish()
                 notice = context.getString(R.string.nianfo_finished)
+                showVow = true
             }
         }
     }
 
-    if (showAdd) {
-        AddDialog(
-            title = stringResource(R.string.nianfo_add_title, settings.phrase),
-            onAdd = { amount, daysAgo ->
-                counting = daysAgo == 0
-                val day = vm.add(amount, daysAgo)
-                // Today's number does not move for an earlier day, so say where it went.
-                if (daysAgo > 0) notice = context.getString(R.string.nianfo_added_to, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth))
-                showAdd = false
+    if (showCorrect) {
+        CorrectDialog(
+            title = stringResource(R.string.nianfo_correct_title, settings.phrase),
+            unit = unitLabel,
+            days = remember { vm.editableDays() },
+            countOn = vm::countOn,
+            onSet = { day, total ->
+                // Setting a number right is not reciting: it brings no goal moment.
+                counting = false
+                vm.correct(day, total)
+                // Today's number moves in view; for an earlier day, say where it went.
+                if (day != vm.editableDays().first()) {
+                    notice = context.getString(R.string.nianfo_corrected_on, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth), number.format(total), unitLabel)
+                }
+                showCorrect = false
             },
-            onDismiss = { showAdd = false },
+            onDismiss = { showCorrect = false },
         )
     }
+    if (showVow) VowSheet(onOpenArticle = { showVow = false; onOpenArticle(it) }, onDismiss = { showVow = false })
     if (showSettings) {
         CounterSettingsSheet(settings, vm, onChantVolume = player::setVolume, onDismiss = { showSettings = false })
     }
@@ -462,37 +479,67 @@ private fun PhrasePicker(
     }
 }
 
+/**
+ * The chosen 功課's count on one of the last seven days, set right: the day, what it holds now, and
+ * the number it should hold. ＋108 and ＋1,000 add beads counted elsewhere to what is typed.
+ */
 @Composable
-private fun AddDialog(title: String, onAdd: (amount: Int, daysAgo: Int) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    // Beads are often counted one day and written down the next.
-    var daysAgo by remember { mutableIntStateOf(0) }
-    val amount = text.toIntOrNull()?.takeIf { it in 1..100_000 }
+private fun CorrectDialog(
+    title: String,
+    unit: String,
+    days: List<LocalDate>,
+    countOn: (LocalDate) -> Flow<Int>,
+    onSet: (LocalDate, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var day by remember { mutableStateOf(days.first()) }
+    val recorded by remember(day) { countOn(day) }.collectAsStateWithLifecycle(initialValue = null)
+    var text by remember(day) { mutableStateOf<String?>(null) }
+    // Until the user types, the box holds what the day holds.
+    val shownText = text ?: recorded?.toString().orEmpty()
+    val total = shownText.toIntOrNull()?.takeIf { it in 0..1_000_000 }
+    val number = remember { NumberFormat.getIntegerInstance() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.nianfo_add_hint), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(R.string.journal_today, R.string.nianfo_yesterday, R.string.nianfo_day_before).forEachIndexed { i, label ->
-                        Choice(stringResource(label), daysAgo == i) { daysAgo = i }
+                Text(stringResource(R.string.nianfo_correct_hint), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    days.forEachIndexed { i, d ->
+                        val label = when (i) {
+                            0 -> stringResource(R.string.journal_today)
+                            1 -> stringResource(R.string.nianfo_yesterday)
+                            2 -> stringResource(R.string.nianfo_day_before)
+                            else -> stringResource(R.string.journal_date, d.monthValue, d.dayOfMonth)
+                        }
+                        Choice(label, d == day) { day = d }
                     }
                 }
+                Text(
+                    recorded?.let { stringResource(R.string.nianfo_correct_recorded, number.format(it), unit) }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                )
                 OutlinedTextField(
-                    value = text,
-                    onValueChange = { v -> text = v.filter(Char::isDigit).take(6) },
+                    value = shownText,
+                    onValueChange = { v -> text = v.filter(Char::isDigit).take(7) },
                     singleLine = true,
+                    suffix = { Text(unit) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(108, 1000, 3000).forEach { n ->
-                        TextButton(onClick = { text = n.toString() }) { Text("$n") }
+                    listOf(108, 1000).forEach { n ->
+                        TextButton(onClick = { text = ((shownText.toIntOrNull() ?: 0) + n).coerceAtMost(1_000_000).toString() }) { Text("＋" + number.format(n)) }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { amount?.let { onAdd(it, daysAgo) } }, enabled = amount != null) { Text(stringResource(R.string.confirm)) } },
+        confirmButton = {
+            TextButton(onClick = { total?.let { onSet(day, it) } }, enabled = total != null && recorded != null && total != recorded) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -175,6 +175,83 @@ class RecitationCounterTest {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+class RecitationCorrectionTest {
+    private val zone = ZoneId.of("Asia/Shanghai")
+    private val now = ZonedDateTime.of(2026, 10, 15, 6, 0, 0, 0, zone)
+    private val time = TimeSource { now }
+    private val dao = FakeRecitationDao()
+    private val amitabha = "南無阿彌陀佛"
+    private fun day(daysAgo: Long) = now.toLocalDate().minusDays(daysAgo)
+    private fun total(daysAgo: Long, phrase: String = amitabha) =
+        dao.rows.filter { it.day == day(daysAgo).toString() && it.phrase == phrase }.sumOf { it.count }
+
+    @Test
+    fun aDayWithinTheWeekCanBeSetHigherAsASittingOfItsOwn() = runTest(UnconfinedTestDispatcher()) {
+        val c = RecitationCounter(dao, backgroundScope, time)
+        c.recite(amitabha, 300, day(6))
+        c.correct(amitabha, day(6), 1_080)
+        assertEquals(1_080, total(6))
+        assertEquals(listOf(300, 780), dao.rows.map { it.count })
+    }
+
+    @Test
+    fun aCountTooHighComesOffTheLatestSittingsFirstAndNeverBelowZero() = runTest(UnconfinedTestDispatcher()) {
+        val c = RecitationCounter(dao, backgroundScope, time)
+        c.recite(amitabha, 500, day(2))
+        c.recite(amitabha, 200, day(2))
+        c.recite("南無觀世音菩薩", 50, day(2))
+        c.correct(amitabha, day(2), 400)
+        assertEquals(400, total(2))
+        assertEquals(listOf(400, 0, 50), dao.rows.map { it.count })
+        c.correct(amitabha, day(2), 0)
+        assertEquals(0, total(2))
+        assertEquals(50, total(2, "南無觀世音菩薩"))
+    }
+
+    @Test
+    fun undoTakesACorrectionBackWhole() = runTest(UnconfinedTestDispatcher()) {
+        val c = RecitationCounter(dao, backgroundScope, time)
+        c.recite(amitabha, 500, day(1))
+        c.recite(amitabha, 200, day(1))
+        c.correct(amitabha, day(1), 100)
+        assertEquals(100, total(1))
+        c.undo()
+        assertEquals(700, total(1))
+        c.undo()
+        assertEquals(500, total(1))
+    }
+
+    @Test
+    fun correctingTodayTakesDownTheOpenSittingAndTheNextTapStartsAfresh() = runTest(UnconfinedTestDispatcher()) {
+        val c = RecitationCounter(dao, backgroundScope, time)
+        repeat(10) { c.recite(amitabha) }
+        c.correct(amitabha, day(0), 4)
+        c.recite(amitabha)
+        assertEquals(5, total(0))
+        assertEquals(listOf(4, 1), dao.rows.map { it.count })
+    }
+
+    @Test
+    fun theSameNumberChangesNothing() = runTest(UnconfinedTestDispatcher()) {
+        val c = RecitationCounter(dao, backgroundScope, time)
+        c.recite(amitabha, 108, day(3))
+        c.correct(amitabha, day(3), 108)
+        assertEquals(1, dao.rows.size)
+        assertFalse(c.undoable.value && dao.rows.single().count != 108)
+    }
+
+    @Test
+    fun onlyTheLastSevenDaysCanBeSetRight() = runTest(UnconfinedTestDispatcher()) {
+        val c = RecitationCounter(dao, backgroundScope, time)
+        assertEquals(RecitationCounter.EDIT_DAYS, c.editableDays().size)
+        assertEquals(day(0), c.editableDays().first())
+        assertThrows(IllegalArgumentException::class.java) { c.correct(amitabha, day(7), 10) }
+        assertThrows(IllegalArgumentException::class.java) { c.correct(amitabha, day(-1), 10) }
+        assertThrows(IllegalArgumentException::class.java) { c.correct(amitabha, day(0), -1) }
+    }
+}
+
 private class FakeRecitationDao : RecitationDao {
     private val state = MutableStateFlow<List<RecitationSession>>(emptyList())
     val rows: List<RecitationSession> get() = state.value
@@ -207,4 +284,8 @@ private class FakeRecitationDao : RecitationDao {
         state.map { l -> l.groupBy { it.phrase }.map { (p, s) -> PhraseTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
     override fun phraseTotalsBetween(from: String, to: String): Flow<List<PhraseDayTotal>> = state.map { emptyList() }
     override fun sessionsOn(day: String): Flow<List<RecitationSession>> = state.map { l -> l.filter { it.day == day } }
+    override suspend fun sittings(day: String, phrase: String) =
+        state.value.withIndex().filter { it.value.day == day && it.value.phrase == phrase && it.value.count > 0 }
+            .sortedWith(compareByDescending<IndexedValue<RecitationSession>> { it.value.updatedAt }.thenByDescending { it.index })
+            .map { it.value }
 }

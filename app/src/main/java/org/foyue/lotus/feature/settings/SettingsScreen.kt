@@ -218,6 +218,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setAppLock(on: Boolean) = c.appLock.set(on)
 
+    val ledger: StateFlow<Boolean> = c.settings.ledger.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setLedger(on: Boolean) {
+        c.appScope.launch { c.settings.setLedger(on) }
+    }
+
     val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
 
     fun setScript(mode: ScriptMode) {
@@ -312,6 +318,7 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     val script by vm.script.collectAsStateWithLifecycle()
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
+    val ledger by vm.ledger.collectAsStateWithLifecycle()
 
     // As in Muse, how much is left comes first.
     UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp)) { onOpen(SettingsPage.Assistant) }
@@ -324,6 +331,9 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
         value = stringResource(if (remindersOk) R.string.settings_reminders_ok else R.string.settings_reminders_fix),
         warn = !remindersOk,
     ) { onOpen(SettingsPage.Reminders) }
+    Hairline()
+    // The user's own, set once here: nothing elsewhere offers it.
+    SwitchRow(stringResource(R.string.settings_ledger), stringResource(R.string.settings_ledger_hint), ledger, vm::setLedger)
 
     Group(stringResource(R.string.settings_group_data))
     SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }

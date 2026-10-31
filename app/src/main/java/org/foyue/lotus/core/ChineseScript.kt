@@ -14,11 +14,13 @@ import java.io.InputStream
  * Converts between simplified and traditional Chinese by longest match over a
  * phrase dictionary, falling back to single characters. Phrases decide the
  * one-to-many cases (发 → 發/髮, 后 → 後/后) by context. [keepBefore] lists
- * characters left as they are when followed by one of the given characters.
+ * characters left as they are when followed by one of the given characters,
+ * [keepAfter] those left as they are when preceded by one.
  */
 class ScriptTable(
     private val entries: Map<String, String>,
     private val keepBefore: Map<Char, String> = emptyMap(),
+    private val keepAfter: Map<Char, String> = emptyMap(),
     /** A second pass over the output, e.g. regional variants. */
     private val then: ScriptTable? = null,
 ) {
@@ -38,7 +40,8 @@ class ScriptTable(
         var i = 0
         while (i < text.length) {
             val keep = keepBefore[text[i]]
-            if (keep != null && i + 1 < text.length && text[i + 1] in keep) {
+            val kept = keepAfter[text[i]]
+            if (keep != null && i + 1 < text.length && text[i + 1] in keep || kept != null && i > 0 && text[i - 1] in kept) {
                 out.append(text[i])
                 i++
                 continue
@@ -74,6 +77,7 @@ class ScriptTable(
             sources: Sequence<InputStream>,
             keepBefore: Map<Char, String> = emptyMap(),
             then: ScriptTable? = null,
+            keepAfter: Map<Char, String> = emptyMap(),
         ): ScriptTable {
             val map = HashMap<String, String>(65_536)
             for (source in sources) {
@@ -87,7 +91,7 @@ class ScriptTable(
                     }
                 }
             }
-            return ScriptTable(map, keepBefore, then)
+            return ScriptTable(map, keepBefore, keepAfter, then)
         }
     }
 }
@@ -106,7 +110,7 @@ class ChineseScript(
     private var t2s: ScriptTable? = null
 
     suspend fun toTraditional(): ScriptTable = mutex.withLock {
-        s2t ?: withContext(io) { load(S2T, S2T_KEEP, then = load(S2T_VARIANTS)) }.also { s2t = it }
+        s2t ?: withContext(io) { load(S2T, S2T_KEEP, S2T_KEEP_AFTER, then = load(S2T_VARIANTS)) }.also { s2t = it }
     }
 
     suspend fun toSimplified(): ScriptTable = mutex.withLock {
@@ -127,8 +131,12 @@ class ChineseScript(
         return listOf(q, toSimplified().convert(q), toTraditional().convert(q)).distinct()
     }
 
-    private fun load(files: List<String>, keep: Map<Char, String> = emptyMap(), then: ScriptTable? = null): ScriptTable =
-        ScriptTable.read(files.asSequence().map { open("$DIR/$it") }, keep, then)
+    private fun load(
+        files: List<String>,
+        keep: Map<Char, String> = emptyMap(),
+        keepAfter: Map<Char, String> = emptyMap(),
+        then: ScriptTable? = null,
+    ): ScriptTable = ScriptTable.read(files.asSequence().map { open("$DIR/$it") }, keep, then, keepAfter)
 
     companion object {
         const val DIR = "script"
@@ -144,6 +152,9 @@ class ChineseScript(
          * 浮雲 are matched as phrases first, so they are unaffected.
          */
         val S2T_KEEP = mapOf('云' to "，：:,“\"「『‘")
+
+        /** 云 "says" after the one who says it, wherever the quotation runs on ("汝云大千", "彼云法界", "佛經云"). */
+        val S2T_KEEP_AFTER = mapOf('云' to "汝彼經经論论偈書书傳传記记諺谚疏鈔钞師师祖佛或皆乃即常每嘗尝")
     }
 }
 

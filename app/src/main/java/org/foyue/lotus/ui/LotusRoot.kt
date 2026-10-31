@@ -62,7 +62,6 @@ import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.feature.journal.QuickAddSheet
 import org.foyue.lotus.ui.components.LotusIcons
-import org.foyue.lotus.ui.components.TabSticker
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,7 +89,6 @@ import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.ScriptMode
-import org.foyue.lotus.feature.chat.ChatHistoryScreen
 import org.foyue.lotus.feature.chat.ChatScreen
 import org.foyue.lotus.feature.home.HomeScreen
 import org.foyue.lotus.feature.journal.CategoriesScreen
@@ -339,22 +337,17 @@ private fun Screen(
             shared = r.shared,
             onBack = { nav.back() },
             onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
-            onHistory = { nav.push(Route.ChatHistory(r.tab)) },
             onLibrary = { open(Route.Library) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { open(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
-        is Route.ChatHistory -> ChatHistoryScreen(
-            onOpen = { id, agent -> nav.replace(Route.Chat(id, agent, tab = r.tab)) },
-            onBack = { nav.back() },
-        )
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)
-        Route.Counter -> NianfoScreen(onBack = { nav.back() })
+        Route.Counter -> NianfoScreen(onBack = { nav.back() }, onOpenArticle = { nav.push(Route.Reader(it, tab = Tab.Nianfo)) })
         Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
         Route.Journal -> JournalScreen(
             onOpen = open,
@@ -375,8 +368,8 @@ private fun Screen(
 }
 
 /**
- * Four icons and no words, as in Muse: 蓮寶, 功課, 手帳, 經藏. The one in view is solid, the others
- * outlined. Each says its name to TalkBack and shows it on a long press. Adding anything moved to
+ * Four icons and no words, as in Muse: 蓮寶 (a speech bubble), 功課 (a mala), 手帳 (a calendar page)
+ * and 閱讀 (the open 經冊). The one in view is solid in ink, the others a grey line. Each says its name to TalkBack and shows it on a long press. Adding anything moved to
  * the 「＋」 in the composer and the journal header.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -418,8 +411,13 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 .semantics { contentDescription = label; this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            // Lifebear's stickers: the chosen tab in its colours, the rest in a grey line.
-                            TabSticker(tab, on)
+                            // As in Muse: the chosen tab solid in ink, the others a quiet grey line.
+                            Icon(
+                                if (on) look.selected else look.icon,
+                                contentDescription = null,
+                                tint = if (on) Lotus.colors.ink else Lotus.colors.iconFaint,
+                                modifier = Modifier.size(24.dp),
+                            )
                         }
                     }
                 }
@@ -435,9 +433,9 @@ internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read)
 internal class TabLook(val icon: ImageVector, val selected: ImageVector, @StringRes val label: Int)
 
 internal fun Tab.look(): TabLook = when (this) {
-    Tab.Home -> TabLook(LotusIcons.Lotus, LotusIcons.LotusSelected, R.string.tab_home)
+    Tab.Home -> TabLook(LotusIcons.Chat, LotusIcons.ChatSelected, R.string.tab_home)
     Tab.Read -> TabLook(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
-    Tab.Nianfo -> TabLook(LotusIcons.Practice, LotusIcons.PracticeSelected, R.string.tab_practice)
+    Tab.Nianfo -> TabLook(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_practice)
     Tab.Journal -> TabLook(LotusIcons.Journal, LotusIcons.JournalSelected, R.string.tab_journal)
 }
 
