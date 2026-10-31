@@ -74,7 +74,7 @@
     <string name="practice_every_day">每天</string>
     <string name="practice_every_day_at">每天 %1$s</string>
     <string name="practice_tracking">追蹤</string>
-    <string name="practice_empty">還沒有定課。早晚課、拜佛、讀一段經，都可以訂成每天的定課。</string>
+    <string name="practice_empty">還沒有定課</string>
     <string name="practice_more">「%1$s」的更多動作</string>
     <string name="practice_stop">停止這項定課</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
@@ -101,7 +101,7 @@
     <string name="own_unreadable">這個檔案讀不出來，可能已損壞或太大（上限 30 MB）</string>
     <string name="library_entry_count">還有 %1$d 部可下載</string>
     <string name="library_entry_updates">還有 %1$d 部可下載 · %2$d 部有新版本</string>
-    <string name="library_note">這些書不在 App 裡，需要時再下載到手機；下載後不用網絡也能讀。長按已下載的書可以移除。</string>
+    <string name="library_note">下載後不用網絡也能讀；長按已下載的書可以移除。</string>
     <string name="library_offline">現在連不上網絡。連上後，這裡會列出可以下載的書。</string>
     <string name="library_empty">目前沒有其他可下載的書。</string>
     <string name="shelf_title">閱讀</string>
@@ -156,11 +156,10 @@
     <string name="reader_note_delete_title">刪除這則筆記？</string>
 
     <!-- Search -->
-    <string name="search_hint">輸入關鍵字，例如：念佛、信願</string>
+    <string name="search_hint">搜尋篇名或原文</string>
     <string name="search_titles">篇名</string>
     <string name="search_passages">原文</string>
     <string name="search_empty">沒有找到相關內容</string>
-    <string name="search_script_hint">繁體、簡體輸入都可以找到</string>
 
     <!-- Nianfo -->
     <string name="nianfo_today">今日</string>
@@ -181,7 +180,7 @@
     <string name="nianfo_phrase_remove">移除「%1$s」</string>
     <string name="nianfo_correct">改數目</string>
     <string name="nianfo_correct_title">改「%1$s」的數目</string>
-    <string name="nianfo_correct_hint">七天內的數目都能改：補上用念珠念過的，或改正記錯的。</string>
+    <string name="nianfo_correct_hint">七天內的數目都能改</string>
     <string name="nianfo_correct_recorded">這天記了 %1$s %2$s</string>
     <string name="nianfo_corrected_on">%1$s 改為 %2$s %3$s</string>
     <string name="vow_dedication">回向偈</string>
@@ -205,7 +204,7 @@
     <string name="chant_together">共修版</string>
     <string name="nianfo_daily_goal">每日目標</string>
     <string name="nianfo_volume_keys">音量鍵計數</string>
-    <string name="nianfo_volume_keys_hint">在此頁面時，按音量鍵也能計數，不必看螢幕</string>
+    <string name="nianfo_volume_keys_hint">按音量鍵也能計數</string>
     <string name="nianfo_haptics">輕震回饋</string>
 
     <!-- Journal: calendar -->
@@ -238,7 +237,6 @@
     <string name="journal_jump_to_date">選月份</string>
     <string name="journal_categories">分類</string>
     <string name="journal_search_hint">搜尋手帳</string>
-    <string name="journal_search_intro">找待辦、日程、日記和筆記；標題、內容和標籤都會找，繁體簡體都可以。</string>
     <string name="journal_search_none">沒有找到「%1$s」</string>
     <string name="journal_close_day">收起這一天</string>
     <string name="journal_expand_day">展開這一天</string>
@@ -291,7 +289,7 @@
     <string name="category_delete">刪除這個分類</string>
     <string name="category_delete_confirm">再點一次刪除；這個分類的記錄會改為未分類</string>
     <string name="category_color">顏色 %1$d</string>
-    <string name="category_hint">分類以顏色在月曆上區分；類型看形狀：日程是色條，待辦是圓圈。刪除分類不會刪除記錄。</string>
+    <string name="category_hint">刪除分類不會刪除記錄</string>
     <string name="item_category">分類</string>
     <string name="item_remind_add">加提醒</string>
     <string name="quick_add">新增</string>
@@ -323,8 +321,7 @@
     <string name="panel_side_open">打開側欄：主對話與旁聊</string>
     <string name="panel_side_title">蓮寶</string>
     <string name="panel_side_main">主對話</string>
-    <string name="panel_side_tabs">分頁</string>
-    <string name="panel_side_empty">還沒有旁聊。讀書時按「問這一段」，或按右下角開一個。</string>
+    <string name="panel_side_empty">還沒有旁聊</string>
     <string name="panel_side_none_found">沒有標題含這幾個字的旁聊。</string>
     <string name="panel_side_new">新旁聊</string>
     <string name="panel_side_search">搜尋旁聊</string>
@@ -345,10 +342,10 @@
     <string name="panel_nothing_recent">這段對話還沒有替你記過事</string>
     <string name="about_me">關於我</string>
     <string name="about_me_summary">你讓蓮寶記住的事，可以改、可以刪</string>
-    <string name="about_me_intro">蓮寶回答時會參考這裡的事，例如作息、家人、功課。它們只存在這台手機上，但和蓮寶對話時會一併送到你設定的模型服務。日記和功過格不會出現在這裡。</string>
-    <string name="about_me_empty">還沒有內容。和蓮寶聊過之後，它會把值得記住的事整理在這裡；也可以自己新增。</string>
+    <string name="about_me_intro">蓮寶回答時會參考這裡的事。它們只存在這台手機上，和蓮寶對話時會一併送到你設定的模型服務；日記和功過格不在這裡。</string>
+    <string name="about_me_empty">還沒有內容</string>
     <string name="about_me_auto">由蓮寶整理</string>
-    <string name="about_me_auto_summary">對話之後，蓮寶從你說過的話裡記下長期有用的事，並隨時更新</string>
+    <string name="about_me_auto_summary">從你說過的話裡記下長期有用的事</string>
     <string name="about_me_recent">蓮寶最近的改動</string>
     <string name="about_me_change_added">記下「%1$s」</string>
     <string name="about_me_change_removed">刪除「%1$s」</string>
@@ -414,7 +411,7 @@
     <string name="fast_six">六齋日</string>
     <string name="fast_ten">十齋日</string>
     <string name="journal_lunar">顯示農曆與佛菩薩聖誕</string>
-    <string name="journal_lunar_hint">日期旁是農曆；聖誕與齋日用蓮花色</string>
+    <string name="journal_lunar_hint">日期旁顯示農曆</string>
     <string name="journal_lunar_every_day">每天都標農曆</string>
     <string name="journal_lunar_every_day_hint">關著時只標初一、十五、齋日與聖誕</string>
     <string name="remind_on_time">準時</string>
@@ -432,7 +429,7 @@
     <string name="tag_hint">輸入標籤，按空格加入</string>
     <string name="tag_remove">移除標籤 %1$s</string>
     <string name="record_ai_readable">允許蓮寶讀取</string>
-    <string name="record_ai_readable_hint">開啟後，蓮寶回答時可以參考這條記錄；不開啟就只留在手機上，蓮寶看不到</string>
+    <string name="record_ai_readable_hint">開啟後，蓮寶回答時可以參考這條；關著就只留在手機上</string>
 
     <!-- Journal: reflection (功過格). Gentle on purpose: no scores, no rankings, no blame. -->
     <string name="reflection_title">功過格 · %1$s</string>
@@ -633,7 +630,7 @@
     <string name="settings_key_saved">密鑰已保存</string>
     <string name="settings_display">顯示</string>
     <string name="settings_script">經文字形</string>
-    <string name="settings_script_hint">經文多按簡體出版。可以改用繁體或簡體顯示；複製和分享也用所選字形。</string>
+    <string name="settings_script_hint">複製和分享也用所選字形</string>
     <string name="settings_reminders">提醒</string>
     <string name="settings_notifications">通知</string>
     <string name="settings_notifications_on">已允許</string>
@@ -644,7 +641,7 @@
     <string name="settings_open_system">前往系統設定</string>
     <string name="settings_lotus">蓮寶助手</string>
     <string name="settings_model_key">模型密鑰</string>
-    <string name="settings_model_hint">不填也可以：蓮寶會用專案提供的服務，每天送免費積分，問一題扣幾個積分（價目見上）。填了自己的密鑰（預設為硅基流動），就直接連到你的服務，不扣積分，費用由你的硅基流動帳戶支付；密鑰只加密保存在這台手機上。下面的模型和服務地址只在填了密鑰時使用。</string>
+    <string name="settings_model_hint">不填也可以：蓮寶用專案的服務，每天送免費積分，一題扣幾個（價目見上）。填了自己的密鑰（預設硅基流動），就直接連到你的服務，不扣積分，費用由你的帳戶支付；密鑰只加密存在這台手機上。下面的模型和地址只在填了密鑰時使用。</string>
     <string name="settings_usage_title">積分</string>
     <string name="settings_usage_count">今天免費 %1$d／%2$d</string>
     <string name="settings_usage_left">還可以問 %1$d 題 · 免費積分午夜補上</string>
@@ -686,7 +683,7 @@
     <string name="settings_group_data">資料</string>
     <string name="settings_group_lotus">蓮寶</string>
     <string name="settings_app_lock">App 鎖</string>
-    <string name="settings_app_lock_hint">打開蓮寶時，用手機的指紋、臉或螢幕鎖解開；離開超過一分鐘會再鎖上</string>
+    <string name="settings_app_lock_hint">用指紋、臉或螢幕鎖解開；離開一分鐘後再鎖上</string>
     <string name="settings_app_lock_needs_screen_lock">要先在手機設定螢幕鎖</string>
     <string name="settings_assistant_role">長按主畫面鍵叫蓮寶</string>
     <string name="settings_assistant_role_hint">在手機的預設應用程式裡，把數位助理設為蓮寶</string>
@@ -698,7 +695,7 @@
     <string name="settings_reminders_fix">需要開啟</string>
     <string name="settings_lotus_own_key">自己的密鑰</string>
     <string name="settings_key_input">貼上密鑰</string>
-    <string name="backup_hint">這台手機每天自動保存一份快照。換手機、重裝或清除資料前，請匯出備份檔，存到雲端硬碟或電腦。備份包含手帳、念佛記錄、對話、關於我和設定；密鑰不會寫進去，恢復後要重新填。</string>
+    <string name="backup_hint">手機每天自動存一份快照。換手機、重裝或清除資料前，請匯出備份檔存到別處。密鑰不會寫進去，恢復後要重新填。</string>
     <string name="backup_export">匯出備份</string>
     <string name="backup_restore_file">從備份檔恢復</string>
     <string name="backup_working">處理中…</string>
@@ -712,5 +709,4 @@
     <string name="backup_restore">恢復</string>
     <string name="backup_confirm_title">恢復 %s 的資料？</string>
     <string name="backup_confirm_text">現在手機上的資料會先存成一份快照，之後仍可恢復回來。恢復後蓮寶會重新開啟。</string>
-    <string name="settings_about_text">蓮寶 · 淨土修行與生活助手。經文依《印光大師文鈔》與大安法師講記整理。</string>
 </resources>

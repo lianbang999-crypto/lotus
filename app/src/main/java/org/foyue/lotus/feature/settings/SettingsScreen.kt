@@ -347,13 +347,6 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
     Hairline()
     AssistantRoleRow()
-
-    Text(
-        stringResource(R.string.settings_about_text),
-        style = MaterialTheme.typography.bodySmall,
-        color = Lotus.colors.inkFaint,
-        modifier = Modifier.padding(top = 32.dp),
-    )
 }
 
 /** App 鎖: only a phone with a screen lock can be asked who is holding it. */

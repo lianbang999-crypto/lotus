@@ -241,11 +241,7 @@ fun ChatScreen(
                     // Thinking shows in the answer itself; the bar speaks only of what waits for a yes.
                     status = if (pendingCalls > 0) stringResource(R.string.panel_status_pending, pendingCalls) else null,
                     onLotus = { panel = true },
-                    action = {
-                        FloatingCircle(onClick = onSettings) {
-                            Icon(LotusIcons.Settings, stringResource(R.string.settings_title), modifier = Modifier.size(22.dp))
-                        }
-                    },
+                    // Settings are at the foot of the side panel, the one way there.
                 )
             } else {
                 ChatTopBar(

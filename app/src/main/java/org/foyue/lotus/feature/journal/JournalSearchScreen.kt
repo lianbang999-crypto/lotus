@@ -176,7 +176,7 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         Hairline()
         val r = results
         when {
-            r == null -> Faint(stringResource(R.string.journal_search_intro), Modifier.padding(16.dp))
+            r == null -> Unit
             r.records.isEmpty() -> Spot(R.drawable.spot_search, stringResource(R.string.journal_search_none, query.trim()))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(r.records, key = { it.id }) { record ->

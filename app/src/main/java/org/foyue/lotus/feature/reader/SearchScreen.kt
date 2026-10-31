@@ -171,12 +171,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
 
         val r = results
         when {
-            r == null -> Text(
-                stringResource(R.string.search_script_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.inkFaint,
-                modifier = Modifier.padding(24.dp),
-            )
+            r == null -> Unit
             r.hits.isEmpty() && !searching -> Spot(R.drawable.spot_search, stringResource(R.string.search_empty))
             else -> {
                 val titles = r.hits.filter { it.paragraph == null }

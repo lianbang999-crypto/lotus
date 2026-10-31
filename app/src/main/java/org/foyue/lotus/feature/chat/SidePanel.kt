@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -66,7 +65,6 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.data.ChatThread
-import org.foyue.lotus.ui.TabOrder
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.look
 import org.foyue.lotus.ui.nav.Tab
@@ -96,8 +94,8 @@ class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * The side panel, as in Muse: the tabs on top (the one in view on a pale pill), the side chats
- * below, and a row at the foot with settings, a search over the side chats and a new side chat.
+ * The side panel, as in Muse but without the tabs the bar already holds: the main conversation on top
+ * (on a pale pill while in view), the side chats below, and a row at the foot with settings, a search over the side chats and a new side chat.
  * [org.foyue.lotus.ui.LotusRoot] lays it under the page, which slides aside to show it.
  */
 @Composable
@@ -124,20 +122,15 @@ fun SidePanel(
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         )
-        SectionLabel(stringResource(R.string.panel_side_tabs))
-        Column(Modifier.selectableGroup()) {
-            for (tab in TabOrder) {
-                val look = tab.look()
-                val on = tab == current
-                // The 蓮寶 tab is the main conversation, as Muse names its first tab.
-                NavRow(
-                    if (tab == Tab.Home) stringResource(R.string.panel_side_main) else stringResource(look.label),
-                    if (on) look.selected else look.icon,
-                    selected = on,
-                    onClick = { onTab(tab) },
-                )
-            }
-        }
+        // Only the main conversation: the other tabs are in the bar at the foot, not repeated here.
+        val look = Tab.Home.look()
+        val on = current == Tab.Home
+        NavRow(
+            stringResource(R.string.panel_side_main),
+            if (on) look.selected else look.icon,
+            selected = on,
+            onClick = { onTab(Tab.Home) },
+        )
         Hairline(Modifier.padding(vertical = 10.dp))
         SectionLabel(stringResource(R.string.chat_side_chats))
         Box(Modifier.weight(1f).fillMaxWidth()) {

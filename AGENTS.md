@@ -143,7 +143,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `ui/` theme, navigation (`Navigator`: per-tab back stacks, entries own ViewModelStores), shared components.
   Every tab wears `TabTopBar` (≡ for the side panel, 蓮寶 on its pill, one action) over a `PageTitle`, except the
   journal, whose one bar (≡, year (and 佛曆) over month, today, search, ＋) leaves the month its height; the side
-  panel lives in `LotusRoot`, which slides the page aside for it, and `LocalShell` lets any bar open it or 蓮寶's panel.
+  panel (主對話, the side chats, and at its foot settings, search and a new side chat; the tabs are not repeated there,
+  and settings open from nowhere else) lives in `LotusRoot`, which slides the page aside for it, and `LocalShell` lets any bar open it or 蓮寶's panel.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
   ink); colour belongs to the user's categories (`CategoryColor`: Lifebear's 48, six to a row; words on a bar
   are `onShade`, black or white at 4.5:1, and a pale shade's ring is drawn darker by `outline` to show at 3:1;
