@@ -7,6 +7,10 @@ import {
   newDevice, normalizeCode, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES,
 } from "./rules";
+import {
+  CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, loginOf, newEmailCode,
+  newSessionToken, passwordMatches, passwordProblem, SESSION_TTL_MS, WRONG_PASSWORDS_PER_DAY,
+} from "./accounts";
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
@@ -57,6 +61,9 @@ export interface Env {
   DAILY_READS: string;
   /** Recordings turned into words, per install per day; free (SenseVoice costs the project nothing). */
   DAILY_LISTENS?: string;
+  /** Sends the sign-in codes (`wrangler secret put RESEND_API_KEY`), from MAIL_FROM. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM: string;
 }
 
 /** The project's model key, whichever name it was set under. */
@@ -101,6 +108,8 @@ type Verdict = "ok" | "daily_quota" | "too_many_rounds" | "busy";
 /** How a question was paid for, so a failed answer can be paid back. */
 type Charge = { verdict: Verdict; charged: boolean };
 
+type Account = { id: string; email: string | null; phone: string | null; emailVerified: number; pass: string };
+
 type Redeemed = { ok: true; credits: number; months: number } | { ok: false; reason: "unknown" | "used" | "too_many_tries" };
 
 /**
@@ -140,6 +149,18 @@ export class Quota extends DurableObject<Env> {
         costMicro INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS usage_day ON usage (day);
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY, email TEXT UNIQUE, phone TEXT UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 0,
+        pass TEXT NOT NULL, createdAt INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expiresAt INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user);
+      CREATE TABLE IF NOT EXISTS mail_codes (
+        email TEXT NOT NULL, purpose TEXT NOT NULL, hash TEXT NOT NULL, expiresAt INTEGER NOT NULL, tries INTEGER NOT NULL,
+        sentAt INTEGER NOT NULL, PRIMARY KEY (email, purpose)
+      );
+      CREATE TABLE IF NOT EXISTS mail_sent (email TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (email, day));
+      CREATE TABLE IF NOT EXISTS links (device TEXT PRIMARY KEY, user TEXT NOT NULL, at INTEGER NOT NULL);
     `);
   }
 
@@ -290,6 +311,103 @@ export class Quota extends DurableObject<Env> {
     return this.ctx.storage.sql.exec<{ at: number; delta: number; kind: string }>(
       "SELECT at, delta, kind FROM ledger WHERE owner = ? ORDER BY at DESC, id DESC LIMIT ?", owner, limit,
     ).toArray();
+  }
+
+  // Accounts. Passwords are hashed and checked in the Worker; this keeps only the results.
+
+  userBy(column: "email" | "phone" | "id", value: string): Account | null {
+    return this.ctx.storage.sql.exec<Account>(
+      `SELECT id, email, phone, emailVerified, pass FROM users WHERE ${column} = ?`, value,
+    ).toArray()[0] ?? null;
+  }
+
+  /** A new account under [value]; null when that email or phone already has one. */
+  createUser(kind: "email" | "phone", value: string, pass: string, now: number): string | null {
+    if (this.userBy(kind, value)) return null;
+    const id = crypto.randomUUID();
+    this.ctx.storage.sql.exec(`INSERT INTO users (id, ${kind}, emailVerified, pass, createdAt) VALUES (?, ?, 0, ?, ?)`, id, value, pass, now);
+    return id;
+  }
+
+  /** Wrong passwords for [login] today; [add] counts one more. */
+  wrongPasswords(login: string, day: string, add: boolean): number {
+    if (add) this.ctx.storage.sql.exec("INSERT INTO tries (owner, day, n) VALUES (?, ?, 1) ON CONFLICT (owner, day) DO UPDATE SET n = n + 1", `login:${login}`, day);
+    return this.one("SELECT n FROM tries WHERE owner = ? AND day = ?", `login:${login}`, day);
+  }
+
+  startSession(user: string, hash: string, now: number): void {
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE expiresAt < ?", now);
+    this.ctx.storage.sql.exec("INSERT INTO sessions (hash, user, expiresAt) VALUES (?, ?, ?)", hash, user, now + SESSION_TTL_MS);
+  }
+
+  sessionUser(hash: string, now: number): string | null {
+    return this.ctx.storage.sql.exec<{ user: string }>("SELECT user FROM sessions WHERE hash = ? AND expiresAt > ?", hash, now).toArray()[0]?.user ?? null;
+  }
+
+  endSession(hash: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE hash = ?", hash);
+  }
+
+  /** A new password ends every session of the account. */
+  setPassword(user: string, pass: string): void {
+    this.ctx.storage.sql.exec("UPDATE users SET pass = ? WHERE id = ?", pass, user);
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE user = ?", user);
+  }
+
+  /** Why a code may not be sent to [email] now, or null after noting that one is. */
+  mayMail(email: string, purpose: string, day: string, now: number): "too_soon" | "too_many" | null {
+    const last = this.one("SELECT sentAt AS n FROM mail_codes WHERE email = ? AND purpose = ?", email, purpose);
+    if (last && now - last < CODE_GAP_MS) return "too_soon";
+    if (this.one("SELECT n FROM mail_sent WHERE email = ? AND day = ?", email, day) >= CODES_PER_DAY) return "too_many";
+    this.ctx.storage.sql.exec("INSERT INTO mail_sent (email, day, n) VALUES (?, ?, 1) ON CONFLICT (email, day) DO UPDATE SET n = n + 1", email, day);
+    return null;
+  }
+
+  keepCode(email: string, purpose: string, hash: string, now: number): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO mail_codes (email, purpose, hash, expiresAt, tries, sentAt) VALUES (?, ?, ?, ?, 0, ?) " +
+        "ON CONFLICT (email, purpose) DO UPDATE SET hash = excluded.hash, expiresAt = excluded.expiresAt, tries = 0, sentAt = excluded.sentAt",
+      email, purpose, hash, now + CODE_TTL_MS, now,
+    );
+  }
+
+  /** A code given back: used up when right, and after a few wrong tries. */
+  takeCode(email: string, purpose: string, hash: string, now: number): boolean {
+    const c = this.ctx.storage.sql.exec<{ hash: string; expiresAt: number; tries: number }>(
+      "SELECT hash, expiresAt, tries FROM mail_codes WHERE email = ? AND purpose = ?", email, purpose,
+    ).toArray()[0];
+    if (!c || c.expiresAt < now || c.tries >= CODE_TRIES) return false;
+    if (c.hash !== hash) {
+      this.ctx.storage.sql.exec("UPDATE mail_codes SET tries = tries + 1 WHERE email = ? AND purpose = ?", email, purpose);
+      return false;
+    }
+    this.ctx.storage.sql.exec("DELETE FROM mail_codes WHERE email = ? AND purpose = ?", email, purpose);
+    return true;
+  }
+
+  /** The email proven to be [user]'s; false when another account has it. */
+  setEmail(user: string, email: string): boolean {
+    const other = this.userBy("email", email);
+    if (other && other.id !== user) return false;
+    this.ctx.storage.sql.exec("UPDATE users SET email = ?, emailVerified = 1 WHERE id = ?", email, user);
+    return true;
+  }
+
+  /**
+   * An install signing in to [user] for the first time: what it bought or redeemed, and its
+   * membership months, move to the account once. Its free credits stay with the day.
+   */
+  link(device: string, user: string, day: string, now: number, rules: CreditRules): void {
+    if (this.one("SELECT COUNT(*) AS n FROM links WHERE device = ?", device) > 0) return;
+    this.ctx.storage.sql.exec("INSERT INTO links (device, user, at) VALUES (?, ?, ?)", device, user, now);
+    const from = this.wallet(device, day, now, rules);
+    if (from.paid === 0 && from.memberLeft === 0) return;
+    const owner = `u:${user}`;
+    const to = this.wallet(owner, day, now, rules);
+    this.store(owner, { ...to, paid: to.paid + from.paid, memberLeft: to.memberLeft + from.memberLeft, memberNext: to.memberLeft > 0 ? to.memberNext : from.memberNext });
+    this.store(device, { ...from, paid: 0, memberLeft: 0 });
+    this.note(owner, now, from.paid, "moved");
+    this.note(device, now, -from.paid, "moved");
   }
 
   used(device: string, day: string): number {
@@ -613,6 +731,141 @@ async function issue(request: Request, env: Env): Promise<Response> {
   return json({ batch, credits, months, codes });
 }
 
+// Accounts: optional. Without one, credits stay with the install as before.
+
+const ACCOUNT_HEADER = "x-lotus-account";
+
+/** Whose credits a request spends: the signed-in account's, else the install's. */
+async function ownerOf(request: Request, env: Env, device: string): Promise<string> {
+  const token = request.headers.get(ACCOUNT_HEADER);
+  if (!token) return device;
+  const user = await quotaOf(env).sessionUser(await sha256(token), Date.now());
+  return user ? `u:${user}` : device;
+}
+
+function accountJson(a: Account): Record<string, unknown> {
+  return { email: a.email, phone: a.phone, emailVerified: a.emailVerified === 1 };
+}
+
+/** Sends a code to [email], when the day's and the minute's limits allow; the code is kept only hashed. */
+async function mailCode(env: Env, email: string, purpose: CodePurpose): Promise<Response | null> {
+  if (!env.RESEND_API_KEY) return failure(503, "not_ready", "暫時無法寄送郵件");
+  const now = Date.now();
+  const refused = await quotaOf(env).mayMail(email, purpose, dayOf(now), now);
+  if (refused) return failure(429, refused, refused === "too_soon" ? "請等一分鐘再寄一次。" : "這個郵箱今天收的驗證碼太多了，明天再試。");
+  const code = newEmailCode();
+  await quotaOf(env).keepCode(email, purpose, await sha256(`${email}:${purpose}:${code}`), now);
+  const { subject, text, html } = codeEmail(code, purpose);
+  const sent = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [email], subject, text, html }),
+  }).catch(() => null);
+  return sent?.ok ? null : failure(502, "mail_failed", "郵件寄不出去，請稍後再試。");
+}
+
+async function codeMatches(env: Env, email: string, purpose: CodePurpose, code: unknown): Promise<boolean> {
+  if (typeof code !== "string" || !/^\d{6}$/.test(code.trim())) return false;
+  return quotaOf(env).takeCode(email, purpose, await sha256(`${email}:${purpose}:${code.trim()}`), Date.now());
+}
+
+/** Signs this install in to [user]: a new session, and its bought credits moved over once. */
+async function signedIn(env: Env, device: string, user: string): Promise<Response> {
+  const token = newSessionToken();
+  const now = Date.now();
+  await quotaOf(env).startSession(user, await sha256(token), now);
+  await quotaOf(env).link(device, user, dayOf(now), now, creditRules(env));
+  const a = await quotaOf(env).userBy("id", user);
+  return json({ session: token, account: a ? accountJson(a) : {} });
+}
+
+async function account(request: Request, env: Env, device: string, path: string): Promise<Response> {
+  const body: Record<string, unknown> = request.method === "POST" ? (await request.json<Record<string, unknown>>().catch(() => null)) ?? {} : {};
+  const q = quotaOf(env);
+  const token = request.headers.get(ACCOUNT_HEADER);
+  const tokenHash = token ? await sha256(token) : null;
+  const me = tokenHash ? await q.sessionUser(tokenHash, Date.now()) : null;
+  const day = dayOf(Date.now());
+
+  switch (path) {
+    case "register": {
+      const login = loginOf(body.login);
+      if (!login) return failure(400, "bad_login", "請填寫正確的手機號或郵箱");
+      const problem = passwordProblem(body.password);
+      if (problem) return failure(400, "weak_password", problem);
+      const user = await q.createUser(login.kind, login.value, await hashPassword(String(body.password)), Date.now());
+      if (!user) return failure(409, "taken", login.kind === "email" ? "這個郵箱已經註冊過了，請直接登入。" : "這個手機號已經註冊過了，請直接登入。");
+      // An email given at sign-up is proven by a code, sent now; signing in does not wait for it.
+      if (login.kind === "email") await mailCode(env, login.value, "verify");
+      return signedIn(env, device, user);
+    }
+    case "login": {
+      const login = loginOf(body.login);
+      if (!login || typeof body.password !== "string") return failure(400, "bad_login", "請填寫手機號或郵箱和密碼");
+      if ((await q.wrongPasswords(login.value, day, false)) >= WRONG_PASSWORDS_PER_DAY) {
+        return failure(429, "too_many_tries", "密碼錯太多次了，請明天再試，或用郵箱重設密碼。");
+      }
+      const a = await q.userBy(login.kind, login.value);
+      if (!a || !(await passwordMatches(body.password, a.pass))) {
+        await q.wrongPasswords(login.value, day, true);
+        return failure(401, "wrong_password", "帳號或密碼不對");
+      }
+      return signedIn(env, device, a.id);
+    }
+    case "logout": {
+      if (tokenHash) await q.endSession(tokenHash);
+      return json({ ok: true });
+    }
+    case "me": {
+      const a = me ? await q.userBy("id", me) : null;
+      return a ? json({ account: accountJson(a) }) : failure(401, "signed_out", "請重新登入");
+    }
+    case "email/code": {
+      const login = loginOf(body.email);
+      if (!login || login.kind !== "email") return failure(400, "bad_email", "請填寫正確的郵箱");
+      const purpose: CodePurpose = body.purpose === "reset" ? "reset" : "verify";
+      if (purpose === "verify" && !me) return failure(401, "signed_out", "請先登入");
+      // A reset code goes only to an email an account has; the answer is the same either way.
+      if (purpose === "reset" && !(await q.userBy("email", login.value))) return json({ ok: true });
+      return (await mailCode(env, login.value, purpose)) ?? json({ ok: true });
+    }
+    case "email/verify": {
+      if (!me) return failure(401, "signed_out", "請先登入");
+      const login = loginOf(body.email);
+      if (!login || login.kind !== "email" || !(await codeMatches(env, login.value, "verify", body.code))) {
+        return failure(400, "wrong_code", "驗證碼不對或已過期");
+      }
+      if (!(await q.setEmail(me, login.value))) return failure(409, "taken", "這個郵箱已經綁定了別的帳號");
+      const a = await q.userBy("id", me);
+      return json({ account: a ? accountJson(a) : {} });
+    }
+    case "password/reset": {
+      const login = loginOf(body.email);
+      const problem = passwordProblem(body.password);
+      if (problem) return failure(400, "weak_password", problem);
+      if (!login || login.kind !== "email" || !(await codeMatches(env, login.value, "reset", body.code))) {
+        return failure(400, "wrong_code", "驗證碼不對或已過期");
+      }
+      const a = await q.userBy("email", login.value);
+      if (!a) return failure(400, "wrong_code", "驗證碼不對或已過期");
+      await q.setPassword(a.id, await hashPassword(String(body.password)));
+      // The code proved the mailbox, so the email is now verified too.
+      await q.setEmail(a.id, login.value);
+      return signedIn(env, device, a.id);
+    }
+    case "password/change": {
+      if (!me) return failure(401, "signed_out", "請先登入");
+      const a = await q.userBy("id", me);
+      if (!a || typeof body.old !== "string" || !(await passwordMatches(body.old, a.pass))) return failure(401, "wrong_password", "原來的密碼不對");
+      const problem = passwordProblem(body.password);
+      if (problem) return failure(400, "weak_password", problem);
+      await q.setPassword(me, await hashPassword(String(body.password)));
+      return signedIn(env, device, me);
+    }
+  }
+  return failure(404, "not_found", "Not found");
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
@@ -625,9 +878,9 @@ export default {
     const ask = pathname.match(/^\/v1\/ask\/([a-z0-9-]+)$/);
     if (ask && method === "POST") {
       if (!env.DEVICE_SECRET || !env.WENCHAO_KEY) return failure(503, "not_ready", "服務尚未就緒");
-      const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
-      if (!device) return failure(401, "unauthorized", "裝置未登記");
-      return scripture(request, env, device, ask[1]);
+      const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
+      if (!installed) return failure(401, "unauthorized", "裝置未登記");
+      return scripture(request, env, await ownerOf(request, env, installed), ask[1]);
     }
 
     // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
@@ -637,10 +890,19 @@ export default {
     if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
 
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/history" ||
-      pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
+    const accountPath = pathname.match(/^\/v1\/account\/([a-z/]+)$/);
+    if (accountPath) {
       const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!device) return failure(401, "unauthorized", "裝置未登記");
+      return account(request, env, device, accountPath[1]);
+    }
+
+    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/history" ||
+      pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
+      const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
+      if (!installed) return failure(401, "unauthorized", "裝置未登記");
+      // A signed-in account spends its own credits and allowances, on whichever install.
+      const device = await ownerOf(request, env, installed);
       if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
       if (method === "GET" && pathname === "/v1/models") return json({ object: "list", data: MODELS.map((id) => ({ id, object: "model" })) });
       if (method === "GET" && pathname === "/v1/quota") return quota(env, device);

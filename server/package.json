@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test test/rules.test.ts",
+    "test": "node --experimental-strip-types --test test/rules.test.ts test/accounts.test.ts",
     "deploy": "npx wrangler@4.45.0 deploy",
     "check": "npx wrangler@4.45.0 deploy --dry-run --outdir dist"
   }
