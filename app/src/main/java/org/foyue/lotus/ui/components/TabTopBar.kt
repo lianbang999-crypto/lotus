@@ -2,6 +2,7 @@ package org.foyue.lotus.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,10 @@ val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 /** How tall the bar's row is; with [TabTopBar]'s `overlay` the avatar hangs below it over the page. */
 private val BarHeight = 64.dp
 private val AvatarSize = 88.dp
+/** The status line under 蓮寶's name, with room for the fade to finish below it. */
+private val StatusHeight = 48.dp
+/** How far the fade under the bar runs from solid to clear. */
+private val FadeLength = 20.dp
 
 /**
  * The bar on every tab, as in Muse: ≡ for the side panel on the left, 蓮寶 in the middle on a
@@ -84,15 +90,19 @@ fun TabTopBar(
             .statusBarsPadding()
             .then(if (overlay) Modifier.height(BarHeight) else Modifier.heightIn(min = BarHeight)),
     ) {
-        // Over the page: a fade from the ground, so the words passing under 蓮寶 stay out of its way.
+        // Over the page: a fade from the ground, so the words passing under 蓮寶 and its status line
+        // stay out of their way. It reaches as far down as what hangs over the page.
         if (overlay) {
-            AnimatedVisibility(lotusShown, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+            val reach = BarHeight + (if (lotusShown) AvatarSize - 8.dp else 0.dp) + (if (status != null) StatusHeight else 0.dp)
+            val height by animateDpAsState(reach, tween(200), label = "fade")
+            AnimatedVisibility(lotusShown || status != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .wrapContentHeight(Alignment.Top, unbounded = true)
-                        .height(BarHeight + AvatarSize - 8.dp)
-                        .background(Brush.verticalGradient(0.55f to Lotus.colors.ground, 1f to Lotus.colors.ground.copy(alpha = 0f))),
+                        .height(height)
+                        // Solid behind everything that hangs there, fading only over its last stretch.
+                        .background(Brush.verticalGradient(1f - FadeLength / height to Lotus.colors.ground, 1f to Lotus.colors.ground.copy(alpha = 0f))),
                 )
             }
         }

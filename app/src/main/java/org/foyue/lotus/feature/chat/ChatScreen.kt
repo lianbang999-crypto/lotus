@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import org.foyue.lotus.core.LocalScript
@@ -67,6 +68,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -221,11 +223,8 @@ fun ChatScreen(
                     lotusShown = collapsed,
                     overlay = true,
                     pending = pendingCalls,
-                    status = when {
-                        pendingCalls > 0 -> stringResource(R.string.panel_status_pending, pendingCalls)
-                        streaming -> stringResource(R.string.chat_thinking_lotus)
-                        else -> null
-                    },
+                    // Thinking shows in the answer itself; the bar speaks only of what waits for a yes.
+                    status = if (pendingCalls > 0) stringResource(R.string.panel_status_pending, pendingCalls) else null,
                     onLotus = { panel = true },
                     action = {
                         FloatingCircle(onClick = onSettings) {
@@ -239,17 +238,26 @@ fun ChatScreen(
                     onBack = onBack,
                     onHistory = onHistory,
                     pending = pendingCalls,
-                    working = streaming,
                     mood = mood,
                     onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
                 )
             }
 
+            // Whether the newest words stay in view: the reader leaves the end only by scrolling up
+            // themself, and comes back by scrolling down to it. A card or a longer answer appearing
+            // below never counts as leaving. The main page opened at its top is not at the end.
+            var stick by remember { mutableStateOf(!(main && startAtTop)) }
+            LaunchedEffect(list) {
+                snapshotFlow { list.isScrollInProgress to list.canScrollForward }
+                    .collect { (moving, more) -> if (moving) stick = !more }
+            }
+            // Text, a card or its state changing: anything that makes the last message grow.
+            val growth = messages.lastOrNull()?.let { m -> m.text.length to m.calls.map { it.state } }
             // After the user sends, follow the answer even from the top of the page.
-            LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
-                // Follow the newest text only while the reader is already at the bottom.
-                if (messages.isNotEmpty() && (follow || !list.canScrollForward || list.layoutInfo.totalItemsCount <= 2)) {
-                    list.scrollToItem(first + messages.lastIndex)
+            LaunchedEffect(messages.size, growth) {
+                if (messages.isNotEmpty() && (follow || stick || list.layoutInfo.totalItemsCount <= 2)) {
+                    toEnd(list, first + messages.lastIndex)
+                    stick = true
                     follow = false
                 }
             }
@@ -258,7 +266,7 @@ fun ChatScreen(
             LaunchedEffect(messages.isNotEmpty()) {
                 if (main && !placed && messages.isNotEmpty()) {
                     placed = true
-                    if (!startAtTop) list.scrollToItem(first + messages.lastIndex)
+                    if (!startAtTop) toEnd(list, first + messages.lastIndex)
                 }
             }
             LaunchedEffect(revealWelcome) {
@@ -311,9 +319,9 @@ fun ChatScreen(
                     }
                     // Reading back through a conversation: a way down to the newest without losing the place by accident.
                     val behind by remember { derivedStateOf { list.canScrollForward } }
-                    if (behind && messages.isNotEmpty()) {
+                    if (behind && !stick && messages.isNotEmpty()) {
                         SmallFloatingActionButton(
-                            onClick = { scope.launch { list.animateScrollToItem(first + messages.lastIndex) } },
+                            onClick = { scope.launch { stick = true; list.animateScrollToItem(first + messages.lastIndex); toEnd(list, first + messages.lastIndex) } },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = Lotus.colors.inkSoft,
                             // Centred above the input, as in Muse.
@@ -404,7 +412,6 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     onHistory: () -> Unit,
     pending: Int,
-    working: Boolean,
     mood: LotusMood,
     onAvatar: (() -> Unit)?,
 ) {
@@ -463,12 +470,8 @@ private fun ChatTopBar(
                     .heightIn(min = 28.dp)
                     .padding(horizontal = 12.dp, vertical = 5.dp),
             )
-            // One quiet line under the name: what the agent is doing now, as in Muse.
-            val status = when {
-                pending > 0 -> stringResource(R.string.panel_status_pending, pending)
-                working -> agent.thinking()
-                else -> null
-            }
+            // One quiet line under the name when something waits for a yes; thinking shows in the answer.
+            val status = if (pending > 0) stringResource(R.string.panel_status_pending, pending) else null
             AnimatedContent(status, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "status") { s ->
                 if (s != null) {
                     Text(
@@ -1003,3 +1006,9 @@ private fun AskFailure.Kind?.messageRes(agent: Agent): Int = when (this) {
     AskFailure.Kind.Network -> R.string.chat_err_network
     AskFailure.Kind.Protocol, null -> R.string.chat_err_protocol
 }
+
+/** As far into the last item as there is to scroll; the list stops at its end. */
+private const val END = Int.MAX_VALUE / 2
+
+/** The end of the conversation in view: the bottom of its last message, not only its top. */
+private suspend fun toEnd(list: LazyListState, last: Int) = list.scrollToItem(last, END)
