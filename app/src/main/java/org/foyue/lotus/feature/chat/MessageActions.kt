@@ -58,6 +58,7 @@ fun replyQuote(text: String, max: Int = 60): String {
  * Long press on a message, as in Muse: reply, copy, select, share, in a small menu where the
  * finger is. TalkBack users find the same four among the message's actions. [plain] is the
  * message as plain text; [shared] is what goes to another app (an answer says where it came from).
+ * An answer also gives [pictured]: its words and, apart, its sources and who gave it, to share as a picture.
  */
 @Composable
 fun MessageActions(
@@ -66,6 +67,7 @@ fun MessageActions(
     shared: () -> String,
     onReply: (String) -> Unit,
     modifier: Modifier = Modifier,
+    pictured: (() -> Pair<String, String>)? = null,
     content: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -81,6 +83,7 @@ fun MessageActions(
     val copyLabel = stringResource(R.string.copy)
     val selectLabel = stringResource(R.string.chat_select)
     val shareLabel = stringResource(R.string.share)
+    val pictureLabel = stringResource(R.string.chat_share_picture)
 
     val reply = { onReply(replyQuote(plain())) }
     val copy = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", plain()))) }; Unit }
@@ -88,6 +91,7 @@ fun MessageActions(
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shared())
         context.startActivity(Intent.createChooser(send, null))
     }
+    val picture = pictured?.let { words -> { scope.launch { words().let { (body, foot) -> AnswerPicture.share(context, body, foot) } }; Unit } }
 
     Box(
         modifier
@@ -108,7 +112,7 @@ fun MessageActions(
                             CustomAccessibilityAction(copyLabel) { copy(); true },
                             CustomAccessibilityAction(selectLabel) { selecting = true; true },
                             CustomAccessibilityAction(shareLabel) { share(); true },
-                        )
+                        ) + listOfNotNull(picture?.let { p -> CustomAccessibilityAction(pictureLabel) { p(); true } })
                     },
             ),
     ) {
@@ -118,6 +122,7 @@ fun MessageActions(
             Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
             Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }
             Action(shareLabel, LotusIcons.Share) { menu = false; share() }
+            picture?.let { p -> Action(pictureLabel, LotusIcons.Photo) { menu = false; p() } }
         }
     }
     if (selecting) SelectSheet(plain(), onDismiss = { selecting = false })

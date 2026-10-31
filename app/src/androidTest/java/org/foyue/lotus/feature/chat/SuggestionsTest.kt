@@ -20,7 +20,7 @@ class SuggestionsTest {
     @Test
     fun aSentenceToTryGoesIntoTheInput() {
         var put: String? = null
-        rule.setContent { LotusTheme(dark = false) { Suggestions(Agent.Lotus, onSuggest = { put = it }) } }
+        rule.setContent { LotusTheme(dark = false) { Suggestions(Agent.Lotus, onSuggest = { put = it }, hour = 14) } }
         rule.onNodeWithText("這週我念了多少佛號？").performClick()
         assertEquals("這週我念了多少佛號？", put)
     }

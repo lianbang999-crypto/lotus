@@ -1,5 +1,6 @@
 package org.foyue.lotus
 
+import org.foyue.lotus.assistant.AnswerNotice
 import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -22,13 +23,22 @@ class LotusApp : Application() {
         container = AppContainer(this)
         // App 鎖 counts the time away from when the last screen of the app goes.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = container.appLock.onShown()
-            override fun onStop(owner: LifecycleOwner) = container.appLock.onHidden()
+            override fun onStart(owner: LifecycleOwner) {
+                container.appLock.onShown()
+                container.answerNotice.onShown()
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                container.appLock.onHidden()
+                container.answerNotice.onHidden()
+            }
         })
+        // The account kept from last time, if any, so credits are spent as it.
+        container.appScope.launch { runCatching { container.accounts.restore() } }
         // Expand the scripture database in the background so the shelf opens instantly.
         container.appScope.launch { runCatching { container.corpus.prepare() } }
         Reminders.createChannel(this)
         Briefing.createChannel(this)
+        AnswerNotice.createChannel(this)
         // Cheap, and repairs alarms the system dropped (e.g. after a force stop).
         container.appScope.launch { runCatching { container.reminders.rescheduleAll() } }
         container.appScope.launch { runCatching { container.briefing.reschedule() } }

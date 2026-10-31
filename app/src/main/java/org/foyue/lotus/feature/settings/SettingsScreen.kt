@@ -1,5 +1,10 @@
 package org.foyue.lotus.feature.settings
 
+import org.foyue.lotus.assistant.AccountInfo
+import org.foyue.lotus.assistant.AccountResult
+import org.foyue.lotus.assistant.Accounts
+import org.foyue.lotus.data.AnswerLength
+import org.foyue.lotus.data.SpeakingStyle
 import org.foyue.lotus.ui.components.LotusIcons
 import android.app.KeyguardManager
 import android.app.role.RoleManager
@@ -230,6 +235,35 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.settings.setScript(mode) }
     }
 
+    val account: StateFlow<AccountInfo?> get() = c.accounts.account
+
+    private val _accountBusy = MutableStateFlow(false)
+    val accountBusy: StateFlow<Boolean> = _accountBusy.asStateFlow()
+    private val _accountSaid = MutableStateFlow<String?>(null)
+
+    /** What the last account request came to, in the service's words, until the next one. */
+    val accountSaid: StateFlow<String?> = _accountSaid.asStateFlow()
+
+    /** Runs one account request at a time; [done] is said when it went through, and [after] runs. */
+    fun account(done: String? = null, after: () -> Unit = {}, request: suspend Accounts.() -> AccountResult) {
+        if (_accountBusy.value) return
+        _accountBusy.value = true
+        _accountSaid.value = null
+        viewModelScope.launch {
+            when (val r = c.accounts.request()) {
+                AccountResult.Done -> { _accountSaid.value = done; after() }
+                is AccountResult.Refused -> _accountSaid.value = r.message
+            }
+            _accountBusy.value = false
+        }
+    }
+
+    fun logout() = viewModelScope.launch { c.accounts.logout(); _accountSaid.value = null }
+
+    val speaking: StateFlow<SpeakingStyle> = c.settings.speaking.stateIn(viewModelScope, SharingStarted.Eagerly, SpeakingStyle())
+    fun setAnswerLength(length: AnswerLength) = viewModelScope.launch { c.settings.setAnswerLength(length) }
+    fun setAnswerPoints(points: Boolean) = viewModelScope.launch { c.settings.setAnswerPoints(points) }
+
     // How the journal's month looks; set once, so here rather than in the journal's menu.
     val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -262,6 +296,7 @@ private enum class SettingsPage(@StringRes val title: Int) {
     Reminders(R.string.settings_reminders),
     Backup(R.string.backup_title),
     Assistant(R.string.settings_lotus),
+    Account(R.string.account_title),
 }
 
 /**
@@ -307,6 +342,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
                     SettingsPage.Reminders -> RemindersPage(notifications, exact, vm)
                     SettingsPage.Backup -> BackupSection()
                     SettingsPage.Assistant -> AssistantPage(vm)
+                    SettingsPage.Account -> AccountPage(vm)
                 }
             }
         }
@@ -336,6 +372,9 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     SwitchRow(stringResource(R.string.settings_ledger), stringResource(R.string.settings_ledger_hint), ledger, vm::setLedger)
 
     Group(stringResource(R.string.settings_group_data))
+    val account by vm.account.collectAsStateWithLifecycle()
+    SettingRow(stringResource(R.string.account_title), value = account?.name ?: stringResource(R.string.account_signed_out)) { onOpen(SettingsPage.Account) }
+    Hairline()
     SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }
     Hairline()
     AppLockRow(vm)
@@ -607,6 +646,17 @@ private fun AssistantPage(vm: SettingsViewModel) {
     UsageCard(quota, modelKeySet)
     if (!modelKeySet) RedeemRow(vm)
     Hairline(Modifier.padding(vertical = 8.dp))
+    // 說話方式: how long, and whether as points; who 蓮寶 is stays as it is.
+    val speaking by vm.speaking.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.settings_speaking), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AnswerLength.entries.forEach { l -> Choice(stringResource(l.label()), speaking.length == l) { vm.setAnswerLength(l) } }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choice(stringResource(R.string.speaking_prose), !speaking.points) { vm.setAnswerPoints(false) }
+        Choice(stringResource(R.string.speaking_points), speaking.points) { vm.setAnswerPoints(true) }
+    }
+    Hairline(Modifier.padding(vertical = 8.dp))
     // Most never bring a key of their own, so its fields stay folded until asked for.
     var own by rememberSaveable { mutableStateOf(false) }
     Row(
@@ -629,6 +679,12 @@ private fun AssistantPage(vm: SettingsViewModel) {
     KeyEditor(stringResource(R.string.settings_key_input), isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
     Hairline(Modifier.padding(vertical = 8.dp))
     EndpointEditor(vm)
+}
+
+private fun AnswerLength.label(): Int = when (this) {
+    AnswerLength.Short -> R.string.speaking_short
+    AnswerLength.Usual -> R.string.speaking_usual
+    AnswerLength.Long -> R.string.speaking_long
 }
 
 /** A redeem code adds credits or a membership to this phone; what it did is said in words. */

@@ -83,6 +83,14 @@ object AnswerFormat {
         return body + "\n\n" + sources.joinToString("\n") { "[${it.n}] 《${it.bookTitle}》〈${it.title}〉" }
     }
 
+    /** The answer as a picture holds it: its words, and apart, its sources and [from], who gave it. */
+    fun pictured(text: String, citations: List<Citation>, from: String): Pair<String, String> {
+        val all = plain(text, citations)
+        val body = plain(text)
+        val sources = all.removePrefix(body).trim()
+        return body to listOf(sources, from).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
     /** The answer as it is read aloud: plain text with no citation marks. */
     fun spoken(text: String): String = blocks(text).joinToString("\n") { b ->
         val t = when (b) {

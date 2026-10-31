@@ -1,5 +1,6 @@
 package org.foyue.lotus
 
+import org.foyue.lotus.R
 import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.feature.reader.ReadAloud
 import org.foyue.lotus.core.AppLock
@@ -12,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -22,6 +24,9 @@ import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.FoyueAskClient
 import org.foyue.lotus.ask.ServiceKind
 import org.foyue.lotus.ask.WenchaoAskClient
+import org.foyue.lotus.assistant.AccountSession
+import org.foyue.lotus.assistant.Accounts
+import org.foyue.lotus.assistant.AnswerNotice
 import org.foyue.lotus.assistant.AssistantEngine
 import org.foyue.lotus.assistant.AttachmentStore
 import org.foyue.lotus.assistant.LotusService
@@ -81,8 +86,12 @@ class AppContainer(context: Context) {
 
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 
+    /** The signed-in account's session, added to every request to the project's service. */
+    private val accountSession = AccountSession(LotusService.BASE_URL.toHttpUrl().host)
+
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .addInterceptor(accountSession.interceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
             // Answers stream; a quiet minute means the service has stalled.
             .readTimeout(60, TimeUnit.SECONDS)
@@ -123,6 +132,20 @@ class AppContainer(context: Context) {
     /** App 鎖, off unless the user turns it on; `LotusApp` tells it when the app leaves and returns to the screen. */
     val appLock = AppLock(settings.appLock, settings::setAppLock, appScope) { SystemClock.elapsedRealtime() }
 
+    /** An optional account on the project's service, so credits follow the person, not the phone. */
+    val accounts: Accounts by lazy {
+        Accounts(
+            http, service, accountSession,
+            load = { secrets.get(SecretStore.ACCOUNT_SESSION) },
+            save = { t -> if (t == null) secrets.remove(SecretStore.ACCOUNT_SESSION) else secrets.put(SecretStore.ACCOUNT_SESSION, t) },
+            offline = appContext.getString(R.string.account_offline),
+            unavailable = appContext.getString(R.string.account_unavailable),
+        )
+    }
+
+    /** A note when an answer is ready while the app is off the screen; `LotusApp` tells it which. */
+    val answerNotice: AnswerNotice by lazy { AnswerNotice(appContext, database.chat(), agents, appScope) }
+
     val chat: ChatEngine by lazy {
         ChatEngine(
             dao = database.chat(),
@@ -130,6 +153,7 @@ class AppContainer(context: Context) {
             resolver = CitationResolver(corpus),
             scope = appScope,
             time = time,
+            onDone = { answerNotice.settled(it) },
         )
     }
 
@@ -186,7 +210,7 @@ class AppContainer(context: Context) {
             systemPrompt = { latest ->
                 val traditional = script.toTraditional()
                 val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
-                Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture)
+                Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first())
             },
             scope = appScope,
             time = time,
@@ -203,6 +227,7 @@ class AppContainer(context: Context) {
                 headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "chat"),
             ),
             attachments = attachments,
+            onSettled = { thread, waiting -> answerNotice.settled(thread, waiting) },
         )
     }
 

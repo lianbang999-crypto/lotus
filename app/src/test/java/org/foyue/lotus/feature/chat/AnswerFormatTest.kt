@@ -91,4 +91,13 @@ class AnswerFormatTest {
         val text = "## 要點\n念佛貴在**至誠**[1]。\n- 敦倫盡分[2，3]"
         assertEquals("要點\n念佛貴在至誠。\n敦倫盡分", AnswerFormat.spoken(text))
     }
+
+    @Test
+    fun aPictureHoldsTheWordsAndApartTheSourcesAndWhoGaveThem() {
+        val cited = listOf(Citation(n = 1, title = "復某居士書", bookTitle = "印光大師文鈔", excerpt = ""))
+        val (body, foot) = AnswerFormat.pictured("念佛要信願[1]。", cited, "——蓮寶的回答")
+        assertEquals("念佛要信願[1]。", body)
+        assertEquals("[1] 《印光大師文鈔》〈復某居士書〉\n——蓮寶的回答", foot)
+        assertEquals("——蓮寶的回答", AnswerFormat.pictured("好的。", emptyList(), "——蓮寶的回答").second)
+    }
 }

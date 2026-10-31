@@ -1,5 +1,6 @@
 package org.foyue.lotus
 
+import org.foyue.lotus.ask.Agent
 import android.app.KeyguardManager
 import android.content.Intent
 import android.hardware.biometrics.BiometricManager
@@ -40,6 +41,9 @@ class MainActivity : ComponentActivity() {
     /** A journal day to open, from a tapped reminder; cleared once shown. */
     private val openDay = mutableStateOf<String?>(null)
 
+    /** A conversation whose answer note was tapped: thread id and agent id; cleared once shown. */
+    private val openThread = mutableStateOf<Pair<String, String>?>(null)
+
     /** Text chosen or shared in another app, to ask 蓮寶 about; cleared once shown. */
     private val askText = mutableStateOf<String?>(null)
 
@@ -54,6 +58,7 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) {
             openDay.value = intent.getStringExtra(EXTRA_OPEN_DAY)
+            openThread.value = threadOf(intent)
             askText.value = askTextOf(intent)
         }
         setContent {
@@ -71,6 +76,8 @@ class MainActivity : ComponentActivity() {
                             onExit = ::finish,
                             openDay = openDay.value,
                             onDayOpened = { openDay.value = null },
+                            openThread = openThread.value,
+                            onThreadOpened = { openThread.value = null },
                             askText = askText.value,
                             onAskOpened = { askText.value = null },
                         )
@@ -140,7 +147,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_DAY)?.let { openDay.value = it }
+        threadOf(intent)?.let { openThread.value = it }
         askTextOf(intent)?.let { askText.value = it }
+    }
+
+    private fun threadOf(intent: Intent): Pair<String, String>? {
+        val thread = intent.getStringExtra(EXTRA_OPEN_THREAD) ?: return null
+        return thread to (intent.getStringExtra(EXTRA_OPEN_AGENT) ?: Agent.Lotus.id)
     }
 
     /** What to ask 蓮寶 about; empty when it was called up as the phone's assistant, with nothing yet to ask. */
@@ -156,6 +169,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_DAY = "org.foyue.lotus.OPEN_DAY"
+        const val EXTRA_OPEN_THREAD = "org.foyue.lotus.OPEN_THREAD"
+        const val EXTRA_OPEN_AGENT = "org.foyue.lotus.OPEN_AGENT"
 
         private const val HOLD_MAX_MS = 1_000L
         private const val LAUNCH_FADE_MS = 220L

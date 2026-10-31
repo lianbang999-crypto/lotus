@@ -81,6 +81,8 @@ class SecretStore(context: Context) {
         const val MODEL_KEY = "model_api_key"
         /** This install's token for the project's model service (assistant/LotusService). */
         const val INSTALL_TOKEN = "lotus_install_token"
+        /** The signed-in account's session on that service (assistant/Accounts); absent while signed out. */
+        const val ACCOUNT_SESSION = "lotus_account_session"
         private const val ALIAS = "lotus.secrets.v1"
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV = 12

@@ -36,6 +36,12 @@ enum class ScriptMode {
     }
 }
 
+/** How much 蓮寶 says in an answer. */
+enum class AnswerLength { Short, Usual, Long }
+
+/** 說話方式: how long 蓮寶's answers are, and whether they come as points. Its identity never changes. */
+data class SpeakingStyle(val length: AnswerLength = AnswerLength.Usual, val points: Boolean = false)
+
 /** The reading page's ground: the app's white, or a warm paper tone for long reading. */
 enum class ReaderPaper { White, Paper }
 
@@ -136,6 +142,17 @@ class Settings(context: Context) {
     /** Where 蓮寶's model lives. Blank means the default (SiliconFlow and its default model). */
     val assistantBaseUrl: Flow<String> = store.data.map { it[ASSISTANT_URL].orEmpty() }.distinctUntilChanged()
     val assistantModel: Flow<String> = store.data.map { it[ASSISTANT_MODEL].orEmpty() }.distinctUntilChanged()
+
+    /** 說話方式, set once in 設定 › 蓮寶助手. */
+    val speaking: Flow<SpeakingStyle> = store.data.map { p ->
+        SpeakingStyle(
+            length = p[ANSWER_LENGTH]?.let { runCatching { AnswerLength.valueOf(it) }.getOrNull() } ?: AnswerLength.Usual,
+            points = p[ANSWER_POINTS] ?: false,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setAnswerLength(length: AnswerLength) = store.edit { it[ANSWER_LENGTH] = length.name }
+    suspend fun setAnswerPoints(points: Boolean) = store.edit { it[ANSWER_POINTS] = points }
 
     /** The day (yyyy-MM-dd) the user last put away the "allowance nearly used" line in chat. */
     val quotaNoticeDismissed: Flow<String> = store.data.map { it[QUOTA_NOTICE].orEmpty() }.distinctUntilChanged()
@@ -313,6 +330,8 @@ class Settings(context: Context) {
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
+        val ANSWER_LENGTH = stringPreferencesKey("assistant.answerLength")
+        val ANSWER_POINTS = booleanPreferencesKey("assistant.answerPoints")
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")

@@ -2,4 +2,6 @@
 <paths>
     <!-- Only the camera's one photo, before it is staged as an attachment. -->
     <cache-path name="camera" path="camera/" />
+    <!-- An answer drawn as a picture, handed to the share sheet. -->
+    <cache-path name="shared" path="shared/" />
 </paths>

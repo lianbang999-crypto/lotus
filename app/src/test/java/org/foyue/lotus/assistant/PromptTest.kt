@@ -1,5 +1,8 @@
 package org.foyue.lotus.assistant
 
+import org.foyue.lotus.data.AnswerLength
+import org.foyue.lotus.data.SpeakingStyle
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -47,5 +50,25 @@ class PromptTest {
         val p = Prompt.system(ZonedDateTime.of(2026, 10, 30, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
         assertTrue(p.contains("標籤不必加"))
         assertTrue(p.contains("不要自己想新的"))
+    }
+
+    @Test
+    fun theWayOfSpeakingIsTheUsersButTheRulesStay() {
+        val at = ZonedDateTime.of(2026, 10, 30, 9, 0, 0, 0, ZoneId.of("Asia/Taipei"))
+        val usual = Prompt.system(at, emptyList())
+        assertTrue(usual.contains("回答先用兩三句直接說重點"))
+        assertTrue(usual.contains("簡短、溫和、具體。"))
+        assertFalse(usual.contains("分點列出"))
+        val short = Prompt.system(at, emptyList(), style = SpeakingStyle(AnswerLength.Short, points = true))
+        assertTrue(short.contains("回答盡量短"))
+        assertTrue(short.contains("分點列出，每點一兩句"))
+        val long = Prompt.system(at, emptyList(), style = SpeakingStyle(AnswerLength.Long))
+        assertTrue(long.contains("回答可以詳細些"))
+        assertFalse(long.contains("簡短、溫和"))
+        // 十善 and what 蓮寶 is do not change with it.
+        for (p in listOf(short, long)) {
+            assertTrue(p.contains("你的守則是十善"))
+            assertTrue(p.contains("不妄語"))
+        }
     }
 }

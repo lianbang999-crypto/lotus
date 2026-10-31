@@ -319,6 +319,7 @@
     <string name="voice_end">結束語音對話</string>
     <string name="voice_card">「%s」，請在卡片上確認。</string>
     <string name="panel_side_open">打開側欄：主對話與旁聊</string>
+    <string name="panel_side_close">收起側欄</string>
     <string name="panel_side_title">蓮寶</string>
     <string name="panel_side_main">主對話</string>
     <string name="panel_side_empty">還沒有旁聊</string>
@@ -484,6 +485,10 @@
 
     <!-- Reminders -->
     <string name="reminder_channel">日程提醒</string>
+    <string name="answer_channel">回答好了</string>
+    <string name="answer_channel_hint">離開 App 時，問的事有了回答，告訴你一次</string>
+    <string name="answer_notice_ready">回答好了</string>
+    <string name="answer_notice_waiting">有 %1$d 件事等你確認</string>
     <string name="reminder_channel_hint">手帳中待辦與日程的提醒</string>
     <string name="briefing_channel">每日一覽</string>
     <string name="briefing_channel_hint">每天一次，在你選的時間告訴你今天的安排；沒有事的日子不打擾</string>
@@ -514,9 +519,19 @@
     <string name="chat_thinking_lotus">蓮寶在想…</string>
     <string name="chat_disclaimer_lotus">蓮寶由 AI 驅動，可能出錯；經典內容請以原文為準。</string>
     <string name="chat_err_needs_model_key">蓮寶需要模型密鑰才能回答。請在「設定」中填寫你的硅基流動（或其他兼容服務）密鑰。</string>
-    <string name="chat_suggest_lotus_1">明天下午三點陪媽媽看醫生，提前一小時提醒我</string>
-    <string name="chat_suggest_lotus_2">這週我念了多少佛號？</string>
-    <string name="chat_suggest_lotus_3">念佛時妄念很多，文鈔裡怎麼說？</string>
+    <!-- What the empty 蓮寶 page offers, by the time of day: the journal, practice, the books. -->
+    <string name="chat_suggest_morning_1">今天有什麼安排？</string>
+    <string name="chat_suggest_morning_2">明天下午三點陪媽媽看醫生，提前一小時提醒我</string>
+    <string name="chat_suggest_morning_3">念佛時妄念很多，文鈔裡怎麼說？</string>
+    <string name="chat_suggest_day_1">下週六上午去寺裡做義工，記一下</string>
+    <string name="chat_suggest_day_2">這週我念了多少佛號？</string>
+    <string name="chat_suggest_day_3">工作忙的時候，怎樣不斷念佛？</string>
+    <string name="chat_suggest_evening_1">明天有什麼安排？</string>
+    <string name="chat_suggest_evening_2">這週我念了多少佛號？</string>
+    <string name="chat_suggest_evening_3">家裡人不信佛，文鈔裡怎麼說？</string>
+    <string name="chat_suggest_night_1">明天早上六點提醒我做早課</string>
+    <string name="chat_suggest_night_2">睡不著的時候可以念佛嗎？</string>
+    <string name="chat_suggest_night_3">明天有什麼安排？</string>
 
     <!-- 蓮寶's tools: reading lines and confirmation cards -->
     <string name="tool_records">記錄</string>
@@ -574,6 +589,7 @@
     <string name="chat_reply">回覆</string>
     <string name="chat_select">選取文字</string>
     <string name="chat_select_hint">按住文字即可選取，拖動兩端調整範圍。</string>
+    <string name="chat_share_picture">分享為圖片</string>
     <string name="chat_shared_from">——%1$s的回答（AI，可能出錯；經典請以原文為準）</string>
     <string name="chat_stop">停止</string>
     <string name="chat_history">對話記錄</string>
@@ -640,6 +656,12 @@
     <string name="settings_exact_off">未允許：系統可能把提醒延後，最長約一小時</string>
     <string name="settings_open_system">前往系統設定</string>
     <string name="settings_lotus">蓮寶助手</string>
+    <string name="settings_speaking">說話方式</string>
+    <string name="speaking_short">簡短</string>
+    <string name="speaking_usual">適中</string>
+    <string name="speaking_long">詳細</string>
+    <string name="speaking_prose">段落</string>
+    <string name="speaking_points">分點</string>
     <string name="settings_model_key">模型密鑰</string>
     <string name="settings_model_hint">不填也可以：蓮寶用專案的服務，每天送免費積分，一題扣幾個（價目見上）。填了自己的密鑰（預設硅基流動），就直接連到你的服務，不扣積分，費用由你的帳戶支付；密鑰只加密存在這台手機上。下面的模型和地址只在填了密鑰時使用。</string>
     <string name="settings_usage_title">積分</string>
@@ -696,6 +718,33 @@
     <string name="settings_lotus_own_key">自己的密鑰</string>
     <string name="settings_key_input">貼上密鑰</string>
     <string name="backup_hint">手機每天自動存一份快照。換手機、重裝或清除資料前，請匯出備份檔存到別處。密鑰不會寫進去，恢復後要重新填。</string>
+    <!-- 帳號: optional; the service's own words say what went wrong. -->
+    <string name="account_title">帳號</string>
+    <string name="account_signed_out">未登入</string>
+    <string name="account_hint">不登入也能用。登入後，積分跟著帳號，換手機也不會丟。</string>
+    <string name="account_signed_in_hint">積分跟著這個帳號；在別的手機登入也能用。</string>
+    <string name="account_sign_in">登入</string>
+    <string name="account_register">註冊</string>
+    <string name="account_login">手機號或郵箱</string>
+    <string name="account_password">密碼</string>
+    <string name="account_password_new">新密碼（至少 8 位）</string>
+    <string name="account_password_old">原來的密碼</string>
+    <string name="account_forgot">忘記密碼</string>
+    <string name="account_reset">重設密碼</string>
+    <string name="account_reset_hint">驗證碼會寄到帳號綁定的郵箱</string>
+    <string name="account_reset_action">重設並登入</string>
+    <string name="account_bind">綁定郵箱</string>
+    <string name="account_bind_hint">綁定郵箱後才能找回密碼</string>
+    <string name="account_bind_action">綁定</string>
+    <string name="account_email">郵箱</string>
+    <string name="account_code">驗證碼</string>
+    <string name="account_send_code">寄驗證碼</string>
+    <string name="account_code_sent">已寄出，十分鐘內有效</string>
+    <string name="account_change_password">改密碼</string>
+    <string name="account_password_changed">密碼已改好，其他手機要重新登入</string>
+    <string name="account_sign_out">登出</string>
+    <string name="account_offline">現在連不上網絡，請稍後再試。</string>
+    <string name="account_unavailable">帳號服務暫時不能用，請稍後再試。</string>
     <string name="backup_export">匯出備份</string>
     <string name="backup_restore_file">從備份檔恢復</string>
     <string name="backup_working">處理中…</string>

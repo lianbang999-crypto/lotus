@@ -40,6 +40,8 @@ class ChatEngine(
     private val resolver: CitationResolver,
     private val scope: CoroutineScope,
     private val time: TimeSource,
+    /** Told when an answer in a thread is done (not stopped or failed). */
+    private val onDone: (threadId: String) -> Unit = {},
 ) {
     private val running = HashMap<String, Job>()
     private val _live = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -146,5 +148,6 @@ class ChatEngine(
             _live.update { it - answer.id }
             synchronized(running) { running.remove(threadId) }
         }
+        if (answer.status == MessageStatus.Done) onDone(threadId)
     }
 }

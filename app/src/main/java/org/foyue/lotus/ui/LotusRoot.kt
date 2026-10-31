@@ -1,5 +1,6 @@
 package org.foyue.lotus.ui
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
@@ -118,6 +119,8 @@ fun LotusRoot(
     onExit: () -> Unit,
     openDay: String? = null,
     onDayOpened: () -> Unit = {},
+    openThread: Pair<String, String>? = null,
+    onThreadOpened: () -> Unit = {},
     askText: String? = null,
     onAskOpened: () -> Unit = {},
 ) {
@@ -172,6 +175,15 @@ fun LotusRoot(
         if (openDay != null) {
             open(Route.JournalDay(openDay))
             onDayOpened()
+        }
+    }
+    // A tapped answer note: the main conversation is the 蓮寶 tab, any other opens as a side chat.
+    LaunchedEffect(openThread) {
+        if (openThread != null) {
+            val (thread, agent) = openThread
+            if (thread == container.settings.mainThread.first()) nav.select(Tab.Home)
+            else nav.openFresh(Route.Chat(thread, Agent(agent)))
+            onThreadOpened()
         }
     }
     val snackbar = remember { SnackbarHostState() }
@@ -255,11 +267,14 @@ fun LotusRoot(
                 }
                 // While the panel is out the page only takes it back: a tap, or a swipe to the left.
                 if (side.value > 0f) {
+                    val closeLabel = stringResource(R.string.panel_side_close)
                     Box(
                         Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.06f * side.value))
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { settle(false) }
+                            // TalkBack names what a tap here does.
+                            .semantics { contentDescription = closeLabel }
                             .draggable(
                                 rememberDraggableState { dx -> scope.launch { side.snapTo((side.value + dx / panelPx).coerceIn(0f, 1f)) } },
                                 Orientation.Horizontal,

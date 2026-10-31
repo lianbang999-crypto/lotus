@@ -50,6 +50,8 @@ class AssistantEngine(
     private val small: ChatModel? = null,
     /** The files the user attached to their messages; null where there are none (tests). */
     private val attachments: AttachmentSource? = null,
+    /** Told when a run in a thread has ended (not stopped), with how many cards wait for a yes. */
+    private val onSettled: (threadId: String, waiting: Int) -> Unit = { _, _ -> },
 ) {
     private val running = HashMap<String, Job>()
     private val _live = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -192,6 +194,7 @@ class AssistantEngine(
                 try {
                     before?.join()
                     block()
+                    onSettled(threadId, openCalls(dao.messagesNow(threadId)).size)
                 } catch (e: CancellationException) {
                     before?.cancel()
                     throw e

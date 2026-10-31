@@ -107,11 +107,17 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   photos (the system picker, no permission), the camera, or a PDF (its first pages as pictures) or text file
   (`AttachmentStore`, on the phone only, under the message's id). A picture goes to SiliconFlow's Qwen3-VL (the service
   routes it, `VISION_MODEL`); only the newest six go with a request. Adding is simply said.
+  說話方式 (設定 › 蓮寶助手: short, usual or long; prose or points) changes only how long and in what form it
+  answers. An answer that finishes while the app is off the screen is told once (`AnswerNotice`; on a locked
+  screen only that it is ready); an answer can be shared as a picture with its sources (`AnswerPicture`).
+  The empty 蓮寶 page offers three sentences that follow the time of day (`lotusSuggestions`).
   What the agent should and should not do (measured against Muse) is in `docs/AGENT.md`.
   Its standing instructions (`Prompt`) mirror the rules below; change both together.
 - `server/` the project's model proxy (Cloudflare Worker `lotus-v2-api` at lotus-api.foyue.org): holds the
   SiliconFlow key, signs an install token, counts a daily allowance per question. `assistant/LotusService`
-  is its client; a user key of their own bypasses it. See `server/README.md`.
+  is its client; a user key of their own bypasses it. See `server/README.md`. An account is optional
+  (`assistant/Accounts`, 設定 › 帳號; docs/ACCOUNTS.md): a phone or email and a password, so credits follow the
+  person; its session is a secret (never in a backup) that `AccountSession` adds to every request to the service.
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder. `Briefing` is 每日一覽:
   an opt-in note at the user's time of what today holds, made on the phone (no model), silent on empty days;

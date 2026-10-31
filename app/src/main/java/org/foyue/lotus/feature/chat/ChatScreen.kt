@@ -530,12 +530,24 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
     }
 }
 
+/**
+ * What 蓮寶's empty conversation offers to say at this [hour]: one thing for the journal, one about
+ * practice, one for the books, fitting the time of day. Never a question to examine oneself by,
+ * nor a push to do more; a tap only puts the words in the box.
+ */
+internal fun lotusSuggestions(hour: Int): List<Int> = when (hour) {
+    in 5..10 -> listOf(R.string.chat_suggest_morning_1, R.string.chat_suggest_morning_2, R.string.chat_suggest_morning_3)
+    in 11..17 -> listOf(R.string.chat_suggest_day_1, R.string.chat_suggest_day_2, R.string.chat_suggest_day_3)
+    in 18..22 -> listOf(R.string.chat_suggest_evening_1, R.string.chat_suggest_evening_2, R.string.chat_suggest_evening_3)
+    else -> listOf(R.string.chat_suggest_night_1, R.string.chat_suggest_night_2, R.string.chat_suggest_night_3)
+}
+
 /** A few questions to start with, each put into the input with a tap. */
 @Composable
-internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit) {
+internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = LocalAppContainer.current.time.now().hour) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val suggestions = if (agent == Agent.Lotus) {
-            listOf(R.string.chat_suggest_lotus_1, R.string.chat_suggest_lotus_2, R.string.chat_suggest_lotus_3)
+            lotusSuggestions(hour)
         } else {
             listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3)
         }
@@ -644,6 +656,7 @@ private fun AnswerMessage(
                     plain = { AnswerFormat.plain(m.text, m.citations) },
                     shared = { AnswerFormat.plain(m.text, m.citations) + "\n\n" + from },
                     onReply = onReply,
+                    pictured = { AnswerFormat.pictured(m.text, m.citations, from) },
                 ) {
                     AnswerText(m.text, style, Lotus.colors.accent, onCite, citations = m.citations)
                 }
