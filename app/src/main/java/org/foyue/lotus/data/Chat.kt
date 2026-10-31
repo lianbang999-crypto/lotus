@@ -95,6 +95,10 @@ interface ChatDao {
     @Query("SELECT * FROM chat_message WHERE threadId = :threadId ORDER BY createdAt")
     suspend fun messagesNow(threadId: String): List<ChatMessage>
 
+    /** The user's own messages, by id: what attached files still belong to. */
+    @Query("SELECT id FROM chat_message WHERE fromUser = 1")
+    suspend fun userMessageIds(): List<String>
+
     /** Answers left mid-stream when the process died are shown as stopped, not as still loading. */
     @Query("UPDATE chat_message SET status = 'Stopped' WHERE status = 'Streaming'")
     suspend fun settleInterrupted()

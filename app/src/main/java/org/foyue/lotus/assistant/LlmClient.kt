@@ -35,7 +35,8 @@ data class ToolCall(val id: String, val name: String, val arguments: String)
 /** One message of an OpenAI-style conversation. */
 sealed interface LlmMessage {
     data class System(val text: String) : LlmMessage
-    data class User(val text: String) : LlmMessage
+    /** [images] are data URLs of pictures the user attached; they go to a model that sees. */
+    data class User(val text: String, val images: List<String> = emptyList()) : LlmMessage
     data class Assistant(val text: String, val calls: List<ToolCall> = emptyList()) : LlmMessage
     data class Tool(val callId: String, val result: String) : LlmMessage
 }
@@ -78,7 +79,7 @@ class OpenAiCompatModel(
         val e = endpoint()
         val key = e.key?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
         val body = buildJsonObject {
-            put("model", e.model)
+            put("model", modelFor(e, messages))
             put("stream", true)
             put("temperature", 0.3)
             put("messages", buildJsonArray { messages.forEach { add(it.toJson()) } })
@@ -194,9 +195,28 @@ class OpenAiCompatModel(
         const val SILICONFLOW = "https://api.siliconflow.cn/v1"
         const val DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3"
 
+        /** SiliconFlow's model that sees, for a question that brings a picture (as `server/` routes it). */
+        const val VISION_MODEL = "Qwen/Qwen3-VL-32B-Instruct"
+
+        /**
+         * The model a request goes to: on SiliconFlow with the user's own key, the one that sees
+         * when a picture is in it. The project's service routes a picture so itself; another
+         * provider keeps the model the user named.
+         */
+        fun modelFor(e: ModelEndpoint, messages: List<LlmMessage>): String {
+            val pictures = messages.any { it is LlmMessage.User && it.images.isNotEmpty() }
+            return if (pictures && e.baseUrl.trim().trimEnd('/') == SILICONFLOW) VISION_MODEL else e.model
+        }
+
         internal fun LlmMessage.toJson(): JsonObject = when (this) {
             is LlmMessage.System -> buildJsonObject { put("role", "system"); put("content", text) }
-            is LlmMessage.User -> buildJsonObject { put("role", "user"); put("content", text) }
+            is LlmMessage.User -> buildJsonObject {
+                put("role", "user")
+                if (images.isEmpty()) put("content", text) else put("content", buildJsonArray {
+                    if (text.isNotBlank()) add(buildJsonObject { put("type", "text"); put("text", text) })
+                    images.forEach { url -> add(buildJsonObject { put("type", "image_url"); put("image_url", buildJsonObject { put("url", url) }) }) }
+                })
+            }
             is LlmMessage.Assistant -> buildJsonObject {
                 put("role", "assistant")
                 put("content", if (text.isEmpty() && calls.isNotEmpty()) JsonPrimitive(null as String?) else JsonPrimitive(text))

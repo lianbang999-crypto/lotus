@@ -3,9 +3,8 @@ package org.foyue.lotus.feature.chat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.combinedClickable
 import org.foyue.lotus.core.Listener
+import org.foyue.lotus.assistant.Attachment
 import org.foyue.lotus.ui.nav.Tab
-import org.foyue.lotus.ui.components.Spot
-import androidx.annotation.DrawableRes
 import android.content.ClipData
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -43,7 +42,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import org.foyue.lotus.core.LocalScript
-import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.dayTitle
 import org.foyue.lotus.feature.journal.clock
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -141,6 +139,8 @@ fun ChatScreen(
     onBack: () -> Unit,
     onOpenSource: (articleId: String, paragraph: Int?) -> Unit,
     onHistory: () -> Unit,
+    /** 下載經書: a source from a book not on the phone is checked once it is downloaded. */
+    onLibrary: () -> Unit = {},
     onSettings: () -> Unit,
     onOpenDay: (String) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
@@ -165,9 +165,15 @@ fun ChatScreen(
     val messages by vm.messages.collectAsStateWithLifecycle()
     val currentAgent by vm.agent.collectAsStateWithLifecycle()
     val pendingQuote by vm.quote.collectAsStateWithLifecycle()
-    val pendingItem by vm.item.collectAsStateWithLifecycle()
-    // The 「＋」's picker: one of the user's passages, or one of their journal items, to show 蓮寶.
-    var picking by rememberSaveable { mutableStateOf<Pick?>(null) }
+    // The 「＋」: pictures and files to show 蓮寶 with the next message.
+    val staged by vm.staged.collectAsStateWithLifecycle()
+    val attachNotice by vm.attachNotice.collectAsStateWithLifecycle()
+    val container = LocalAppContainer.current
+    val attach = rememberAttach(remember { container.attachments.cameraFile() }, vm::attach)
+    val toastContext = LocalContext.current
+    LaunchedEffect(attachNotice) {
+        attachNotice?.let { android.widget.Toast.makeText(toastContext, it, android.widget.Toast.LENGTH_SHORT).show(); vm.clearAttachNotice() }
+    }
     val quotaNotice by vm.quotaNotice.collectAsStateWithLifecycle()
     val thread by vm.thread.collectAsStateWithLifecycle()
     val speaking by vm.speaking.collectAsStateWithLifecycle()
@@ -384,8 +390,8 @@ fun ChatScreen(
                 onDraft = { draft = it },
                 quote = pendingQuote,
                 onClearQuote = vm::clearQuote,
-                item = pendingItem,
-                onClearItem = vm::clearItem,
+                attachments = staged,
+                onUnattach = vm::unattach,
                 streaming = streaming,
                 onSend = {
                     follow = true
@@ -399,32 +405,9 @@ fun ChatScreen(
                 onVoice = dictate,
                 listening = dictating,
                 onTalk = talk,
-                // As in Muse, 「＋」 is for showing 蓮寶 something; a thing to keep is simply said.
-                onShow = if (currentAgent == Agent.Lotus) { pick -> picking = pick } else null,
+                // As in Muse, 「＋」 attaches a picture or a file for 蓮寶 to look at; a thing to keep is simply said.
+                onAttach = if (currentAgent == Agent.Lotus) attach else null,
             )
-        }
-
-        when (picking) {
-            Pick.Passage -> {
-                val passages by vm.passages.collectAsStateWithLifecycle()
-                PickSheet(
-                    title = stringResource(R.string.chat_show_passage),
-                    empty = stringResource(R.string.chat_show_passage_empty),
-                    rows = passages.map { n -> PickRow(n.id, n.refQuote.orEmpty(), n.refTitle.orEmpty(), reading = true) { vm.showPassage(n) } },
-                    onDismiss = { picking = null },
-                    art = R.drawable.spot_marks,
-                )
-            }
-            Pick.Item -> {
-                val items by vm.items.collectAsStateWithLifecycle()
-                PickSheet(
-                    title = stringResource(R.string.chat_show_item),
-                    empty = stringResource(R.string.chat_show_item_empty),
-                    rows = items.map { o -> PickRow(o.item.id, itemTitle(o), itemWhen(o)) { vm.showItem(o) } },
-                    onDismiss = { picking = null },
-                )
-            }
-            null -> Unit
         }
 
         if (panel) {
@@ -444,7 +427,12 @@ fun ChatScreen(
     }
 
     openCitation?.let { c ->
-        CitationSheet(c, onOpen = { id, p -> openCitation = null; onOpenSource(id, p) }, onDismiss = { openCitation = null })
+        CitationSheet(
+            c,
+            onOpen = { id, p -> openCitation = null; onOpenSource(id, p) },
+            onLibrary = { openCitation = null; onLibrary() },
+            onDismiss = { openCitation = null },
+        )
     }
 }
 
@@ -609,7 +597,8 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
                 modifier = Modifier.widthIn(max = 300.dp).padding(bottom = 4.dp).drawLeftRule(Lotus.colors.accent).padding(start = 8.dp),
             )
         }
-        MessageActions(enabled = m.text.isNotBlank(), plain = { m.text }, shared = { m.text }, onReply = onReply) {
+        if (m.attachments.isNotEmpty()) AttachedRow(m.attachments, Modifier.padding(bottom = 4.dp))
+        if (m.text.isNotBlank()) MessageActions(enabled = true, plain = { m.text }, shared = { m.text }, onReply = onReply) {
             Text(
                 m.text,
                 style = MaterialTheme.typography.bodyLarge,
@@ -848,15 +837,15 @@ private fun Composer(
     onDraft: (String) -> Unit,
     quote: Quote?,
     onClearQuote: () -> Unit,
-    item: Occurrence?,
-    onClearItem: () -> Unit,
+    attachments: List<Attachment>,
+    onUnattach: (Attachment) -> Unit,
     streaming: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
     autoFocus: Boolean,
     focusKey: Int,
     onVoice: (() -> Unit)?,
-    onShow: ((Pick) -> Unit)?,
+    onAttach: ((AttachFrom) -> Unit)?,
     listening: Boolean = false,
     onTalk: (() -> Unit)? = null,
 ) {
@@ -873,7 +862,7 @@ private fun Composer(
             .navigationBarsPadding()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(start = if (onShow != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = if (onAttach != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         quote?.let { q ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
@@ -892,41 +881,27 @@ private fun Composer(
                 }
             }
         }
-        item?.let { o ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)) {
-                Icon(LotusIcons.Calendar, null, tint = Lotus.colors.accent, modifier = Modifier.size(18.dp))
-                Text(
-                    itemTitle(o) + " · " + itemWhen(o),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Lotus.colors.inkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-                )
-                IconButton(onClick = onClearItem, modifier = Modifier.size(32.dp)) {
-                    Icon(LotusIcons.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
+        if (attachments.isNotEmpty()) AttachmentStrip(attachments, onUnattach, Modifier.padding(start = 6.dp, top = 4.dp, bottom = 6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             // Muse keeps its 「＋」 on the left of the input, for showing the assistant something.
-            if (onShow != null) {
+            if (onAttach != null) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp)) {
-                        Icon(LotusIcons.Plus, stringResource(R.string.chat_show), tint = Lotus.colors.inkSoft)
+                        Icon(LotusIcons.Plus, stringResource(R.string.chat_attach), tint = Lotus.colors.inkSoft)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_show_passage_short)) },
-                            leadingIcon = { Icon(LotusIcons.Book, null) },
-                            onClick = { menu = false; onShow(Pick.Passage) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_show_item_short)) },
-                            leadingIcon = { Icon(LotusIcons.Calendar, null) },
-                            onClick = { menu = false; onShow(Pick.Item) },
-                        )
+                        listOf(
+                            Triple(AttachFrom.Photos, LotusIcons.Photo, R.string.chat_attach_photos),
+                            Triple(AttachFrom.Camera, LotusIcons.Camera, R.string.chat_attach_camera),
+                            Triple(AttachFrom.Files, LotusIcons.FileText, R.string.chat_attach_files),
+                        ).forEach { (from, icon, label) ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                leadingIcon = { Icon(icon, null) },
+                                onClick = { menu = false; onAttach(from) },
+                            )
+                        }
                     }
                 }
             }
@@ -947,7 +922,7 @@ private fun Composer(
                     inner()
                 },
             )
-            val canSend = draft.isNotBlank() || quote != null || item != null
+            val canSend = draft.isNotBlank() || quote != null || attachments.isNotEmpty()
             // One place on the right, as in Muse: the microphone while there is nothing to send,
             // the send arrow once there is, the stop square while 蓮寶 answers.
             if (listening && onVoice != null) {
@@ -994,7 +969,7 @@ private fun Composer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss: () -> Unit) {
+private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onLibrary: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (c.url != null) {
@@ -1003,13 +978,14 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
             }
             Text("[${c.n}] ${c.title}", style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont)
             Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-            Text(
+            // Set as scripture only when found in the text on the phone; otherwise the agent's words for it.
+            if (c.exact) Text(
                 c.excerpt,
                 style = MaterialTheme.typography.bodyLarge,
                 fontFamily = ReadingFont,
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier.drawLeftRule(Lotus.colors.accent).padding(start = 12.dp),
-            )
+            ) else Text(c.excerpt, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
             val status = when {
                 c.articleId == null -> R.string.chat_source_missing
                 c.exact -> R.string.chat_source_located
@@ -1022,53 +998,16 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onDismiss
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.chat_open_source))
                 }
-            }
-        }
-    }
-}
-
-/** What the composer's 「＋」 can show 蓮寶. */
-enum class Pick { Passage, Item }
-
-private class PickRow(val key: String, val title: String, val detail: String, val reading: Boolean = false, val onPick: () -> Unit)
-
-/** A short list to choose one thing from; choosing closes it. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PickSheet(title: String, empty: String, rows: List<PickRow>, onDismiss: () -> Unit, @DrawableRes art: Int? = null) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-        if (rows.isEmpty()) {
-            if (art != null) Spot(art, empty)
-            else Text(empty, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
-        }
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            items(rows, key = { it.key }) { r ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable { r.onPick(); onDismiss() }
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        if (r.reading) LocalScript.current(r.title) else r.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontFamily = if (r.reading) ReadingFont else null,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (r.detail.isNotBlank()) Text(r.detail, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+            } else {
+                FilledTonalButton(onClick = onLibrary) {
+                    Icon(LotusIcons.BookDownload, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.library_title))
                 }
             }
         }
     }
 }
-
-private fun itemTitle(o: Occurrence): String = o.item.title.ifBlank { o.item.body.lineSequence().firstOrNull().orEmpty() }
-
-@Composable
-private fun itemWhen(o: Occurrence): String = dayTitle(o.day) + (o.item.time?.let { " " + clock(it) } ?: "")
 
 /** A web page 蓮寶 searched: its site and summary in plain type, said to be unchecked, opened in the browser. */
 @Composable

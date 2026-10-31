@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody } from "../src/rules.ts";
+import { addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -190,4 +190,26 @@ test("small talk goes to the small model, short, without tools or thinking", () 
   assert.equal(sent.enable_thinking, false);
   assert.ok((sent.max_tokens as number) <= 300);
   assert.deepEqual(sent.stream_options, { include_usage: true });
+});
+
+test("a picture goes to the model that sees, even on a deployment that names its own", () => {
+  const picture = { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } };
+  const messages = [{ role: "user", content: [{ type: "text", text: "這是什麼字？" }, picture] }];
+  assert.equal(upstreamBody({ messages }, "deepseek-ai/DeepSeek-V4.1-Flash").model, VISION_MODEL);
+  assert.equal(upstreamBody({ messages: [{ role: "user", content: "你好" }] }).model, DEFAULT_MODEL);
+});
+
+test("only the newest pictures are sent on", () => {
+  const picture = (n: number) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${n}` } });
+  const old = { role: "user", content: [{ type: "text", text: "舊" }, picture(0), picture(1)] };
+  const now = { role: "user", content: [{ type: "text", text: "新" }, ...Array.from({ length: MAX_IMAGES }, (_, i) => picture(i + 2))] };
+  const sent = upstreamBody({ messages: [old, { role: "assistant", content: "好" }, now] }).messages as { content: unknown }[];
+  assert.deepEqual(sent[0].content, [{ type: "text", text: "舊" }]);
+  assert.equal((sent[2].content as unknown[]).length, MAX_IMAGES + 1);
+});
+
+test("the small model reads the words, not the pictures", () => {
+  const messages = [{ role: "user", content: [{ type: "text", text: "謝謝" }, { type: "image_url", image_url: { url: "x" } }] }];
+  assert.deepEqual(smallTalkBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
+  assert.deepEqual(memoryBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
 });

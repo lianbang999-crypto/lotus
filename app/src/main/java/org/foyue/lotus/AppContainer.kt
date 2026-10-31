@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AgentRegistry
 import org.foyue.lotus.ask.AskClient
@@ -22,6 +23,7 @@ import org.foyue.lotus.ask.FoyueAskClient
 import org.foyue.lotus.ask.ServiceKind
 import org.foyue.lotus.ask.WenchaoAskClient
 import org.foyue.lotus.assistant.AssistantEngine
+import org.foyue.lotus.assistant.AttachmentStore
 import org.foyue.lotus.assistant.LotusService
 import org.foyue.lotus.assistant.MemoryOrganizer
 import org.foyue.lotus.assistant.ModelEndpoint
@@ -70,6 +72,13 @@ class AppContainer(context: Context) {
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
     val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time) }
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
+    /** Files attached in chats, on the phone only. */
+    val attachments: AttachmentStore by lazy {
+        AttachmentStore(appContext).also { store ->
+            appScope.launch(Dispatchers.IO) { store.prune(database.chat().userMessageIds().toSet()) }
+        }
+    }
+
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 
     private val http: OkHttpClient by lazy {
@@ -182,6 +191,7 @@ class AppContainer(context: Context) {
                 },
                 headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "chat"),
             ),
+            attachments = attachments,
         )
     }
 

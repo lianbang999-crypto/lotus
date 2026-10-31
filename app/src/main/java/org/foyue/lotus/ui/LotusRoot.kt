@@ -339,6 +339,7 @@ private fun Screen(
             onBack = { nav.back() },
             onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
             onHistory = { nav.push(Route.ChatHistory(r.tab)) },
+            onLibrary = { open(Route.Library) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { open(Route.JournalDay(it)) },

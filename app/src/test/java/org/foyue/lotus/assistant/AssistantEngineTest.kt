@@ -476,4 +476,5 @@ internal class FakeChatDao : ChatDao {
     override fun messages(threadId: String): Flow<List<ChatMessage>> = state.map { l -> l.filter { it.threadId == threadId }.sortedBy { it.createdAt } }
     override suspend fun messagesNow(threadId: String) = rows.filter { it.threadId == threadId }
     override suspend fun settleInterrupted() = Unit
+    override suspend fun userMessageIds(): List<String> = rows.filter { it.fromUser }.map { it.id }
 }

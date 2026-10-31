@@ -94,8 +94,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   A sentence plain enough (one thing on a named day, `OnPhone`) is carded on the phone with no model and no credit;
   a greeting or thanks goes to the service's small model, free (`X-Lotus-Purpose: chat`), which hands anything more on (〔轉〕).
   The web is `web_search` (Bocha) and `read_page`, both through the service; once a question has read the journal,
-  either waits on a card showing exactly what would be sent. The chat's ＋ is 給蓮寶看: a passage (劃線/筆記) or a
-  journal item goes with the next message; adding is simply said.
+  either waits on a card showing exactly what would be sent. The chat's ＋ attaches what 蓮寶 should look at:
+  photos (the system picker, no permission), the camera, or a PDF (its first pages as pictures) or text file
+  (`AttachmentStore`, on the phone only, under the message's id). A picture goes to SiliconFlow's Qwen3-VL (the service
+  routes it, `VISION_MODEL`); only the newest six go with a request. Adding is simply said.
   What the agent should and should not do (measured against Muse) is in `docs/AGENT.md`.
   Its standing instructions (`Prompt`) mirror the rules below; change both together.
 - `server/` the project's model proxy (Cloudflare Worker `lotus-v2-api` at lotus-api.foyue.org): holds the

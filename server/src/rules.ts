@@ -7,6 +7,41 @@ export const MAX_TOKENS = 2048;
 /** The models the project pays for. Anything else is answered by the default. */
 export const MODELS = [DEFAULT_MODEL, "Qwen/Qwen3-32B"];
 
+/** The model that sees: a question that brings a picture is answered by it, whatever was asked for. */
+export const VISION_MODEL = "Qwen/Qwen3-VL-32B-Instruct";
+
+/** Pictures in one request, at most; a picture beyond them is left out. */
+export const MAX_IMAGES = 6;
+
+/** True when any message carries a picture (OpenAI-style `image_url` parts). */
+export function hasImages(messages: unknown): boolean {
+  return Array.isArray(messages) && messages.some((m) =>
+    Array.isArray((m as Message)?.content) && ((m as Message).content as { type?: unknown }[]).some((p) => p?.type === "image_url"));
+}
+
+/** The messages with the pictures past the last [MAX_IMAGES] left out, newest kept. */
+export function capImages(messages: unknown): unknown {
+  if (!Array.isArray(messages)) return messages;
+  let left = MAX_IMAGES;
+  return [...messages].reverse().map((m) => {
+    const content = (m as Message)?.content;
+    if (!Array.isArray(content)) return m;
+    const kept = [...content].reverse().filter((p) => (p as { type?: unknown })?.type !== "image_url" || left-- > 0).reverse();
+    return { ...(m as object), content: kept };
+  }).reverse();
+}
+
+/** The messages as text only, for a model that cannot see: a picture's part is dropped. */
+export function textOnly(messages: unknown): unknown {
+  if (!Array.isArray(messages)) return messages;
+  return messages.map((m) => {
+    const content = (m as Message)?.content;
+    if (!Array.isArray(content)) return m;
+    const text = content.filter((p) => (p as { type?: unknown })?.type === "text").map((p) => String((p as { text?: unknown }).text ?? "")).join("\n");
+    return { ...(m as object), content: text };
+  });
+}
+
 const encoder = new TextEncoder();
 
 function base64url(bytes: ArrayBuffer): string {
@@ -73,12 +108,14 @@ export async function turnOf(messages: Message[], id: string | null = null): Pro
  * model narrowed to [MODELS] and the answer's length capped.
  */
 export function upstreamBody(body: Record<string, unknown>, deployed?: string): Record<string, unknown> {
-  // A deployment that names its model answers with it: the app's names are SiliconFlow's.
-  const model = deployed || (typeof body.model === "string" && MODELS.includes(body.model) ? body.model : DEFAULT_MODEL);
+  // A picture goes to the model that sees. Otherwise a deployment that names its model answers
+  // with it: the app's names are SiliconFlow's.
+  const seeing = hasImages(body.messages);
+  const model = seeing ? VISION_MODEL : deployed || (typeof body.model === "string" && MODELS.includes(body.model) ? body.model : DEFAULT_MODEL);
   const asked = typeof body.max_tokens === "number" ? body.max_tokens : MAX_TOKENS;
   const out: Record<string, unknown> = {
     model,
-    messages: body.messages,
+    messages: seeing ? capImages(body.messages) : body.messages,
     stream: body.stream === true,
     max_tokens: Math.max(1, Math.min(asked, MAX_TOKENS)),
   };
@@ -108,7 +145,7 @@ export const MEMORY_MAX_TOKENS = 800;
 export function memoryBody(body: Record<string, unknown>, model: string = MEMORY_MODEL): Record<string, unknown> {
   return {
     model,
-    messages: body.messages,
+    messages: textOnly(body.messages),
     stream: body.stream === true,
     max_tokens: MEMORY_MAX_TOKENS,
     temperature: 0.2,
@@ -126,7 +163,7 @@ export const SMALL_TALK_MAX_TOKENS = 300;
 export function smallTalkBody(body: Record<string, unknown>, model: string = MEMORY_MODEL): Record<string, unknown> {
   return {
     model,
-    messages: body.messages,
+    messages: textOnly(body.messages),
     stream: body.stream === true,
     max_tokens: SMALL_TALK_MAX_TOKENS,
     temperature: 0.7,
@@ -239,6 +276,8 @@ export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
   "deepseek-ai/DeepSeek-V3": { input: 2, output: 8 },
   "Qwen/Qwen3-32B": { input: 1, output: 4 },
   "Qwen/Qwen3-8B": { input: 0, output: 0 },
+  // Not yet read off SiliconFlow's own price list: about $0.2 / $0.6 a million elsewhere. Check the bill.
+  "Qwen/Qwen3-VL-32B-Instruct": { input: 1.5, output: 4.5 },
   // SiliconFlow, 2026-10-30, the peak of its time-of-day prices.
   "deepseek-ai/DeepSeek-V4.1-Flash": { input: 2, output: 8 },
 };

@@ -113,6 +113,9 @@ object LotusIcons {
     val World: ImageVector by lazy { icon("World", listOf("M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18")) }
     val Pencil: ImageVector by lazy { icon("Pencil", listOf("M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4")) }
     val FilePencil: ImageVector by lazy { icon("FilePencil", listOf("M14 3v4a1 1 0 0 0 1 1h4", "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z", "M10 18l5 -5a1.414 1.414 0 0 0 -2 -2l-5 5v2h2z")) }
+    val FileText: ImageVector by lazy { icon("FileText", listOf("M14 3v4a1 1 0 0 0 1 1h4", "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2", "M9 9l1 0", "M9 13l6 0", "M9 17l6 0")) }
+    val Photo: ImageVector by lazy { icon("Photo", listOf("M15 8h.01", "M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12", "M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5", "M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3")) }
+    val Camera: ImageVector by lazy { icon("Camera", listOf("M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2", "M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0")) }
     val ArrowLeft: ImageVector by lazy { icon("ArrowLeft", listOf("M5 12l14 0", "M5 12l6 6", "M5 12l6 -6"), mirrored = true) }
     val ArrowUp: ImageVector by lazy { icon("ArrowUp", listOf("M12 5l0 14", "M18 11l-6 -6", "M6 11l6 -6")) }
     val ChevronLeft: ImageVector by lazy { icon("ChevronLeft", listOf("M15 6l-6 6l6 6"), mirrored = true) }

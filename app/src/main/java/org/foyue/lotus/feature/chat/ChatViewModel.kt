@@ -41,6 +41,8 @@ import org.foyue.lotus.data.RecordType
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.feature.journal.Occurrence
+import org.foyue.lotus.assistant.Attachment
+import org.foyue.lotus.assistant.AttachmentStore
 
 enum class CallState { Running, Pending, Done, Declined, Failed }
 
@@ -69,6 +71,8 @@ data class MessageUi(
     val calls: List<CallUi> = emptyList(),
     /** When it was said, in epoch milliseconds. */
     val at: Long = 0L,
+    /** What the user attached to it. */
+    val attachments: List<Attachment> = emptyList(),
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -98,7 +102,13 @@ private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), s
  * answer that asked for them, and the sources a scripture lookup returned are
  * attached to the answers of that turn, so their [n] marks open the passages.
  */
-private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Set<String>, running: Boolean): List<MessageUi> {
+private fun lotusUi(
+    list: List<ChatMessage>,
+    live: Map<String, String>,
+    busy: Set<String>,
+    running: Boolean,
+    attached: (String) -> List<Attachment>,
+): List<MessageUi> {
     val outcomes = list.filter { it.toolCallId != null }.associate { it.toolCallId!! to it.text }
     val toolOf = list.flatMap { it.calls() }.associate { it.call.id to it.call.name }
     var turnSources = emptyList<Citation>()
@@ -112,7 +122,7 @@ private fun lotusUi(list: List<ChatMessage>, live: Map<String, String>, busy: Se
         }
         if (m.fromUser) {
             turnSources = emptyList()
-            out.add(m.toUi(null))
+            out.add(m.toUi(null).copy(attachments = attached(m.id)))
             continue
         }
         val calls = m.calls().map { s ->
@@ -155,17 +165,6 @@ private fun sourcesOf(outcome: String, offset: Int): List<Citation> {
     }
 }
 
-/** How many passages or items the 「＋」 offers. */
-private const val PICK_LIMIT = 40
-
-/** An item as 蓮寶 is told of it: what, when, and the id its tools take. */
-private fun itemLine(o: Occurrence): String {
-    val r = o.item
-    val what = r.title.ifBlank { r.body.lineSequence().firstOrNull().orEmpty() }.take(80)
-    val at = o.day.toString() + (r.time?.let { " %02d:%02d".format(it / 60, it % 60) } ?: "")
-    return "「$what」（$at，id: ${r.id}）"
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(
     private val c: AppContainer,
@@ -189,7 +188,7 @@ class ChatViewModel(
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else c.database.chat().messages(id) }
         .combine(combine(c.chat.live, c.assistant.live, c.assistant.busy, ::Triple)) { list, (live, assistantLive, busy) ->
             if (_agent.value == Agent.Lotus) {
-                lotusUi(list, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true)
+                lotusUi(list, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true, ::attachedTo)
             } else {
                 list.map { it.toUi(live[it.id]) }
             }
@@ -230,61 +229,74 @@ class ChatViewModel(
         _quote.value = null
     }
 
-    /** What the 「＋」 can show 蓮寶: the user's 劃線 and 筆記, newest first. */
-    val passages: StateFlow<List<Record>> = c.database.records().ofType(RecordType.Note.id)
-        .map { list -> list.filter { it.refArticle != null && !it.refQuote.isNullOrBlank() }.take(PICK_LIMIT) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** A sent message's attachments, read once each: they never change after it is sent. */
+    private val seen = HashMap<String, List<Attachment>>()
 
-    /** ...and the journal's items from a week back to two weeks ahead, each once. */
-    val items: StateFlow<List<Occurrence>> = c.agenda.occurrences(c.time.today().minusDays(7), c.time.today().plusDays(13))
-        .map { list -> list.distinctBy { it.item.id }.take(PICK_LIMIT) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private fun attachedTo(id: String): List<Attachment> = synchronized(seen) { seen.getOrPut(id) { c.attachments.of(id) } }
 
-    /** A journal item the user chose to show 蓮寶 with the next message. */
-    private val _item = MutableStateFlow<Occurrence?>(null)
-    val item: StateFlow<Occurrence?> = _item.asStateFlow()
+    /** What the user attached for the next message (the 「＋」); nothing leaves the phone until it is sent. */
+    private val _staged = MutableStateFlow<List<Attachment>>(emptyList())
+    val staged: StateFlow<List<Attachment>> = _staged.asStateFlow()
 
-    /** A passage of the user's own, shown as 「問這一段」 shows one; it replaces a journal item. */
-    fun showPassage(note: Record) {
-        val article = note.refArticle ?: return
-        _item.value = null
-        _quote.value = Quote(article, "", note.refParagraph ?: 0, note.refTitle.orEmpty(), note.refQuote.orEmpty())
+    /** Tells the screen a picked file could not be read, or one too many was picked. */
+    private val _attachNotice = MutableStateFlow<Int?>(null)
+    val attachNotice: StateFlow<Int?> = _attachNotice.asStateFlow()
+
+    fun attach(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            var unreadable = false
+            for (u in uris) {
+                val room = AttachmentStore.MAX_PER_MESSAGE - _staged.value.size
+                if (room <= 0) {
+                    _attachNotice.value = R.string.chat_attach_full
+                    break
+                }
+                val got = c.attachments.stage(u)
+                if (got.isEmpty()) unreadable = true
+                got.drop(room).forEach(c.attachments::drop)
+                if (got.size > room) _attachNotice.value = R.string.chat_attach_full
+                _staged.value = _staged.value + got.take(room)
+            }
+            if (unreadable) _attachNotice.value = R.string.chat_attach_unreadable
+        }
     }
 
-    fun showItem(o: Occurrence) {
-        _quote.value = null
-        _item.value = o
+    fun unattach(a: Attachment) {
+        _staged.value = _staged.value - a
+        c.attachments.drop(a)
     }
 
-    fun clearItem() {
-        _item.value = null
+    fun clearAttachNotice() {
+        _attachNotice.value = null
     }
 
     fun send(text: String, defaultQuestion: String) {
         val q = _quote.value
-        val shown = _item.value
+        val staged = _staged.value
+        // Something attached may go on its own; the words are then left to the model to ask about.
         val question = text.trim().ifEmpty {
             when {
                 q != null -> defaultQuestion
-                shown != null -> c.appContext.getString(R.string.chat_item_default_question)
+                staged.isNotEmpty() -> ""
                 else -> return
             }
         }
         viewModelScope.launch {
             val id = _thread.value ?: run {
-                val title = if (main) c.appContext.getString(R.string.chat_main_title) else q?.let { "《${it.title}》" + question } ?: question
+                val title = if (main) c.appContext.getString(R.string.chat_main_title)
+                else q?.let { "《${it.title}》" + question } ?: question.ifEmpty { staged.first().name }
                 c.chat.newThread(_agent.value, title).also { id ->
                     _thread.value = id
                     if (main) c.settings.setMainThread(id)
                 }
             }
             _quote.value = null
-            _item.value = null
+            _staged.value = emptyList()
             if (_agent.value == Agent.Lotus) {
-                // 蓮寶 reads the passage, or the item with its id, as part of the message.
+                // 蓮寶 reads the passage as part of the message, and sees what was attached.
                 val about = q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n" }
-                    ?: shown?.let { "關於手帳裡這一條：${itemLine(it)}\n\n" }
-                c.assistant.send(id, about.orEmpty() + question)
+                c.assistant.send(id, about.orEmpty() + question, staged)
             } else {
                 c.chat.send(id, _agent.value, question, q)
             }

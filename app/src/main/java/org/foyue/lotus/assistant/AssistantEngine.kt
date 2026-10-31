@@ -48,6 +48,8 @@ class AssistantEngine(
     private val onAnswered: (threadId: String) -> Unit = {},
     /** A small model for greetings and thanks ([AssistantTools.smallTalk]), free through the service; null for none. */
     private val small: ChatModel? = null,
+    /** The files the user attached to their messages; null where there are none (tests). */
+    private val attachments: AttachmentSource? = null,
 ) {
     private val running = HashMap<String, Job>()
     private val _live = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -62,12 +64,16 @@ class AssistantEngine(
 
     fun isRunning(threadId: String): Boolean = synchronized(running) { running[threadId]?.isActive == true }
 
-    fun send(threadId: String, text: String) = launch(threadId) {
+    /** [staged]: what the user attached, kept under the message once it is saved. */
+    fun send(threadId: String, text: String, staged: List<Attachment> = emptyList()) = launch(threadId) {
         // A new message answers any card left open: those changes are not made.
         settleOpenCalls(threadId, declineReason = "用戶沒有確認，改說了別的")
-        dao.save(ChatMessage(UUID.randomUUID().toString(), threadId, fromUser = true, text = text, createdAt = next()))
+        val id = UUID.randomUUID().toString()
+        attachments?.keep(id, staged)
+        dao.save(ChatMessage(id, threadId, fromUser = true, text = text, createdAt = next()))
         dao.touch(threadId, now())
-        if (!onPhone(threadId, text)) converse(threadId)
+        // Something attached is for the model to look at, never a sentence carded on the phone.
+        if (staged.isNotEmpty() || !onPhone(threadId, text)) converse(threadId)
     }
 
     /**
@@ -223,7 +229,7 @@ class AssistantEngine(
             try {
                 val system = systemPrompt(history.getOrNull(asked)?.text.orEmpty()) + if (closing) "\n\n$CLOSING" else ""
                 val turn = history.getOrNull(asked)?.id
-                model.chat(listOf(LlmMessage.System(system)) + history.window().toLlm(), if (closing) emptyList() else tools.specs, turn).collect { e ->
+                model.chat(listOf(LlmMessage.System(system)) + history.window().toLlm(attachments), if (closing) emptyList() else tools.specs, turn).collect { e ->
                     when (e) {
                         is LlmEvent.Text -> {
                             text.append(e.delta)
@@ -314,6 +320,7 @@ class AssistantEngine(
         val small = small ?: return false
         val question = history.getOrNull(asked) ?: return false
         if (!question.fromUser || !tools.smallTalk(question.text)) return false
+        if (attachments?.of(question.id).orEmpty().isNotEmpty()) return false
         val said = StringBuilder()
         try {
             val system = systemPrompt(question.text) + "\n\n" + SMALL_TALK
@@ -476,10 +483,26 @@ class AssistantEngine(
         fun ChatMessage.calls(): List<StoredCall> =
             toolCalls?.let { runCatching { json.decodeFromString(CALLS, it) }.getOrNull() }.orEmpty()
 
-        /** The saved conversation as the model sees it. Failed or empty answers are left out. */
-        fun List<ChatMessage>.toLlm(): List<LlmMessage> = mapNotNull { m ->
+        /** Pictures sent with one request, newest first; an older one goes as a word only. */
+        const val MAX_PICTURES = 6
+
+        /**
+         * The saved conversation as the model sees it. Failed or empty answers are left out.
+         * A user's message carries what they attached: a file's words, and the newest pictures.
+         */
+        fun List<ChatMessage>.toLlm(attachments: AttachmentSource? = null): List<LlmMessage> {
+            var pictures = MAX_PICTURES
+            val brought = if (attachments == null) emptyMap() else filter { it.fromUser }.asReversed().mapNotNull { m ->
+                attachments.attached(m.id, pictures > 0)?.also { pictures -= it.images.size }?.let { m.id to it }
+            }.toMap()
+            return toLlm(brought)
+        }
+
+        private fun List<ChatMessage>.toLlm(brought: Map<String, Attached>): List<LlmMessage> = mapNotNull { m ->
             when {
-                m.fromUser -> LlmMessage.User(m.text)
+                m.fromUser -> brought[m.id]?.let { a ->
+                    LlmMessage.User(listOf(a.text, m.text).filter { it.isNotBlank() }.joinToString("\n\n"), a.images)
+                } ?: LlmMessage.User(m.text)
                 m.toolCallId != null -> LlmMessage.Tool(m.toolCallId, m.text)
                 m.calls().isNotEmpty() -> LlmMessage.Assistant(m.text, m.calls().map { it.call })
                 m.status == MessageStatus.Failed || m.text.isBlank() -> null
