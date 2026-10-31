@@ -1,0 +1,43 @@
+# Words the mainland says differently, for the simplified interface (hans_strings.py).
+# Traditional on the left as res/values/strings.xml writes it, simplified on the right.
+# Longest match wins, and these come before OpenCC's tables.
+
+設定	设置
+預設	默认
+專案	项目
+帳號	账号
+帳戶	账户
+登入	登录
+登出	退出登录
+螢幕	屏幕
+網路	网络
+連結	链接
+連線	连接
+搜尋	搜索
+長按主畫面鍵	长按 Home 键
+應用程式	应用
+數位助理	数字助理
+資料	数据
+網上的資料	网上的资料
+檔案	文件
+備份檔	备份文件
+文字檔	文本文件
+.epub 檔	.epub 文件
+匯出	导出
+匯入	导入
+重設	重置
+寄驗證碼	发送验证码
+已寄出	已发送
+會寄到	会发送到
+暫時無法寄送	暂时无法发送
+一般	通用
+這支手機	这台手机
+回饋	反馈
+自訂	自定义
+最近 %1$d 筆	最近 %1$d 条
+跟著	跟着
+放著	放着
+空著	空着
+關著	关着
+睡不著	睡不着
+送出	发送

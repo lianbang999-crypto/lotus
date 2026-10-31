@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.data.Record
@@ -217,7 +218,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     val goal = counter.goalOf(p)
                     val unit = stringResource(counter.unitOf(p).label())
                     GoalRow(
-                        title = p,
+                        title = LocalInterfaceScript.current(p),
                         lines = listOfNotNull(
                             if (goal > 0) stringResource(R.string.practice_nianfo_goal, number.format(n), number.format(goal), unit)
                             else stringResource(R.string.practice_nianfo, number.format(n), unit),

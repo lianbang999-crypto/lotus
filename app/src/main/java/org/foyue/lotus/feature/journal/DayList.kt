@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
@@ -182,7 +183,7 @@ fun LazyListScope.dayEntries(
                 timed = timed,
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
-                title = counts.map { (p, n) -> p + " " + number.format(n) + " " + stringResource(counter.unitOf(p).label()) }.joinToString(" · "),
+                title = counts.map { (p, n) -> LocalInterfaceScript.current(p) + " " + number.format(n) + " " + stringResource(counter.unitOf(p).label()) }.joinToString(" · "),
                 subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
                 onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
             )

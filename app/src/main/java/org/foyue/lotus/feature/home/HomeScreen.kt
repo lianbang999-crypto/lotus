@@ -64,6 +64,7 @@ import org.foyue.lotus.corpus.dailyWorthy
 import org.foyue.lotus.corpus.Passage
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
@@ -235,7 +236,7 @@ fun HomeScreen(
                     val counted = today[counter.phrase] ?: 0
                     TodayRow(
                         icon = LotusIcons.Mala,
-                        title = counter.phrase,
+                        title = LocalInterfaceScript.current(counter.phrase),
                         value = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label()),
                         progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
                         onClick = { onOpen(Route.Counter) },

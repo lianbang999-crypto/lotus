@@ -86,6 +86,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.data.RecordType
@@ -141,6 +142,9 @@ fun LotusRoot(
     val container = LocalAppContainer.current
     val scriptMode by container.settings.script.collectAsStateWithLifecycle(ScriptMode.Source)
     val script by produceState(ScriptDisplay.Source, scriptMode) { value = container.script.display(scriptMode) }
+    // And the words held in code, lettered as the interface is.
+    val simplified = stringResource(R.string.interface_script) == "Hans"
+    val interfaceScript by produceState(ScriptDisplay.Source, simplified) { value = container.script.forInterface(simplified) }
 
     // Forget the saved UI state of screens that have been popped for good.
     val live = nav.liveKeys
@@ -206,7 +210,7 @@ fun LotusRoot(
         Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it })
     }
 
-    CompositionLocalProvider(LocalScript provides script, LocalShell provides shell) {
+    CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
             val panelWidth = (maxWidth * 0.84f).coerceAtMost(360.dp)
             val panelPx = with(LocalDensity.current) { panelWidth.toPx() }

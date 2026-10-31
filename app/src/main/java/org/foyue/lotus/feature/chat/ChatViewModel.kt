@@ -73,6 +73,8 @@ data class MessageUi(
     val at: Long = 0L,
     /** What the user attached to it. */
     val attachments: List<Attachment> = emptyList(),
+    /** The few fixed words after a card made on the phone ("記好了。"): no model said them. */
+    val byPhone: Boolean = false,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -112,6 +114,8 @@ private fun lotusUi(
     val outcomes = list.filter { it.toolCallId != null }.associate { it.toolCallId!! to it.text }
     val toolOf = list.flatMap { it.calls() }.associate { it.call.id to it.call.name }
     var turnSources = emptyList<Citation>()
+    // Whether the turn's cards so far were all made on the phone, with no model.
+    var phoneTurn = false
     val out = ArrayList<MessageUi>()
     for (m in list) {
         if (m.toolCallId != null) {
@@ -122,6 +126,7 @@ private fun lotusUi(
         }
         if (m.fromUser) {
             turnSources = emptyList()
+            phoneTurn = false
             out.add(m.toUi(null).copy(attachments = attached(m.id)))
             continue
         }
@@ -139,9 +144,32 @@ private fun lotusUi(
             val reason = outcome?.let { runCatching { (json.parseToJsonElement(it) as? JsonObject)?.get("reason")?.jsonPrimitive?.content }.getOrNull() }
             CallUi(s.call.id, s.call.name, s.call.arguments, s.preview, state, reason)
         }
-        out.add(m.toUi(live[m.id], calls, turnSources))
+        val stored = m.calls()
+        val byPhone = phoneTurn && stored.isEmpty() && m.status == MessageStatus.Done
+        if (stored.isNotEmpty()) phoneTurn = stored.all { it.onPhone }
+        out.add(m.toUi(live[m.id], calls, turnSources).copy(byPhone = byPhone))
     }
     return out
+}
+
+/**
+ * Failed answers with nothing in them that a later try at the same question follows: kept in the
+ * thread (the service counts them), but only the newest try is shown, so 重試 never piles up errors.
+ */
+internal fun superseded(list: List<ChatMessage>): Set<String> {
+    val gone = HashSet<String>()
+    var failed: String? = null
+    for (m in list) {
+        when {
+            m.fromUser -> failed = null
+            m.toolCallId != null -> Unit
+            else -> {
+                failed?.let(gone::add)
+                failed = m.id.takeIf { m.status == MessageStatus.Failed && m.text.isBlank() && m.toolCalls == null }
+            }
+        }
+    }
+    return gone
 }
 
 /** The tools whose outcomes carry sources for the answer's [n] marks. */
@@ -187,10 +215,11 @@ class ChatViewModel(
     val messages: StateFlow<List<MessageUi>> = _thread
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else c.database.chat().messages(id) }
         .combine(combine(c.chat.live, c.assistant.live, c.assistant.busy, ::Triple)) { list, (live, assistantLive, busy) ->
+            val shown = superseded(list).let { gone -> list.filter { it.id !in gone } }
             if (_agent.value == Agent.Lotus) {
-                lotusUi(list, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true, ::attachedTo)
+                lotusUi(shown, assistantLive, busy, _thread.value?.let(c.assistant::isRunning) == true, ::attachedTo)
             } else {
-                list.map { it.toUi(live[it.id]) }
+                shown.map { it.toUi(live[it.id]) }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -318,7 +347,7 @@ class ChatViewModel(
         val i = list.indexOfFirst { it.id == answerId }
         val asked = list.subList(0, i.coerceAtLeast(0)).lastOrNull { it.fromUser } ?: return
         val id = _thread.value ?: return
-        if (_agent.value == Agent.Lotus) c.assistant.resume(id) else c.chat.send(id, _agent.value, asked.text, asked.quote)
+        if (_agent.value == Agent.Lotus) c.assistant.resume(id) else c.chat.retry(id, _agent.value)
     }
 
     /** Who is reading an answer aloud, by its message id. */

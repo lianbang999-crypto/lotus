@@ -73,17 +73,32 @@ class ChatEngine(
         }
     }
 
+    /** Asks the thread's last question again, under it, without saying it twice. */
+    fun retry(threadId: String, agent: Agent) {
+        synchronized(running) {
+            if (running[threadId]?.isActive == true) return
+            running[threadId] = scope.launch {
+                val list = dao.messagesNow(threadId)
+                val asked = list.indexOfLast { it.fromUser }
+                if (asked < 0) return@launch
+                val q = list[asked]
+                converse(threadId, agent, q.text, q.quote?.let { runCatching { Json.decodeFromString<Quote>(it) }.getOrNull() }, before = list.subList(0, asked))
+            }
+        }
+    }
+
     fun stop(threadId: String) {
         synchronized(running) { running[threadId] }?.cancel()
     }
 
-    private suspend fun converse(threadId: String, agent: Agent, question: String, quote: Quote?) {
-        val history = dao.messagesNow(threadId)
+    /** [before]: on a retry, the thread before the question already in it; the question is then not saved again. */
+    private suspend fun converse(threadId: String, agent: Agent, question: String, quote: Quote?, before: List<ChatMessage>? = null) {
+        val history = (before ?: dao.messagesNow(threadId))
             .filter { it.status == MessageStatus.Done && it.text.isNotBlank() }
             .map { Turn(it.fromUser, it.text) }
 
         val userAt = now()
-        dao.save(
+        if (before == null) dao.save(
             ChatMessage(
                 id = UUID.randomUUID().toString(),
                 threadId = threadId,

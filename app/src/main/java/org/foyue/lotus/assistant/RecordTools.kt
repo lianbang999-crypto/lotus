@@ -240,6 +240,7 @@ class RecordTools(
             put("title", thing.title)
             put("date", thing.date.toString())
             thing.time?.let { put("time", clock(it)) }
+            thing.remind?.let { put("remind_before_minutes", it) }
         }
         return ToolCall("phone-" + java.util.UUID.randomUUID(), CREATE, args.toString())
     }

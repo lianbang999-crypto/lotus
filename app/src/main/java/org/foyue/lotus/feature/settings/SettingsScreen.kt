@@ -169,7 +169,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                             r.months.takeIf { it > 0 }?.let { c.appContext.getString(R.string.redeem_done_months, it) },
                         ).joinToString("，")
                     }
-                    is Redeemed.Refused -> r.message.ifBlank { c.appContext.getString(R.string.redeem_failed) }
+                    // The service words it in traditional characters; a simplified interface reads it simplified.
+                    is Redeemed.Refused -> r.message.takeIf { it.isNotBlank() }?.let(c.interfaceScript()::invoke) ?: c.appContext.getString(R.string.redeem_failed)
                 }
             } catch (e: AskFailure) {
                 c.appContext.getString(R.string.redeem_failed)
@@ -252,7 +253,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             when (val r = c.accounts.request()) {
                 AccountResult.Done -> { _accountSaid.value = done; after() }
-                is AccountResult.Refused -> _accountSaid.value = r.message
+                is AccountResult.Refused -> _accountSaid.value = c.interfaceScript()(r.message)
             }
             _accountBusy.value = false
         }

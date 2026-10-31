@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import org.foyue.lotus.R
 import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.HolyDays
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.Lunar
 import org.foyue.lotus.core.SolarTerms
 import org.foyue.lotus.data.Repeat
@@ -102,7 +103,7 @@ fun lunarLine(day: LocalDate, fast: Boolean, year: Boolean = true): String? {
     SolarTerms.on(day)?.let { parts += it }
     HolyDays.on(l, Lunar.monthLength(day) ?: 30)?.let { parts += it.name }
     if (fast) parts += stringResource(R.string.fast_day)
-    return parts.joinToString(" · ")
+    return LocalInterfaceScript.current(parts.joinToString(" · "))
 }
 
 /** 不標示、六齋日、十齋日 */
@@ -127,11 +128,11 @@ fun Repeat.label(): Int = when (this) {
 @Composable
 fun repeatText(repeat: Repeat, date: LocalDate?): String {
     val lunar = date?.let(Lunar::of)
-    return when {
+    return LocalInterfaceScript.current(when {
         repeat == Repeat.LunarMonthly && lunar != null -> stringResource(R.string.repeat_lunar_on, stringResource(repeat.label()), lunar.dayName)
         repeat == Repeat.LunarYearly && lunar != null -> stringResource(R.string.repeat_lunar_on, stringResource(repeat.label()), lunar.copy(leap = false).name)
         else -> stringResource(repeat.label())
-    }
+    })
 }
 
 /** Compact counts for small spaces: 1080, 1.2萬. */

@@ -17,6 +17,7 @@ import org.foyue.lotus.LotusApp
 import org.foyue.lotus.MainActivity
 import org.foyue.lotus.R
 import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.Lunar
 import org.foyue.lotus.core.TimeSource
@@ -77,6 +78,8 @@ class Briefing(
     private val settings: Settings,
     private val agenda: Agenda,
     private val time: TimeSource,
+    /** Holy-day and lunar names, lettered as the interface is. */
+    private val letter: suspend () -> ScriptDisplay = { ScriptDisplay.Source },
 ) {
     private val alarms: AlarmManager = context.getSystemService(AlarmManager::class.java)
 
@@ -108,7 +111,7 @@ class Briefing(
     suspend fun fire() {
         if (settings.briefingAt.first() == null) return
         val today = time.today()
-        val holy = if (settings.calendarLunar.first()) dayMark(today, settings.fastDays.first(), ::words) else null
+        val holy = if (settings.calendarLunar.first()) dayMark(today, settings.fastDays.first(), ::words)?.let(letter()::invoke) else null
         dayNote(agenda.occurrences(today, today).first(), holy)?.let(::show)
         reschedule()
     }
@@ -116,7 +119,7 @@ class Briefing(
     /** 齋日提醒: tomorrow's fast or holy day, if it is one. */
     suspend fun fireEve() {
         if (settings.fastEveAt.first() == null) return
-        dayMark(time.today().plusDays(1), settings.fastDays.first(), ::words)?.let { mark ->
+        dayMark(time.today().plusDays(1), settings.fastDays.first(), ::words)?.let(letter()::invoke)?.let { mark ->
             notify(EVE_CHANNEL, EVE_NOTIFICATION_ID, context.getString(R.string.fast_eve_title), context.getString(R.string.fast_eve_text, mark), null)
         }
         reschedule()

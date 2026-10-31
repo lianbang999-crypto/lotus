@@ -73,9 +73,12 @@ class AppContainer(context: Context) {
     /** Simplified/traditional tables for display and search; loaded on first use. */
     val script = ChineseScript(open = { appContext.assets.open(it) })
 
+    /** Words held in code, lettered as the interface is (simplified on a phone that reads values-b+zh+Hans). */
+    suspend fun interfaceScript() = script.forInterface(appContext.getString(R.string.interface_script) == "Hans")
+
     val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
-    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time) }
+    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time, ::interfaceScript) }
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
     /** Files attached in chats, on the phone only. */
     val attachments: AttachmentStore by lazy {
@@ -210,7 +213,10 @@ class AppContainer(context: Context) {
             systemPrompt = { latest ->
                 val traditional = script.toTraditional()
                 val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
-                Prompt.system(time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first())
+                Prompt.system(
+                    time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first(),
+                    simplified = appContext.getString(R.string.interface_script) == "Hans",
+                )
             },
             scope = appScope,
             time = time,

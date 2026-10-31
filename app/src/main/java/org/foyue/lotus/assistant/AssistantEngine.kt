@@ -129,7 +129,17 @@ class AssistantEngine(
     }
 
     /** Tries again after a failed or stopped answer, without a new message. */
-    fun resume(threadId: String) = launch(threadId) { converse(threadId) }
+    /**
+     * Asks again after a failed or stopped answer. A plain sentence that never reached a card is
+     * carded on the phone first, so a dropped network does not stand between the user and it.
+     */
+    fun resume(threadId: String) = launch(threadId) {
+        val history = dao.messagesNow(threadId)
+        val asked = history.lastOrNull { it.fromUser }
+        val untouched = asked != null && history.dropWhile { it.id != asked.id }.drop(1).none { it.toolCalls != null || it.toolCallId != null }
+        val bare = asked != null && attachments?.of(asked.id).orEmpty().isEmpty()
+        if (!(untouched && bare && onPhone(threadId, asked!!.text))) converse(threadId)
+    }
 
     /** The user's answer to a pending card. */
     fun respond(threadId: String, callId: String, accept: Boolean) = launch(threadId, queue = true) {

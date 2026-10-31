@@ -3,6 +3,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- 蓮寶, in English Lotus (values-en). -->
     <string name="app_name">蓮寶</string>
+    <!-- Which script this file is in; values-b+zh+Hans says Hans. Code-held words follow it. -->
+    <string name="interface_script">Hant</string>
 
     <!-- Tabs -->
     <string name="tab_home">蓮寶</string>

@@ -42,7 +42,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.feature.journal.dayTitle
 import org.foyue.lotus.feature.journal.clock
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -573,7 +575,7 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         m.quote?.let { q ->
             Text(
-                "《${q.title}》" + q.text.replace('\n', ' ').take(60) + "…",
+                LocalScript.current("《${q.title}》" + q.text.replace('\n', ' ').take(60)) + "…",
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = ReadingFont,
                 color = Lotus.colors.inkFaint,
@@ -651,14 +653,22 @@ private fun AnswerMessage(
             } else if (m.text.isNotEmpty()) {
                 // Shared outside the app, an answer says who gave it and that it may be wrong.
                 val from = stringResource(R.string.chat_shared_from, agent.label())
+                // A book's answer is mostly its words: lettered as the user reads scripture, copies too.
+                // 蓮寶 answers in the user's own script by itself.
+                val text = when {
+                    // Fixed words held in code, lettered as the interface is.
+                    m.byPhone -> LocalInterfaceScript.current(m.text)
+                    agent == Agent.Lotus -> m.text
+                    else -> LocalScript.current(m.text)
+                }
                 MessageActions(
                     enabled = m.status != MessageStatus.Streaming,
-                    plain = { AnswerFormat.plain(m.text, m.citations) },
-                    shared = { AnswerFormat.plain(m.text, m.citations) + "\n\n" + from },
+                    plain = { AnswerFormat.plain(text, m.citations) },
+                    shared = { AnswerFormat.plain(text, m.citations) + "\n\n" + from },
                     onReply = onReply,
-                    pictured = { AnswerFormat.pictured(m.text, m.citations, from) },
+                    pictured = { AnswerFormat.pictured(text, m.citations, from) },
                 ) {
-                    AnswerText(m.text, style, Lotus.colors.accent, onCite, citations = m.citations)
+                    AnswerText(text, style, Lotus.colors.accent, onCite, citations = m.citations)
                 }
             }
             choices.forEach { call -> ChoiceCard(call, showQuestion = m.text.isBlank(), answered = answered, onChoose = onChoose) }
@@ -679,7 +689,7 @@ private fun AnswerMessage(
 
         when (m.status) {
             MessageStatus.Failed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited } ?: stringResource(m.failure.messageRes(agent)), Lotus.colors.fault)
+                Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited }?.let(LocalInterfaceScript.current::invoke) ?: stringResource(m.failure.messageRes(agent)), Lotus.colors.fault)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Out of today's allowance, asking again will not help; a key of one's own will.
                     val toSettings = m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized ||
@@ -699,7 +709,8 @@ private fun AnswerMessage(
                 Caption(stringResource(R.string.chat_stopped), Lotus.colors.inkFaint)
                 TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onRetry, tint = Lotus.colors.inkSoft)
             }
-            MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            // "記好了。" after a card made on the phone: nothing to copy or read, and no model to warn of.
+            MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty() && !m.byPhone) Row(verticalAlignment = Alignment.CenterVertically) {
                 AnswerAction(LotusIcons.Copy, stringResource(R.string.copy)) {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
                 }
@@ -809,8 +820,10 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
             ) {
                 Text("${c.n}", style = MaterialTheme.typography.labelMedium, color = Lotus.colors.accent, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.title, style = MaterialTheme.typography.bodyMedium, fontFamily = if (c.url == null) ReadingFont else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+                    // A web page's title stays as the site wrote it; a book's is lettered as scripture is.
+                    val letter = if (c.url == null) LocalScript.current else ScriptDisplay.Source
+                    Text(letter(c.title), style = MaterialTheme.typography.bodyMedium, fontFamily = if (c.url == null) ReadingFont else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(letter(c.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
                 }
             }
         }
@@ -978,16 +991,17 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onLibrary
                 WebSource(c)
                 return@Column
             }
-            Text("[${c.n}] ${c.title}", style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont)
-            Text(c.bookTitle, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            val script = LocalScript.current
+            Text("[${c.n}] ${script(c.title)}", style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont)
+            Text(script(c.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             // Set as scripture only when found in the text on the phone; otherwise the agent's words for it.
             if (c.exact) Text(
-                c.excerpt,
+                script(c.excerpt),
                 style = MaterialTheme.typography.bodyLarge,
                 fontFamily = ReadingFont,
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier.drawLeftRule(Lotus.colors.accent).padding(start = 12.dp),
-            ) else Text(c.excerpt, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
+            ) else Text(script(c.excerpt), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
             val status = when {
                 c.articleId == null -> R.string.chat_source_missing
                 c.exact -> R.string.chat_source_located

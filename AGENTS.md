@@ -100,7 +100,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   reminded `EVENT_REMIND_MINUTES` before, a timed to-do on time, -1 for none), several things said at once become
   several cards with one 全部確認 under them, and it asks only what it cannot tell. An unasked offer (`restrained`:
   `remember`) comes at most one per answer and not again in that thread after a no, unless the user asks.
-  A sentence plain enough (one thing on a named day, `OnPhone`) is carded on the phone with no model and no credit;
+  A sentence plain enough (one thing on a named day, a "提前一小時提醒我" at its end allowed, `OnPhone`) is carded on the
+  phone with no model and no credit, also when 重試 follows a failed answer; a failure a retry replaced is not shown again;
   a greeting or thanks goes to the service's small model, free (`X-Lotus-Purpose: chat`), which hands anything more on (〔轉〕).
   The web is `web_search` (Bocha) and `read_page`, both through the service; once a question has read the journal,
   either waits on a card showing exactly what would be sent. The chat's ＋ attaches what 蓮寶 should look at:
@@ -140,7 +141,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   never confirms one by voice.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
-  quotes sent to the AI, saved note excerpts and searches keep the source text.
+  quotes sent to the AI, saved note excerpts and searches keep the source text. Traditional words held in
+  code (lunar and holy-day names, the built-in 佛號, the service's messages, fixed replies) are shown through
+  `LocalInterfaceScript` (or `AppContainer.interfaceScript()` off screen), simplified when the interface is.
 - `ui/components/LotusAvatar` the lotus child and its moods (idle, working, waiting, happy, sorry, plus the moments
   writing and greeting), derived from the conversation, never stored; one posed picture each (`lotus_*.png`, made
   with `tools/art/`: every pose edited from one master in ChatGPT, put on the master's own lotus, cut out, aligned),
@@ -176,8 +179,11 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - **Agents never impersonate a master.** They answer "according to the 文鈔 …", not as 印光大師.
   No karma diagnoses, fortune-telling, rankings or guilt mechanics (no streak penalties).
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
-- UI copy is in `res/values/strings.xml` (Traditional Chinese default). Scripture text keeps
-  its source script; display-time conversion is a separate concern.
+- UI copy is in `res/values/strings.xml` (Traditional Chinese default). The simplified interface,
+  `values-b+zh+Hans` (mainland phones, or 系統設定 › 語言 for the app on Android 13+), is generated from it:
+  rerun `python3 -I tools/script/hans_strings.py` after any change (mainland wording in `tools/script/hans_terms.txt`);
+  `HansStringsTest` fails while the two differ. 蓮寶 is told to answer in simplified on that interface.
+  Scripture text keeps its source script; display-time conversion is a separate concern.
 - The audience is everyone of roughly 16–50 (so including some under 18), not seniors in particular. Design for
   everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. Wherever an icon can
   stand for words it does (as in Muse's icon-only bottom bar), wrapped in `Tip`/`TipIconButton` so it keeps a TalkBack

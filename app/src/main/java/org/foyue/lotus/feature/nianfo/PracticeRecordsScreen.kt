@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.R
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.data.PhraseDayTotal
@@ -147,7 +148,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         Text(stringResource(R.string.records_month_total), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
                         r.totals.forEach { t ->
                             Row {
-                                Text(t.phrase, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                Text(LocalInterfaceScript.current(t.phrase), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                                 Text(number.format(t.count) + " " + stringResource(t.unit.label()), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
                             }
                         }

@@ -1110,9 +1110,11 @@ fun ScriptMode.label(): Int = when (this) {
     ScriptMode.Simplified -> R.string.script_simplified
 }
 
-/** How far into the article the page is: a hairline, nothing counted. */
+/** How far into the article the page is: a hairline, nothing counted; none when the article fits on the screen. */
 @Composable
 private fun BoxScope.ProgressLine(list: LazyListState, modifier: Modifier = Modifier) {
+    val scrolls by remember(list) { derivedStateOf { list.canScrollForward || list.canScrollBackward } }
+    if (!scrolls) return
     val progress by remember(list) {
         derivedStateOf {
             val info = list.layoutInfo

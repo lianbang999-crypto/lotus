@@ -124,6 +124,14 @@ class ChineseScript(
         ScriptMode.Simplified -> ScriptDisplay(mode, toSimplified())
     }
 
+    /**
+     * Words the code holds in traditional characters (lunar names, holy days, the built-in phrases,
+     * the service's messages), as the interface is lettered: simplified when the phone reads the
+     * simplified strings (`values-b+zh+Hans`), as they are otherwise.
+     */
+    suspend fun forInterface(simplified: Boolean): ScriptDisplay =
+        if (simplified) ScriptDisplay(ScriptMode.Simplified, toSimplified()) else ScriptDisplay.Source
+
     /** The query as typed plus its simplified and traditional forms, for searching text in either script. */
     suspend fun variants(query: String): List<String> {
         val q = query.trim()
@@ -183,3 +191,6 @@ class ScriptDisplay(val mode: ScriptMode, private val table: ScriptTable?) {
 }
 
 val LocalScript = staticCompositionLocalOf { ScriptDisplay.Source }
+
+/** Traditional words held in code, in the interface's script; see [ChineseScript.forInterface]. */
+val LocalInterfaceScript = staticCompositionLocalOf { ScriptDisplay.Source }

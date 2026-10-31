@@ -173,6 +173,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
 import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.HolyDays
+import org.foyue.lotus.core.LocalInterfaceScript
 
 /** How far back today's drawer looks for to-dos left undone. */
 private const val EARLIER_DAYS = 60L
@@ -907,6 +908,7 @@ private fun MonthView(
     val line = 14.dp * fontScale.coerceAtLeast(1f)
     val capacity = floor((rowHeight - 20.dp * fontScale.coerceAtLeast(1f) - 8.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
     val measurer = rememberTextMeasurer()
+    val letter = LocalInterfaceScript.current
     val watermark = TextStyle(
         fontSize = with(LocalDensity.current) { (rowHeight * 0.9f).toSp() },
         fontWeight = FontWeight.Bold,
@@ -952,7 +954,9 @@ private fun MonthView(
         ) {
             items(rows.count, key = { it }) { i ->
                 val week = rows.week(i)
-                val labels = remember(i, fastDays, lunarEveryDay) { week.map { d -> fastDays?.let { lunarLabel(d, it, lunarEveryDay) } } }
+                val labels = remember(i, fastDays, lunarEveryDay, letter) {
+                    week.map { d -> fastDays?.let { lunarLabel(d, it, lunarEveryDay)?.let { l -> l.copy(text = l.text?.let(letter::invoke)) } } }
+                }
                 Row(Modifier.fillMaxWidth().height(rowHeight)) {
                     week.forEachIndexed { col, d ->
                         DayCell(

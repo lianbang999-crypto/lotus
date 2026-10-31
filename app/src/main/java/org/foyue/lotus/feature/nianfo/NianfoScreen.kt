@@ -94,6 +94,7 @@ import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalVolumeKeys
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
@@ -345,7 +346,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
 
     if (showCorrect) {
         CorrectDialog(
-            title = stringResource(R.string.nianfo_correct_title, settings.phrase),
+            title = stringResource(R.string.nianfo_correct_title, LocalInterfaceScript.current(settings.phrase)),
             unit = unitLabel,
             days = remember { vm.editableDays() },
             countOn = vm::countOn,
@@ -416,7 +417,7 @@ private fun PhrasePicker(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(settings.phrase, fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(LocalInterfaceScript.current(settings.phrase), fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(LotusIcons.ChevronDown, contentDescription = stringResource(R.string.nianfo_phrase), tint = Lotus.colors.inkFaint)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -425,7 +426,8 @@ private fun PhrasePicker(
                     text = {
                         // A 功課 not counted in 聲 says its unit, so 大悲咒 reads as 遍 before it is chosen.
                         val u = settings.unitOf(p)
-                        Text(if (u == PracticeUnit.Sheng) p else p + " · " + stringResource(u.label()), fontFamily = ReadingFont)
+                        val name = LocalInterfaceScript.current(p)
+                        Text(if (u == PracticeUnit.Sheng) name else name + " · " + stringResource(u.label()), fontFamily = ReadingFont)
                     },
                     onClick = { onPick(p); open = false },
                     leadingIcon = {
@@ -556,7 +558,7 @@ private fun CounterSettingsSheet(settings: CounterSettings, vm: NianfoViewModel,
             Text(stringResource(R.string.nianfo_settings), style = MaterialTheme.typography.titleLarge)
             // The goal is the chosen 功課's own, in its own unit; each keeps its own.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.nianfo_goal_title, settings.phrase))
+                Text(stringResource(R.string.nianfo_goal_title, LocalInterfaceScript.current(settings.phrase)))
                 val number = remember { NumberFormat.getIntegerInstance() }
                 val choices = settings.unit.goalChoices()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -595,7 +597,7 @@ private fun CounterSettingsSheet(settings: CounterSettings, vm: NianfoViewModel,
         val goal = text.toIntOrNull()?.takeIf { it in 1..1_000_000 }
         AlertDialog(
             onDismissRequest = { typing = false },
-            title = { Text(stringResource(R.string.nianfo_goal_title, settings.phrase)) },
+            title = { Text(stringResource(R.string.nianfo_goal_title, LocalInterfaceScript.current(settings.phrase))) },
             text = {
                 OutlinedTextField(
                     value = text,

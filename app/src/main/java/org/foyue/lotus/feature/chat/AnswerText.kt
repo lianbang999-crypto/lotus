@@ -23,6 +23,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import org.foyue.lotus.ask.Citation
+import org.foyue.lotus.core.LocalInterfaceScript
+import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.ui.theme.ReadingFont
 import org.foyue.lotus.ui.theme.Lotus
 import androidx.compose.ui.semantics.Role
@@ -108,11 +110,15 @@ object AnswerFormat {
      * The citation a quoted passage comes from, or null. A quote is shown as scripture only
      * when its words (marks, punctuation and spacing aside) lie inside the excerpt of a
      * citation that was itself found verbatim in our text; anything else reads as plain words.
+     * [letterings] are the scripts the excerpt may be read in besides its own (an answer in
+     * simplified quotes a traditional text in simplified); the check is the same in each.
      */
-    fun sourceOf(quote: String, citations: List<Citation>): Citation? {
+    fun sourceOf(quote: String, citations: List<Citation>, letterings: List<(String) -> String> = emptyList()): Citation? {
         val words = letters(flat(quote).replace(Regex("\\[\\d+]"), ""))
         if (words.length < 6) return null
-        return citations.firstOrNull { it.exact && letters(it.excerpt).contains(words) }
+        return citations.firstOrNull { c ->
+            c.exact && (letters(c.excerpt).contains(words) || letterings.any { letters(it(c.excerpt)).contains(words) })
+        }
     }
 
     private fun letters(s: String) = buildString(s.length) { for (ch in s) if (Character.isLetterOrDigit(ch)) append(ch) }
@@ -132,6 +138,8 @@ fun AnswerText(
     citations: List<Citation> = emptyList(),
 ) {
     val blocks = remember(text) { AnswerFormat.blocks(text) }
+    val script = LocalScript.current
+    val letterings = listOf<(String) -> String>(script::invoke, LocalInterfaceScript.current::invoke)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.6f)) {
         blocks.forEach { b ->
             when (b) {
@@ -146,7 +154,7 @@ fun AnswerText(
                 }
                 is Block.Para -> Text(inline(b.text, citeColor, onCite), style = style)
                 is Block.Quote -> {
-                    val source = AnswerFormat.sourceOf(b.text, citations)
+                    val source = AnswerFormat.sourceOf(b.text, citations, letterings)
                     if (source == null) {
                         Text(inline(b.text, citeColor, onCite), style = style)
                     } else {
@@ -154,7 +162,7 @@ fun AnswerText(
                         Column(Modifier.drawLeftRule(Lotus.colors.inkFaint.copy(alpha = 0.4f), 2.dp).padding(start = 14.dp)) {
                             Text(inline(b.text, citeColor, onCite), style = style.copy(fontFamily = ReadingFont))
                             Text(
-                                "《${source.bookTitle}》${source.title}",
+                                script("《${source.bookTitle}》${source.title}"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Lotus.colors.inkFaint,
                                 maxLines = 1,

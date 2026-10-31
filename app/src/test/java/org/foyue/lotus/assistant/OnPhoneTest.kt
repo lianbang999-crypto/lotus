@@ -24,10 +24,20 @@ class OnPhoneTest {
     }
 
     @Test
+    fun aReminderAheadAtTheEndStaysOnThePhone() {
+        val visit = LocalDate.of(2026, 10, 31)
+        assertEquals(OnPhone.Thing(RecordType.Event, "看醫生", visit, 15 * 60, 60), OnPhone.of("明天下午三點看醫生，提前一小時提醒我", today))
+        assertEquals(OnPhone.Thing(RecordType.Event, "陪妈妈看医生", visit, 15 * 60, 60), OnPhone.of("明天下午三点陪妈妈看医生，提前一小时提醒我", today))
+        assertEquals(OnPhone.Thing(RecordType.Event, "共修", visit, 19 * 60 + 30, 30), OnPhone.of("明天 19:30 共修 提前半小时", today))
+        assertEquals(OnPhone.Thing(RecordType.Event, "法會", visit, 9 * 60, 15), OnPhone.of("明天上午九點法會，提前15分鐘提醒", today))
+        assertEquals(OnPhone.Thing(RecordType.Event, "面試", LocalDate.of(2026, 11, 5), 10 * 60, 2880), OnPhone.of("11月5日十點面試，提前兩天提醒我", today))
+    }
+
+    @Test
     fun anythingMoreGoesToTheModel() {
         for (s in listOf(
             "明天三點看醫生嗎", "明天三點要做什麼？", "明天三點看醫生，順便買菜", "明天三點看醫生和買菜",
-            "每天晚上九點念佛", "明天三點的會改到四點", "取消明天三點的會", "明天三點看醫生，提前一小時提醒我",
+            "每天晚上九點念佛", "明天三點的會改到四點", "取消明天三點的會", "提醒我明天交報告，提前一天", "明天三點看醫生，提前一小時提醒我順便買菜",
             "幫我查明天三點有什麼", "明天三點", "看醫生", "昨天三點看醫生",
             "今天下午三點去醫院看了媽媽，她氣色好多了，心裡很歡喜，感恩佛菩薩加持",
             "明天三點\n看醫生",
