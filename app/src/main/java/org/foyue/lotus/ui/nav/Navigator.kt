@@ -52,7 +52,7 @@ sealed interface Route {
         val note: Boolean = false,
         override val tab: Tab = Tab.Journal,
     ) : Route
-    /** The books one may download, opened from the 經藏 shelf. */
+    /** The books one may download, opened from the 閱讀 shelf. */
     data object Library : Route { override val tab = Tab.Read }
     data object Categories : Route { override val tab = Tab.Journal }
     data object JournalSearch : Route { override val tab = Tab.Journal }

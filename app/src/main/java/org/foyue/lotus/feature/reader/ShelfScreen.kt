@@ -3,6 +3,15 @@ package org.foyue.lotus.feature.reader
 import org.foyue.lotus.ui.components.LotusIcons
 import android.text.format.Formatter
 import android.widget.Toast
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.foyue.lotus.corpus.OwnBookError
+import org.foyue.lotus.corpus.OwnBookParser
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -187,6 +196,63 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
             refresh()
         }
     }
+
+    /** While a book of the user's own is being taken in. */
+    private val _importing = MutableStateFlow(false)
+    val importing: StateFlow<Boolean> = _importing.asStateFlow()
+
+    /** How the last import ended, until the screen has said so: the new book, or why not. */
+    private val _imported = MutableStateFlow<ImportResult?>(null)
+    val imported: StateFlow<ImportResult?> = _imported.asStateFlow()
+
+    /**
+     * Reads the file the user chose and keeps it as a book of their own. The file is read
+     * once, here on the phone, and goes nowhere else.
+     */
+    fun import(uri: Uri) {
+        if (_importing.value) return
+        _importing.value = true
+        c.appScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val resolver = c.appContext.contentResolver
+                    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cur ->
+                        if (cur.moveToFirst()) cur.getString(0) else null
+                    } ?: uri.lastPathSegment.orEmpty()
+                    val bytes = resolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            if (out.size() > MAX_OWN_BYTES) throw OwnBookError(OwnBookError.Kind.Unreadable)
+                        }
+                        out.toByteArray()
+                    } ?: throw OwnBookError(OwnBookError.Kind.Unreadable)
+                    OwnBookParser.parse(name, bytes)
+                }
+            }.mapCatching { book -> ImportResult.Added(c.corpus.addOwnBook(book), book.title, book.chapters.size) }
+                .getOrElse { e -> ImportResult.Failed((e as? OwnBookError)?.kind ?: OwnBookError.Kind.Unreadable) }
+            refresh()
+            _importing.value = false
+            _imported.value = result
+        }
+    }
+
+    fun importShown() {
+        _imported.value = null
+    }
+
+    private companion object {
+        /** A book file larger than this is not taken in (30 MB holds a very long book). */
+        const val MAX_OWN_BYTES = 30 shl 20
+    }
+}
+
+sealed interface ImportResult {
+    data class Added(val bookId: String, val title: String, val chapters: Int) : ImportResult
+    data class Failed(val kind: OwnBookError.Kind) : ImportResult
 }
 
 /** Collections with more books than [COLLAPSE_OVER] start collapsed to [COLLAPSED_BOOKS]. */
@@ -199,6 +265,27 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
     val shelf by vm.shelf.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
+    val importing by vm.importing.collectAsStateWithLifecycle()
+    val imported by vm.imported.collectAsStateWithLifecycle()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::import) }
+    val context = LocalContext.current
+    val script = LocalScript.current
+    val addedText = (imported as? ImportResult.Added)?.let { stringResource(R.string.own_added, script(it.title), it.chapters) }
+    val failedText = (imported as? ImportResult.Failed)?.let {
+        stringResource(
+            when (it.kind) {
+                OwnBookError.Kind.Unsupported -> R.string.own_unsupported
+                OwnBookError.Kind.Empty -> R.string.own_empty
+                OwnBookError.Kind.Unreadable -> R.string.own_unreadable
+            },
+        )
+    }
+    LaunchedEffect(imported) {
+        val done = imported ?: return@LaunchedEffect
+        Toast.makeText(context, addedText ?: failedText, Toast.LENGTH_LONG).show()
+        vm.importShown()
+        if (done is ImportResult.Added) onOpen(Route.Book(done.bookId))
+    }
 
     // The bar stays put; the shelf scrolls under it.
     Column(Modifier.fillMaxSize()) {
@@ -208,7 +295,13 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
             when (val s = shelf) {
                 null -> Loading()
                 else -> s.fold(
-                    onSuccess = { ShelfContent(it, recent, library, onOpen, onRemove = vm::remove) },
+                    onSuccess = {
+                        ShelfContent(
+                            it, recent, library, importing, onOpen,
+                            onRemove = vm::remove,
+                            onImport = { pick.launch(arrayOf("text/plain", "application/epub+zip", "application/octet-stream")) },
+                        )
+                    },
                     onFailure = { Message(stringResource(R.string.not_found)) },
                 )
             }
@@ -221,8 +314,10 @@ private fun ShelfContent(
     shelf: List<ShelfCollection>,
     recent: List<RecentArticle>,
     library: LibraryCount?,
+    importing: Boolean,
     onOpen: (Route) -> Unit,
     onRemove: (String) -> Unit,
+    onImport: () -> Unit,
 ) {
     val script = LocalScript.current
     val expanded = rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -273,20 +368,33 @@ private fun ShelfContent(
         }
 
         // The one way to more books: a door at the end of the shelf, said plainly, never pressed on the reader.
-        item(key = "library") { LibraryEntry(library, onClick = { onOpen(Route.Library) }) }
+        item(key = "library") {
+            val line = when {
+                library == null -> null
+                library.updates > 0 -> stringResource(R.string.library_entry_updates, library.notHere, library.updates)
+                else -> stringResource(R.string.library_entry_count, library.notHere)
+            }
+            ShelfDoor(LotusIcons.BookDownload, stringResource(R.string.library_title), line, Modifier.padding(top = 24.dp)) { onOpen(Route.Library) }
+        }
+        // A book of one's own, from a file on the phone; it stays on the phone.
+        item(key = "own") {
+            ShelfDoor(
+                LotusIcons.BookUpload,
+                stringResource(R.string.own_add),
+                stringResource(if (importing) R.string.own_adding else R.string.own_add_line),
+                Modifier.padding(top = 8.dp),
+                onClick = { if (!importing) onImport() },
+            )
+        }
     }
 }
 
+/** A way off the shelf: an icon, what it is, a plain line, and a chevron. */
 @Composable
-private fun LibraryEntry(count: LibraryCount?, onClick: () -> Unit) {
-    val line = when {
-        count == null -> null
-        count.updates > 0 -> stringResource(R.string.library_entry_updates, count.notHere, count.updates)
-        else -> stringResource(R.string.library_entry_count, count.notHere)
-    }
+private fun ShelfDoor(icon: ImageVector, title: String, line: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
+        modifier
+            .padding(start = 16.dp, end = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -296,9 +404,9 @@ private fun LibraryEntry(count: LibraryCount?, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(LotusIcons.BookDownload, contentDescription = null, tint = Lotus.colors.ink)
+        Icon(icon, contentDescription = null, tint = Lotus.colors.ink)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.library_title), style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint) }
         }
         Icon(LotusIcons.ChevronRight, contentDescription = null, tint = Lotus.colors.inkFaint)

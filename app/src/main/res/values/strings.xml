@@ -6,7 +6,7 @@
 
     <!-- Tabs -->
     <string name="tab_home">蓮寶</string>
-    <string name="tab_read">經藏</string>
+    <string name="tab_read">閱讀</string>
     <string name="tab_nianfo">念佛</string>
     <string name="tab_practice">功課</string>
     <string name="tab_journal">手帳</string>
@@ -56,6 +56,8 @@
     <string name="home_daily">今日一則</string>
     <string name="home_daily_open">讀全文</string>
     <!-- The 功課 tab, after Muse's Goals. Where today stands, never a tally of days. -->
+    <string name="home_practice_done">今天已做</string>
+    <string name="home_practice_open">今天未做</string>
     <string name="home_practice_left">還有 %1$d 項</string>
     <string name="home_practice_all_done">今天都做了</string>
     <string name="practice_routines">定課</string>
@@ -77,8 +79,6 @@
     <string name="practice_stop">停止這項定課</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
     <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
-    <string name="home_practice_done">今天已做</string>
-    <string name="home_practice_open">今天未做</string>
     <string name="home_agenda">今日安排</string>
     <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
     <string name="home_agenda_done">今天的待辦都完成了</string>
@@ -92,12 +92,19 @@
     <string name="shelf_download_failed">《%1$s》沒有下載成功，請稍後再試</string>
     <string name="shelf_remove">從手機移除這本書</string>
     <string name="library_title">下載經書</string>
+    <string name="own_add">加入自己的書</string>
+    <string name="own_add_line">.txt 或 .epub，只留在這台手機上</string>
+    <string name="own_adding">正在加入…</string>
+    <string name="own_added">已加入《%1$s》，共 %2$d 篇</string>
+    <string name="own_unsupported">只能加入 .txt 或 .epub 檔</string>
+    <string name="own_empty">這個檔案裡沒有讀得出的文字</string>
+    <string name="own_unreadable">這個檔案讀不出來，可能已損壞或太大（上限 30 MB）</string>
     <string name="library_entry_count">還有 %1$d 部可下載</string>
     <string name="library_entry_updates">還有 %1$d 部可下載 · %2$d 部有新版本</string>
     <string name="library_note">這些書不在 App 裡，需要時再下載到手機；下載後不用網絡也能讀。長按已下載的書可以移除。</string>
     <string name="library_offline">現在連不上網絡。連上後，這裡會列出可以下載的書。</string>
     <string name="library_empty">目前沒有其他可下載的書。</string>
-    <string name="shelf_title">經藏</string>
+    <string name="shelf_title">閱讀</string>
     <string name="shelf_search_hint">搜尋篇名或原文</string>
     <string name="shelf_continue">繼續閱讀</string>
     <string name="shelf_articles">%1$d 篇</string>

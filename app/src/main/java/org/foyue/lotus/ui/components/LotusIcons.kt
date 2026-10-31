@@ -74,6 +74,8 @@ object LotusIcons {
     val Book: ImageVector by lazy { icon("Book", listOf(SUTRA_PAGES, "M12 6v13")) }
     /** 請經: the same 經冊, its spine turned into an arrow coming down, for the books one may download. */
     val BookDownload: ImageVector by lazy { icon("BookDownload", listOf(SUTRA_PAGES, "M12 6.5v9.5", "M9 13l3 3l3 -3")) }
+    /** The same 經冊 with its arrow going up: a book of one's own, put in. */
+    val BookUpload: ImageVector by lazy { icon("BookUpload", listOf(SUTRA_PAGES, "M12 16v-9.5", "M9 9.5l3 -3l3 3")) }
     val BookSelected: ImageVector by lazy {
         icon("BookSelected", listOf(SUTRA_PAGES), fills = listOf(SUTRA_PAGES + "M11.3 6h1.4v13h-1.4z"), holes = true)
     }

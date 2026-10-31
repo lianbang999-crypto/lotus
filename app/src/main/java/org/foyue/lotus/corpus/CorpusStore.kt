@@ -70,8 +70,9 @@ class CorpusStore(
         db.execSQL("CREATE TABLE IF NOT EXISTS pack (book_id TEXT PRIMARY KEY, version TEXT NOT NULL)")
         if (fresh) {
             // A pack that no longer fits (a newer schema in this version of the app) is dropped, to be downloaded again.
+            // A book of the user's own cannot be had again, so its file is always kept.
             packDir.listFiles { f -> f.name.endsWith(".db") }.orEmpty().forEach { f ->
-                if (runCatching { db.merge(f, f.name.removeSuffix(".db")) }.isFailure) f.delete()
+                if (runCatching { db.merge(f, f.name.removeSuffix(".db")) }.isFailure && !f.name.startsWith("$OWN-")) f.delete()
             }
             stamp.writeText(key)
         }
@@ -85,6 +86,56 @@ class CorpusStore(
     suspend fun addPack(file: File, bookId: String) {
         val db = database()
         withContext(io) { db.merge(file, bookId) }
+    }
+
+    /**
+     * Takes in a book of the user's own: written as a pack in the corpus's own form,
+     * kept with the downloaded packs (so it is merged again after an app update), and
+     * merged now. Returns its id. It sits in the [OWN] collection, which the assistant
+     * and 今日一則 never read.
+     */
+    suspend fun addOwnBook(book: OwnBook): String {
+        val db = database()
+        return withContext(io) {
+            val id = "$OWN-" + java.util.UUID.randomUUID().toString().take(8)
+            val file = File(packDir, "$id.db")
+            val tmp = File(packDir, "$id.db.tmp").apply { delete() }
+            val schema = db.rawQuery(
+                "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND tbl_name IN ('meta','collection','book','article','paragraph','note')", null,
+            ).map { it.str(0) }
+            val version = db.rawQuery("SELECT value FROM meta WHERE key = 'schema_version'", null).map { it.str(0) }.firstOrNull().orEmpty()
+            val sort = db.rawQuery("SELECT COALESCE(MAX(sort), 0) + 1 FROM book WHERE collection_id = ?", arrayOf(OWN)).map { it.getInt(0) }.first()
+            val pack = SQLiteDatabase.openOrCreateDatabase(tmp, null)
+            try {
+                pack.transaction {
+                    schema.forEach { execSQL(it) }
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    book.chapters.forEach { c -> c.paragraphs.forEach { digest.update(it.toByteArray()) } }
+                    val hash = digest.digest().joinToString("") { "%02x".format(it) }.take(16)
+                    execSQL("INSERT INTO meta VALUES ('pack', ?), ('schema_version', ?), ('pack_version', ?)", arrayOf(id, version, hash))
+                    execSQL("INSERT INTO collection VALUES (?, ?, '', ?)", arrayOf<Any>(OWN, OWN_TITLE, 1_000_000))
+                    execSQL("INSERT INTO book VALUES (?, ?, ?, '', ?, ?)", arrayOf<Any>(id, OWN, book.title, sort, book.chapters.size))
+                    book.chapters.forEachIndexed { n, c ->
+                        val articleId = "$id-${n + 1}"
+                        val text = c.paragraphs.joinToString("\n")
+                        val h = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+                        execSQL(
+                            "INSERT INTO article VALUES (?, ?, ?, '', '', ?, '', '', 0, ?, ?, ?)",
+                            arrayOf<Any>(articleId, id, n + 1, c.title, text.length, h, "$OWN/$id/${n + 1}"),
+                        )
+                        c.paragraphs.forEachIndexed { i, para ->
+                            execSQL("INSERT INTO paragraph VALUES (?, ?, 'text', ?, NULL, NULL)", arrayOf<Any>(articleId, i, para))
+                        }
+                    }
+                }
+            } finally {
+                pack.close()
+            }
+            File(tmp.path + "-journal").delete()
+            check(tmp.renameTo(file)) { "Could not keep $id" }
+            db.merge(file, id)
+            id
+        }
     }
 
     /** Takes a downloaded book out again. Bundled books stay. */
@@ -282,15 +333,18 @@ class CorpusStore(
         cancel: CancellationSignal? = null,
         variants: List<String> = emptyList(),
         titleLimit: Int = limit,
+        /** False for the assistant: the user's own books are theirs to read, not 蓮寶's. */
+        withOwn: Boolean = true,
     ): List<SearchHit> {
         val terms = (listOf(text.trim()) + variants.map { it.trim() }).filter { it.isNotEmpty() }.distinct()
         if (terms.isEmpty()) return emptyList()
         val patterns = terms.map { "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
         fun anyOf(column: String) = patterns.joinToString(" OR ", "(", ")") { "$column LIKE ? ESCAPE '\\'" }
+        val own = if (withOwn) "" else " AND b.collection_id != '$OWN'"
         return query { db ->
             val titles = db.rawQuery(
                 "SELECT a.id, a.title, b.title, a.summary FROM article a JOIN book b ON b.id = a.book_id " +
-                    "WHERE ${anyOf("a.title")} ORDER BY b.sort, a.sort LIMIT ?",
+                    "WHERE ${anyOf("a.title")}$own ORDER BY b.sort, a.sort LIMIT ?",
                 (patterns + minOf(limit, titleLimit).toString()).toTypedArray(),
                 cancel,
             ).map { SearchHit(it.str(0), it.str(1), it.str(2), null, it.str(3)) }
@@ -298,7 +352,7 @@ class CorpusStore(
             val passages = db.rawQuery(
                 "SELECT p.article_id, a.title, b.title, p.idx, p.orig, p.trans FROM paragraph p " +
                     "JOIN article a ON a.id = p.article_id JOIN book b ON b.id = a.book_id " +
-                    "WHERE ${anyOf("p.orig")} OR ${anyOf("p.trans")} LIMIT ?",
+                    "WHERE (${anyOf("p.orig")} OR ${anyOf("p.trans")})$own LIMIT ?",
                 (patterns + patterns + (limit - titles.size).coerceAtLeast(0).toString()).toTypedArray(),
                 cancel,
             ).map {
@@ -340,6 +394,10 @@ class CorpusStore(
     ).map { BookInfo(it.str(0), it.str(1), it.str(2), it.str(3), it.getInt(4)) }.firstOrNull()
 
     companion object {
+        /** The collection of the user's own books. */
+        const val OWN = "mine"
+        const val OWN_TITLE = "我的書"
+
         const val ASSET = "corpus/corpus.db"
 
         private fun kindOf(s: String) = when (s) {

@@ -178,7 +178,7 @@ class AppContainer(context: Context) {
             model = model,
             tools = RecordTools(
                 agenda, database, agents, ::scripture, CitationResolver(corpus), time,
-                searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2) },
+                searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2, withOwn = false) },
                 // Through the project's service, whoever's model answers: the search key is the project's.
                 web = service,
                 counter = settings.counter,

@@ -44,7 +44,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 
 - `corpus/` scripture DB (framework SQLite): the APK's books plus the packs the user downloaded
   (`BookPacks`: index and packs from `server/`, checked by size and SHA-256, merged by `CorpusStore.addPack`
-  and merged again after every app update). Nothing but packs writes to it. Original text, existing vernacular
+  and merged again after every app update). Nothing but packs writes to it. A book the user adds from a .txt or
+  .epub of their own (`OwnBookParser`) is made into a pack on the phone, in the `mine` collection (我的書); it never
+  leaves the phone, is never deleted when a schema change stops it merging, and the assistant's search leaves it out. Original text, existing vernacular
   and anything AI-generated are always kept apart; AI output never enters this DB.
 - `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
   writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
