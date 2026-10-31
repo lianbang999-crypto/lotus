@@ -42,7 +42,7 @@ fun TabSticker(tab: Tab, on: Boolean, size: Dp = 28.dp) {
 }
 
 private const val GRID = 24f
-private const val LINE = 1.4f
+private const val LINE = 1.2f
 
 /** Lifebear's dark brown, and a warm cream for it on a dark ground. */
 private val OUTLINE = Color(0xFF5B4636)
