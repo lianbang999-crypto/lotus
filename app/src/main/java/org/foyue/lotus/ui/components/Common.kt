@@ -143,8 +143,8 @@ fun Loading(modifier: Modifier = Modifier) {
 
 /**
  * An empty page or list: one of the spot pictures over a line saying what is not there yet.
- * The pictures are drawn as the stickers are (one sheet in ChatGPT, cut by tools/art/Slice.java),
- * so the app's few pictures are of one hand. The words carry the meaning; the picture is silent.
+ * The pictures are small and drawn as Lifebear's stickers are: a thin outline, a flat fill or two,
+ * white all round (one sheet in ChatGPT, cut by tools/art/Cells.java and Cutout.java). The words carry the meaning; the picture is silent.
  */
 @Composable
 fun Spot(@DrawableRes art: Int, text: String, modifier: Modifier = Modifier) {
@@ -152,7 +152,7 @@ fun Spot(@DrawableRes art: Int, text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(art), contentDescription = null, modifier = Modifier.size(96.dp))
+        Image(painterResource(art), contentDescription = null, modifier = Modifier.size(64.dp))
         Spacer(Modifier.height(12.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
     }

@@ -103,10 +103,12 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   is its client; a user key of their own bypasses it. See `server/README.md`.
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder. `Briefing` is 每日一覽:
-  an opt-in note at the user's time of what today holds, made on the phone (no model), silent on empty days.
+  an opt-in note at the user's time of what today holds, made on the phone (no model), silent on empty days;
+  it also keeps 齋日提醒, an opt-in note the evening before a fast or holy day (its own alarm and channel).
 - `core/Lunar` the lunar calendar 1900–2100 from the Hong Kong Observatory's month table (not ICU, which differs
   in 13 years; `LunarTableTest` checks the rest day by day); `core/HolyDays` the buddhas' and bodhisattvas' days and
-  the six/ten fast days. Repeats include `LunarMonthly`/`LunarYearly`; 蓮寶 looks lunar days up with `lunar_calendar`.
+  the six/ten fast days; `core/SolarTerms` the 二十四節氣 1900–2100 (jjonline's table, checked against the sun's
+  longitude in `SolarTermsTest`). Repeats include `LunarMonthly`/`LunarYearly`; 蓮寶 looks lunar days up with `lunar_calendar`.
 - `core/AppLock` App 鎖, off unless turned on in 設定: opens locked and locks again after a minute away (process
   lifecycle in `LotusApp`); `MainActivity` asks the phone's own BiometricPrompt (screen lock allowed, the confirm-
   credential screen before Android 10) and hides the recents picture; no credential ever passes through the app.

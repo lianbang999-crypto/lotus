@@ -1,5 +1,9 @@
 package org.foyue.lotus.feature.reader
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import org.foyue.lotus.ui.components.LotusIcons
 import android.content.ClipData
 import android.content.Intent
@@ -821,22 +825,53 @@ private fun Notes(notes: List<org.foyue.lotus.corpus.Note>, style: TextStyle, sc
     }
 }
 
+/**
+ * The end of an article: a small lotus to close the text, then the next article by name, to
+ * read on with one tap, and the previous one quietly beneath it.
+ */
 @Composable
 private fun ArticleFooter(article: Article, onOpenArticle: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp).navigationBarsPadding(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val script = LocalScript.current
+    val corpus = LocalAppContainer.current.corpus
+    val nextTitle by produceState<String?>(null, article.nextId) {
+        value = article.nextId?.let { id -> corpus.titles(listOf(id))[id]?.first }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp).navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        OutlinedButton(
-            onClick = { article.previousId?.let(onOpenArticle) },
-            enabled = article.previousId != null,
-            modifier = Modifier.weight(1f),
-        ) { Text(stringResource(R.string.reader_previous)) }
-        OutlinedButton(
-            onClick = { article.nextId?.let(onOpenArticle) },
-            enabled = article.nextId != null,
-            modifier = Modifier.weight(1f),
-        ) { Text(stringResource(R.string.reader_next)) }
+        Image(painterResource(R.drawable.ornament_lotus), contentDescription = null, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(24.dp))
+        Hairline()
+        article.nextId?.let { id ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clickable(role = Role.Button) { onOpenArticle(id) }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.reader_next), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint)
+                    Text(
+                        nextTitle?.let { script(it) }.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = ReadingFont,
+                        color = Lotus.colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint)
+            }
+        }
+        article.previousId?.let { id ->
+            TextButton(onClick = { onOpenArticle(id) }, modifier = Modifier.align(Alignment.Start).padding(top = 4.dp)) {
+                Icon(LotusIcons.ChevronLeft, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.reader_previous), color = Lotus.colors.inkSoft)
+            }
+        }
     }
 }
 

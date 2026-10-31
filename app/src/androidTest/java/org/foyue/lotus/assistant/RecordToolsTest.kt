@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.foyue.lotus.ask.AgentRegistry
@@ -293,9 +294,17 @@ class RecordToolsTest {
         val (tools, _) = setup()
         db.recitation().insert(RecitationSession("s1", "2026-10-24", "南無阿彌陀佛", 1080, 1, 2))
         db.recitation().insert(RecitationSession("s2", "2026-10-25", "南無阿彌陀佛", 540, 3, 4))
+        db.recitation().insert(RecitationSession("s3", "2026-10-25", "南無觀世音菩薩", 108, 5, 6))
         val stats = obj(tools.execute(call(RecordTools.STATS, """{"from":"2026-10-19","to":"2026-10-25"}""")))
-        assertEquals(1620L, stats["total"]!!.jsonPrimitive.long)
+        assertEquals(1728L, stats["total"]!!.jsonPrimitive.long)
         assertEquals(2, stats["days"]!!.jsonArray.size)
+        // Each phrase has its own total, most recited first, and a day of two phrases splits them.
+        val phrases = stats["phrases"]!!.jsonArray.map { it.jsonObject["phrase"]!!.jsonPrimitive.content to it.jsonObject["count"]!!.jsonPrimitive.long }
+        assertEquals(listOf("南無阿彌陀佛" to 1620L, "南無觀世音菩薩" to 108L), phrases)
+        val oct25 = stats["days"]!!.jsonArray.last().jsonObject
+        assertEquals(648, oct25["count"]!!.jsonPrimitive.int)
+        assertEquals(108, oct25["phrases"]!!.jsonObject["南無觀世音菩薩"]!!.jsonPrimitive.int)
+        assertNull(stats["days"]!!.jsonArray.first().jsonObject["phrases"])
         assertFalse(tools.needsConfirmation(RecordTools.STATS))
         assertTrue(tools.specs.none { it.name.contains("recitation") && tools.needsConfirmation(it.name) })
     }

@@ -51,16 +51,50 @@ data class ReaderSettings(
     }
 }
 
+/** What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations. */
+enum class PracticeUnit(val key: String) {
+    Sheng("sheng"), Bian("bian"), Bai("bai");
+
+    companion object {
+        fun of(key: String?): PracticeUnit = entries.firstOrNull { it.key == key } ?: Sheng
+
+        /** A first guess from the name, which the user can change as they add it. */
+        fun guess(name: String): PracticeUnit = when {
+            Regex("拜|禮").containsMatchIn(name) -> Bai
+            Regex("經|经|咒|懺|忏|文|偈|論|论|讚|赞|疏|鈔|钞|品").containsMatchIn(name) -> Bian
+            else -> Sheng
+        }
+    }
+}
+
+/** The 東林佛號 the counter can play to recite along with; never counted. */
+enum class Chant(val key: String) {
+    Standard("standard"), Together("together");
+
+    companion object {
+        fun of(key: String?): Chant? = entries.firstOrNull { it.key == key }
+    }
+}
+
 data class CounterSettings(
+    /** The 功課 being counted: a name recited, a sutra, a mantra… */
     val phrase: String = DEFAULT_PHRASE,
+    /** The goal from before goals were kept per 功課; it belongs to the one chosen then (see [Settings.settleGoals]). */
     val dailyGoal: Int = 1000,
     val volumeKeys: Boolean = true,
     val haptics: Boolean = true,
-    /** Phrases the user added, in the order added. */
+    /** 功課 the user added, in the order added. */
     val own: List<String> = emptyList(),
+    /** Each 功課's unit, kept even after one is removed so its past counts still read right. Missing is 聲. */
+    val units: Map<String, PracticeUnit> = emptyMap(),
+    /** Each 功課's daily goal; 0 or missing is none. Null until goals were first kept per 功課. */
+    val goals: Map<String, Int>? = null,
+    /** The 東林佛號 last chosen to play along with, and how loud. */
+    val chant: Chant = Chant.Standard,
+    val chantVolume: Float = 0.6f,
 ) {
     /**
-     * What the picker offers: the three every practitioner knows, then the user's own. A phrase
+     * What the picker offers: the three every practitioner knows, then the user's own. One
      * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
      */
     val choices: List<String> get() = (PHRASES + own + phrase).distinct()
@@ -68,15 +102,27 @@ data class CounterSettings(
     /** The ones the user may remove: everything but the three. */
     fun isOwn(p: String): Boolean = p !in PHRASES
 
+    fun unitOf(p: String): PracticeUnit = units[p] ?: PracticeUnit.Sheng
+
+    fun goalOf(p: String): Int = goals?.get(p) ?: if (goals == null && p == phrase) dailyGoal else 0
+
+    val unit: PracticeUnit get() = unitOf(phrase)
+    val goal: Int get() = goalOf(phrase)
+
     companion object {
         const val DEFAULT_PHRASE = "南無阿彌陀佛"
         val PHRASES = listOf("阿彌陀佛", "南無阿彌陀佛", "南無觀世音菩薩")
         const val MAX_LENGTH = 24
         const val MAX_OWN = 12
 
-        /** A phrase as typed, made ready to keep: one line, trimmed, not too long; null if nothing is left. */
+        /** A name as typed, made ready to keep: one line, trimmed, not too long; null if nothing is left. */
         fun clean(text: String): String? =
             text.replace(Regex("\\s+"), " ").trim().take(MAX_LENGTH).takeIf { it.isNotEmpty() }
+
+        internal fun pairs(text: String?): Map<String, String> =
+            text?.split('\n')?.mapNotNull { line -> line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty()
+
+        internal fun joinPairs(map: Map<String, Any>): String = map.entries.joinToString("\n") { "${it.key}\t${it.value}" }
     }
 }
 
@@ -131,6 +177,11 @@ class Settings(context: Context) {
 
     suspend fun setBriefingAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(BRIEFING) else it[BRIEFING] = minutes }
 
+    /** 齋日提醒: minutes past midnight the evening before a fast or holy day, or null while it is off (the default). */
+    val fastEveAt: Flow<Int?> = store.data.map { it[FAST_EVE] }.distinctUntilChanged()
+
+    suspend fun setFastEveAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(FAST_EVE) else it[FAST_EVE] = minutes }
+
     /** Whether the calendar shows lunar dates and the buddhas' and bodhisattvas' days (on unless turned off). */
     val calendarLunar: Flow<Boolean> = store.data.map { it[LUNAR] ?: true }.distinctUntilChanged()
 
@@ -168,6 +219,10 @@ class Settings(context: Context) {
             volumeKeys = p[VOLUME_KEYS] ?: true,
             haptics = p[HAPTICS] ?: true,
             own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
+            units = CounterSettings.pairs(p[UNITS]).mapValues { PracticeUnit.of(it.value) },
+            goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapValues { it.value.toIntOrNull() ?: 0 } },
+            chant = Chant.of(p[CHANT]) ?: Chant.Standard,
+            chantVolume = p[CHANT_VOLUME] ?: 0.6f,
         )
     }.distinctUntilChanged()
 
@@ -180,17 +235,39 @@ class Settings(context: Context) {
     suspend fun setReaderPaper(paper: ReaderPaper) = store.edit { it[PAPER] = paper.name }
     suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
 
-    /** Adds a phrase of the user's own and chooses it; one already offered is simply chosen. */
-    suspend fun addPhrase(text: String) {
+    /** Adds a 功課 of the user's own, counted in [unit], and chooses it; one already offered is simply chosen. */
+    suspend fun addPhrase(text: String, unit: PracticeUnit = PracticeUnit.guess(text)) {
         val phrase = CounterSettings.clean(text) ?: return
         store.edit {
             val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
             if (phrase !in CounterSettings.PHRASES && phrase !in own) {
                 it[PHRASES_OWN] = (own + phrase).takeLast(CounterSettings.MAX_OWN).joinToString("\n")
+                val units = CounterSettings.pairs(it[UNITS]) + (phrase to unit.key)
+                it[UNITS] = CounterSettings.joinPairs(units)
             }
             it[PHRASE] = phrase
         }
     }
+
+    /**
+     * Gives the goal kept before goals were per 功課 to the one chosen then, once; after that each
+     * 功課 keeps its own. Called where goals are shown, so it has happened before one is changed.
+     */
+    suspend fun settleGoals() = store.edit {
+        if (it[GOALS] == null) {
+            val phrase = it[PHRASE] ?: CounterSettings.DEFAULT_PHRASE
+            it[GOALS] = CounterSettings.joinPairs(mapOf(phrase to (it[GOAL] ?: CounterSettings().dailyGoal)))
+        }
+    }
+
+    /** The daily goal of one 功課; 0 is none. */
+    suspend fun setGoal(phrase: String, goal: Int) = store.edit {
+        val goals = CounterSettings.pairs(it[GOALS]) + (phrase to goal.coerceIn(0, 1_000_000).toString())
+        it[GOALS] = CounterSettings.joinPairs(goals.filterValues { v -> v != "0" })
+    }
+
+    suspend fun setChant(chant: Chant) = store.edit { it[CHANT] = chant.key }
+    suspend fun setChantVolume(volume: Float) = store.edit { it[CHANT_VOLUME] = volume.coerceIn(0f, 1f) }
 
     /** Removes one of the user's phrases; if it was the one chosen, 南無阿彌陀佛 is chosen again. Counts made with it stay. */
     suspend fun removePhrase(phrase: String) {
@@ -201,7 +278,6 @@ class Settings(context: Context) {
             if (it[PHRASE] == phrase) it[PHRASE] = CounterSettings.DEFAULT_PHRASE
         }
     }
-    suspend fun setDailyGoal(goal: Int) = store.edit { it[GOAL] = goal.coerceIn(0, 1_000_000) }
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
     suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
@@ -217,6 +293,10 @@ class Settings(context: Context) {
         val PHRASE = stringPreferencesKey("counter.phrase")
         val PHRASES_OWN = stringPreferencesKey("counter.phrases")
         val GOAL = intPreferencesKey("counter.goal")
+        val GOALS = stringPreferencesKey("counter.goals")
+        val UNITS = stringPreferencesKey("counter.units")
+        val CHANT = stringPreferencesKey("counter.chant")
+        val CHANT_VOLUME = floatPreferencesKey("counter.chantVolume")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
         val SCRIPT = stringPreferencesKey("display.script")
@@ -234,5 +314,6 @@ class Settings(context: Context) {
         val LUNAR = booleanPreferencesKey("journal.lunar")
         val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
         val FAST = stringPreferencesKey("journal.fastDays")
+        val FAST_EVE = intPreferencesKey("journal.fastEveAt")
     }
 }

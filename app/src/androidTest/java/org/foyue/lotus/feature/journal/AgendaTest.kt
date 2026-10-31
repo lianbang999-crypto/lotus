@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import org.foyue.lotus.data.PracticeUnit
+import org.foyue.lotus.data.CounterSettings
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.foyue.lotus.core.TimeSource
@@ -171,6 +174,19 @@ class AgendaTest {
         assertEquals(setOf("note", "todo"), found.map { it.type }.toSet())
         val byTag = db.records().readable(null, null, null, "%護生%", 20)
         assertEquals(listOf("t"), byTag.map { it.id })
+    }
+
+    @Test
+    fun theMonthCountsOnlyNamesRecitedInSheng() = runTest {
+        val units = CounterSettings(own = listOf("大悲咒"), units = mapOf("大悲咒" to PracticeUnit.Bian))
+        val a = Agenda(db, CorpusStore(context), Reminders(context, db.records(), time), time, backgroundScope, flowOf(units))
+        db.recitation().insert(RecitationSession("s1", "2026-10-25", "南無阿彌陀佛", 1080, 1, 2))
+        db.recitation().insert(RecitationSession("s2", "2026-10-25", "大悲咒", 7, 3, 4))
+        db.recitation().insert(RecitationSession("s3", "2026-10-24", "大悲咒", 21, 5, 6))
+        val s = a.summaries(d("2026-10-19"), d("2026-10-25")).first()
+        // 遍 of a mantra is not added to 聲 of a name; a day of only 遍 has no count in the cell.
+        assertEquals(1080, s[d("2026-10-25")]!!.recited)
+        assertEquals(0, s[d("2026-10-24")]?.recited ?: 0)
     }
 
     @Test

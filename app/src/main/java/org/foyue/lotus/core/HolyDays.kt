@@ -79,6 +79,10 @@ object HolyDays {
         }
     }
 
+    /** Whether [day] is a fast day of [kind]. */
+    fun isFastDay(day: LocalDate, kind: FastDays): Boolean =
+        kind != FastDays.None && Lunar.of(day)?.let { isFastDay(it, Lunar.monthLength(day) ?: 30, kind) } == true
+
     /**
      * The 佛曆 (Buddhist era) year for a Gregorian [year], as Chinese Buddhist calendars print it:
      * the year plus 544, so 2026 is 佛曆2570.

@@ -1,5 +1,8 @@
 package org.foyue.lotus.feature.journal
 
+import kotlinx.coroutines.flow.flowOf
+import org.foyue.lotus.data.PracticeUnit
+import org.foyue.lotus.data.CounterSettings
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -79,6 +82,8 @@ class Agenda(
     private val reminders: Reminders,
     private val time: TimeSource,
     private val appScope: CoroutineScope,
+    /** For each 功課's unit: the month shows a count of 聲 only, since 遍 and 拜 do not add to it. */
+    private val counter: Flow<CounterSettings> = flowOf(CounterSettings()),
 ) {
     private val dao = db.records()
 
@@ -99,9 +104,9 @@ class Agenda(
     fun summaries(from: LocalDate, to: LocalDate): Flow<Map<LocalDate, DaySummary>> {
         val f = from.toString()
         val t = to.toString()
-        val activity = combine(db.recitation().dailyTotals(f, t), db.reading().readCounts(f, t), dao.dated(f, t)) { recited, read, dated ->
+        val activity = combine(db.recitation().phraseTotalsBetween(f, t), counter, db.reading().readCounts(f, t), dao.dated(f, t)) { counts, units, read, dated ->
             Activity(
-                recited.associate { LocalDate.parse(it.day) to it.total },
+                counts.filter { units.unitOf(it.phrase) == PracticeUnit.Sheng }.groupBy { LocalDate.parse(it.day) }.mapValues { (_, l) -> l.sumOf { it.total } },
                 read.associate { LocalDate.parse(it.day) to it.n },
                 dated.groupBy { LocalDate.parse(it.date) },
             )

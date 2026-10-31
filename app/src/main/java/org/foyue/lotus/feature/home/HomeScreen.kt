@@ -81,9 +81,11 @@ import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 import java.text.NumberFormat
 import java.time.LocalDate
+import org.foyue.lotus.feature.nianfo.label
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
-    val today: StateFlow<Int> = c.counter.today.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    /** Today's count of each 功課; the page shows the one being counted. */
+    val today: StateFlow<Map<String, Int>> = c.counter.todayByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val counter: StateFlow<CounterSettings> =
         c.settings.counter.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CounterSettings())
     val lastRead: StateFlow<RecentArticle?> = c.database.reading().recent(1)
@@ -240,11 +242,13 @@ fun HomeScreen(
             item(key = "today") {
                 // No heading: the rows say what they are, and 功課 is the tab's name.
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    // The 功課 being counted, in its own unit and against its own goal.
+                    val counted = today[counter.phrase] ?: 0
                     TodayRow(
                         icon = LotusIcons.Mala,
-                        title = stringResource(R.string.home_nianfo_today),
-                        value = NumberFormat.getIntegerInstance().format(today) + " " + stringResource(R.string.home_nianfo_unit),
-                        progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
+                        title = counter.phrase,
+                        value = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label()),
+                        progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
                         onClick = { onOpen(Route.Counter) },
                     )
                     Hairline()
