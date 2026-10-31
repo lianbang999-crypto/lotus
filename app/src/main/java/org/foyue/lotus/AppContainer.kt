@@ -67,7 +67,7 @@ class AppContainer(context: Context) {
     val script = ChineseScript(open = { appContext.assets.open(it) })
 
     val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
-    val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope) }
+    val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
     val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time) }
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
@@ -161,6 +161,7 @@ class AppContainer(context: Context) {
                 searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2) },
                 // Through the project's service, whoever's model answers: the search key is the project's.
                 web = service,
+                counter = settings.counter,
             ),
             systemPrompt = { latest ->
                 val traditional = script.toTraditional()

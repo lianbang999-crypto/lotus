@@ -1,5 +1,9 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.feature.nianfo.label
+import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.theme.outline
 import org.foyue.lotus.ui.theme.onShade
 import org.foyue.lotus.ui.components.StickerArt
@@ -160,21 +164,18 @@ fun LazyListScope.dayEntries(
         }
     }
 
-    val total = d.sessions.sumOf { it.count }
-    if (total > 0) {
+    if (d.sessions.any { it.count > 0 }) {
         item(key = "nianfo") {
             val number = NumberFormat.getIntegerInstance()
+            val counter by LocalAppContainer.current.settings.counter.collectAsStateWithLifecycle(CounterSettings())
+            // Each 功課 with its own count and unit (南無阿彌陀佛 1,080 聲 · 大悲咒 7 遍), never one sum across them.
+            val counts = d.sessions.groupBy { it.phrase }.map { (p, l) -> p to l.sumOf { it.count } }.filter { it.second > 0 }.sortedByDescending { it.second }
             DayRow(
                 timed = timed,
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
-                title = stringResource(R.string.journal_recited_total, number.format(total)),
-                // More than one phrase: each with its own count, so a total never blurs what was recited.
-                subtitle = d.sessions.groupBy { it.phrase }.let { byPhrase ->
-                    if (byPhrase.size > 1) byPhrase.entries.joinToString(" · ") { (p, l) -> p + " " + number.format(l.sumOf { it.count }) }
-                    else if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size)
-                    else null
-                },
+                title = counts.map { (p, n) -> p + " " + number.format(n) + " " + stringResource(counter.unitOf(p).label()) }.joinToString(" · "),
+                subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
                 onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
             )
         }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.core.dates
@@ -97,6 +98,14 @@ class RecitationCounter(
     val today: Flow<Int> = time.dates().flatMapLatest { dao.dayTotal(it.toString()) }
 
     val lifetime: Flow<Long> = dao.lifetimeTotal()
+
+    /** Today's count of each 功課, following the date across midnight. Counts of different units are never summed. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayByPhrase: Flow<Map<String, Int>> =
+        time.dates().flatMapLatest { dao.dayByPhrase(it.toString()) }.map { l -> l.associate { it.phrase to it.total.toInt() } }
+
+    /** Every 功課's count over all time. */
+    val lifetimeByPhrase: Flow<Map<String, Long>> = dao.lifetimeByPhrase().map { l -> l.associate { it.phrase to it.total } }
 
     private fun millis() = time.now().toInstant().toEpochMilli()
 

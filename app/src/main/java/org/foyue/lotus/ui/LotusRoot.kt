@@ -100,6 +100,7 @@ import org.foyue.lotus.feature.journal.JournalSearchScreen
 import org.foyue.lotus.feature.reader.LibraryScreen
 import org.foyue.lotus.feature.journal.ReflectionScreen
 import org.foyue.lotus.feature.nianfo.NianfoScreen
+import org.foyue.lotus.feature.nianfo.PracticeRecordsScreen
 import org.foyue.lotus.feature.nianfo.PracticeScreen
 import org.foyue.lotus.feature.reader.BookScreen
 import org.foyue.lotus.feature.reader.ReaderScreen
@@ -352,6 +353,7 @@ private fun Screen(
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)
         Route.Counter -> NianfoScreen(onBack = { nav.back() })
+        Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
         Route.Journal -> JournalScreen(
             onOpen = open,
             onSelectTab = nav::select,

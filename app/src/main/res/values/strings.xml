@@ -63,8 +63,15 @@
     <string name="practice_tracking">追蹤</string>
     <string name="practice_routines">定課</string>
     <string name="practice_add">新增定課</string>
-    <string name="practice_nianfo">今天念了 %1$s 聲</string>
-    <string name="practice_nianfo_goal">今天念了 %1$s 聲，目標 %2$s 聲</string>
+    <string name="practice_nianfo">今天 %1$s %2$s</string>
+    <string name="practice_nianfo_goal">今天 %1$s / %2$s %3$s</string>
+    <string name="practice_records">功課記錄</string>
+    <string name="records_month_total">本月</string>
+    <string name="records_empty">這個月還沒有功課記錄</string>
+    <string name="records_month">%1$d年%2$d月</string>
+    <string name="records_prev">上個月</string>
+    <string name="records_next">下個月</string>
+    <string name="records_routines_done">定課：%1$s</string>
     <string name="practice_every_day">每天</string>
     <string name="practice_every_day_at">每天 %1$s</string>
     <string name="practice_empty">還沒有定課。訂一項每天要做的功課，例如早晚課、拜佛、讀一段經；做了就在圈上點一下。</string>
@@ -74,8 +81,6 @@
     <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
     <string name="home_practice_done">今天已做</string>
     <string name="home_practice_open">今天未做</string>
-    <string name="home_nianfo_today">今日念佛</string>
-    <string name="home_nianfo_unit">聲</string>
     <string name="home_continue">繼續閱讀</string>
     <string name="home_start_reading">開始閱讀</string>
     <string name="home_start_reading_hint">從《印光大師文鈔》讀起</string>
@@ -155,18 +160,22 @@
 
     <!-- Nianfo -->
     <string name="nianfo_today">今日</string>
-    <string name="nianfo_lifetime">累計 %1$s 聲</string>
-    <string name="nianfo_goal">目標 %1$s</string>
+    <string name="nianfo_lifetime">累計 %1$s %2$s</string>
+    <string name="nianfo_goal">目標 %1$s %2$s</string>
     <string name="nianfo_round">本串 %1$d / 108</string>
     <string name="nianfo_round_complete">第 %1$d 串圓滿</string>
     <string name="nianfo_goal_reached">今日目標圓滿 · 隨喜</string>
-    <string name="nianfo_tap_hint">輕點念一聲</string>
+    <string name="nianfo_tap_hint">輕點計數</string>
     <string name="nianfo_undo">撤銷上一次</string>
     <string name="nianfo_add">補記</string>
-    <string name="nianfo_add_title">補記念佛數</string>
+    <string name="nianfo_add_title">補記「%1$s」</string>
     <string name="nianfo_add_hint">用念珠或計數器念過的，可以在這裡補記。記錯了，按撤銷就整筆收回。</string>
-    <string name="nianfo_phrase_add">自訂佛號</string>
-    <string name="nianfo_phrase_hint">例如：南無藥師琉璃光如來</string>
+    <string name="nianfo_phrase_add">自定義</string>
+    <string name="nianfo_unit">計數單位</string>
+    <string name="unit_sheng">聲</string>
+    <string name="unit_bian">遍</string>
+    <string name="unit_bai">拜</string>
+    <string name="nianfo_phrase_hint">例如：大悲咒、阿彌陀經、拜佛</string>
     <string name="nianfo_phrase_save">加入</string>
     <string name="nianfo_phrase_remove">移除「%1$s」</string>
     <string name="nianfo_yesterday">昨天</string>
@@ -174,8 +183,17 @@
     <string name="nianfo_added_to">已補記到 %1$s</string>
     <string name="nianfo_finish">結束本座</string>
     <string name="nianfo_finished">本座已結束，下一聲開始新的一座</string>
-    <string name="nianfo_phrase">佛號</string>
-    <string name="nianfo_settings">念佛設定</string>
+    <string name="nianfo_phrase">功課</string>
+    <string name="nianfo_settings">計數設定</string>
+    <string name="nianfo_goal_title">每日目標 · %1$s</string>
+    <string name="nianfo_goal_custom">自訂</string>
+    <string name="nianfo_chant">跟念東林佛號</string>
+    <string name="nianfo_chant_stop">停止佛號</string>
+    <string name="nianfo_chant_title">東林佛號</string>
+    <string name="nianfo_chant_hint">放著跟念，不會自動計數</string>
+    <string name="nianfo_chant_volume">佛號音量</string>
+    <string name="chant_standard">標準版</string>
+    <string name="chant_together">共修版</string>
     <string name="nianfo_daily_goal">每日目標</string>
     <string name="nianfo_volume_keys">音量鍵計數</string>
     <string name="nianfo_volume_keys_hint">在此頁面時，按音量鍵也能計數，不必看螢幕</string>
@@ -189,7 +207,6 @@
     <string name="journal_year_with_buddhist">%1$d · 佛曆%2$d</string>
     <string name="journal_previous_year">上一年</string>
     <string name="journal_next_year">下一年</string>
-    <string name="journal_recited_total">%1$s 聲</string>
     <string name="journal_today">今天</string>
     <string name="journal_tomorrow">明天</string>
     <string name="journal_day_before">前一天</string>
@@ -202,7 +219,7 @@
 
     <!-- Journal: day -->
     <string name="journal_no_items">這天空著</string>
-    <string name="journal_section_nianfo">念佛</string>
+    <string name="journal_section_nianfo">功課</string>
     <string name="journal_section_diary">日記</string>
     <string name="journal_section_reflection">功過格</string>
     <string name="journal_reflected">已反省</string>

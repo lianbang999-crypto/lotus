@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.nianfo
 
 import org.foyue.lotus.ui.components.Spot
+import org.foyue.lotus.ui.components.TipIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,8 +89,17 @@ fun orderPractices(all: List<Occurrence>): List<Occurrence> =
     all.sortedWith(compareBy<Occurrence>({ it.done }, { it.item.time == null }, { it.item.time }, { it.item.title }))
 
 class PracticeViewModel(private val c: AppContainer) : ViewModel() {
-    val today: StateFlow<Int> = c.counter.today.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-    val lifetime: StateFlow<Long> = c.counter.lifetime.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+    val today: StateFlow<Map<String, Int>> = c.counter.todayByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val lifetime: StateFlow<Map<String, Long>> = c.counter.lifetimeByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    init {
+        viewModelScope.launch { c.settings.settleGoals() }
+    }
+
+    /** Chooses a 功課 before the counter opens on it. */
+    fun choose(phrase: String) {
+        viewModelScope.launch { c.settings.setPhrase(phrase) }
+    }
     val counter: StateFlow<CounterSettings> =
         c.settings.counter.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CounterSettings())
 
@@ -155,17 +165,27 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             item { PageTitle(stringResource(R.string.tab_practice)) }
 
-            item { GoalSection(stringResource(R.string.practice_tracking), Lotus.colors.inkSoft) }
             item {
+                GoalSection(stringResource(R.string.practice_tracking), Lotus.colors.inkSoft) {
+                    TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords) }, tint = Lotus.colors.inkFaint)
+                }
+            }
+            // Each 功課 in use, in its own unit and against its own goal: the one being counted,
+            // and any with a goal or ever counted. The rest wait in the counter's picker.
+            val tracked = counter.choices.filter { it == counter.phrase || counter.goalOf(it) > 0 || (lifetime[it] ?: 0L) > 0L }
+            items(tracked, key = { "t-$it" }) { p ->
+                val n = today[p] ?: 0
+                val goal = counter.goalOf(p)
+                val unit = stringResource(counter.unitOf(p).label())
                 GoalRow(
-                    title = stringResource(R.string.tab_nianfo),
+                    title = p,
                     lines = listOf(
-                        if (counter.dailyGoal > 0) stringResource(R.string.practice_nianfo_goal, number.format(today), number.format(counter.dailyGoal))
-                        else stringResource(R.string.practice_nianfo, number.format(today)),
-                        stringResource(R.string.nianfo_lifetime, number.format(lifetime)),
+                        if (goal > 0) stringResource(R.string.practice_nianfo_goal, number.format(n), number.format(goal), unit)
+                        else stringResource(R.string.practice_nianfo, number.format(n), unit),
+                        stringResource(R.string.nianfo_lifetime, number.format(lifetime[p] ?: 0L), unit),
                     ),
-                    progress = if (counter.dailyGoal > 0) (today.toFloat() / counter.dailyGoal).coerceAtMost(1f) else null,
-                    onClick = { onOpen(Route.Counter) },
+                    progress = if (goal > 0) (n.toFloat() / goal).coerceAtMost(1f) else null,
+                    onClick = { vm.choose(p); onOpen(Route.Counter) },
                     leading = { Icon(LotusIcons.Mala, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp)) },
                 )
             }
@@ -213,9 +233,9 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     }
 }
 
-/** A section's head, as in Muse: a dot on a pale halo and the name in the same colour. */
+/** A section's head, as in Muse: a dot on a pale halo, the name in the same colour, and an action if it has one. */
 @Composable
-private fun GoalSection(label: String, color: Color) {
+private fun GoalSection(label: String, color: Color, action: (@Composable () -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -230,6 +250,7 @@ private fun GoalSection(label: String, color: Color) {
             color = color,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
+        action?.invoke()
     }
 }
 

@@ -129,9 +129,9 @@ data class RecitationSession(
     val updatedAt: Long,
 )
 
-data class DayTotal(val day: String, val total: Int)
-
 data class PhraseDayTotal(val day: String, val phrase: String, val total: Int)
+
+data class PhraseTotal(val phrase: String, val total: Long)
 
 @Dao
 interface RecitationDao {
@@ -151,8 +151,18 @@ interface RecitationDao {
     @Query("SELECT COALESCE(SUM(count), 0) FROM recitation_session")
     fun lifetimeTotal(): Flow<Long>
 
-    @Query("SELECT day, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day HAVING total > 0")
-    fun dailyTotals(from: String, to: String): Flow<List<DayTotal>>
+
+    /** One day's count of each 功課. */
+    @Query("SELECT phrase, SUM(count) AS total FROM recitation_session WHERE day = :day GROUP BY phrase HAVING total > 0")
+    fun dayByPhrase(day: String): Flow<List<PhraseTotal>>
+
+    /** Every 功課's count over all time. */
+    @Query("SELECT phrase, SUM(count) AS total FROM recitation_session GROUP BY phrase HAVING total > 0")
+    fun lifetimeByPhrase(): Flow<List<PhraseTotal>>
+
+    /** Each day's count of each 功課 between two days, for the 功課 record. */
+    @Query("SELECT day, phrase, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, phrase HAVING total > 0 ORDER BY day DESC")
+    fun phraseTotalsBetween(from: String, to: String): Flow<List<PhraseDayTotal>>
 
     /** Each day's count per phrase, for 蓮寶's look at the record; read only. */
     @Query("SELECT day, phrase, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, phrase HAVING total > 0 ORDER BY day")

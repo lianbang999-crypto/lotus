@@ -1,5 +1,9 @@
 package org.foyue.lotus.assistant
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import org.foyue.lotus.data.PracticeUnit
+import org.foyue.lotus.data.CounterSettings
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -53,6 +57,8 @@ class RecordTools(
     private val searchBooks: suspend (text: String, limit: Int) -> List<SearchHit> = { _, _ -> emptyList() },
     /** Searching and reading the web through the project's service; null leaves 蓮寶 without it. */
     private val web: Web? = null,
+    /** Each 功課's unit (聲, 遍, 拜), so a count is never read in the wrong one. */
+    private val counter: Flow<CounterSettings> = flowOf(CounterSettings()),
 ) : AssistantTools {
 
     // A getter: an agent the service lists later joins the next question's tools.
@@ -109,7 +115,7 @@ class RecordTools(
         ),
         ToolSpec(
             STATS,
-            "查看一段日期內每天的念佛聲數與總數，並按佛號分列（phrases）。只能查看，不能修改。",
+            "查看一段日期內的功課：每天念佛的聲數與總數（只計「聲」），並按功課分列（phrases，各有單位：聲、遍或拜）。只能查看，不能修改。",
             schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 366 天")),
         ),
         ToolSpec(
@@ -385,20 +391,27 @@ class RecordTools(
     private suspend fun stats(a: Args): String {
         val (from, to) = range(a, 366)
         val rows = db.recitation().phraseTotals(from.toString(), to.toString())
+        val units = counter.first()
+        fun unit(p: String) = when (units.unitOf(p)) {
+            PracticeUnit.Sheng -> "聲"
+            PracticeUnit.Bian -> "遍"
+            PracticeUnit.Bai -> "拜"
+        }
         val days = rows.groupBy { it.day }.toSortedMap()
         // Each phrase on its own, most recited first, so a question about one (觀音聖號…) has its own answer.
         val phrases = rows.groupBy { it.phrase }.mapValues { (_, l) -> l.sumOf { it.total.toLong() } }.entries.sortedByDescending { it.value }
         return buildJsonObject {
             put("from", from.toString())
             put("to", to.toString())
-            put("total", rows.sumOf { it.total.toLong() })
+            // Counts of different units do not add up, so the total is of 聲 only.
+            put("total", rows.filter { unit(it.phrase) == "聲" }.sumOf { it.total.toLong() })
             put("days_with_recitation", days.size)
-            put("phrases", buildJsonArray { phrases.forEach { (p, n) -> add(buildJsonObject { put("phrase", p); put("count", n) }) } })
+            put("phrases", buildJsonArray { phrases.forEach { (p, n) -> add(buildJsonObject { put("phrase", p); put("count", n); put("unit", unit(p)) }) } })
             put("days", buildJsonArray {
                 days.forEach { (day, l) ->
                     add(buildJsonObject {
                         put("date", day)
-                        put("count", l.sumOf { it.total })
+                        put("count", l.filter { unit(it.phrase) == "聲" }.sumOf { it.total })
                         if (l.size > 1) put("phrases", buildJsonObject { l.forEach { put(it.phrase, it.total) } })
                     })
                 }

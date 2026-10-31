@@ -8,8 +8,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.foyue.lotus.core.TimeSource
-import org.foyue.lotus.data.DayTotal
 import org.foyue.lotus.data.PhraseDayTotal
+import org.foyue.lotus.data.PhraseTotal
 import org.foyue.lotus.data.RecitationDao
 import org.foyue.lotus.data.RecitationSession
 import org.junit.Assert.assertEquals
@@ -200,7 +200,11 @@ private class FakeRecitationDao : RecitationDao {
 
     override fun dayTotal(day: String): Flow<Int> = state.map { l -> l.filter { it.day == day }.sumOf { it.count } }
     override fun lifetimeTotal(): Flow<Long> = state.map { l -> l.sumOf { it.count.toLong() } }
-    override fun dailyTotals(from: String, to: String): Flow<List<DayTotal>> = state.map { emptyList() }
     override suspend fun phraseTotals(from: String, to: String): List<PhraseDayTotal> = emptyList()
+    override fun dayByPhrase(day: String): Flow<List<PhraseTotal>> =
+        state.map { l -> l.filter { it.day == day }.groupBy { it.phrase }.map { (p, s) -> PhraseTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
+    override fun lifetimeByPhrase(): Flow<List<PhraseTotal>> =
+        state.map { l -> l.groupBy { it.phrase }.map { (p, s) -> PhraseTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
+    override fun phraseTotalsBetween(from: String, to: String): Flow<List<PhraseDayTotal>> = state.map { emptyList() }
     override fun sessionsOn(day: String): Flow<List<RecitationSession>> = state.map { l -> l.filter { it.day == day } }
 }
