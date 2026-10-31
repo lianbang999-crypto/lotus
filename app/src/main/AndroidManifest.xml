@@ -9,10 +9,17 @@
     <!-- App 鎖: the phone's own fingerprint or face prompt. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- Voice input hands off to the phone's speech recognizer; this lets the app see whether one exists. -->
+    <!-- Voice input and the voice conversation: the phone's own recognizer listens inside the app,
+         only while the microphone button is on. Nothing is recorded or kept by the app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Lets the app see whether the phone has a speech recognizer, in the app or as a dialog. -->
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 

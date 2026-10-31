@@ -1,5 +1,8 @@
 package org.foyue.lotus.feature.chat
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.combinedClickable
+import org.foyue.lotus.core.Listener
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.components.Spot
 import androidx.annotation.DrawableRes
@@ -19,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -205,7 +209,35 @@ fun ChatScreen(
             else -> null
         }
     }
-    val voice = rememberVoiceInput { spoken -> draft = if (draft.isBlank()) spoken else draft + spoken }
+    // Speaking instead of typing: a tap on the microphone listens inside the app, the words coming
+    // into the box as they are heard (the phone's dialog only where it cannot); a long press is the
+    // voice conversation, which takes the box's place until it ends.
+    val context = LocalContext.current
+    val listener = remember { Listener(context) }
+    DisposableEffect(listener) { onDispose { listener.cancel() } }
+    val microphone = rememberMicrophone()
+    val systemVoice = rememberVoiceInput { spoken -> draft = if (draft.isBlank()) spoken else draft + spoken }
+    var dictating by remember { mutableStateOf(false) }
+    var dictatedFrom by remember { mutableStateOf("") }
+    var talking by remember { mutableStateOf(false) }
+    val dictate: (() -> Unit)? = if (listener.available) ({
+        // A second tap: what was heard stays in the box; with nothing heard yet it simply stops.
+        if (dictating) {
+            if (draft == dictatedFrom) { listener.cancel(); dictating = false } else listener.stop()
+        } else microphone {
+            val before = draft
+            dictatedFrom = before
+            dictating = true
+            listener.listen { h ->
+                when (h) {
+                    is Listener.Heard.Partial -> draft = before + h.text
+                    is Listener.Heard.Final -> { draft = before + h.text; dictating = false }
+                    Listener.Heard.Failed -> { draft = before; dictating = false; systemVoice?.invoke() }
+                }
+            }
+        }
+    }) else systemVoice
+    val talk: (() -> Unit)? = if (listener.available) ({ microphone { talking = true } }) else null
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
 
     CompositionLocalProvider(LocalCategories provides categories) {
@@ -336,7 +368,18 @@ fun ChatScreen(
             LaunchedEffect(streaming) { if (!streaming) vm.refreshQuota() }
             quotaNotice?.let { q -> QuotaNotice(q, onSettings = onSettings, onDismiss = vm::dismissQuotaNotice) }
 
-            Composer(
+            if (talking) {
+                VoiceBar(
+                    listener = listener,
+                    speaker = LocalAppContainer.current.speaker,
+                    mood = mood,
+                    messages = messages,
+                    streaming = streaming,
+                    onSay = { said -> follow = true; vm.send(said, defaultQuestion) },
+                    onStopAnswer = vm::stop,
+                    onEnd = { talking = false },
+                )
+            } else Composer(
                 draft = draft,
                 onDraft = { draft = it },
                 quote = pendingQuote,
@@ -353,7 +396,9 @@ fun ChatScreen(
                 // The 蓮寶 tab is a page to look at first; the keyboard waits for a tap.
                 autoFocus = !main && threadId == null && quote == null,
                 focusKey = focusKey,
-                onVoice = voice,
+                onVoice = dictate,
+                listening = dictating,
+                onTalk = talk,
                 // As in Muse, 「＋」 is for showing 蓮寶 something; a thing to keep is simply said.
                 onShow = if (currentAgent == Agent.Lotus) { pick -> picking = pick } else null,
             )
@@ -568,11 +613,13 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
             Text(
                 m.text,
                 style = MaterialTheme.typography.bodyLarge,
+                color = Lotus.colors.paper,
                 modifier = Modifier
                     .widthIn(max = 320.dp)
-                    .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                    .background(Lotus.colors.accentSoft)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    // The user's words in ink, as Muse tints them, so the two sides never blur.
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Lotus.colors.accent)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }
@@ -621,26 +668,29 @@ private fun AnswerMessage(
     // No name over an answer, as in Muse: who is speaking is the one at the top of the page.
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink)
-        if (m.text.isEmpty() && m.status == MessageStatus.Streaming) {
-            Thinking(agent.thinking())
-        } else if (m.text.isNotEmpty()) {
-            // Shared outside the app, an answer says who gave it and that it may be wrong.
-            val from = stringResource(R.string.chat_shared_from, agent.label())
-            MessageActions(
-                enabled = m.status != MessageStatus.Streaming,
-                plain = { AnswerFormat.plain(m.text, m.citations) },
-                shared = { AnswerFormat.plain(m.text, m.citations) + "\n\n" + from },
-                onReply = onReply,
-            ) {
-                AnswerText(m.text, style, Lotus.colors.accent, onCite, citations = m.citations)
+        val choices = m.calls.filter { it.name == RecordTools.CHOICES }
+        val thinking = m.text.isEmpty() && m.status == MessageStatus.Streaming
+        // As in Muse: the words, and the choices that answer them, in one grey bubble.
+        if (thinking || m.text.isNotEmpty() || choices.isNotEmpty()) AnswerBubble {
+            if (thinking) {
+                Thinking(agent.thinking())
+            } else if (m.text.isNotEmpty()) {
+                // Shared outside the app, an answer says who gave it and that it may be wrong.
+                val from = stringResource(R.string.chat_shared_from, agent.label())
+                MessageActions(
+                    enabled = m.status != MessageStatus.Streaming,
+                    plain = { AnswerFormat.plain(m.text, m.citations) },
+                    shared = { AnswerFormat.plain(m.text, m.citations) + "\n\n" + from },
+                    onReply = onReply,
+                ) {
+                    AnswerText(m.text, style, Lotus.colors.accent, onCite, citations = m.citations)
+                }
             }
+            choices.forEach { call -> ChoiceCard(call, showQuestion = m.text.isBlank(), answered = answered, onChoose = onChoose) }
         }
-        m.calls.forEach { call ->
-            if (call.name == RecordTools.CHOICES) {
-                ChoiceCard(call, showQuestion = m.text.isBlank(), answered = answered, onChoose = onChoose)
-            } else {
-                ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
-            }
+        // What was looked up, and the cards asking for a yes, below the bubble on their own.
+        m.calls.filter { it.name != RecordTools.CHOICES }.forEach { call ->
+            ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
         }
         // Several things said at once: one yes for all of them, as in 蓮寶's panel.
         val pending = m.calls.count { it.state == CallState.Pending }
@@ -702,6 +752,20 @@ private fun AnswerMessage(
             MessageStatus.Streaming -> Unit
         }
     }
+}
+
+/** An answer's bubble, as in Muse: light grey, round, leaving a little room on the right. */
+@Composable
+private fun AnswerBubble(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .padding(end = 28.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -793,6 +857,8 @@ private fun Composer(
     focusKey: Int,
     onVoice: (() -> Unit)?,
     onShow: ((Pick) -> Unit)?,
+    listening: Boolean = false,
+    onTalk: (() -> Unit)? = null,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
@@ -877,15 +943,32 @@ private fun Composer(
                 maxLines = 6,
                 modifier = Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 8.dp).focusRequester(focus),
                 decorationBox = { inner ->
-                    if (draft.isEmpty()) Text(stringResource(R.string.chat_input_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge)
+                    if (draft.isEmpty()) Text(stringResource(if (listening) R.string.voice_listening else R.string.chat_input_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge)
                     inner()
                 },
             )
             val canSend = draft.isNotBlank() || quote != null || item != null
             // One place on the right, as in Muse: the microphone while there is nothing to send,
             // the send arrow once there is, the stop square while 蓮寶 answers.
-            if (!streaming && !canSend && onVoice != null) {
-                IconButton(onClick = onVoice, modifier = Modifier.size(44.dp)) {
+            if (listening && onVoice != null) {
+                // Listening: the microphone stands out, and a tap says the words are done.
+                IconButton(onClick = onVoice, modifier = Modifier.size(44.dp).clip(CircleShape).background(Lotus.colors.accent)) {
+                    Icon(LotusIcons.Microphone, stringResource(R.string.voice_stop_listening), tint = Lotus.colors.paper)
+                }
+            } else if (!streaming && !canSend && onVoice != null) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.voice_input),
+                            onLongClickLabel = onTalk?.let { stringResource(R.string.voice_talk) },
+                            onLongClick = onTalk,
+                            onClick = onVoice,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
                 }
             } else {

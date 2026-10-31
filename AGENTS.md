@@ -112,7 +112,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   credential screen before Android 10) and hides the recents picture; no credential ever passes through the app.
   `ACTION_ASSIST` makes 蓮寶 choosable as the phone's assistant; called up, it opens a fresh 蓮寶 chat, keyboard up.
 - `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
-  time, stopped when the chat is left. Dictation is `feature/chat/VoiceInput`.
+  time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. `core/Listener`
+  listens in the app (the phone's own recognizer first, then the default; the system dialog only where neither
+  exists), only while the microphone is on: a tap on the chat's microphone is dictation into the box, a long press
+  the voice conversation (`feature/chat/Voice`), which reads cards out but never confirms one by voice.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
   corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
   quotes sent to the AI, saved note excerpts and searches keep the source text.
@@ -151,7 +154,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
 - UI copy is in `res/values/strings.xml` (Traditional Chinese default). Scripture text keeps
   its source script; display-time conversion is a separate concern.
-- The audience is adults of every age (roughly 18–50), not seniors in particular. Design for
+- The audience is everyone of roughly 16–50 (so including some under 18), not seniors in particular. Design for
   everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. Wherever an icon can
   stand for words it does (as in Muse's icon-only bottom bar), wrapped in `Tip`/`TipIconButton` so it keeps a TalkBack
   name and shows it on a long press; dialog confirmations and destructive actions keep their words.

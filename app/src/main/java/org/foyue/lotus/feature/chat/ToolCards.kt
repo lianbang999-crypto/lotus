@@ -1,5 +1,12 @@
 package org.foyue.lotus.feature.chat
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import org.foyue.lotus.ask.Agent
 
 import org.foyue.lotus.LocalAppContainer
@@ -333,7 +340,9 @@ fun ChoiceCard(call: CallUi, showQuestion: Boolean, answered: String?, onChoose:
                     .heightIn(min = 48.dp)
                     .alpha(if (answered != null && !chosen) 0.4f else 1f)
                     .clip(shape)
-                    .border(if (chosen) 1.5.dp else 1.dp, if (chosen) Lotus.colors.accent else Lotus.colors.hairline, shape)
+                    // As in Muse: white on the bubble, a dashed edge until chosen, then solid ink and a check.
+                    .background(Lotus.colors.paper)
+                    .then(if (chosen) Modifier.border(1.5.dp, Lotus.colors.accent, shape) else Modifier.dashedBorder(Lotus.colors.inkFaint, 14.dp))
                     .then(if (onChoose != null) Modifier.clickable(role = Role.Button) { onChoose(o) } else Modifier)
                     // One node per option, with its text and whether it was the answer.
                     .semantics(mergeDescendants = true) { selected = chosen }
@@ -347,3 +356,14 @@ fun ChoiceCard(call: CallUi, showQuestion: Boolean, answered: String?, onChoose:
     }
 }
 
+/** A thin dashed edge round a rounded shape: an option not yet chosen. */
+private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = drawBehind {
+    val w = 1.dp.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(w / 2, w / 2),
+        size = Size(size.width - w, size.height - w),
+        cornerRadius = CornerRadius(radius.toPx()),
+        style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+    )
+}

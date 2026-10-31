@@ -61,6 +61,28 @@ class Speaker(context: Context) {
         return say(tts, id, parts)
     }
 
+    /**
+     * Adds [parts] to what is being read as [id], or starts reading them if it is not: an
+     * answer read sentence by sentence as it streams in, in the voice conversation.
+     */
+    fun append(id: String, parts: List<String>) {
+        if (parts.isEmpty()) return
+        if (_speaking.value != id) {
+            read(id, parts)
+            return
+        }
+        val tts = engine
+        if (tts == null || !ready) {
+            pending = pending?.takeIf { it.first == id }?.let { id to it.second + parts } ?: (id to parts)
+            return
+        }
+        parts.forEach { part ->
+            val i = lastPart + 1
+            lastPart = i
+            tts.speak(part, TextToSpeech.QUEUE_ADD, Bundle(), "$id#$i")
+        }
+    }
+
     fun stop() {
         pending = null
         _speaking.value = null
@@ -121,6 +143,26 @@ class Speaker(context: Context) {
     }
 
     companion object {
+        private val SENTENCE_END = charArrayOf('。', '！', '？', '；', '!', '?', '\n')
+
+        /**
+         * The whole sentences of [text] after [from], and where the next one begins: what can be
+         * read while an answer still streams. With [done], the rest is read too.
+         */
+        fun sentences(text: String, from: Int, done: Boolean): Pair<List<String>, Int> {
+            if (from >= text.length) return emptyList<String>() to from
+            val end = if (done) text.length else text.lastIndexOfAny(SENTENCE_END).let { if (it < from) return emptyList<String>() to from else it + 1 }
+            val parts = mutableListOf<String>()
+            var start = from
+            for (i in from until end) {
+                if (text[i] in SENTENCE_END || i == end - 1) {
+                    text.substring(start, i + 1).trim().takeIf { it.any(Char::isLetterOrDigit) }?.let { parts += it }
+                    start = i + 1
+                }
+            }
+            return parts to end
+        }
+
         /** Text in pieces the engine accepts, broken at the end of a sentence where it can be. */
         fun pieces(text: String, max: Int = 1000): List<String> {
             val out = mutableListOf<String>()

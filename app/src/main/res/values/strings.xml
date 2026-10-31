@@ -276,6 +276,17 @@
     <string name="quick_save_failed">沒有存成功，內容還在，再按一次就重試。</string>
     <string name="voice_input">用說的</string>
     <string name="voice_prompt">請說…</string>
+    <string name="voice_talk">語音對話</string>
+    <string name="voice_stop_listening">說完了</string>
+    <string name="voice_listening">在聽…</string>
+    <string name="voice_speaking">點一下就換你說</string>
+    <string name="voice_waiting_card">在卡片上按確認，或點不要</string>
+    <string name="voice_idle">點一下再說</string>
+    <string name="voice_failed">現在聽不到，點一下再試</string>
+    <string name="voice_tap_done">說完了</string>
+    <string name="voice_tap_speak">換我說</string>
+    <string name="voice_end">結束語音對話</string>
+    <string name="voice_card">「%s」，請在卡片上確認。</string>
     <string name="panel_side_open">打開側欄：主對話與旁聊</string>
     <string name="panel_side_title">蓮寶</string>
     <string name="panel_side_main">主對話</string>
