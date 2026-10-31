@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   addMembership, costMicro, type CreditRules, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
-  bochaResults, charsetOf, pageText, publicUrl, searchBody,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES,
 } from "./rules";
 
 export interface Env {
@@ -55,6 +55,8 @@ export interface Env {
   SEARCH_COST_MICRO: string;
   /** Pages read for 蓮寶, per install per day; free, since only this Worker does the work. */
   DAILY_READS: string;
+  /** Recordings turned into words, per install per day; free (SenseVoice costs the project nothing). */
+  DAILY_LISTENS?: string;
 }
 
 /** The project's model key, whichever name it was set under. */
@@ -444,6 +446,32 @@ async function webSearch(request: Request, env: Env, device: string): Promise<Re
   return json({ query: body.query, results: bochaResults(answer) });
 }
 
+/**
+ * Words from what the user said, for a phone with no speech recognizer of its own: the
+ * recording goes on to SiliconFlow's free SenseVoice and only the words come back. Nothing is
+ * kept. Free, within a daily allowance of its own.
+ */
+async function transcribe(request: Request, env: Env, device: string): Promise<Response> {
+  const form = await request.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File) || file.size === 0) return failure(400, "bad_request", "沒有聲音");
+  if (file.size > MAX_AUDIO_BYTES) return failure(413, "too_large", "說得太長了，分幾次說吧。");
+  const day = dayOf(Date.now());
+  const verdict = await quotaOf(env).count(`v:${device}`, day, crypto.randomUUID(), Number(env.DAILY_LISTENS ?? "100"), 1, Number.MAX_SAFE_INTEGER);
+  if (verdict !== "ok") return failure(429, "daily_quota", "今天說的話太多了，明天再試，或用打字。");
+  const sent = new FormData();
+  sent.append("model", LISTEN_MODEL);
+  sent.append("file", file, file.name || "speech.wav");
+  const answer = await fetch(`${env.UPSTREAM}/audio/transcriptions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.MODEL_KEY}` },
+    body: sent,
+    signal: AbortSignal.timeout(30_000),
+  }).then(async (r) => (r.ok ? r.json<{ text?: unknown }>() : null)).catch(() => null);
+  if (answer == null || typeof answer.text !== "string") return failure(502, "upstream", "沒聽清楚，再說一次。");
+  return json({ text: answer.text.trim() });
+}
+
 const MAX_PAGE_BYTES = 2_000_000;
 const MAX_REDIRECTS = 5;
 
@@ -610,7 +638,7 @@ export default {
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
 
     if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/history" ||
-      pathname === "/v1/web/search" || pathname === "/v1/web/read") {
+      pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
       const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!device) return failure(401, "unauthorized", "裝置未登記");
       if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
@@ -620,6 +648,7 @@ export default {
       if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
       if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);
       if (method === "POST" && pathname === "/v1/web/read") return readPage(request, env, device);
+      if (method === "POST" && pathname === "/v1/audio/transcriptions") return transcribe(request, env, device);
     }
     return failure(404, "not_found", "Not found");
   },

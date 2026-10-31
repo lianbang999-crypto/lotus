@@ -412,3 +412,11 @@ export function pageText(html: string, max = MAX_PAGE_TEXT): { title: string; te
   return { title, text: text.slice(0, max), cut: text.length > max };
 }
 
+
+// Speech to words, for a phone with no recognizer of its own.
+
+/** SiliconFlow's speech recognizer: free, and good with Chinese. */
+export const LISTEN_MODEL = "FunAudioLLM/SenseVoiceSmall";
+
+/** A minute of 16 kHz mono WAV, with room to spare. */
+export const MAX_AUDIO_BYTES = 2_500_000;

@@ -62,6 +62,7 @@ import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.feature.journal.QuickAddSheet
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.TabSticker
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -417,7 +418,8 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 .semantics { contentDescription = label; this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(if (on) look.selected else look.icon, null, tint = if (on) Lotus.colors.ink else Lotus.colors.iconFaint, modifier = Modifier.size(26.dp))
+                            // Lifebear's stickers: the chosen tab in its colours, the rest in a grey line.
+                            TabSticker(tab, on)
                         }
                     }
                 }

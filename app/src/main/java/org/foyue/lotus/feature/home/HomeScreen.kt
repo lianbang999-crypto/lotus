@@ -69,7 +69,6 @@ import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.feature.journal.Occurrence
-import org.foyue.lotus.feature.reader.RecentArticle
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
@@ -88,13 +87,6 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val today: StateFlow<Map<String, Int>> = c.counter.todayByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val counter: StateFlow<CounterSettings> =
         c.settings.counter.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CounterSettings())
-    val lastRead: StateFlow<RecentArticle?> = c.database.reading().recent(1)
-        .map { list ->
-            val p = list.firstOrNull() ?: return@map null
-            c.corpus.titles(listOf(p.articleId))[p.articleId]?.let { RecentArticle(p.articleId, it.first, it.second) }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
     /** Today's journal items, following the date across midnight. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val agenda: StateFlow<List<Occurrence>> = c.time.dates()
@@ -153,10 +145,8 @@ fun HomeScreen(
     val vm = lotusViewModel { HomeViewModel(it) }
     val today by vm.today.collectAsStateWithLifecycle()
     val counter by vm.counter.collectAsStateWithLifecycle()
-    val lastRead by vm.lastRead.collectAsStateWithLifecycle()
     val passage by vm.passage.collectAsStateWithLifecycle()
     val agenda by vm.agenda.collectAsStateWithLifecycle()
-    val script = LocalScript.current
 
     // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
     // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
@@ -252,15 +242,7 @@ fun HomeScreen(
                         progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
                         onClick = { onOpen(Route.Counter) },
                     )
-                    Hairline()
-                    val read = lastRead
-                    TodayRow(
-                        icon = LotusIcons.Book,
-                        title = stringResource(if (read != null) R.string.home_continue else R.string.home_start_reading),
-                        caption = read?.title?.let { script(it) } ?: stringResource(R.string.home_start_reading_hint),
-                        captionIsText = true,
-                        onClick = { if (read != null) onOpen(Route.Reader(read.articleId)) else onSelectTab(Tab.Read) },
-                    )
+                    // 繼續閱讀 lives on the 閱讀 tab, once.
                     // 定課 have their own rows below; the day's other items are counted here.
                     // A day with nothing on it has no row: the 手帳 tab is a tap away.
                     val others = agenda.filterNot { isPractice(it.item) }
@@ -310,7 +292,6 @@ private fun TodayRow(
     title: String,
     value: String? = null,
     caption: String? = null,
-    captionIsText: Boolean = false,
     progress: Float? = null,
     onClick: () -> Unit,
 ) {
@@ -334,7 +315,6 @@ private fun TodayRow(
                     caption,
                     style = MaterialTheme.typography.bodySmall,
                     // A title from the scripture reads in the reading face.
-                    fontFamily = if (captionIsText) ReadingFont else null,
                     color = Lotus.colors.inkFaint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -30,7 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -204,7 +204,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 // Adjusting happens in the real editor, so a time or tag can be changed before anything is written.
                 // A change from one day on writes two records; the editor knows only one.
                 if ((p.action == Preview.Action.Create || p.action == Preview.Action.Update) && p.from == null) {
-                    OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.tool_edit)) }
+                    FilledTonalButton(onClick = onEdit) { Text(stringResource(R.string.tool_edit)) }
                 }
                 TextButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
             }

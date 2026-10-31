@@ -3,6 +3,11 @@ package org.foyue.lotus.feature.chat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.combinedClickable
 import org.foyue.lotus.core.Listener
+import org.foyue.lotus.core.Recorder
+import org.foyue.lotus.core.SecretStore
+import org.foyue.lotus.assistant.OpenAiCompatModel
+import android.widget.Toast
+import kotlinx.coroutines.flow.first
 import org.foyue.lotus.assistant.Attachment
 import org.foyue.lotus.ui.nav.Tab
 import android.content.ClipData
@@ -224,6 +229,9 @@ fun ChatScreen(
     val microphone = rememberMicrophone()
     val systemVoice = rememberVoiceInput { spoken -> draft = if (draft.isBlank()) spoken else draft + spoken }
     var dictating by remember { mutableStateOf(false) }
+    val recorder = remember { Recorder() }
+    val voiceScope = rememberCoroutineScope()
+    DisposableEffect(recorder) { onDispose { recorder.stop() } }
     var dictatedFrom by remember { mutableStateOf("") }
     var talking by remember { mutableStateOf(false) }
     val dictate: (() -> Unit)? = if (listener.available) ({
@@ -242,7 +250,25 @@ fun ChatScreen(
                 }
             }
         }
-    }) else systemVoice
+    }) else ({
+        // No recognizer on the phone (most phones sold in China): the words are recorded here, in
+        // memory only, and turned into text by the service; a second tap ends the take.
+        if (dictating) recorder.stop() else microphone {
+            dictating = true
+            voiceScope.launch {
+                val words = recorder.record()?.let { wav ->
+                    runCatching {
+                        val own = container.secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                            ?.takeIf { container.settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trimEnd('/') == OpenAiCompatModel.SILICONFLOW }
+                        container.service.transcribe(wav, own)
+                    }.getOrNull()
+                }
+                dictating = false
+                if (words.isNullOrBlank()) Toast.makeText(context, R.string.voice_not_heard, Toast.LENGTH_SHORT).show()
+                else draft += words
+            }
+        }
+    })
     val talk: (() -> Unit)? = if (listener.available) ({ microphone { talking = true } }) else null
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
 
@@ -602,12 +628,12 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
             Text(
                 m.text,
                 style = MaterialTheme.typography.bodyLarge,
-                color = Lotus.colors.paper,
+                color = Lotus.colors.ink,
                 modifier = Modifier
                     .widthIn(max = 320.dp)
-                    // The user's words in ink, as Muse tints them, so the two sides never blur.
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Lotus.colors.accent)
+                    // The user's words on a soft grey, as Muse sets them; 蓮寶's answers lie on the page itself.
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Lotus.colors.accentSoft)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
@@ -916,10 +942,14 @@ private fun Composer(
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink),
                 cursorBrush = SolidColor(Lotus.colors.accent),
                 maxLines = 6,
-                modifier = Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 8.dp).focusRequester(focus),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                // One line is as tall as the buttons beside it (44dp), so its words sit on their centre line;
+                // more lines grow upwards while the buttons stay at the foot.
                 decorationBox = { inner ->
-                    if (draft.isEmpty()) Text(stringResource(if (listening) R.string.voice_listening else R.string.chat_input_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge)
-                    inner()
+                    Box(Modifier.heightIn(min = 44.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                        if (draft.isEmpty()) Text(stringResource(if (listening) R.string.voice_listening else R.string.chat_input_hint), color = Lotus.colors.inkFaint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                        inner()
+                    }
                 },
             )
             val canSend = draft.isNotBlank() || quote != null || attachments.isNotEmpty()

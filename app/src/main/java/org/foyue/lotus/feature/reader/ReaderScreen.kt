@@ -224,6 +224,7 @@ fun ReaderScreen(
                         onClick = { if (readingHere) readAloud.stop() else readFromHere++ },
                     )
                 }
+                ScriptToggle(scriptMode, vm::setScript)
                 TipIconButton(LotusIcons.Typography, stringResource(R.string.reader_settings), onClick = { showSettings = true })
             }
         }

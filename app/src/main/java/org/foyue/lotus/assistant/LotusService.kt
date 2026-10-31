@@ -17,8 +17,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.LenientJson
@@ -168,14 +170,33 @@ class LotusService(
         return WebPage(text("url").ifBlank { url }, text("title"), text("text"), (o["cut"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 
+    /**
+     * The words in a recording ([wav], 16 kHz mono), for a phone with no recognizer of its own:
+     * through the service, or straight to SiliconFlow with the user's own key there. Only the
+     * words come back; nothing is kept.
+     */
+    suspend fun transcribe(wav: ByteArray, ownKey: String? = null): String {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("model", LISTEN_MODEL)
+            .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
+            .build()
+        val o = if (ownKey != null) send(OpenAiCompatModel.SILICONFLOW + "/audio/transcriptions", ownKey, form)
+        else post("/audio/transcriptions", form)
+        return (o["text"] as? JsonPrimitive)?.content?.trim().orEmpty()
+    }
+
     /** A POST to the service as this install; a refusal is thrown in the service's own words. */
-    private suspend fun post(path: String, body: JsonObject): JsonObject {
-        val token = token()
+    private suspend fun post(path: String, body: JsonObject): JsonObject =
+        post(path, body.toString().toRequestBody("application/json".toMediaType()))
+
+    private suspend fun post(path: String, body: RequestBody): JsonObject = send(baseUrl.trimEnd('/') + path, token(), body)
+
+    private suspend fun send(url: String, token: String, body: RequestBody): JsonObject {
         return withContext(io) {
             val request = Request.Builder()
-                .url(baseUrl.trimEnd('/') + path)
+                .url(url)
                 .header("Authorization", "Bearer $token")
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .post(body)
                 .build()
             val response = try {
                 http.newCall(request).execute()
@@ -216,5 +237,8 @@ class LotusService(
     companion object {
         /** Not a secret: the address of the proxy, which holds the key. */
         const val BASE_URL = "https://lotus-api.foyue.org/v1"
+
+        /** SiliconFlow's speech recognizer, as `server/` names it. */
+        const val LISTEN_MODEL = "FunAudioLLM/SenseVoiceSmall"
     }
 }

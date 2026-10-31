@@ -79,9 +79,6 @@
     <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
     <string name="home_practice_done">今天已做</string>
     <string name="home_practice_open">今天未做</string>
-    <string name="home_continue">繼續閱讀</string>
-    <string name="home_start_reading">開始閱讀</string>
-    <string name="home_start_reading_hint">從《印光大師文鈔》讀起</string>
     <string name="home_agenda">今日安排</string>
     <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
     <string name="home_agenda_done">今天的待辦都完成了</string>
@@ -129,6 +126,9 @@
     <string name="script_source">按原文</string>
     <string name="script_traditional">繁體</string>
     <string name="script_simplified">簡體</string>
+    <string name="reader_to_traditional">改為繁體</string>
+    <string name="reader_to_simplified">改為簡體</string>
+    <string name="voice_not_heard">沒聽清楚，再說一次</string>
     <string name="reader_write_note">寫筆記</string>
     <string name="reader_mark">劃線</string>
     <string name="book_marks">劃線與筆記</string>
