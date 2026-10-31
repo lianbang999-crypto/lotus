@@ -131,6 +131,11 @@ class Settings(context: Context) {
 
     suspend fun setBriefingAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(BRIEFING) else it[BRIEFING] = minutes }
 
+    /** 齋日提醒: minutes past midnight the evening before a fast or holy day, or null while it is off (the default). */
+    val fastEveAt: Flow<Int?> = store.data.map { it[FAST_EVE] }.distinctUntilChanged()
+
+    suspend fun setFastEveAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(FAST_EVE) else it[FAST_EVE] = minutes }
+
     /** Whether the calendar shows lunar dates and the buddhas' and bodhisattvas' days (on unless turned off). */
     val calendarLunar: Flow<Boolean> = store.data.map { it[LUNAR] ?: true }.distinctUntilChanged()
 
@@ -234,5 +239,6 @@ class Settings(context: Context) {
         val LUNAR = booleanPreferencesKey("journal.lunar")
         val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
         val FAST = stringPreferencesKey("journal.fastDays")
+        val FAST_EVE = intPreferencesKey("journal.fastEveAt")
     }
 }

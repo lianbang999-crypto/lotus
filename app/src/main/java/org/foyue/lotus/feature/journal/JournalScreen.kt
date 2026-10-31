@@ -1044,13 +1044,14 @@ private fun DayCell(
                     },
                 )
             }
-            // The lunar day beside the date; a fast day or a holy day in the lotus colour.
-            if (lunar != null && !holyLine) {
+            // A fast day is a lotus dot by the date; the lunar day or 節氣 beside it stays grey.
+            if (lunar?.fast == true) Box(Modifier.padding(start = 1.dp).size(4.dp).background(Lotus.colors.lotus, CircleShape))
+            if (lunar?.text != null && !holyLine) {
                 Text(
                     lunar.text,
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
-                    color = if (lunar.holy || lunar.fast) Lotus.colors.lotus else Lotus.colors.inkFaint,
+                    color = if (lunar.holy) Lotus.colors.lotus else Lotus.colors.inkFaint,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
@@ -1058,7 +1059,7 @@ private fun DayCell(
                 )
             }
             }
-            if (holyLine && lunar != null) {
+            if (holyLine && lunar?.text != null) {
                 Text(
                     lunar.text,
                     fontSize = 10.sp,
@@ -1395,7 +1396,7 @@ private fun DayDrawer(
 @Composable
 private fun cellDescription(day: LocalDate, summary: DaySummary?, lunar: LunarLabel?): String {
     val parts = mutableListOf(dayTitle(day))
-    if (lunar != null) lunarLine(day, lunar.fast)?.let { parts += it }
+    if (lunar != null) lunarLine(day, lunar.fast, year = false)?.let { parts += it }
     if (summary != null) {
         if (summary.occurrences.isNotEmpty()) parts += summary.occurrences.joinToString("、") { it.item.title }
         if (summary.recited > 0) parts += stringResource(R.string.journal_cell_recited, summary.recited)

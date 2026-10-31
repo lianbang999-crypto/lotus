@@ -102,8 +102,16 @@ class CalendarTest {
         assertEquals("燃燈佛誕", quiet(2))
         assertEquals("九月", quiet(10))
         assertEquals("十五", quiet(24))
-        // 九月初八 is one of the six fast days, marked only when they are chosen.
-        assertNull(quiet(17))
-        assertEquals("初八", quiet(17, FastDays.Six))
+        // 九月初八 is one of the six fast days, marked only when they are chosen, and by its mark alone.
+        assertNull(lunarLabel(LocalDate.of(2026, 10, 17), FastDays.None, everyDay = false))
+        assertEquals(LunarLabel(null, holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Six, everyDay = false))
+        assertEquals(LunarLabel("初八", holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Six))
+    }
+
+    @Test
+    fun theSolarTermsTakeTheLunarDaysPlaceButNotAHolyDays() {
+        // 霜降 falls on 23 Oct 2026, 九月十四, a fast day of the ten: the term shows, the fast mark stays.
+        assertEquals(LunarLabel("霜降", holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 23), FastDays.Ten, everyDay = false))
+        assertEquals("寒露", lunarLabel(LocalDate.of(2026, 10, 8), FastDays.None, everyDay = false)?.text)
     }
 }

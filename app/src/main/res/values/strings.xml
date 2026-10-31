@@ -367,7 +367,7 @@
     <string name="repeat_lunar_monthly">每農曆月</string>
     <string name="repeat_lunar_yearly">每農曆年</string>
     <string name="repeat_lunar_on">%1$s · %2$s</string>
-    <string name="lunar_line">農曆%1$s</string>
+    <string name="lunar_line">%1$s %2$s</string>
     <string name="fast_day">齋日</string>
     <string name="fast_days">齋日</string>
     <string name="fast_none">不標示</string>
@@ -439,6 +439,15 @@
     <string name="briefing_practices">定課：%1$s</string>
     <string name="briefing_holy_day">今天是%1$s</string>
     <string name="settings_briefing">每日一覽</string>
+    <string name="settings_fast_eve">齋日提醒</string>
+    <string name="settings_fast_eve_on">前一晚 %1$s，提醒明天是齋日或佛菩薩聖誕。</string>
+    <string name="settings_fast_eve_off">在齋日和佛菩薩聖誕的前一晚，用一則通知提醒。由手機自己推算，不用模型。</string>
+    <string name="fast_eve_channel">齋日提醒</string>
+    <string name="fast_eve_channel_hint">齋日和佛菩薩聖誕的前一晚提醒一次</string>
+    <string name="fast_eve_title">明天</string>
+    <string name="fast_eve_text">明天是%1$s</string>
+    <string name="day_mark_fast">%1$s（%2$s）</string>
+    <string name="day_mark_both">%1$s，也是%2$s</string>
     <string name="settings_briefing_on">每天 %1$s，告訴你今天的安排與定課；沒有事的日子不打擾。</string>
     <string name="settings_briefing_time">時間 %1$s</string>
     <string name="settings_briefing_off">每天在你選的時間，用一則通知告訴你今天的安排與定課。由手機自己整理，不用模型、不耗題數。</string>

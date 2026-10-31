@@ -7,6 +7,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.Lunar
+import org.foyue.lotus.core.SolarTerms
 import org.foyue.lotus.data.Repeat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -58,38 +59,47 @@ fun monthInView(weeks: List<List<LocalDate>>): YearMonth? =
 /** Months take turns on white and on grey, so where one ends and the next begins shows at a glance. */
 fun shadedMonth(day: LocalDate): Boolean = day.monthValue % 2 == 1
 
-/** What a month cell shows by its number: a holy day's short name, the lunar month on its first day, else the lunar day. */
-data class LunarLabel(val text: String, val holy: Boolean, val fast: Boolean)
+/**
+ * What a month cell shows by its number: a holy day's short name, else the 節氣, else the lunar
+ * month on its first day, else the lunar day. [fast] marks a fast day apart from the words, so a
+ * 節氣 or a holy day never hides it.
+ */
+data class LunarLabel(val text: String?, val holy: Boolean, val fast: Boolean)
 
 /**
  * The lunar label for [day], or null outside the lunar table. Unless [everyDay], a quiet month
- * marks only what a practitioner looks for: 初一, 十五, fast days and holy days.
+ * marks only what a practitioner looks for: 初一, 十五, the 節氣, fast days and holy days; a fast
+ * day of a quiet month is its mark alone.
  */
 fun lunarLabel(day: LocalDate, fast: FastDays, everyDay: Boolean = true): LunarLabel? {
     val l = Lunar.of(day) ?: return null
     val length = Lunar.monthLength(day) ?: 30
     val isFast = HolyDays.isFastDay(l, length, fast)
     val holy = HolyDays.on(l, length)
+    val term = SolarTerms.on(day)
     return when {
         holy != null -> LunarLabel(holy.short, holy = true, fast = isFast)
+        term != null -> LunarLabel(term, holy = false, fast = isFast)
         l.day == 1 -> LunarLabel(l.monthName, holy = false, fast = isFast)
-        everyDay || isFast || l.day == 15 -> LunarLabel(l.dayName, holy = false, fast = isFast)
+        everyDay || l.day == 15 -> LunarLabel(l.dayName, holy = false, fast = isFast)
+        isFast -> LunarLabel(null, holy = false, fast = true)
         else -> null
     }
 }
 
-/** 農曆九月十九 · 觀世音菩薩出家日 · 齋日, with the fast days of [fast] marked. */
+/** 丙午年 九月十九 · 霜降 · 觀世音菩薩出家日 · 齋日, with the fast days of [fast] marked. */
 @Composable
 fun lunarLine(day: LocalDate, fast: FastDays): String? {
     val l = Lunar.of(day) ?: return null
     return lunarLine(day, HolyDays.isFastDay(l, Lunar.monthLength(day) ?: 30, fast))
 }
 
-/** 農曆九月十九 · 觀世音菩薩出家日, and 齋日 when [fast]. */
+/** 丙午年 九月十九 · 霜降 · 觀世音菩薩出家日, and 齋日 when [fast]; the 干支 year only with [year]. */
 @Composable
-fun lunarLine(day: LocalDate, fast: Boolean): String? {
+fun lunarLine(day: LocalDate, fast: Boolean, year: Boolean = true): String? {
     val l = Lunar.of(day) ?: return null
-    val parts = mutableListOf(stringResource(R.string.lunar_line, l.name))
+    val parts = mutableListOf(if (year) stringResource(R.string.lunar_line, l.yearName, l.name) else l.name)
+    SolarTerms.on(day)?.let { parts += it }
     HolyDays.on(l, Lunar.monthLength(day) ?: 30)?.let { parts += it.name }
     if (fast) parts += stringResource(R.string.fast_day)
     return parts.joinToString(" · ")

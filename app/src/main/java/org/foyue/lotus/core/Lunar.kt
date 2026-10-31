@@ -16,7 +16,12 @@ data class LunarDate(val year: Int, val month: Int, val day: Int, val leap: Bool
     /** 九月十九 */
     val name: String get() = monthName + dayName
 
+    /** 丙午年: the year's 干支, counted from 甲子 (1984, as from 4 CE). */
+    val yearName: String get() = Math.floorMod(year - 4, 60).let { "${STEMS[it % 10]}${BRANCHES[it % 12]}年" }
+
     companion object {
+        private const val STEMS = "甲乙丙丁戊己庚辛壬癸"
+        private const val BRANCHES = "子丑寅卯辰巳午未申酉戌亥"
         private val MONTHS = listOf("正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二")
         private val DAYS = listOf(
             "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",

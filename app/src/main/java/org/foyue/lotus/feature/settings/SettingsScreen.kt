@@ -117,6 +117,15 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    val fastEveAt: StateFlow<Int?> = c.settings.fastEveAt.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setFastEveAt(minutes: Int?) {
+        viewModelScope.launch {
+            c.settings.setFastEveAt(minutes)
+            c.briefing.reschedule()
+        }
+    }
+
     val modelKeySet: StateFlow<Boolean> = c.secrets.present
         .map { SecretStore.MODEL_KEY in it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -389,9 +398,9 @@ private fun AssistantRoleRow() {
     }
 }
 
-/** 每日一覽: on or off, and at what time. Off unless the user turns it on. */
+/** A note at a time of the user's choosing (每日一覽, 齋日提醒): on or off, and when. Off unless the user turns it on. */
 @Composable
-private fun BriefingRow(at: Int?, onChange: (Int?) -> Unit) {
+private fun TimedNoteRow(title: Int, on: Int, off: Int, default: Int, at: Int?, onChange: (Int?) -> Unit) {
     val context = LocalContext.current
     val clock = at?.let { "%02d:%02d".format(it / 60, it % 60) }
     // Turning it on is the moment to ask for notifications, as saving a reminder does.
@@ -400,19 +409,19 @@ private fun BriefingRow(at: Int?, onChange: (Int?) -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .toggleable(value = at != null, role = Role.Switch) { on ->
-                onChange(if (on) Briefing.DEFAULT_AT else null)
+            .toggleable(value = at != null, role = Role.Switch) { checked ->
+                onChange(if (checked) default else null)
                 val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                if (on && !allowed) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                if (checked && !allowed) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(stringResource(R.string.settings_briefing), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (clock != null) stringResource(R.string.settings_briefing_on, clock) else stringResource(R.string.settings_briefing_off),
+                if (clock != null) stringResource(on, clock) else stringResource(off),
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkFaint,
             )
@@ -567,7 +576,9 @@ private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (
 private fun RemindersPage(notifications: Boolean, exact: Boolean, vm: SettingsViewModel) {
     val context = LocalContext.current
     val briefingAt by vm.briefingAt.collectAsStateWithLifecycle()
-    BriefingRow(briefingAt, vm::setBriefingAt)
+    TimedNoteRow(R.string.settings_briefing, R.string.settings_briefing_on, R.string.settings_briefing_off, Briefing.DEFAULT_AT, briefingAt, vm::setBriefingAt)
+    val fastEveAt by vm.fastEveAt.collectAsStateWithLifecycle()
+    TimedNoteRow(R.string.settings_fast_eve, R.string.settings_fast_eve_on, R.string.settings_fast_eve_off, Briefing.DEFAULT_EVE_AT, fastEveAt, vm::setFastEveAt)
     Hairline(Modifier.padding(vertical = 8.dp))
     StatusRow(
         title = stringResource(R.string.settings_notifications),
