@@ -25,15 +25,17 @@
 
 - [Day One 評論](https://apps.apple.com/cn/app/day-one-%E6%AF%8F%E6%97%A5%E6%97%A5%E8%AE%B0%E5%92%8C%E6%97%A5%E8%AE%B0/id1044867788?platform=iphone&see-all=reviews)（2021-01-16）有用戶表示更新後「日记内无法搜索关键词了」。
 - 反例：[TimeTree 美國區評論](https://apps.apple.com/us/app/timetree-shared-calendar/id952578473?see-all=reviews)（2025-03-10）的用戶用不同日曆區分工作、健身等，而且共享其中一個；整理和邊界本身有價值。
-- **Lotus 現況：**搜尋程式覆蓋標題、內文、標籤及繁簡變體，但結果最多 100 筆，畫面源碼未見上限提示；尚未驗證真實回找率與排序。
+- **Lotus 現況（2026-10-30 更新）：**搜尋程式覆蓋標題、內文、標籤及繁簡變體，現已按每頁 100 筆提供更多結果；尚未實測大量結果的回找率與排序。早先把 100 筆描述成固定上限已過時。
 - **修正：**搜尋入口易見，以內容及日期找回；測試超過 100 筆結果、舊記錄和繁簡查詢，提供可見的更多結果或上限提示。分類保持自選並可日後整理；重命名／合併等能力先驗證需求再排期。
 
 ### 4. 錯誤與資料遺失破壞信任
 
 - [Day One 評論](https://apps.apple.com/cn/app/day-one-%E6%AF%8F%E6%97%A5%E6%97%A5%E8%AE%B0%E5%92%8C%E6%97%A5%E8%AE%B0/id1044867788?platform=iphone&see-all=reviews)（2017-10-02）有用戶稱兩篇日記不見，並說「我也没点删除键」。個人回報不能證明原因或現況，但說明失去內容的影響。
 - [TimeTree 台灣區評論](https://apps.apple.com/tw/app/timetree-shared-calendar/id952578473?see-all=reviews&platform=ipad)中有人描述更換裝置後無法找到原帳號和行事曆。
-- **Lotus 現況：**已有本機快照、檔案匯出及預檢確認後還原的程式；本次未做往返還原測試。快速新增源碼在非同步保存完成前先關閉，未見保存失敗時保留草稿的處理；關閉及進入分類編輯也有未保存內容可能丟失的風險，須用運行測試確認。
+- **Lotus 現況（2026-10-30 更新）：**已有本機快照、檔案匯出及預檢確認後還原的程式；本次未做往返還原測試。快速新增現已在保存成功後關閉，失敗會顯示提示，一般關閉會保留文字；此為源碼觀察，保存失敗尚未故障注入。另一條路徑已在測試模擬器重現：輸入待辦、進入「更多」、返回並重新打開新增，草稿消失。
 - **修正：**先驗證保存成功再顯示成功；失敗時保留內容並提供重試，離開或轉入分類管理時保護草稿；測試殺進程、備份匯出及還原。高影響刪除提供確認或適當撤銷，不把有備份程式等同已證明可恢復。
+
+  測試記錄：在隔離的 Android 15 模擬器 `emulator-5570` 安裝當時工作目錄的 debug APK，輸入測試文字，點「更多」，按返回，再次打開快速新增；輸入欄為空。同一模擬器中，直接關閉快速新增並再次打開，測試文字仍在。這只證明該版本這兩條路徑；尚未修改程式，也未測量其他生命週期或保存失敗情境。
 
 ### 5. 維持習慣的壓力與支持並不相同
 
@@ -66,7 +68,7 @@ Lotus 源碼已有 AI 記錄提議及確認路徑；有時間的項目存在預�
 
 1. **提醒過多反而漏事。** [Todoist 用戶，2026](https://www.reddit.com/r/todoist/comments/1vhtgne/how_do_you_deal_with_notifications/)說每天收到沒有安排的通知，逐漸忽略它，結果有事項的那天也錯過了。另一位使用者則只為真正需要的任務設提前提醒。設計提議：提醒可選、用途清楚、能關閉；AI 提議的預設提醒需要可見和可修改。對 [提前完成後仍收到提醒的個人報告](https://www.reddit.com/r/todoist/comments/1d9vevw/how_do_you_handle_reminders_for_daily_whenever/)，應測試完成本次後是否取消本次提醒、保留後續提醒，不據此判斷 Lotus 有相同故障。
 2. **重複項目的規則和預期不同。** [Todoist 用戶，2026](https://www.reddit.com/r/todoist/comments/1wh16hf/difficulty_with_recurring_tasks/)說補勾昨天的事後，下一次跳到明天，而他仍希望今天有一次；[另一討論](https://www.reddit.com/r/todoist/comments/1dkzho1/)有用戶不希望積壓的相同項目佔滿列表。提議：標明勾選對應日期，清楚區分補記、今日實際完成與改期；不要假定提醒、音頻或貼紙等於修行完成。這是待驗證的設計要求，非 Lotus 故障結論。
-3. **隱私包含身邊的人和 AI。** [My Diary 英國商店評論，2025](https://apps.apple.com/gb/app/my-diary-journal-with-lock/id1579321589?platform=ipad&see-all=reviews)有用戶重視不受評判的空間與鎖定功能。提議：研究可選的應用鎖與通知隱藏內容；說明 AI 讀取哪些資料並保留用戶確認。這不代表 Lotus 已實現應用鎖或端到端加密。
+3. **隱私包含身邊的人和 AI。** [My Diary 英國商店評論，2025](https://apps.apple.com/gb/app/my-diary-journal-with-lock/id1579321589?platform=ipad&see-all=reviews)有用戶重視不受評判的空間與鎖定功能。Lotus 源碼已有可選 App 鎖和系統驗證；本次未實測其安全性。提議研究通知隱藏內容及 AI 存取說明，不能據此聲稱已有端到端加密。
 4. **照片不只是裝飾，日期和附件必須可靠。** [Day One 用戶，2026](https://www.reddit.com/r/dayoneapp/comments/1ryzyyy/photos_preventing_entry_from_attaching/)稱加入照片後記錄未顯示在列表或日曆，留言提出照片日期可能影響位置，但該作者未確認這是原因。提議：若日記支援照片，測補記日期選擇、附件與文字一起保存、搜索回找及備份還原；不要據此聲稱現有 Lotus 日記已支援圖片。
 5. **自動匯入也可能產生對帳負擔。** [YNAB 用戶，2026](https://www.reddit.com/r/ynab/comments/1u76q1l/duplicate_imported_transactions_happening_for_a/)描述待入帳和已入帳交易重複、匯入延遲，後來表示情況恢復。未來若經研究決定做記帳匯入，需可核對來源、識別待確認項、保留手動更正和撤銷，不靜默合併；Lotus 本輪未找到銀行匯入功能。
 6. **收費與離開的自由影響信任。** [YNAB 用戶](https://www.reddit.com/r/ynab/comments/1pb63ja/ynab_is_it_worth_it_even_when_some_features_are/)因所在國家部分功能不可用而質疑價格是否值得；同時仍喜歡它的介面。另有 [Journey 商店評論](https://apps.apple.com/us/app/journey-diary-journal/id1300202543?platform=mac&see-all=reviews)談到匯出體驗。提議：付費前講清適用地區、功能和限制；研究停止付費後繼續讀取及匯出原有資料的體驗。這是產品原則建議，並非 Lotus 已提供的商業承諾。
@@ -82,6 +84,6 @@ Lotus 源碼已有 AI 記錄提議及確認路徑；有時間的項目存在預�
 - **記得細不一定覺得值得。** [中文 Reddit 記帳討論](https://www.reddit.com/r/DoubanGoosegroup/comments/uy7lbk/)中有人偏好自動記帳，有人手動記錄後每月復盤，也有人擔心匯入帳戶資料。同串用戶提到使用記錄幫助自己理解花費。修正：先問用戶想回看什麼，再決定記錄粒度；這是對產品價值的假設，Lotus 現未確認具備記帳。
 - **裝飾與簡潔不是二選一。** [中文 Reddit 手帳討論](https://www.reddit.com/r/DoubanGoosegroup/comments/tvscz8/)有人喜歡貼紙和膠帶，有人從裝飾轉向單純寫字與計劃；另一位說匯入模板後只寫了一月，沒有說明原因。修正：貼紙自選，不預設模板中斷一定由裝飾造成，亦不強迫人人使用。
 - **回看本身可能是價值。** [Day One 社群，2026](https://www.reddit.com/r/dayoneapp/comments/1qq8we4/on_this_day/)有人每天看往年今日；另一位指出新用戶第一年往往沒有可回看內容。修正：訪談驗證是否需要可選回顧，避免不經研究就增加固定底欄或強推情緒內容。
-- **寫得完美和隱私的壓力可並存。** [Reddit Journaling，2026](https://www.reddit.com/r/Journaling/comments/1whz220/wanting_to_journal_but_feeling_anxious_about/)作者想寫但擔心文字不完美、別人偷看及遺失手機。修正：給短句、自由文字與安全保存的選擇；是否需要 App 鎖、如何明示 AI 的存取，須以實測和實現驗證，不能聲稱已有保護。
+- **寫得完美和隱私的壓力可並存。** [Reddit Journaling，2026](https://www.reddit.com/r/Journaling/comments/1whz220/wanting_to_journal_but_feeling_anxious_about/)作者想寫但擔心文字不完美、別人偷看及遺失手機。修正：給短句、自由文字與安全保存的選擇；已有可選 App 鎖程式，仍須實測其表現及如何明示 AI 存取，不能據此保證安全。
 
 本次也看見 [第三方日記 App 的小紅書分享獎勵活動](https://www.llrjapp.com/activity/xiaohongshu-membership-phase-1)；這只說明部分筆記可能有推廣激勵，不代表小紅書上的分享普遍不真實。後續研究應標明廣告或獎勵關係、尋找負面和不同意見；直接平台內容只有在能核驗時才納入分析。

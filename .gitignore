@@ -29,3 +29,8 @@ app/src/main/assets/corpus/
 
 # Original download of the character art; the tracked copy is design/lotus-child-source.png
 /ChatGPT*.png
+
+# Local material: promo recordings, research output, agent worktrees
+/evidence/
+/output/
+/.claude/worktrees/
