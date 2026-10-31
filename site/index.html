@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓮寶</title>
+<meta name="description" content="念佛人的修行與生活助手：說一句話，蓮寶幫你記下；念佛計數、定課、手帳與經書閱讀。">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<header class="bar">
+  <a href="./">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19c-4.2 0-7.6-3.1-8.2-8.2c3.1 .2 5.6 1.6 7 3.9c-1.2-3.5-.6-7.4 1.2-9.7c1.8 2.3 2.4 6.2 1.2 9.7c1.4-2.3 3.9-3.7 7-3.9c-.6 5.1-4 8.2-8.2 8.2z"/></svg>
+    蓮寶
+  </a>
+  <nav><a href="ledger.html">帳目</a></nav>
+</header>
+
+<main>
+<div class="hero">
+  <img src="assets/lotus-greeting.png" alt="">
+  <h1>蓮寶</h1>
+  <p>念佛人的修行與生活助手。說一句話，蓮寶幫你記下；念佛、定課、手帳和讀經，都在一處。</p>
+  <a id="download" class="download" aria-disabled="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M7 11l5 5l5-5"/><path d="M12 4v12"/></svg>
+    <span id="download-label">即將開放下載</span>
+  </a>
+  <div class="meta" id="download-meta">Android 8.0 以上</div>
+</div>
+
+<section>
+  <h2>四頁</h2>
+  <div class="parts">
+    <div class="part">
+      <img src="assets/icons/icon-lotus-chat.png" alt="">
+      <div><h3>蓮寶</h3><p>像和朋友說話一樣交代事情。要寫進手帳的，先給你看一張卡片，你確認了才記。</p></div>
+    </div>
+    <div class="part">
+      <img src="assets/icons/icon-mala.png" alt="">
+      <div><h3>功課</h3><p>念佛計數，一聲一聲照實記；每天的定課列在一起，做了就勾。</p></div>
+    </div>
+    <div class="part">
+      <img src="assets/icons/icon-journal.png" alt="">
+      <div><h3>手帳</h3><p>一個月一頁，日程、待辦、日記放在同一處；有農曆、佛菩薩聖誕和齋日，到時提醒。</p></div>
+    </div>
+    <div class="part">
+      <img src="assets/icons/icon-sutra.png" alt="">
+      <div><h3>閱讀</h3><p>經書與《印光大師文鈔》等，可劃線、寫筆記、朗讀。問到經文，答案附上原文出處。</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>你的資料</h2>
+  <div class="plain">
+    <img src="assets/icons/icon-privacy.png" alt="">
+    <ul>
+      <li>手帳、計數和筆記存在你的手機上，可以自己備份成一個檔案。</li>
+      <li>問蓮寶時，問題會送到模型服務去回答；手帳裡的內容，只有你允許的才會一起送。</li>
+      <li>不需要真名，不寄廣告。</li>
+      <li>可以開 App 鎖，用手機自己的指紋或螢幕鎖打開。</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>安裝</h2>
+  <div class="plain">
+    <img src="assets/icons/icon-app.png" alt="">
+    <ol>
+      <li>在 Android 手機上按上面的按鈕下載。</li>
+      <li>打開下載的檔案；手機若問是否允許安裝，選允許。</li>
+      <li>以後有新版本，在這裡下載再裝一次即可，資料會保留。</li>
+      <li id="sha" hidden>想核對檔案的話，SHA-256 是 <code id="sha-value"></code></li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<div class="rest" aria-hidden="true">
+  <img src="assets/icons/item-tea.png" alt="">
+  <img src="assets/icons/item-plant.png" alt="">
+  <img src="assets/icons/item-moon.png" alt="">
+</div>
+
+<footer>
+  <a href="ledger.html">帳目公開</a>
+</footer>
+
+</div>
+<script>
+// The download is whatever release.json names; until it names a file, the button waits.
+fetch('release.json', { cache: 'no-cache' }).then(r => r.json()).then(r => {
+  if (!r.url) return;
+  const a = document.getElementById('download');
+  a.href = r.url;
+  a.removeAttribute('aria-disabled');
+  document.getElementById('download-label').textContent = '下載 Android 版';
+  const bits = [];
+  if (r.version) bits.push('版本 ' + r.version);
+  if (r.size) bits.push((r.size / 1048576).toFixed(1) + ' MB');
+  bits.push('Android 8.0 以上');
+  document.getElementById('download-meta').textContent = bits.join(' · ');
+  if (r.sha256) {
+    document.getElementById('sha-value').textContent = r.sha256;
+    document.getElementById('sha').hidden = false;
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

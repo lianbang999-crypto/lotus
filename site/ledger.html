@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓮寶帳目</title>
+<meta name="description" content="蓮寶每月的收入、成本，以及捐出的金額和機構。">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<header class="bar">
+  <a href="./">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19c-4.2 0-7.6-3.1-8.2-8.2c3.1 .2 5.6 1.6 7 3.9c-1.2-3.5-.6-7.4 1.2-9.7c1.8 2.3 2.4 6.2 1.2 9.7c1.4-2.3 3.9-3.7 7-3.9c-.6 5.1-4 8.2-8.2 8.2z"/></svg>
+    蓮寶
+  </a>
+</header>
+
+<main>
+<section style="border-top:0">
+  <div class="plain">
+    <img src="assets/icons/icon-giving.png" alt="">
+    <div>
+      <h2 style="margin-bottom:8px">帳目</h2>
+      <p class="empty" style="margin:0">每月的收入、各項成本、捐出的金額和機構，附收據。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div id="ledger"><p class="empty">目前還沒有收入，所以還沒有帳目可列。</p></div>
+</section>
+</main>
+
+<div class="rest" aria-hidden="true">
+  <img src="assets/icons/item-candle.png" alt="">
+</div>
+<footer><a href="./">回首頁</a></footer>
+
+</div>
+<script>
+// ledger.json: { currency, periods: [{ period, income, costs: [{ name, amount }],
+//   given: [{ to, amount, receipt }] }] }, newest first. Numbers only, no words of praise.
+fetch('ledger.json', { cache: 'no-cache' }).then(r => r.json()).then(l => {
+  if (!l.periods || !l.periods.length) return;
+  const money = n => Number(n).toLocaleString('zh-Hant', { style: 'currency', currency: l.currency || 'USD' });
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const sum = xs => (xs || []).reduce((t, x) => t + Number(x.amount || 0), 0);
+  let html = '';
+  for (const p of l.periods) {
+    const costs = sum(p.costs), given = sum(p.given);
+    html += '<h2>' + esc(p.period) + '</h2><div class="scroll"><table>';
+    html += '<tr><th>項目</th><th class="n">金額</th></tr>';
+    html += '<tr><td>收入</td><td class="n">' + money(p.income || 0) + '</td></tr>';
+    for (const c of p.costs || []) html += '<tr><td>成本：' + esc(c.name) + '</td><td class="n">' + money(c.amount) + '</td></tr>';
+    html += '<tr><td>結餘</td><td class="n">' + money((p.income || 0) - costs) + '</td></tr>';
+    for (const g of p.given || []) {
+      const receipt = g.receipt ? ' · <a href="' + esc(g.receipt) + '">收據</a>' : '';
+      html += '<tr><td>捐給 ' + esc(g.to) + receipt + '</td><td class="n">' + money(g.amount) + '</td></tr>';
+    }
+    if (p.given && p.given.length) html += '<tr><td>捐出合計</td><td class="n">' + money(given) + '</td></tr>';
+    html += '</table></div><div style="height:32px"></div>';
+  }
+  document.getElementById('ledger').innerHTML = html;
+}).catch(() => {});
+</script>
+</body>
+</html>
