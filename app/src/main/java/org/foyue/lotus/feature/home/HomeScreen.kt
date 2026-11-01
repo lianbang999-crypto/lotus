@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -194,20 +195,20 @@ fun HomeScreen(
             item(key = "lotus") {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (opening) {
-                        null -> Box(Modifier.size(128.dp))
-                        Opening.Birth -> LotusBirth(Modifier.size(128.dp)) { opening = Opening.None; born = true }
+                        null -> Box(Modifier.size(104.dp))
+                        Opening.Birth -> LotusBirth(Modifier.size(104.dp)) { opening = Opening.None; born = true }
                         else -> LotusAvatar(
                             // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
                             if (opening == Opening.Greeting) LotusMood.Greeting else mood,
                             Modifier
-                                .size(128.dp)
+                                .size(104.dp)
                                 .clip(CircleShape)
                                 .clickable(onClickLabel = talkToLotus, role = Role.Button, onClick = openPanel)
                                 .semantics { contentDescription = lotusName },
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(stringResource(vm.greeting()), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(vm.greeting()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                     // Today by the lunar calendar too, and its holy day, as a Buddhist almanac shows it.
                     if (lunarOn) {
                         lunarLine(LocalDate.parse(vm.todayKey), false)?.let {
@@ -351,18 +352,22 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, m
             Modifier
                 .fillMaxWidth()
                 .clickable(onClickLabel = stringResource(R.string.home_daily_open), onClick = onOpen)
-                .drawLeftRule(Lotus.colors.lotus)
-                .padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                // Scripture wears the one thin grey rule it wears in answers, not a colour of its own.
+                .drawLeftRule(Lotus.colors.inkFaint.copy(alpha = 0.4f))
+                .padding(start = 16.dp, top = 2.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val (words, origin) = p.shown()
+            val (words, _) = p.shown()
             Text(script(words), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, color = Lotus.colors.ink)
             // Where it is from, and beside it the way to ask about it, rather than a row of its own.
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // One line: the book and the piece; the rest is a tap away in the reader.
                 Text(
-                    "——《${script(p.bookTitle)}》〈${script(p.articleTitle)}〉" + (origin?.let { "\n" + script(it) } ?: ""),
+                    "《${script(p.bookTitle)}》〈${script(p.articleTitle)}〉",
                     style = MaterialTheme.typography.bodySmall,
                     color = Lotus.colors.inkFaint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (onAsk != null) {

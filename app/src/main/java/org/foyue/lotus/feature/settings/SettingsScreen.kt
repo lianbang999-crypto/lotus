@@ -6,7 +6,6 @@ import org.foyue.lotus.assistant.Accounts
 import org.foyue.lotus.data.AnswerLength
 import org.foyue.lotus.data.SpeakingStyle
 import org.foyue.lotus.ui.components.LotusIcons
-import android.app.KeyguardManager
 import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Build
@@ -65,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -220,9 +220,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    val appLock: StateFlow<Boolean> = c.settings.appLock.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    fun setAppLock(on: Boolean) = c.appLock.set(on)
 
     val ledger: StateFlow<Boolean> = c.settings.ledger.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -322,12 +320,13 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
     AnimatedContent(
         targetState = page,
         transitionSpec = {
-            // Forward slides in from the side, back slides out to it; short, as a page turn.
+            // As every page moves: in from the right, out to it, 200 ms decelerating.
+            val move = tween<IntOffset>(200, easing = { t -> 1f - (1f - t) * (1f - t) * (1f - t) })
             if (targetState != null) {
-                (slideInHorizontally(tween(250)) { it / 4 } + fadeIn(tween(250))) togetherWith fadeOut(tween(150))
+                slideInHorizontally(move) { it } togetherWith (slideOutHorizontally(move) { -it / 12 } + fadeOut(tween(200), 0.6f))
             } else {
-                fadeIn(tween(250)) togetherWith (slideOutHorizontally(tween(250)) { it / 4 } + fadeOut(tween(150)))
-            }
+                (slideInHorizontally(move) { -it / 12 } + fadeIn(tween(200), 0.6f)) togetherWith slideOutHorizontally(move) { it }
+            }.apply { targetContentZIndex = if (targetState != null) 1f else -1f }
         },
         label = "settingsPage",
     ) { p ->
@@ -377,8 +376,7 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     SettingRow(stringResource(R.string.account_title), value = account?.name ?: stringResource(R.string.account_signed_out)) { onOpen(SettingsPage.Account) }
     Hairline()
     SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }
-    Hairline()
-    AppLockRow(vm)
+
 
     Group(stringResource(R.string.settings_group_lotus))
     SettingRow(stringResource(R.string.about_me), onClick = onAboutMe)
@@ -387,26 +385,6 @@ private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (S
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
     Hairline()
     AssistantRoleRow()
-}
-
-/** App 鎖: only a phone with a screen lock can be asked who is holding it. */
-@Composable
-private fun AppLockRow(vm: SettingsViewModel) {
-    val context = LocalContext.current
-    val on by vm.appLock.collectAsStateWithLifecycle()
-    var resumed by remember { mutableStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        resumed++
-        onPauseOrDispose {}
-    }
-    val secure = remember(resumed) { context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true }
-    if (secure || on) {
-        SwitchRow(stringResource(R.string.settings_app_lock), stringResource(R.string.settings_app_lock_hint), on) { vm.setAppLock(it) }
-    } else {
-        SettingRow(stringResource(R.string.settings_app_lock), subtitle = stringResource(R.string.settings_app_lock_needs_screen_lock)) {
-            context.startActivity(Intent(SystemSettings.ACTION_SECURITY_SETTINGS))
-        }
-    }
 }
 
 /**
@@ -824,7 +802,7 @@ private fun EndpointEditor(vm: SettingsViewModel) {
             )
             Box {
                 TextButton(onClick = { picking = true }) { Text(stringResource(R.string.settings_model_pick), color = Lotus.colors.accent) }
-                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = picking, onDismissRequest = { picking = false }) {
                     c.models.forEach { id ->
                         DropdownMenuItem(text = { Text(id, style = MaterialTheme.typography.bodyMedium) }, onClick = {
                             modelInput = id

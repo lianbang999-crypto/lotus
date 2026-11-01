@@ -1,5 +1,8 @@
 package org.foyue.lotus.ui
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.annotation.DrawableRes
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
@@ -50,6 +53,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Easing
+import org.foyue.lotus.ui.nav.rises
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
@@ -201,7 +213,7 @@ fun LotusRoot(
     val scope = rememberCoroutineScope()
     val settle = { open: Boolean ->
         sideOpen = open
-        scope.launch { side.animateTo(if (open) 1f else 0f, tween(if (open) 280 else 220, easing = FastOutSlowInEasing)) }
+        scope.launch { side.animateTo(if (open) 1f else 0f, tween(if (open) 250 else PAGE_MS, easing = PageEasing)) }
         Unit
     }
     BackHandler(sideOpen) { settle(false) }
@@ -243,7 +255,7 @@ fun LotusRoot(
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         AnimatedContent(
                             targetState = entry,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                            transitionSpec = { pageMotion(initialState, targetState) },
                             contentKey = { it.key },
                             label = "screen",
                         ) { e ->
@@ -304,8 +316,8 @@ fun LotusRoot(
                             val result = snackbar.showSnackbar(
                                 context.getString(R.string.quick_saved, name),
                                 context.getString(R.string.quick_saved_open),
-                                // It carries a way there, so it stays long enough to reach.
-                                duration = SnackbarDuration.Long,
+                                // A short word, as Lifebear's are; the day is a tap away in the journal anyway.
+                                duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) open(Route.JournalDay(day.toString()))
                         }
@@ -315,6 +327,35 @@ fun LotusRoot(
         }
     }
 }
+
+/**
+ * Lifebear's page rhythm (its navigate_* animations): everything in 200 ms on a decelerating curve.
+ * Forward, the new page slides in from the right while the old one fades; back, the top page slides
+ * out to the right over the one beneath; an editor rises from the foot and sinks again. Changing tabs
+ * is instant, as in Lifebear, and so is moving to the next article.
+ */
+private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
+    val sameTab = from.route.tab == to.route.tab
+    return when {
+        !sameTab || to.depth == from.depth -> EnterTransition.None togetherWith ExitTransition.None
+        to.depth > from.depth && to.route.rises ->
+            slideInVertically(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith fadeOut(tween(PAGE_MS, easing = PageEasing), 0.96f)
+        to.depth > from.depth ->
+            slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith
+                (slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { -it / 12 } + fadeOut(tween(PAGE_MS, easing = PageEasing), 0.6f))
+        from.route.rises ->
+            fadeIn(tween(PAGE_MS), 0.96f) togetherWith slideOutVertically(tween(PAGE_MS, easing = PageEasing)) { it }
+        else ->
+            (slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { -it / 12 } + fadeIn(tween(PAGE_MS), 0.6f)) togetherWith
+                slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { it }
+    }.apply { targetContentZIndex = if (to.depth >= from.depth) 1f else -1f }
+}
+
+/** Android's short animation time, which Lifebear uses for every page. */
+private const val PAGE_MS = 200
+
+/** Lifebear's decelerate_cubic. */
+private val PageEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
 
 private val Route.showsTabBar: Boolean
     get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo || this is Route.Counter ||
@@ -430,13 +471,12 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 .semantics { contentDescription = label; this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            // As in Muse: the chosen tab solid in ink, the others a quiet grey line.
-                            Icon(
-                                if (on) look.selected else look.icon,
-                                contentDescription = null,
-                                tint = if (on) Lotus.colors.ink else Lotus.colors.iconFaint,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            // As Lifebear's stickers: the chosen tab in its soft colours, the others the same drawing in a quiet grey line.
+                            if (on) {
+                                Image(painterResource(look.selected), contentDescription = null, modifier = Modifier.size(30.dp))
+                            } else {
+                                Icon(painterResource(look.icon), contentDescription = null, tint = Lotus.colors.iconFaint, modifier = Modifier.size(30.dp))
+                            }
                         }
                     }
                 }
@@ -448,14 +488,14 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
 /** The bar's order, and the side panel's: the conversation first, then what 蓮寶 keeps for you. */
 internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read)
 
-/** A tab's outlined and solid icons and its name. */
-internal class TabLook(val icon: ImageVector, val selected: ImageVector, @StringRes val label: Int)
+/** A tab's two stickers (drawn in ChatGPT after Lifebear's, `tab_*_on/off`) and its name. */
+internal class TabLook(@DrawableRes val icon: Int, @DrawableRes val selected: Int, @StringRes val label: Int)
 
 internal fun Tab.look(): TabLook = when (this) {
-    Tab.Home -> TabLook(LotusIcons.Chat, LotusIcons.ChatSelected, R.string.tab_home)
-    Tab.Read -> TabLook(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
-    Tab.Nianfo -> TabLook(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_practice)
-    Tab.Journal -> TabLook(LotusIcons.Journal, LotusIcons.JournalSelected, R.string.tab_journal)
+    Tab.Home -> TabLook(R.drawable.tab_home_off, R.drawable.tab_home_on, R.string.tab_home)
+    Tab.Read -> TabLook(R.drawable.tab_read_off, R.drawable.tab_read_on, R.string.tab_read)
+    Tab.Nianfo -> TabLook(R.drawable.tab_practice_off, R.drawable.tab_practice_on, R.string.tab_practice)
+    Tab.Journal -> TabLook(R.drawable.tab_journal_off, R.drawable.tab_journal_on, R.string.tab_journal)
 }
 
 /** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */

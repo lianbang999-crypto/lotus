@@ -127,10 +127,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   in 13 years; `LunarTableTest` checks the rest day by day); `core/HolyDays` the buddhas' and bodhisattvas' days and
   the six/ten fast days; `core/SolarTerms` the 二十四節氣 1900–2100 (jjonline's table, checked against the sun's
   longitude in `SolarTermsTest`). Repeats include `LunarMonthly`/`LunarYearly`; 蓮寶 looks lunar days up with `lunar_calendar`.
-- `core/AppLock` App 鎖, off unless turned on in 設定: opens locked and locks again after a minute away (process
-  lifecycle in `LotusApp`); `MainActivity` asks the phone's own BiometricPrompt (screen lock allowed, the confirm-
-  credential screen before Android 10) and hides the recents picture; no credential ever passes through the app.
-  `ACTION_ASSIST` makes 蓮寶 choosable as the phone's assistant; called up, it opens a fresh 蓮寶 chat, keyboard up.
+- `ACTION_ASSIST` makes 蓮寶 choosable as the phone's assistant; called up, it opens a fresh 蓮寶 chat, keyboard up.
 - `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
   time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. `core/Ear` is
   the one voice path, only while the microphone is on: the phone's own recognizer (`core/Listener`) first; where it
@@ -158,7 +155,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   ink); colour belongs to the user's categories (`CategoryColor`: Lifebear's 48, six to a row; words on a bar
   are `onShade`, black or white at 4.5:1, and a pale shade's ring is drawn darker by `outline` to show at 3:1;
   the 12 earlier keys still resolve, each to one of the 48) and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
-  event is a bar, a to-do a ring). Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
+  event is a bar, a to-do a ring). The bottom tabs wear stickers drawn after Lifebear's (`tab_*_on` in their soft
+  colours, `tab_*_off` a grey line tinted `iconFaint`); empty pages (`spot_*`) and book covers (`cover_*`) are the same hand.
+  Pages move at Lifebear's rhythm (`LotusRoot.pageMotion`: 200 ms decelerating; in from the right, back out to it,
+  editors rise from the foot, tabs switch at once); every menu is the same rounded white card. Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
   solid, a resting one `iconFaint`, Muse's lighter grey; the tab row is inset 32dp as Muse's is): Tabler Icons (MIT) written in by `tools/icons/tabler.py` from `tools/icons/tabler/`, plus our own lotus
   (`LOTUS_LINE`, also the launcher mark), mala and 經冊. Add a Tabler icon there and rerun the script; no Material icons.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.

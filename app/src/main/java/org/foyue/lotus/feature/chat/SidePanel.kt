@@ -123,11 +123,11 @@ fun SidePanel(
             modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         )
         // Only the main conversation: the other tabs are in the bar at the foot, not repeated here.
-        val look = Tab.Home.look()
+        // A line icon in the panel's list; the stickers belong to the bar.
         val on = current == Tab.Home
         NavRow(
             stringResource(R.string.panel_side_main),
-            if (on) look.selected else look.icon,
+            if (on) LotusIcons.ChatSelected else LotusIcons.Chat,
             selected = on,
             onClick = { onTab(Tab.Home) },
         )
@@ -208,7 +208,7 @@ private fun SideChatRow(t: ChatThread, onOpen: () -> Unit, onDelete: () -> Unit)
                 color = Lotus.colors.inkFaint,
             )
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(deleteLabel, color = Lotus.colors.fault) }, onClick = { menu = false; confirm = true })
         }
     }

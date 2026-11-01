@@ -81,8 +81,14 @@ sealed interface Route {
     }
 }
 
-/** One screen on a back stack. Owns the ViewModels created inside it; they are cleared when it is popped. */
-class NavEntry(val route: Route) : ViewModelStoreOwner {
+/** Editors rise from the foot of the screen, as Lifebear's do; every other page comes in from the side. */
+val Route.rises: Boolean get() = this is Route.JournalItem || this is Route.Diary || this is Route.Reflection
+
+/**
+ * One screen on a back stack. Owns the ViewModels created inside it; they are cleared when it is popped.
+ * [depth] is its place on the stack, so a move between two entries knows whether it went forward or back.
+ */
+class NavEntry(val route: Route, val depth: Int = 0) : ViewModelStoreOwner {
     val key: String = UUID.randomUUID().toString()
     override val viewModelStore = ViewModelStore()
 }
@@ -116,7 +122,7 @@ class Navigator : ViewModel() {
         if (route.tab != tab) tab = route.tab
         val stack = stacks.getValue(route.tab)
         if (stack.last().route == route) return
-        stack.add(NavEntry(route))
+        stack.add(NavEntry(route, stack.size))
     }
 
     /** Opens [route] on its tab's root, e.g. a day from a reminder, so Back leads to the calendar. */
@@ -131,7 +137,7 @@ class Navigator : ViewModel() {
         val stack = stacks.getValue(tab)
         if (stack.size == 1) return push(route)
         stack.removeAt(stack.lastIndex).viewModelStore.clear()
-        stack.add(NavEntry(route))
+        stack.add(NavEntry(route, stack.size))
     }
 
     /** Returns false when there is nothing left to go back to and the app should close. */

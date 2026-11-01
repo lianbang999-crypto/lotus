@@ -21,14 +21,12 @@ class LotusApp : Application() {
         // A restore the user confirmed goes into place before anything opens the database.
         Backups.applyStaged(this)
         container = AppContainer(this)
-        // App 鎖 counts the time away from when the last screen of the app goes.
+        // An answer finished while the app is away is told once.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                container.appLock.onShown()
                 container.answerNotice.onShown()
             }
             override fun onStop(owner: LifecycleOwner) {
-                container.appLock.onHidden()
                 container.answerNotice.onHidden()
             }
         })

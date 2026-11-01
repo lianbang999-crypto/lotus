@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.chat
 
 import org.foyue.lotus.ui.components.LotusIcons
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -117,7 +118,7 @@ fun MessageActions(
             ),
     ) {
         content()
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = at) {
+        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }, offset = at) {
             Action(replyLabel, LotusIcons.Reply) { menu = false; reply() }
             Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
             Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }

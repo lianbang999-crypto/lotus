@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.nianfo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +115,7 @@ internal fun LedgerRow(beans: List<Record>, onBean: (white: Boolean) -> Unit, on
             IconButton(onClick = { open = true }) {
                 Icon(LotusIcons.DotsVertical, stringResource(R.string.practice_more, title), tint = Lotus.colors.inkFaint)
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.ledger_hide)) }, onClick = { open = false; onHide() })
             }
         }

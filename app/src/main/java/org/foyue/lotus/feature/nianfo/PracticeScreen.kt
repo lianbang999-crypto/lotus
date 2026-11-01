@@ -286,8 +286,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                         val result = snackbar.showSnackbar(
                             context.getString(R.string.ledger_put_white),
                             context.getString(R.string.ledger_dedicate),
-                            // It carries a way on, so it stays long enough to reach.
-                            duration = SnackbarDuration.Long,
+                            duration = SnackbarDuration.Short,
                         )
                         if (result == SnackbarResult.ActionPerformed) dedicating = true
                     }
@@ -383,7 +382,7 @@ private fun GoalRow(
                 IconButton(onClick = { open = true }) {
                     Icon(LotusIcons.DotsVertical, stringResource(R.string.practice_more, title), tint = Lotus.colors.inkFaint)
                 }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+                DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
             }
         } else {
             Spacer(Modifier.width(48.dp))

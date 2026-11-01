@@ -3,7 +3,6 @@ package org.foyue.lotus
 import org.foyue.lotus.R
 import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.feature.reader.ReadAloud
-import org.foyue.lotus.core.AppLock
 import android.os.SystemClock
 
 import org.foyue.lotus.ask.AskFailure
@@ -131,9 +130,6 @@ class AppContainer(context: Context) {
 
     /** Reading a whole article aloud in the reader, carried on into the next one. */
     val readAloud: ReadAloud by lazy { ReadAloud(speaker, appScope) { corpus.article(it) } }
-
-    /** App 鎖, off unless the user turns it on; `LotusApp` tells it when the app leaves and returns to the screen. */
-    val appLock = AppLock(settings.appLock, settings::setAppLock, appScope) { SystemClock.elapsedRealtime() }
 
     /** An optional account on the project's service, so credits follow the person, not the phone. */
     val accounts: Accounts by lazy {

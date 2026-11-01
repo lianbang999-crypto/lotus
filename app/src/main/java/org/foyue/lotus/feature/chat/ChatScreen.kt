@@ -1,5 +1,8 @@
 package org.foyue.lotus.feature.chat
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.core.animateFloatAsState
@@ -547,7 +550,8 @@ internal fun lotusSuggestions(hour: Int): List<Int> = when (hour) {
 /** A few questions to start with, each put into the input with a tap. */
 @Composable
 internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = LocalAppContainer.current.time.now().hour) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    // On the page's one left edge, soft grey pills with no outline, as Muse's chips are.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val suggestions = if (agent == Agent.Lotus) {
             lotusSuggestions(hour)
         } else {
@@ -560,9 +564,8 @@ internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = 
                 style = MaterialTheme.typography.bodyMedium,
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier
-                    .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, Lotus.colors.hairline, RoundedCornerShape(18.dp))
+                    .background(Lotus.colors.accentSoft)
                     .clickable { onSuggest(s) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
@@ -853,14 +856,16 @@ private fun Composer(
     val keyboard = LocalSoftwareKeyboardController.current
     // The field may still hold focus with the keyboard put away; bring the keyboard back too.
     LaunchedEffect(focusKey) { if (focusKey > 0) { focus.requestFocus(); keyboard?.show() } }
-    // A grey pill lying flat on the page, as in Muse.
+    // As in Muse: a white pill floating on the page on a soft shadow; in the dark, a lighter grey instead.
     val shape = RoundedCornerShape(28.dp)
+    val dark = Lotus.colors.paper.luminance() < 0.5f
     Column(
         Modifier
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .navigationBarsPadding()
+            .shadow(if (dark) 0.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(if (dark) MaterialTheme.colorScheme.surfaceContainerHighest else Lotus.colors.paper)
             .padding(start = if (onAttach != null) 6.dp else 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         quote?.let { q ->
@@ -889,7 +894,15 @@ private fun Composer(
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp)) {
                         Icon(LotusIcons.Plus, stringResource(R.string.chat_attach), tint = Lotus.colors.inkSoft)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    // Muse's small floating card by the ＋: rounded, white, on a soft shadow.
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 8.dp,
+                        tonalElevation = 0.dp,
+                    ) {
                         listOf(
                             Triple(AttachFrom.Photos, LotusIcons.Photo, R.string.chat_attach_photos),
                             Triple(AttachFrom.Camera, LotusIcons.Camera, R.string.chat_attach_camera),
@@ -927,8 +940,8 @@ private fun Composer(
                 },
             )
             val canSend = draft.isNotBlank() || quote != null || attachments.isNotEmpty()
-            // One place on the right, as in Muse: the microphone while there is nothing to send,
-            // the send arrow once there is, the stop square while 蓮寶 answers.
+            // As in Muse: the microphone always there, and beside it the round send button, pale until
+            // there is something to send, ink once there is, the stop square while 蓮寶 answers.
             if (listening) {
                 // Listening: the microphone stands out, a soft ring around it moving with the voice,
                 // and a tap says the words are done.
@@ -936,16 +949,16 @@ private fun Composer(
                     val ring by animateFloatAsState(if (dictation.working) 0f else dictation.level, tween(90), label = "voice")
                     Box(
                         Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .graphicsLayer { scaleX = 1f + ring * 0.3f; scaleY = 1f + ring * 0.3f }
                             .clip(CircleShape)
                             .background(Lotus.colors.accentSoft),
                     )
-                    IconButton(onClick = dictation.toggle, modifier = Modifier.size(44.dp).clip(CircleShape).background(Lotus.colors.accent)) {
+                    IconButton(onClick = dictation.toggle, modifier = Modifier.size(40.dp).clip(CircleShape).background(Lotus.colors.accent)) {
                         Icon(LotusIcons.Microphone, stringResource(R.string.voice_stop_listening), tint = Lotus.colors.paper)
                     }
                 }
-            } else if (!streaming && !canSend) {
+            } else if (!streaming) {
                 Box(
                     Modifier
                         .size(44.dp)
@@ -961,20 +974,23 @@ private fun Composer(
                 ) {
                     Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
                 }
-            } else {
+            }
+            val ready = streaming || canSend
+            val fill by animateColorAsState(if (ready) Lotus.colors.accent else Lotus.colors.accentSoft, tween(150), label = "send")
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .padding(start = 8.dp)
-                        .size(44.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (streaming || canSend) Lotus.colors.accent else Lotus.colors.accentSoft)
-                        .clickable(enabled = streaming || canSend, role = Role.Button) { if (streaming) onStop() else onSend() },
+                        .background(fill)
+                        .clickable(enabled = ready, role = Role.Button) { if (streaming) onStop() else onSend() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         if (streaming) LotusIcons.StopFilled else LotusIcons.ArrowUp,
                         contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
-                        tint = if (streaming || canSend) Lotus.colors.paper else Lotus.colors.inkFaint,
+                        tint = if (ready) Lotus.colors.paper else Lotus.colors.inkFaint,
+                        modifier = Modifier.size(if (streaming) 16.dp else 20.dp),
                     )
                 }
             }

@@ -706,15 +706,9 @@
     <string name="settings_group_general">一般</string>
     <string name="settings_group_data">資料</string>
     <string name="settings_group_lotus">蓮寶</string>
-    <string name="settings_app_lock">App 鎖</string>
-    <string name="settings_app_lock_hint">用指紋、臉或螢幕鎖解開；離開一分鐘後再鎖上</string>
-    <string name="settings_app_lock_needs_screen_lock">要先在手機設定螢幕鎖</string>
     <string name="settings_assistant_role">長按主畫面鍵叫蓮寶</string>
     <string name="settings_assistant_role_hint">在手機的預設應用程式裡，把數位助理設為蓮寶</string>
     <string name="settings_assistant_role_on">已設定</string>
-    <string name="lock_locked">蓮寶已上鎖</string>
-    <string name="lock_unlock">解鎖</string>
-    <string name="lock_prompt">解開蓮寶</string>
     <string name="settings_reminders_ok">已開啟</string>
     <string name="settings_reminders_fix">需要開啟</string>
     <string name="settings_lotus_own_key">自己的密鑰</string>

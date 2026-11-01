@@ -522,7 +522,7 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
                 is BookState.Here -> Unit
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.shelf_remove)) },
                 onClick = { menu = false; onRemove() },

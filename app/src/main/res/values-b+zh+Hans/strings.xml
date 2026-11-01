@@ -706,15 +706,9 @@
     <string name="settings_group_general">通用</string>
     <string name="settings_group_data">数据</string>
     <string name="settings_group_lotus">莲宝</string>
-    <string name="settings_app_lock">App 锁</string>
-    <string name="settings_app_lock_hint">用指纹、脸或屏幕锁解开；离开一分钟后再锁上</string>
-    <string name="settings_app_lock_needs_screen_lock">要先在手机设置屏幕锁</string>
     <string name="settings_assistant_role">长按 Home 键叫莲宝</string>
     <string name="settings_assistant_role_hint">在手机的默认应用里，把数字助理设为莲宝</string>
     <string name="settings_assistant_role_on">已设置</string>
-    <string name="lock_locked">莲宝已上锁</string>
-    <string name="lock_unlock">解锁</string>
-    <string name="lock_prompt">解开莲宝</string>
     <string name="settings_reminders_ok">已开启</string>
     <string name="settings_reminders_fix">需要开启</string>
     <string name="settings_lotus_own_key">自己的密钥</string>

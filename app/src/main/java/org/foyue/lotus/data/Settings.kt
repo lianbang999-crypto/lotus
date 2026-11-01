@@ -175,9 +175,7 @@ class Settings(context: Context) {
     suspend fun markBorn() = store.edit { it[BORN] = true }
 
     /** App 鎖: opening 蓮寶 asks for the phone's own fingerprint, face or screen lock. Off unless the user turns it on. */
-    val appLock: Flow<Boolean> = store.data.map { it[APP_LOCK] ?: false }.distinctUntilChanged()
 
-    suspend fun setAppLock(on: Boolean) = store.edit { it[APP_LOCK] = on }
 
     /** Whether 蓮寶 keeps 關於我 up to date from the user's own words in the background. On unless turned off. */
     val memoryAuto: Flow<Boolean> = store.data.map { it[MEMORY_AUTO] ?: true }.distinctUntilChanged()
@@ -335,7 +333,6 @@ class Settings(context: Context) {
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")
-        val APP_LOCK = booleanPreferencesKey("privacy.appLock")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val LEDGER = booleanPreferencesKey("practice.ledger")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")

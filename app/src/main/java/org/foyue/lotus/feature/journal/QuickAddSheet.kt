@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.journal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -239,7 +240,7 @@ fun QuickAddSheet(
             ) {
                 Box {
                     Chip(kindIcon(kind), stringResource(kindName(kind)), label = stringResource(R.string.quick_kinds), trailing = true) { kinds = true }
-                    DropdownMenu(expanded = kinds, onDismissRequest = { kinds = false }) {
+                    DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = kinds, onDismissRequest = { kinds = false }) {
                         listOf(RecordType.Todo, RecordType.Event, RecordType.Diary).forEach { k ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(kindName(k)), fontWeight = if (k == kind) FontWeight.Bold else FontWeight.Normal) },
@@ -267,7 +268,7 @@ fun QuickAddSheet(
                             chosen?.name,
                             label = stringResource(R.string.item_category),
                         ) { sorts = true }
-                        DropdownMenu(expanded = sorts, onDismissRequest = { sorts = false }) {
+                        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = sorts, onDismissRequest = { sorts = false }) {
                             categories.forEach { k ->
                                 DropdownMenuItem(
                                     text = { Text(k.name, fontWeight = if (k.id == category) FontWeight.Bold else FontWeight.Normal) },
