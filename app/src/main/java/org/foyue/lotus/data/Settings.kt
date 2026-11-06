@@ -13,12 +13,35 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.foyue.lotus.core.FastDays
 import java.util.Locale
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 enum class ReadingMode { Original, Paired, Translation }
+
+/** Where a series was left: which recording, and how far in. */
+@Serializable
+data class ListenPlace(val key: String, val at: Long = 0)
+
+/** What 聽 remembers. Only places: no totals, no time listened, nothing counted. */
+@Serializable
+data class ListenMemory(
+    val last: String? = null,
+    val speed: Float = 1f,
+    val places: Map<String, ListenPlace> = emptyMap(),
+) {
+    fun write(): String = listenJson.encodeToString(serializer(), this)
+
+    companion object {
+        /** A copy that cannot be read is no memory, not a fault: the next place starts it again. */
+        fun read(text: String): ListenMemory = runCatching { listenJson.decodeFromString(serializer(), text) }.getOrDefault(ListenMemory())
+    }
+}
+
+private val listenJson = Json { ignoreUnknownKeys = true }
 
 /** How scripture is lettered on screen. [Source] shows each text in the script it was published in. */
 enum class ScriptMode {
@@ -27,9 +50,10 @@ enum class ScriptMode {
     Simplified;
 
     companion object {
-        /** Until the user chooses: traditional for Taiwan, Hong Kong and Macau, simplified for other Chinese. */
+        /** Until the user chooses, what the interface is in: simplified on a mainland-style phone, traditional on all others. */
         fun defaultFor(locale: Locale): ScriptMode = when {
-            locale.language != "zh" -> Source
+            // A phone in another language gets the Traditional interface, the default strings, so the scripture matches it.
+            locale.language != "zh" -> Traditional
             locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO") -> Traditional
             else -> Simplified
         }
@@ -89,6 +113,8 @@ data class CounterSettings(
     val dailyGoal: Int = 1000,
     val volumeKeys: Boolean = true,
     val haptics: Boolean = true,
+    /** How many 聲 a tap counts, for those who tap once a string or ten: one of [STEPS]. */
+    val step: Int = 1,
     /** 功課 the user added, in the order added. */
     val own: List<String> = emptyList(),
     /** Each 功課's unit, kept even after one is removed so its past counts still read right. Missing is 聲. */
@@ -105,6 +131,9 @@ data class CounterSettings(
      */
     val choices: List<String> get() = (PHRASES + own + phrase).distinct()
 
+    /** What a tap counts on the 功課 chosen: a sutra or a bow is always one. */
+    val tapCounts: Int get() = if (unit == PracticeUnit.Sheng) step else 1
+
     /** The ones the user may remove: everything but the three. */
     fun isOwn(p: String): Boolean = p !in PHRASES
 
@@ -116,6 +145,7 @@ data class CounterSettings(
     val goal: Int get() = goalOf(phrase)
 
     companion object {
+        val STEPS = listOf(1, 10, 108)
         const val DEFAULT_PHRASE = "南無阿彌陀佛"
         val PHRASES = listOf("阿彌陀佛", "南無阿彌陀佛", "南無觀世音菩薩")
         const val MAX_LENGTH = 24
@@ -192,6 +222,11 @@ class Settings(context: Context) {
 
     suspend fun setLedger(on: Boolean) = store.edit { it[LEDGER] = on }
 
+    /** What holds the 功過格's beans (`Vessel.key`): the user turns between the two on its page, and it stays. */
+    val ledgerVessel: Flow<String?> = store.data.map { it[LEDGER_VESSEL] }.distinctUntilChanged()
+
+    suspend fun setLedgerVessel(key: String) = store.edit { it[LEDGER_VESSEL] = key }
+
     /** Whether the journal's categories were brought to 修行 and 生活 (`DefaultCategories.tidy`). */
     val categoriesTidied: Flow<Boolean> = store.data.map { it[CATEGORIES_TIDIED] ?: false }.distinctUntilChanged()
 
@@ -228,6 +263,20 @@ class Settings(context: Context) {
 
     suspend fun setFastDays(kind: FastDays) = store.edit { it[FAST] = kind.name }
 
+    /** 聽: where each series was left, the last one listened to, and the speed. */
+    val listenMemory: Flow<ListenMemory> =
+        store.data.map { p -> p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory() }.distinctUntilChanged()
+
+    suspend fun setListenPlace(series: String, key: String, at: Long) = store.edit { p ->
+        val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
+        p[LISTEN] = now.copy(last = series, places = now.places + (series to ListenPlace(key, at))).write()
+    }
+
+    suspend fun setListenSpeed(speed: Float) = store.edit { p ->
+        val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
+        p[LISTEN] = now.copy(speed = speed).write()
+    }
+
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: false }.distinctUntilChanged()
 
@@ -248,6 +297,7 @@ class Settings(context: Context) {
             dailyGoal = p[GOAL] ?: CounterSettings().dailyGoal,
             volumeKeys = p[VOLUME_KEYS] ?: true,
             haptics = p[HAPTICS] ?: true,
+            step = p[STEP]?.takeIf { it in CounterSettings.STEPS } ?: 1,
             own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
             units = CounterSettings.pairs(p[UNITS]).mapValues { PracticeUnit.of(it.value) },
             goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapValues { it.value.toIntOrNull() ?: 0 } },
@@ -310,6 +360,7 @@ class Settings(context: Context) {
     }
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
+    suspend fun setStep(step: Int) = store.edit { it[STEP] = step.takeIf { s -> s in CounterSettings.STEPS } ?: 1 }
     suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
     suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
     suspend fun setAssistantBaseUrl(url: String) = store.edit { it[ASSISTANT_URL] = url.trim() }
@@ -329,6 +380,7 @@ class Settings(context: Context) {
         val CHANT_VOLUME = floatPreferencesKey("counter.chantVolume")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
+        val STEP = intPreferencesKey("counter.step")
         val SCRIPT = stringPreferencesKey("display.script")
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
@@ -341,6 +393,7 @@ class Settings(context: Context) {
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
         val LEDGER = booleanPreferencesKey("practice.ledger")
+        val LEDGER_VESSEL = stringPreferencesKey("practice.ledger.vessel")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
@@ -348,6 +401,7 @@ class Settings(context: Context) {
         val LUNAR = booleanPreferencesKey("journal.lunar")
         val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
         val FAST = stringPreferencesKey("journal.fastDays")
+        val LISTEN = stringPreferencesKey("listen.memory")
         val FAST_EVE = intPreferencesKey("journal.fastEveAt")
     }
 }

@@ -1,66 +1,103 @@
 package org.foyue.lotus.feature.nianfo
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.foyue.lotus.data.Record
-import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.theme.LotusTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The 功過格 row on the 功課 page and the dialog that puts a bean down. */
+/** The 功過格's row on the 功課 page and the bowl it opens; animations off, as the clock would not stop otherwise. */
 @RunWith(AndroidJUnit4::class)
 class LedgerTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun bean(type: RecordType, at: Long) =
-        Record(id = "b$at", type = type.id, date = "2026-10-31", aiReadable = false, createdAt = at, updatedAt = at)
+    private data class Put(val white: Boolean, val from: Offset, val to: Offset?, val floor: Offset?)
 
-    @Test
-    fun aBeanIsPutDownFromItsButton() {
-        var asked: Boolean? = null
-        rule.setContent { LotusTheme(dark = false) { LedgerRow(emptyList(), onBean = { asked = it }, onOpen = {}) } }
-        rule.onNodeWithText("白豆記善，黑豆記過").assertIsDisplayed()
-        rule.onNodeWithContentDescription("放一顆黑豆").performClick()
-        assertEquals(false, asked)
-        rule.onNodeWithContentDescription("放一顆白豆").performClick()
-        assertEquals(true, asked)
+    private fun canvas(stage: LedgerStage, puts: MutableList<Put>) {
+        rule.setContent {
+            LotusTheme(dark = false) {
+                Box(Modifier.size(360.dp, 420.dp)) {
+                    LedgerCanvas(
+                        stage = stage,
+                        animate = false,
+                        onPut = { w, from, to, floor -> puts += Put(w, from, to, floor) },
+                        onTouched = {},
+                    )
+                }
+            }
+        }
     }
 
     @Test
-    fun todaysBeansAreShownNotScored() {
-        val beans = listOf(bean(RecordType.Merit, 1), bean(RecordType.Fault, 2), bean(RecordType.Merit, 3))
-        rule.setContent { LotusTheme(dark = false) { LedgerRow(beans, onBean = {}, onOpen = {}) } }
-        // Drawn as beans; only TalkBack hears how many of each.
-        rule.onNodeWithContentDescription("今天放了白豆 2 顆、黑豆 1 顆").assertIsDisplayed()
-        rule.onNodeWithText("白豆記善，黑豆記過").assertDoesNotExist()
+    fun theRowSaysNothingOfTheDayAndOpensIt() {
+        var opened = false
+        rule.setContent { LotusTheme(dark = false) { LedgerRow(onOpen = { opened = true }) } }
+        rule.onNodeWithText("白豆記善，黑豆記過").assertIsDisplayed().assertHasClickAction().performClick()
+        assertTrue(opened)
     }
 
     @Test
-    fun aLineMayGoWithTheBean() {
-        var put: String? = null
-        rule.setContent { LotusTheme(dark = false) { BeanDialog(white = true, onPut = { put = it }, onDismiss = {}) } }
-        rule.onNodeWithText("一句話，可不寫").performTextInput("  讓座給老人家 ")
-        rule.onNodeWithText("放下").performClick()
-        assertEquals("讓座給老人家", put)
+    fun talkBackFindsBothBeans() {
+        val puts = mutableStateListOf<Put>()
+        canvas(LedgerStage(), puts)
+        rule.onNodeWithContentDescription("放一顆黑豆").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithContentDescription("放一顆白豆").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(false, true), puts.map { it.white })
     }
 
     @Test
-    fun cancellingPutsNothingDown() {
-        var put: String? = null
-        var gone = false
-        rule.setContent { LotusTheme(dark = false) { BeanDialog(white = false, onPut = { put = it }, onDismiss = { gone = true }) } }
-        rule.onNodeWithText("取消").performClick()
-        assertNull(put)
-        assertEquals(true, gone)
+    fun aTapOnAWaitingBeanPutsItDown() {
+        val puts = mutableStateListOf<Put>()
+        val stage = LedgerStage()
+        canvas(stage, puts)
+        rule.onNodeWithContentDescription("放一顆白豆").performTouchInput { down(center); up() }
+        rule.waitForIdle()
+        assertEquals(1, puts.size)
+        assertTrue(puts.single().white)
+        assertEquals(null, puts.single().floor)
+    }
+
+    @Test
+    fun aBeanCarriedIntoTheBowlLandsWhereItWasLetGo() {
+        val puts = mutableStateListOf<Put>()
+        canvas(LedgerStage(), puts)
+        rule.onNodeWithContentDescription("放一顆黑豆").performTouchInput {
+            swipe(center, center.copy(y = center.y - 300f * density), 200)
+        }
+        rule.waitForIdle()
+        assertEquals(1, puts.size)
+        assertFalse(puts.single().white)
+        assertTrue(puts.single().floor != null)
+    }
+
+    @Test
+    fun aBeanLetGoShortOfTheBowlGoesBack() {
+        val puts = mutableStateListOf<Put>()
+        canvas(LedgerStage(), puts)
+        rule.onNodeWithContentDescription("放一顆白豆").performTouchInput {
+            swipe(center, center.copy(y = center.y - 20f * density), 120)
+        }
+        rule.waitForIdle()
+        assertTrue(puts.isEmpty())
     }
 }

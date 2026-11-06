@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "title": "蓮寶動態與開場設計提案",
+  "designDate": "2026-11-02",
+  "status": "proposal_not_implemented",
+  "deliverableType": "pose_and_storyboard_design",
+  "implementationModified": false,
+  "identityReference": {
+    "path": "reference/uploaded-master.png",
+    "status": "provided_by_user",
+    "soleIdentityMaster": true,
+    "hairTailScreenDirection": "left",
+    "mirrorAllowed": false,
+    "locked": ["face_shape", "head_body_ratio", "facial_feature_positions", "cream_clothing", "single_black_hair_bun", "cheeks", "seated_identity", "soft_matte_3d_material", "prayer_hand_identity"],
+    "permittedChanges": ["small_hand_gestures", "small_expressions", "parallel_lotus_colors"],
+    "prohibitedAdditions": ["halo", "gold_glow", "buddha_statue", "nudity", "jewelry", "another_character"]
+  },
+  "currentImplementationReference": {
+    "sources": ["app/src/main/java/org/foyue/lotus/ui/components/LotusAvatar.kt", "app/src/main/java/org/foyue/lotus/ui/components/LotusBirth.kt", "app/src/main/java/org/foyue/lotus/feature/home/HomeScreen.kt"],
+    "firstOpeningApproxMs": 4200,
+    "dailyGreetingMs": 2400,
+    "openingLocation": "home_header_character_area",
+    "note": "Reference only. This proposal does not change the existing timings, assets or native behavior."
+  },
+  "globalMotion": {
+    "poseEnterMs": 220,
+    "poseExitMs": 220,
+    "easingName": "ease-out",
+    "suggestedCubicBezier": [0.22, 1, 0.36, 1],
+    "shortEventDurationIncludesBlends": true,
+    "blendFromCurrentPose": true,
+    "queueExpiredEvents": false,
+    "interruptible": true,
+    "defaultSound": false,
+    "defaultHaptics": false,
+    "alignment": {
+      "sharedCanvasAndScale": true,
+      "lockCharacterCenterline": true,
+      "lockLotusBaseline": true,
+      "measureAnchorsFromNewMaster": true,
+      "perPoseAutoFit": false,
+      "blinkMayChangeEyesOnly": true,
+      "quantitativeAlignmentValidation": "future_work"
+    }
+  },
+  "stateSelection": {
+    "scope": "same_visible_conversation_or_task_context",
+    "priorityHighestFirst": ["waiting", "writing", "working", "result_afterglow", "idle"],
+    "writingGate": ["user_confirmed", "durable_write_succeeded", "writing_event_not_expired"],
+    "userStoppedAnswer": "idle",
+    "userStopShowsRetryPose": false,
+    "higherPriorityInterruptsImmediately": true,
+    "shortEventsExpireFromOriginalTrigger": true,
+    "greetingAndOpeningYieldToTaskOrNavigation": true,
+    "selectionNote": "The transition list illustrates normal paths; this priority order governs simultaneous conditions."
+  },
+  "states": [
+    {
+      "id": "idle", "label": "待命", "existingMoodReference": "Idle",
+      "trigger": "No higher-priority condition",
+      "pose": "Open eyes, gentle smile, hands resting in front on the knees",
+      "entry": "Blend to the common neutral seat",
+      "loop": {"breathCycleMs": 4800, "breathScaleAmplitude": 0.01, "blinkClosedMs": 120, "blinkIntervalMs": [4000, 7000]},
+      "exit": "Blend directly from the current breath pose into the next selected state"
+    },
+    {
+      "id": "working", "label": "查閱", "existingMoodReference": "Working",
+      "trigger": "Answer streaming or an already-permitted tool is running",
+      "pose": "Small wordless cream book in front; eyes glance down without hiding the face",
+      "entry": "Gentle low head position with book",
+      "loop": {"cycleMs": 2400, "headAngleAmplitudeDeg": 1, "smallEyeMovement": true, "lotusStable": true, "representsProgressPercentage": false},
+      "exit": "Waiting or writing can preempt; normal completion chooses success, failure chooses retry, user stop chooses idle"
+    },
+    {
+      "id": "waiting", "label": "等你確認", "existingMoodReference": "Waiting",
+      "trigger": "One or more cards require the user's visible confirmation",
+      "pose": "Hands resting, warm gaze toward the user",
+      "entry": {"headTiltScreenDirection": "right", "headTiltDeg": 3, "playOnce": true},
+      "loop": {"mode": "quiet_static_hold", "repeatedTilt": false, "beckoning": false, "countdown": false, "urgencyEscalation": false},
+      "exit": "Resolve by priority; writing is eligible only after confirmed durable write success"
+    },
+    {
+      "id": "writing", "label": "記下", "existingMoodReference": "Writing",
+      "trigger": "User-confirmed change has successfully persisted",
+      "pose": "One short brush in right hand, small blank paper supported by left hand; face visible",
+      "entry": "Blend into the paper-and-brush pose only after persistence success",
+      "eventDurationMs": [1200, 1600],
+      "loop": {"mode": "one_brief_stroke", "repeat": false, "coalesceConsecutiveWrites": true},
+      "exit": "Put brush away and resolve the next live condition; do not replay expired writing events"
+    },
+    {
+      "id": "success", "label": "做好了", "existingMoodReference": "Happy",
+      "trigger": "Answer completed normally and no higher-priority condition is active",
+      "pose": "Slightly smiling eyes, hands in front",
+      "entry": "Gentle expression change and a small nod",
+      "eventDurationMs": 1000,
+      "loop": {"mode": "single_small_nod", "repeat": false, "applause": false, "celebration": false},
+      "exit": "Return to idle; a new live task can preempt"
+    },
+    {
+      "id": "retry", "label": "需要重試", "existingMoodReference": "Sorry",
+      "trigger": "Answer failed; never triggered by the user's stop action",
+      "pose": "Slight lowered head, relaxed hands, gentle neutral brows and mouth",
+      "entry": {"headLowerDeg": 5, "playOnce": true},
+      "eventDurationMs": 1200,
+      "loop": {"mode": "single_shallow_bow_then_recover", "repeat": false, "tears": false, "guilt": false, "blame": false},
+      "exit": "Return to idle without dismissing the actual error information; retry or new work can preempt"
+    },
+    {
+      "id": "greeting", "label": "合掌問候", "existingMoodReference": "Greeting",
+      "trigger": "First entry of the day after the first-use opening",
+      "pose": "Reference prayer hands and shallow bow, face remains visible",
+      "entry": "Blend into the master prayer-hand pose",
+      "eventDurationMs": 1200,
+      "loop": {"mode": "single_gentle_greeting", "repeat": false},
+      "exit": "Return hands to the common idle pose; navigation or live task can interrupt"
+    }
+  ],
+  "overlays": [
+    {"id": "blink", "isPrimaryState": false, "baseState": "idle", "closedMs": 120, "intervalMs": [4000, 7000], "changes": ["left_eyelid", "right_eyelid"], "allOtherPixelsLocked": true, "cancelWhenBaseStateChanges": true}
+  ],
+  "openingProposal": {
+    "durationMs": 2600,
+    "skippableAtAnyTime": true,
+    "skipDestination": "current_live_state_or_idle",
+    "waitForPlaybackBeforeUse": false,
+    "camera": "fixed",
+    "viewportAspectRatio": [9, 16],
+    "background": "white",
+    "characterPlacement": "slightly_below_center",
+    "lockLotusBaseline": true,
+    "lotusColor": "soft_pink",
+    "particles": false,
+    "glow": false,
+    "inImageText": false,
+    "keyframes": [
+      {"timeMs": 0, "id": "bud", "description": "Closed soft-pink lotus bud at the stable seat position; no character visible"},
+      {"timeMs": 400, "id": "slight_open", "description": "Outer petals gently loosen without a camera move"},
+      {"timeMs": 900, "id": "peek", "description": "The same master's hair bun and eyes appear; front petals occlude the lower body"},
+      {"timeMs": 1400, "id": "unfold", "description": "Petals reach the master lotus shape; seated character appears with hands joining"},
+      {"timeMs": 1900, "id": "prayer_bow", "description": "Prayer hands and one shallow bow; face remains visible"},
+      {"timeMs": 2600, "id": "idle_match", "description": "Head upright, hands resting; matches pose A1 for a continuous handoff"}
+    ],
+    "entryPolicy": {"firstUse": "opening_once", "firstEntryOfLaterDay": "greeting_1200ms_once", "laterEntrySameDay": "direct_current_state_or_idle"},
+    "playbackFlagImplementation": "future_work"
+  },
+  "reducedMotion": {
+    "retainSemanticState": true,
+    "useCorrespondingStill": true,
+    "poseChanges": "direct_switch",
+    "breath": false, "blink": false, "tiltLoop": false, "translation": false, "crossfade": false,
+    "openingReplacement": "greeting_or_idle_still_without_forced_2600ms_wait",
+    "confirmationByAnimationOrVoice": false,
+    "nativeStateNamesAndCardsRequired": true,
+    "minimumInteractiveTargetDp": 48,
+    "futureNativeSizeChecksDp": [24, 48, 88, 104]
+  },
+  "designBoards": [
+    {"id": "A", "title": "日常狀態姿態板", "columns": 4, "rows": 2, "aspectRatio": [2, 1], "order": ["idle", "blink", "working", "waiting", "writing", "success", "retry", "greeting"], "lotusColor": "soft_pink", "background": "#F1F2F3", "status": "design_reference_not_animation"},
+    {"id": "B", "title": "首次開場六格分鏡", "columns": 3, "rows": 2, "sheetAspectRatio": [27, 32], "viewportAspectRatio": [9, 16], "orderMs": [0, 400, 900, 1400, 1900, 2600], "status": "storyboard_not_playable_animation"},
+    {"id": "C", "title": "蓮座配色小板", "columns": 2, "rows": 2, "aspectRatio": [1, 1], "colors": ["soft_pink", "ivory_white", "very_pale_cyan_blue", "very_pale_lotus_purple"], "characterPose": "same_master_prayer_pose", "onlyLotusColorMayDiffer": true, "status": "parallel_appearance_options"}
+  ],
+  "rigPlan": {
+    "status": "future_work",
+    "layers": ["root_anchor", "contact_shadow", "lotus_rear_petals", "lotus_inner_petals", "lotus_front_petals", "torso_and_clothing", "head_and_fixed_hair_bun", "left_eye_and_eyelid", "right_eye_and_eyelid", "brows", "mouth", "cheeks", "left_arm_and_hand", "right_arm_and_hand", "small_wordless_book", "blank_paper", "short_brush"],
+    "startupOcclusion": "Front petals mask the seated character during the early opening; do not morph into another character"
+  },
+  "futureAssetPlan": [
+    {"kind": "primary_state_stills", "count": 7, "status": "to_produce_from_approved_design"},
+    {"kind": "idle_eyes_closed_overlay", "count": 1, "status": "to_produce_with_eye_only_change"},
+    {"kind": "entry_loop_exit_keyframes", "status": "to_produce"},
+    {"kind": "opening_keyframes_and_petal_masks", "keyframeCount": 6, "status": "to_produce"},
+    {"kind": "layered_master_and_rig", "status": "to_produce"},
+    {"kind": "parallel_lotus_color_variants", "count": 4, "status": "appearance_design_options"},
+    {"kind": "reduced_motion_stills", "status": "to_produce"},
+    {"kind": "light_dark_and_small_size_checks", "status": "future_validation"},
+    {"kind": "playable_animation_and_native_integration", "status": "not_implemented"}
+  ],
+  "futureAcceptanceChecks": ["New master identity and left-pointing hair tail remain consistent", "Hands, props and lotus anatomy remain consistent", "Shared centerline, scale and lotus baseline are measured", "Blink overlay changes eyes only", "Opening last frame matches idle without a visible jump", "Higher-priority states and navigation interrupt safely", "Writing begins only after confirmed durable write success", "User stop returns to idle without retry pose", "Skip and reduced-motion behavior work in the native runtime", "No doctrinal, emotional or merit ranking is encoded by flower color"],
+  "verificationStatus": "Specification only; no rig, playable animation, native behavior or device test is claimed complete"
+}

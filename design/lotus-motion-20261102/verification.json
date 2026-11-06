@@ -1,0 +1,168 @@
+{
+  "verdict": "design_files_verified",
+  "rawBoards": 3,
+  "reviewBoards": 3,
+  "referencePanels": 18,
+  "checks": [
+    {
+      "file": "source/states.png",
+      "width": 1774,
+      "height": 887,
+      "sha256": "fc58897f449a418b7fe3cf74ad8d481e46da77a1fbeae3c57b84d018dcce9160"
+    },
+    {
+      "file": "review/states-labeled.png",
+      "width": 1324,
+      "height": 918,
+      "sha256": "be060f7018ba79a2842e0e7ad372bc64440d90ae395feb086dc2b6393947e283"
+    },
+    {
+      "file": "panels/states/01-idle.png",
+      "width": 443,
+      "height": 443,
+      "sha256": "6ddf88d5b08778c9e2c1b72bafcd84ba0357f885a3b68a84d734c3d1aa52d447"
+    },
+    {
+      "file": "panels/states/02-blink.png",
+      "width": 444,
+      "height": 443,
+      "sha256": "5b6684a6cd19e77b66b7823e105e4eaeaf0b59a223e85a39bc857138e0659fe2"
+    },
+    {
+      "file": "panels/states/03-working.png",
+      "width": 443,
+      "height": 443,
+      "sha256": "5a1c7fa153af00ca998c59ce5d0eb12a2b74b327f17b4381c842030dbc94139f"
+    },
+    {
+      "file": "panels/states/04-waiting.png",
+      "width": 444,
+      "height": 443,
+      "sha256": "e3e4fac747a74ae483b811ba78ca438e3df9e4f6b742f0ca5abcf3f98ae13eaa"
+    },
+    {
+      "file": "panels/states/05-writing.png",
+      "width": 443,
+      "height": 444,
+      "sha256": "0896e26ae8c099519f29ae8b7a6ef4f0bc7b9f9ce717e27cc5dd1b0bd4e935c8"
+    },
+    {
+      "file": "panels/states/06-success.png",
+      "width": 444,
+      "height": 444,
+      "sha256": "f853d1afde90aa1298bf318b0a8bcd840f8c38505d7bd7dcc479b7013315f09f"
+    },
+    {
+      "file": "panels/states/07-retry.png",
+      "width": 443,
+      "height": 444,
+      "sha256": "24b79f9854ed251a66734e9f753f47a67ff30752c0ec2b9dec6c47d7398ebbb8"
+    },
+    {
+      "file": "panels/states/08-greeting.png",
+      "width": 444,
+      "height": 444,
+      "sha256": "09db06b23a3b3261605fd8a6ceeb6dee3a58cb79803041698ab459a5a797e07d"
+    },
+    {
+      "file": "source/startup.png",
+      "width": 1152,
+      "height": 1365,
+      "sha256": "a40d97ede175fcd2cc2838dc0adc2ce0544e469532fdec3644862e27b97c765c"
+    },
+    {
+      "file": "review/startup-labeled.png",
+      "width": 1124,
+      "height": 1526,
+      "sha256": "a26aa49000d564a03b40a5a68d3d751446fe66c8f27bef612873e3d13cf058bb"
+    },
+    {
+      "file": "panels/startup/01-bud.png",
+      "width": 384,
+      "height": 682,
+      "sha256": "d1adc808986761b0704259d1787481d0e2b3da538b467b46c7c1a1f0e0381351"
+    },
+    {
+      "file": "panels/startup/02-slight-open.png",
+      "width": 384,
+      "height": 682,
+      "sha256": "bd71efa19aab569813f7579be9673957dc1bfe2bf082fee66edeee75524db3fe"
+    },
+    {
+      "file": "panels/startup/03-peek.png",
+      "width": 384,
+      "height": 682,
+      "sha256": "ac689491104bf9481fce2dd2f7a0a75686061cba751eb58164a99cf236154b60"
+    },
+    {
+      "file": "panels/startup/04-unfold.png",
+      "width": 384,
+      "height": 683,
+      "sha256": "df5690a0fd790dd7875508ee32e021e8f75bffa891e506dbe7b76e4b6aff2314"
+    },
+    {
+      "file": "panels/startup/05-prayer-bow.png",
+      "width": 384,
+      "height": 683,
+      "sha256": "7fbc5b2514ff4659d9d4ef1c26c0a6301d6c58f20107238f2ea666fdc19026ae"
+    },
+    {
+      "file": "panels/startup/06-idle-match.png",
+      "width": 384,
+      "height": 683,
+      "sha256": "c0ab6fbac35df37ebbeaaf4a0b17344cf3f6e8acf2902b0291a6ae075bfd4bb7"
+    },
+    {
+      "file": "source/colors.png",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "86a6c078084ebe18fa44db98b9f666143926f7ee1357b0235cef9850c374bc52"
+    },
+    {
+      "file": "review/colors-labeled.png",
+      "width": 884,
+      "height": 1118,
+      "sha256": "16e001c8c49b5c4747b6e16a587a558683905437667e7ddd2559d3e8be55c3b4"
+    },
+    {
+      "file": "panels/colors/01-pink.png",
+      "width": 627,
+      "height": 627,
+      "sha256": "5548604a2bd9df7e7685e175e40f95f20982008c441cf5b81b5f04d94f9a1034"
+    },
+    {
+      "file": "panels/colors/02-ivory.png",
+      "width": 627,
+      "height": 627,
+      "sha256": "ace72c8366318b303cfaa44b216577fa596eb19630600271b95938cd54d8853c"
+    },
+    {
+      "file": "panels/colors/03-cyan-blue.png",
+      "width": 627,
+      "height": 627,
+      "sha256": "2b397dfb4dd3e2f70a6ee914810a84e856154389f3234fbbdadd327ee0996eb1"
+    },
+    {
+      "file": "panels/colors/04-lotus-purple.png",
+      "width": 627,
+      "height": 627,
+      "sha256": "469ea734228ac3333c633b3cb1f91e5c9b6f2a9280cf07b3253f08f3f1ea0395"
+    }
+  ],
+  "specChecks": {
+    "primaryStates": 7,
+    "blinkOverlay": 1,
+    "startupKeyframes": 6,
+    "proposedStartupMs": 2600
+  },
+  "visualReview": {
+    "identityAndHairDirection": "reviewed against uploaded master",
+    "anatomyAndSubjects": "reviewed in all three boards",
+    "startupEndsAtIdle": "reviewed qualitatively",
+    "productionAlignment": "not measured; requires final rig/keyframe correction"
+  },
+  "limitations": [
+    "Static design package; no rig, continuous frames, playable animation or native integration.",
+    "PNG headers, file counts, hashes and specification structure were checked; not device or runtime testing."
+  ]
+}

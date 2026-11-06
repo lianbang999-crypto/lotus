@@ -44,7 +44,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.LocalInterfaceScript
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.feature.home.isPractice
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.feature.journal.dayTitle
@@ -107,6 +111,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.ui.nav.OnTabReselected
+import org.foyue.lotus.ui.nav.Tab
+import org.foyue.lotus.ui.nav.glideToTop
+import org.foyue.lotus.feature.reader.BookMark
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
@@ -260,6 +268,13 @@ fun ChatScreen(
             // themself, and comes back by scrolling down to it. A card or a longer answer appearing
             // below never counts as leaving. The main page opened at its top is not at the end.
             var stick by remember { mutableStateOf(!(main && startAtTop)) }
+            // The tab tapped again: back up to the day's page; 到最新 returns to the words.
+            if (main) {
+                OnTabReselected(Tab.Home) {
+                    stick = false
+                    list.glideToTop()
+                }
+            }
             LaunchedEffect(list) {
                 snapshotFlow { list.isScrollInProgress to list.canScrollForward }
                     .collect { (moving, more) -> if (moving) stick = !more }
@@ -430,7 +445,7 @@ private fun ChatTopBar(
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
             Box {
-                // Only 蓮寶 has a face; a book agent shows its book.
+                // Only 蓮寶 has a face; a book agent shows its book, the one that stands on the shelf.
                 if (agent == Agent.Lotus) {
                     LotusAvatar(
                         mood = mood,
@@ -448,7 +463,12 @@ private fun ChatTopBar(
                         Modifier.size(48.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LotusIcons.Book, null, modifier = Modifier.size(24.dp))
+                        val collection = LocalAppContainer.current.agents.of(agent).collections.firstOrNull()
+                        if (collection != null) {
+                            BookMark(collection, Modifier.height(34.dp))
+                        } else {
+                            Icon(LotusIcons.Book, null, modifier = Modifier.size(24.dp))
+                        }
                     }
                 }
                 if (pending > 0) {
@@ -545,18 +565,63 @@ internal fun lotusSuggestions(hour: Int): List<Int> = when (hour) {
     else -> listOf(R.string.chat_suggest_night_1, R.string.chat_suggest_night_2, R.string.chat_suggest_night_3)
 }
 
+/** The one thing today itself gives to ask about, if any. */
+internal sealed interface TodaySuggestion {
+    data class Holy(val name: String) : TodaySuggestion
+    data object Fast : TodaySuggestion
+    data object Open : TodaySuggestion
+    data object Events : TodaySuggestion
+}
+
+/**
+ * Worked out on the phone from what the user keeps: the holy day (when the lunar calendar is on),
+ * the fast day (when 齋日提醒 is on), then to-dos still open, then the day's events.
+ */
+internal fun todaySuggestion(holyDay: String?, fastDay: Boolean, openTodos: Int, events: Int): TodaySuggestion? = when {
+    holyDay != null -> TodaySuggestion.Holy(holyDay)
+    fastDay -> TodaySuggestion.Fast
+    openTodos > 0 -> TodaySuggestion.Open
+    events > 0 -> TodaySuggestion.Events
+    else -> null
+}
+
+/** What 蓮寶's empty conversation offers: first what today holds, then what suits the hour; three, none twice. */
+@Composable
+private fun lotusSaid(hour: Int): List<String> {
+    val c = LocalAppContainer.current
+    val day = remember(hour) { c.time.now().toLocalDate() }
+    val agenda by remember(day) { c.agenda.occurrences(day, day) }.collectAsStateWithLifecycle(emptyList())
+    val lunarOn by c.settings.calendarLunar.collectAsStateWithLifecycle(false)
+    val fastEve by c.settings.fastEveAt.collectAsStateWithLifecycle(null)
+    val fastKind by c.settings.fastDays.collectAsStateWithLifecycle(FastDays.None)
+    val others = agenda.filterNot { isPractice(it.item) }
+    val today = todaySuggestion(
+        holyDay = if (lunarOn) HolyDays.on(day)?.name else null,
+        fastDay = fastEve != null && HolyDays.isFastDay(day, fastKind),
+        openTodos = others.count { it.item.kind == RecordType.Todo && !it.done },
+        events = others.count { it.item.kind == RecordType.Event },
+    )
+    val first = when (today) {
+        is TodaySuggestion.Holy -> stringResource(R.string.chat_suggest_holy, LocalInterfaceScript.current(today.name))
+        TodaySuggestion.Fast -> stringResource(R.string.chat_suggest_fast)
+        TodaySuggestion.Open -> stringResource(R.string.chat_suggest_open)
+        TodaySuggestion.Events -> stringResource(R.string.chat_suggest_morning_1)
+        null -> null
+    }
+    return (listOfNotNull(first) + lotusSuggestions(hour).map { stringResource(it) }).distinct().take(3)
+}
+
 /** A few questions to start with, each put into the input with a tap. */
 @Composable
 internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = LocalAppContainer.current.time.now().hour) {
     // On the page's one left edge, soft grey pills with no outline, as Muse's chips are.
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val suggestions = if (agent == Agent.Lotus) {
-            lotusSuggestions(hour)
+            lotusSaid(hour)
         } else {
-            listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3)
+            listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3).map { stringResource(it) }
         }
-        suggestions.forEach { res ->
-            val s = stringResource(res)
+        suggestions.forEach { s ->
             Text(
                 s,
                 style = MaterialTheme.typography.bodyMedium,

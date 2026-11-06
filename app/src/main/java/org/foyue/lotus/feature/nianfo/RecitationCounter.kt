@@ -31,8 +31,8 @@ import java.util.UUID
  * elsewhere are put in, a number tapped wrong is taken down, and the record is the
  * user's word for that day. Undo takes back the given 功課's last entry whole: one tap,
  * a whole correction; another 功課's counts are never touched by it. The entries live
- * only while the app runs; after a restart undo falls back to one count off that 功課's
- * latest sitting today, and [correct] is the way to fix more.
+ * only while the app runs; after a restart undo falls back to one tap off that 功課's
+ * latest sitting today, as much as a tap counts now, and [correct] is the way to fix more.
  */
 class RecitationCounter(
     private val dao: RecitationDao,
@@ -46,7 +46,7 @@ class RecitationCounter(
         data class Add(val phrase: String, val amount: Int, override val at: Long, val day: LocalDate? = null) : Op
         /** Sets [phrase]'s count on [day] to [total]. */
         data class Set(val phrase: String, val day: LocalDate, val total: Int, override val at: Long) : Op
-        data class Undo(val phrase: String, override val at: Long) : Op
+        data class Undo(val phrase: String, val fallback: Int, override val at: Long) : Op
         data class Close(override val at: Long) : Op
     }
 
@@ -113,9 +113,10 @@ class RecitationCounter(
     /** The days whose counts may still be set right, today first. */
     fun editableDays(): List<LocalDate> = time.now().toLocalDate().let { today -> (0 until EDIT_DAYS).map { today.minusDays(it.toLong()) } }
 
-    /** Takes back the last thing done to [phrase]; other 功課 stay as they are. */
-    fun undo(phrase: String) {
-        ops.trySend(Op.Undo(phrase, millis()))
+    /** Takes back the last thing done to [phrase]; other 功課 stay as they are. With nothing remembered, [fallback] comes off. */
+    fun undo(phrase: String, fallback: Int = 1) {
+        require(fallback > 0)
+        ops.trySend(Op.Undo(phrase, fallback, millis()))
     }
 
     /** Ends the current sitting; the next tap starts a new session. */
@@ -208,8 +209,9 @@ class RecitationCounter(
                 }
                 val target = if (current != null && current.day == day && current.phrase == op.phrase && current.count > 0) current
                 else dao.latestNonEmpty(day, op.phrase)
-                if (target != null && dao.add(target.id, -1, op.at) == 1 && current?.id == target.id) {
-                    open = current.copy(count = current.count - 1, updatedAt = op.at)
+                val off = minOf(op.fallback, target?.count ?: 0)
+                if (target != null && dao.add(target.id, -off, op.at) == 1 && current?.id == target.id) {
+                    open = current.copy(count = current.count - off, updatedAt = op.at)
                 }
             }
 

@@ -87,6 +87,24 @@ class RecitationCounterTest {
     }
 
     @Test
+    fun aTapWorthMoreIsTakenBackWhole() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛", 108)
+        c.recite("南無阿彌陀佛", 108)
+        c.undo("南無阿彌陀佛", 108)
+        assertEquals(108, dao.rows.single().count)
+    }
+
+    @Test
+    fun afterARestartUndoTakesOneTapAsNowSetNeverBelowZero() = runTest(UnconfinedTestDispatcher()) {
+        counter().recite("南無阿彌陀佛", 15)
+        counter().undo("南無阿彌陀佛", 10)
+        assertEquals(5, dao.rows.single().count)
+        counter().undo("南無阿彌陀佛", 10)
+        assertEquals(0, dao.rows.single().count)
+    }
+
+    @Test
     fun undoDoesNotReachIntoYesterday() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         c.recite("南無阿彌陀佛")

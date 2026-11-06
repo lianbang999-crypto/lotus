@@ -13,6 +13,9 @@ The ten are 蓮寶's own rules, not a test set for the user: nothing asks the us
 by them (no 功過格 invitation, no reflection prompts). And because 蓮寶 is an agent, what the user does
 by hand is kept as few and as plain as it can be: one way to add, short menus, settings set once in 設定.
 
+**How it feels:** the whole app is 治癒系 (healing), rooted in Dunhuang painting with Pure Land teaching as its depth: compassion (慈悲), never romantic love, so no hearts.
+Quiet, gentle words, nothing that pushes; it never means flattery, feigned feelings or rewards. Direction, the bottom tabs and the order of work are in `docs/PLAN-2026-11.md`.
+
 ## Build and run
 
 ```sh
@@ -70,20 +73,20 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   設定 turns the background keeping off. When the user says 記住, `remember` still shows a card; 忘了 is `forget`, at once.
 - `feature/<name>/` one package per feature: screen + ViewModel together. The 蓮寶 tab (`feature/home`) is the
   main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
-  (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`
+  (蓮寶, 今日一則, today's one line) above the messages; other threads are side chats. 今日一則 walks a hand-chosen list, `assets/daily/passages.txt` (each passage once before any comes again; delete a line and it is gone; the words are read from the book, and a line the book no longer holds gives way to the next). Today's line (`TodayLine`) holds only what is there, so no 0 聲 before the first recitation and nothing on an empty day; one thing opens where it lives, more unfold into rows. The empty page's first sentence follows today (holy day, fast day if 齋日提醒 is on, open to-dos, events), worked out on the phone. `feature/journal/Agenda`
   is the journal's by-date view over every kind of record (and its writes). A repeating item opened on a later day asks on saving how far the
   change reaches: from that day on (`Agenda.split`, done marks going with it) or all of it; there is no single-occurrence change. Quick add's `QuickParse` also hears "提醒我" and
   "提前一小時提醒我" (a Bell chip shows it); a diary keeps the day it was opened on, whatever days its words mention. The journal is one scrolling month;
   a day opens only in its drawer (`Route.JournalDay` from links and reminders is turned into that by `LotusRoot`).
   The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
-  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. A 定課 row has no ⋮: a tap opens it, a long press offers to stop it after today. The counter opens full-screen, with no tab bar under it. 撤銷 takes back the last thing done to the 功課 on the screen, never another's. A day's count can be set
+  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. A 定課 row has no ⋮: a tap opens it, a long press offers to stop it after today. The counter opens full-screen, with no tab bar under it. A long press on the app's icon opens it (a dynamic shortcut, `MainActivity.publishShortcut`). 設定 there says how many 聲 a tap counts (1, 10 or 108; a sutra or a bow is always one), and a moon turns the page black with no number (`QuietCounting`: taps and volume keys still count, a long press or Back returns, a failed write brings the page back; the system bars stay, as hiding them brings a notice that swallows taps). 撤銷 takes back the last thing done to the 功課 on the screen, never another's. A day's count can be set
   right for seven days (改數目, `RecitationCounter.correct`); a write that failed stays said until read (`failed`, `failureSeen`); 結束本座 opens the 回向偈 or 蓮池大師's 發願文
   (`Dedication.kt`), read word for word from the bundled 嘉言錄 and 600問, nothing kept or counted. 功過格 is the
   user's own, as 印光大師 asks (為己之學), kept with 大安法師's white and black beans: off unless turned on in 設定, it is
-  a row among the 定課 (`Ledger.kt`) where a 白豆 or 黑豆 is put down for today, with a line if the user likes (`Merit`
+  a row among the 定課 (`Ledger.kt`) that opens today's bowl (`LedgerScreen`), where a 白豆 or 黑豆 is tapped or carried in, with a line if the user likes; neither that row nor the journal's day shows the day's beans or their words, only that a day has them (`Merit`
   / `Fault` records, never readable by 蓮寶, who never brings it up); a white bean offers the 回向偈. Nothing totals
-  beans across days, scores them or counts days in a row; the day's 功過格 page lets any bean be taken back, and an
-  older one (ten-deed marks and words) still shows there as it was.
+  beans across days, scores them or counts days in a row; a bean tapped in the bowl, or the list in its bar, can be given a line or taken back (撤銷). The next day is empty; an earlier day opens as a plain list, an
+  older bean's ten-deed marks and words as they were. The user switches freely between a bowl and a pond (`Vessel`, one icon, kept in `Settings`): in the bowl the beans lie and roll (`BeanPile`, plain fixed-step arithmetic, past 70 the oldest lie still beneath; they feel the phone's tilt through the accelerometer, only while the page is on screen), on the water one splashes and sinks out of sight, and turning back finds it lying with the others. `LedgerStage` is all that moves, both colours alike; `LedgerArt` paints it once to bitmaps, in code with a brush-width line, not from ChatGPT; `LedgerCanvas` draws it, and only drawing reads the frame. A bean flies at once and is written at the same time; a failed write never lands, and nothing offers anything until the write is kept. Touch answers by haptics, with no sound, as the page may be used in company. Under "remove animations" everything arrives at once and the page says in words that a bean is down.
 - `feature/reader/` the reader. A tap on the text hides or shows its bars; a double tap or long press selects a
   sentence (`Selector`, `Passage`), handles stretch it a character at a time, and a bar at the foot offers 劃線, 筆記,
   問, 朗讀, 複製, 分享. A 劃線 is a reading note with no words, its place (source offsets) in `Record.data`
@@ -95,7 +98,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   master by `tools/art/Books.java`), its title written down the slip by code (`slipColumns`), never in the picture, so any title
   is right. The shelf holds only the books on the phone; every other book waits on 下載經書 (`LibraryScreen`, icon
   `BookDownload`), one entry at the shelf's end, where the reader chooses what to take and can remove it again.
-- `ask/` the scripture agents. Only 蓮寶 has a face; a book agent's chat shows a book mark and its name, and is
+- `ask/` the scripture agents. Only 蓮寶 has a face; a book agent's chat shows its set's book from the shelf (`BookMark`, `coverOf` its first collection) and its name, and is
   opened from a book's page (問這部書), a passage (問這一段) or 今日一則, never switched to inside a chat. An answer lies on
   the page in the interface face, with no bubble (only the user's words have one); a quote in it is set as scripture
   (reading face, a rule, source line) only when `AnswerFormat.sourceOf` finds it in an exact citation; otherwise it reads
@@ -133,6 +136,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   is its client; a user key of their own bypasses it. See `server/README.md`. An account is optional
   (`assistant/Accounts`, 設定 › 帳號; docs/ACCOUNTS.md): a phone or email and a password, so credits follow the
   person; its session is a secret (never in a backup) that `AccountSession` adds to every request to the service.
+- `feature/listen/` the 聽 tab: foyue.org's `catalog.json` (`ListenCatalog`, read once a run when the tab first opens, the last copy kept on the phone) and streaming from foyue.org/audio, with no download yet. `ListenService` (Media3 `MediaSessionService`) holds the player, so it plays on with the screen off; `ListenPlayer` is the app's one controller. A series plays on through its recordings. `ListenMemory` in `Settings` keeps only each series' place, the last series and the speed: no totals, and never counted as recitation. The small bar sits above the tabs; the whole player opens from it or the playing note. A recording over mobile data asks once a run, with its size. One voice at a time: 朗讀 or the microphone starting pauses the recording (`makeWay`), and a recording starting stops 朗讀.
 - `update/Updates` the APK's own updates (no store in between): release.json from the service
   (`/v1/app/release.json`, the same file the site's download button reads) is read at most every six hours
   in release builds; a newer version is one quiet row in 設定 and a dot on its button in the side panel,
@@ -177,12 +181,11 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   the 12 earlier keys still resolve, each to one of the 48) and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
   event is a bar, a to-do a ring). Stickers (`StickerArt`) come in themes, one icon each at the tray's foot, and every theme, now and later, is one page that scrolls, never turns; a theme holds as many as it truly needs, around thirty at most, and is not filled out to a number. 預設 is the reader's own
   days as flat objects (`sticker_*`), 極樂世界 ten scenes the 阿彌陀經 names (`sticker_bliss_*`). A placed sticker stores its key, so keys never change and a theme brings its own. The other pictures are 蓮寶's own days in the Land of Bliss, as the Dunhuang murals of the Pure Land
-  draw it (蓮寶 is the murals' 化生童子; a petal floats by each, 雨天曼陀羅華), with no figure of a buddha or bodhisattva: empty pages (`spot_*`) are moments. A bottom tab is one object in the same hand (`tab_*_on`; `tab_*_off` is its line alone, tinted `iconFaint`,
-  by `tools/art/TabLine.java`), as five small figures in grey cannot be told apart; function icons stay plain vectors. A set is drawn on flat
+  draw it (蓮寶 is the murals' 化生童子; a petal floats by each, 雨天曼陀羅華), with no figure of a buddha or bodhisattva: empty pages (`spot_*`) are moments. The bottom tabs are plain vectors as Muse's (chat bubble, mala, calendar page, 經冊, headphones in `LotusIcons`), five in all, as are all function icons. A set is drawn on flat
   mid-grey in one ChatGPT conversation and cut with `tools/art/Moments.java`. The shelf's books (`book_*`) are the same hand.
   Type is six sizes (`Theme.kt`: 24, 20, 18, 16, 14, 12); what the reader reads at is the reader's own setting.
   Pages move at Lifebear's rhythm (`LotusRoot.pageMotion`: 200 ms decelerating; in from the right, back out to it,
-  editors rise from the foot, tabs switch at once); every menu is the same rounded white card. Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
+  editors rise from the foot, tabs switch at once; as Muse's, a tab tapped gives a light tick as the finger lands and the icon gives a little, with no ripple, and tapped again goes to its first page, then its start, `Navigator.tap`, `OnTabReselected`); every menu is the same rounded white card. Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
   solid, a resting one `iconFaint`, Muse's lighter grey; the tab row is inset 32dp as Muse's is): Tabler Icons (MIT) written in by `tools/icons/tabler.py` from `tools/icons/tabler/`, plus our own lotus
   (`LOTUS_LINE`, also the launcher mark), mala and 經冊. Add a Tabler icon there and rerun the script; no Material icons.
 - `AppContainer` is the manual DI graph; screens get ViewModels via `lotusViewModel { }`.
@@ -207,7 +210,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   `values-b+zh+Hans` (mainland phones, or 系統設定 › 語言 for the app on Android 13+), is generated from it:
   rerun `python3 -I tools/script/hans_strings.py` after any change (mainland wording in `tools/script/hans_terms.txt`);
   `HansStringsTest` fails while the two differ. 蓮寶 is told to answer in simplified on that interface.
-  Scripture text keeps its source script; display-time conversion is a separate concern.
+  Scripture text keeps its source script; display-time conversion is a separate concern, and until the user chooses it follows the interface (`ScriptMode.defaultFor`: a phone in another language gets the Traditional interface and Traditional scripture).
 - The audience is everyone of roughly 16–50 (so including some under 18), not seniors in particular. Design for
   everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. Wherever an icon can
   stand for words it does (as in Muse's icon-only bottom bar), wrapped in `Tip`/`TipIconButton` so it keeps a TalkBack

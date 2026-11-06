@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "title": "敦煌小日子",
+  "columns": 5,
+  "rows": 4,
+  "pixelSize": 192,
+  "stickers": [
+    { "name": "蓮花", "filename": "sticker_dunhuang_lotus.png", "row": 1, "col": 1, "category": "花與雲" },
+    { "name": "蓮苞", "filename": "sticker_dunhuang_lotus_bud.png", "row": 1, "col": 2, "category": "花與雲" },
+    { "name": "寶相花", "filename": "sticker_dunhuang_rosette.png", "row": 1, "col": 3, "category": "花與雲" },
+    { "name": "小藻井", "filename": "sticker_dunhuang_ceiling_flower.png", "row": 1, "col": 4, "category": "花與雲" },
+    { "name": "卷草", "filename": "sticker_dunhuang_scroll_leaf.png", "row": 1, "col": 5, "category": "花與雲" },
+    { "name": "流雲", "filename": "sticker_dunhuang_cloud.png", "row": 2, "col": 1, "category": "花與雲" },
+    { "name": "飄帶", "filename": "sticker_dunhuang_ribbon.png", "row": 2, "col": 2, "category": "花與雲" },
+    { "name": "日輪", "filename": "sticker_dunhuang_sun.png", "row": 2, "col": 3, "category": "花與雲" },
+    { "name": "月牙沙丘", "filename": "sticker_dunhuang_crescent_dunes.png", "row": 2, "col": 4, "category": "花與雲" },
+    { "name": "飛鳥", "filename": "sticker_dunhuang_bird.png", "row": 2, "col": 5, "category": "花與雲" },
+    { "name": "琵琶", "filename": "sticker_dunhuang_pipa.png", "row": 3, "col": 1, "category": "器物與日常" },
+    { "name": "小鼓", "filename": "sticker_dunhuang_drum.png", "row": 3, "col": 2, "category": "器物與日常" },
+    { "name": "書卷", "filename": "sticker_dunhuang_scroll.png", "row": 3, "col": 3, "category": "器物與日常" },
+    { "name": "蓮紋花瓶", "filename": "sticker_dunhuang_vase.png", "row": 3, "col": 4, "category": "器物與日常" },
+    { "name": "茶盞", "filename": "sticker_dunhuang_tea.png", "row": 3, "col": 5, "category": "器物與日常" },
+    { "name": "小燈", "filename": "sticker_dunhuang_lamp.png", "row": 4, "col": 1, "category": "器物與日常" },
+    { "name": "流蘇香囊", "filename": "sticker_dunhuang_pouch.png", "row": 4, "col": 2, "category": "器物與日常" },
+    { "name": "團扇", "filename": "sticker_dunhuang_fan.png", "row": 4, "col": 3, "category": "器物與日常" },
+    { "name": "陶壺", "filename": "sticker_dunhuang_pitcher.png", "row": 4, "col": 4, "category": "器物與日常" },
+    { "name": "小駱駝", "filename": "sticker_dunhuang_camel.png", "row": 4, "col": 5, "category": "器物與日常" }
+  ]
+}

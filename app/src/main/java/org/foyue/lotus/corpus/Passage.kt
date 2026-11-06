@@ -29,24 +29,29 @@ data class Passage(
 private val TRAILING_SOURCE = Regex("(?<=[。！？」])(?:卷[一二三四五六七八九十]+|续编|續編|三编|三編)[^。！？」]*·[^。！？」]*$")
 
 /**
- * Chapters of the 嘉言錄 better read in their place than met alone each morning: answers to
- * doubts and arguments, critiques of other practices, the line between Chan and Pure Land,
- * calamities and karma stories, and the reading list. The rest (faith and vows, how to
- * recite, mending habits, conduct, the end of life, family) make the day's passage.
- * Titles as the corpus keeps them, in the source's simplified script.
+ * One line of the hand-chosen list of 今日一則 (`assets/daily/passages.txt`): which paragraph, and
+ * the words it opens with. Chosen by reading: each stands on its own, and none frightens, blames,
+ * promises health or tells fortunes. The words are read from the book itself, so they stay exact.
  */
-private val READ_IN_PLACE = listOf("释普通疑惑", "标应读典籍", "评修持各法", "分禅净界限", "释劫运之由", "明因果之事")
+data class DailyRef(val articleId: String, val paragraph: Int, val opening: String)
 
-/** Whether [p] suits 今日一則. */
-fun dailyWorthy(p: Passage): Boolean = READ_IN_PLACE.none { it in p.articleTitle }
+/** The lines of the list; a comment or a line that is not one is passed over. */
+fun parseDailyList(text: String): List<DailyRef> = text.lineSequence().mapNotNull { line ->
+    val parts = line.trim().split('|', limit = 3)
+    val paragraph = parts.getOrNull(1)?.toIntOrNull()
+    if (line.startsWith("#") || parts.size != 3 || paragraph == null) null else DailyRef(parts[0], paragraph, parts[2])
+}.toList()
 
 /**
- * Which of [count] passages is the day's: the same all day, a different one the next,
- * and spread so neighbouring days do not walk through one article in order.
+ * Which of [count] passages is the day's: the same all day, the next day's far from it in the
+ * list, and every passage met once before any comes again. The stride is about 0.618 of the list
+ * and shares no factor with it, which is what walks the whole list.
  */
 fun dailyIndex(date: LocalDate, count: Int): Int {
     require(count > 0) { "no passages" }
-    // Knuth's multiplicative hash of the day number, then folded into range.
-    val h = (date.toEpochDay() * 2_654_435_761L) and 0x7fff_ffff_ffffL
-    return (h % count).toInt()
+    var stride = maxOf(1, (count * 0.618).toInt())
+    while (gcd(stride, count) != 1) stride++
+    return Math.floorMod(date.toEpochDay() * stride, count.toLong()).toInt()
 }
+
+private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)

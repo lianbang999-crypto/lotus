@@ -21,6 +21,8 @@ TARGET = os.path.join(ROOT, "app/src/main/java/org/foyue/lotus/ui/components/Lot
 # Kotlin name -> (style, Tabler file). Directional ones flip in right-to-left layouts.
 ICONS = [
     ("Close", "outline", "x"),
+    ("ListLines", "outline", "list"),
+    ("Ripple", "outline", "ripple"),
     ("Check", "outline", "check"),
     ("Search", "outline", "search"),
     ("World", "outline", "world"),
@@ -151,7 +153,9 @@ def main():
         sys.exit("LotusIcons.kt has no BEGIN/END TABLER block")
     head, rest = src.split(begin, 1)
     _, tail = rest.split(end, 1)
-    open(TARGET, "w", encoding="utf-8").write(head + begin + kotlin() + "\n" + end + tail)
+    # Made first: a missing SVG must fail before the file is opened for writing, not leave it empty.
+    written = head + begin + kotlin() + "\n" + end + tail
+    open(TARGET, "w", encoding="utf-8").write(written)
     print(f"wrote {len(ICONS)} Tabler icons into {os.path.relpath(TARGET, ROOT)}")
 
 

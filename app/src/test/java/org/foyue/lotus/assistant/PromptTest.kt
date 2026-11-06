@@ -71,4 +71,14 @@ class PromptTest {
             assertTrue(p.contains("不妄語"))
         }
     }
+
+    @Test
+    fun aLabelIsReadAsWhatItSaysNeverAsAVerdict() {
+        val p = Prompt.system(ZonedDateTime.of(2026, 11, 6, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList())
+        assertTrue(p.contains("配料表上沒看到"))
+        assertTrue(p.contains("不勸素"))
+        // Both halves of 大安法師's words, neither stricter nor looser.
+        assertTrue(p.contains("「最好」而不是「一定」"))
+        assertTrue(p.contains("真為生死發菩提心，就應該吃長素"))
+    }
 }

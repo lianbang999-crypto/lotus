@@ -139,6 +139,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.foyue.lotus.ui.nav.OnTabReselected
 import org.foyue.lotus.ui.components.LocalShell
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
@@ -316,6 +317,10 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Today, with its drawer open: one tap from anywhere to what today holds. */
+    fun toThisMonth() {
+        _anchor.value = today.value
+    }
+
     fun goToday() {
         // The open drawer scrolls its day's week into view; no separate jump is needed.
         _anchor.value = today.value
@@ -427,6 +432,8 @@ fun JournalScreen(
     // The last sticker change, which a small ↶ can take back for a few seconds, as in Lifebear.
     var undo by remember { mutableStateOf<UndoStep?>(null) }
     val scope = rememberCoroutineScope()
+    // The tab tapped again: back to this month, with no day opened.
+    OnTabReselected(Tab.Journal) { vm.toThisMonth() }
     val context = LocalContext.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current

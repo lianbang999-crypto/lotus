@@ -2,6 +2,9 @@ package org.foyue.lotus
 
 import org.foyue.lotus.ask.Agent
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -37,6 +40,12 @@ class MainActivity : ComponentActivity() {
     /** Text chosen or shared in another app, to ask 蓮寶 about; cleared once shown. */
     private val askText = mutableStateOf<String?>(null)
 
+    /** The long press on the app's icon asked for the counter; cleared once shown. */
+    private val openCounter = mutableStateOf(false)
+
+    /** The playing note was tapped: the player; cleared once shown. */
+    private val openListen = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -46,7 +55,10 @@ class MainActivity : ComponentActivity() {
             openDay.value = intent.getStringExtra(EXTRA_OPEN_DAY)
             openThread.value = threadOf(intent)
             askText.value = askTextOf(intent)
+            openCounter.value = intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)
+            openListen.value = intent.getBooleanExtra(EXTRA_OPEN_LISTEN, false)
         }
+        publishShortcut()
         setContent {
             LotusTheme {
                 CompositionLocalProvider(
@@ -62,6 +74,10 @@ class MainActivity : ComponentActivity() {
                         onThreadOpened = { openThread.value = null },
                         askText = askText.value,
                         onAskOpened = { askText.value = null },
+                        openCounter = openCounter.value,
+                        onCounterOpened = { openCounter.value = false },
+                        openListen = openListen.value,
+                        onListenOpened = { openListen.value = false },
                     )
                 }
             }
@@ -95,6 +111,21 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_OPEN_DAY)?.let { openDay.value = it }
         threadOf(intent)?.let { openThread.value = it }
         askTextOf(intent)?.let { askText.value = it }
+        if (intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)) openCounter.value = true
+        if (intent.getBooleanExtra(EXTRA_OPEN_LISTEN, false)) openListen.value = true
+    }
+
+    /** One entry on the long press of the app's icon, straight to the counter. A launcher may refuse it; nothing rests on it. */
+    private fun publishShortcut() {
+        runCatching {
+            val open = Intent(Intent.ACTION_VIEW, null, this, MainActivity::class.java).putExtra(EXTRA_OPEN_COUNTER, true)
+            val counter = ShortcutInfo.Builder(this, SHORTCUT_COUNTER)
+                .setShortLabel(getString(R.string.shortcut_counter))
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_shortcut_counter))
+                .setIntent(open)
+                .build()
+            getSystemService(ShortcutManager::class.java)?.dynamicShortcuts = listOf(counter)
+        }
     }
 
     private fun threadOf(intent: Intent): Pair<String, String>? {
@@ -117,6 +148,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_DAY = "org.foyue.lotus.OPEN_DAY"
         const val EXTRA_OPEN_THREAD = "org.foyue.lotus.OPEN_THREAD"
         const val EXTRA_OPEN_AGENT = "org.foyue.lotus.OPEN_AGENT"
+        const val EXTRA_OPEN_COUNTER = "org.foyue.lotus.OPEN_COUNTER"
+        const val EXTRA_OPEN_LISTEN = "org.foyue.lotus.OPEN_LISTEN"
+        private const val SHORTCUT_COUNTER = "counter"
 
         private const val HOLD_MAX_MS = 1_000L
         private const val LAUNCH_FADE_MS = 220L

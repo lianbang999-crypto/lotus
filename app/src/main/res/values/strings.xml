@@ -82,7 +82,11 @@
     <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
     <string name="home_agenda">今日安排</string>
     <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
-    <string name="home_agenda_done">今天的待辦都完成了</string>
+    <string name="home_today_practice_left">定課還有 %1$d 項</string>
+    <string name="home_today_practice_done">定課都做了</string>
+    <string name="home_today_things">%1$d 件事</string>
+    <string name="home_today_unfold">展開今天</string>
+    <string name="home_today_fold">收起今天</string>
 
     <!-- Reader: shelf -->
     <string name="shelf_update_size">有新版本 · %1$s</string>
@@ -212,6 +216,12 @@
     <string name="nianfo_volume_keys">音量鍵計數</string>
     <string name="nianfo_volume_keys_hint">按音量鍵也能計數</string>
     <string name="nianfo_haptics">輕震回饋</string>
+    <string name="nianfo_step">點一下算幾聲</string>
+    <string name="nianfo_step_on">一下 %1$d 聲</string>
+    <string name="nianfo_quiet">靜默計數</string>
+    <string name="nianfo_quiet_hint">長按回來</string>
+    <string name="nianfo_quiet_said">靜默計數，輕點計數，長按回來</string>
+    <string name="shortcut_counter">念佛計數</string>
 
     <!-- Journal: calendar -->
     <string name="journal_day_title">%1$d月%2$d日 %3$s</string>
@@ -236,7 +246,7 @@
     <string name="journal_section_nianfo">功課</string>
     <string name="journal_section_diary">日記</string>
     <string name="journal_section_reflection">功過格</string>
-    <string name="journal_reflected">已反省</string>
+    <string name="journal_reflected">有記錄</string>
     <string name="journal_section_reading">閱讀</string>
     <string name="journal_note_line">筆記：%1$s</string>
     <string name="journal_section_chats">對話</string>
@@ -497,10 +507,20 @@
     <string name="ledger_add_white">放一顆白豆</string>
     <string name="ledger_add_black">放一顆黑豆</string>
     <string name="ledger_words_hint">一句話，可不寫</string>
-    <string name="ledger_put">放下</string>
+    <string name="ledger_add_words">加一句</string>
+    <string name="ledger_time_and_words">%1$s · %2$s</string>
+    <string name="ledger_words_done">放好</string>
+    <string name="ledger_to_water">換成水</string>
+    <string name="ledger_to_bowl">換成缽</string>
+    <string name="ledger_today">今天的豆子</string>
+    <string name="ledger_empty">今天還沒有豆子</string>
+    <string name="ledger_taken_white">拿掉了一顆白豆</string>
+    <string name="ledger_taken_black">拿掉了一顆黑豆</string>
+    <string name="ledger_undo">撤銷</string>
+    <string name="ledger_put_failed">沒有放下，再放一次</string>
     <string name="ledger_put_white">放了一顆白豆</string>
+    <string name="ledger_put_black">放了一顆黑豆</string>
     <string name="ledger_dedicate">回向</string>
-    <string name="ledger_today">今天放了白豆 %1$d 顆、黑豆 %2$d 顆</string>
     <string name="ledger_white">白豆</string>
     <string name="ledger_black">黑豆</string>
     <string name="ledger_remove_title">拿掉這顆%1$s？</string>
@@ -558,6 +578,33 @@
     <string name="chat_suggest_night_1">明天早上六點提醒我做早課</string>
     <string name="chat_suggest_night_2">睡不著的時候可以念佛嗎？</string>
     <string name="chat_suggest_night_3">明天有什麼安排？</string>
+    <string name="tab_listen">聽</string>
+    <string name="listen_continue">接著聽</string>
+    <string name="listen_series_meta">%1$d 集 · %2$s</string>
+    <string name="listen_hours">%1$d 小時</string>
+    <string name="listen_minutes">%1$d 分鐘</string>
+    <string name="listen_stopped_at">聽到 %1$s</string>
+    <string name="listen_offline">連不上網，等一下再試試。</string>
+    <string name="listen_retry">重試</string>
+    <string name="listen_play">播放</string>
+    <string name="listen_pause">暫停</string>
+    <string name="listen_close">關閉播放</string>
+    <string name="listen_back_15">往回 15 秒</string>
+    <string name="listen_forward_30">往前 30 秒</string>
+    <string name="listen_previous">上一集</string>
+    <string name="listen_next">下一集</string>
+    <string name="listen_speed">播放速度</string>
+    <string name="listen_sleep">定時停止</string>
+    <string name="listen_sleep_off">不定時</string>
+    <string name="listen_sleep_after">%1$d 分鐘後停</string>
+    <string name="listen_sleep_left">還有 %1$d 分鐘</string>
+    <string name="listen_channel">正在播放</string>
+    <string name="listen_metered_title">正在用流動數據</string>
+    <string name="listen_metered_body">這一集大約 %1$d MB。</string>
+    <string name="listen_metered_go">繼續</string>
+    <string name="chat_suggest_holy">今天是%1$s，可以做些什麼？</string>
+    <string name="chat_suggest_fast">今天是齋日，要留意什麼？</string>
+    <string name="chat_suggest_open">今天還有什麼事？</string>
 
     <!-- 蓮寶's tools: reading lines and confirmation cards -->
     <string name="tool_records">記錄</string>

@@ -58,7 +58,6 @@ import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
-import org.foyue.lotus.feature.nianfo.white
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.chat.label
 import org.foyue.lotus.ui.components.Hairline
@@ -210,18 +209,12 @@ fun LazyListScope.dayEntries(
 
     if (d.reflected) {
         item(key = "reflection") {
-            // The day's own words if there are any, else which beans it has; never how many.
-            val words = d.reflection?.body?.takeIf { it.isNotBlank() }
-                ?: d.deeds.map { it.title }.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString("、")
-            val beans = listOfNotNull(
-                stringResource(R.string.ledger_white).takeIf { d.deeds.any { it.white } },
-                stringResource(R.string.ledger_black).takeIf { d.deeds.any { !it.white } },
-            ).joinToString("、").ifEmpty { null }
+            // That the day has one, and nothing of what it holds: the journal is opened in front of others.
             DayRow(
                 timed = timed,
                 label = stringResource(R.string.journal_section_reflection),
                 icon = LotusIcons.Reflection,
-                title = words ?: beans ?: stringResource(R.string.journal_reflected),
+                title = stringResource(R.string.journal_reflected),
             ) { onOpen(Route.Reflection(date)) }
         }
     }

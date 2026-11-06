@@ -18,12 +18,17 @@ class DailyIndexTest {
     }
 
     @Test
-    fun argumentsAndBookListsAreReadInPlace() {
-        fun p(title: String) = Passage("a", 0, "…", title, "嘉言录", "s", "wenchao")
-        assertTrue(dailyWorthy(p("甲、示真信切愿")))
-        assertTrue(dailyWorthy(p("乙、明对治习气")))
-        assertTrue(!dailyWorthy(p("八、释普通疑惑")))
-        assertTrue(!dailyWorthy(p("十、标应读典籍")))
+    fun everyPassageComesOnceBeforeAnyComesAgain() {
+        for (count in listOf(1, 2, 7, 60, 114, 119, 120, 300)) {
+            val walked = (0 until count).map { dailyIndex(start.plusDays(it.toLong()), count) }
+            assertEquals("$count", count, walked.toSet().size)
+        }
+    }
+
+    @Test
+    fun theListIsReadLineByLine() {
+        val refs = parseDailyList("# a comment\njy-006|2|古人云\n\nnot a line\nq600-170|1|净土法门，犹如大海\nbad|x|y\n")
+        assertEquals(listOf(DailyRef("jy-006", 2, "古人云"), DailyRef("q600-170", 1, "净土法门，犹如大海")), refs)
     }
 
     @Test
@@ -42,7 +47,7 @@ class DailyIndexTest {
         val days = (0 until 30).map { dailyIndex(start.plusDays(it.toLong()), 114) }
         // Not simply the next passage each day.
         assertTrue(days.zipWithNext().count { (a, b) -> b == a + 1 } < 3)
-        // A month brings many different passages, few repeats.
-        assertTrue(days.toSet().size >= 24)
+        // A month brings a different passage every day.
+        assertEquals(30, days.toSet().size)
     }
 }

@@ -6,6 +6,15 @@ import org.junit.Test
 
 class GoalMomentTest {
     @Test
+    fun theHandFeelsTheStringHoweverMuchATapCounts() {
+        assertTrue(finishesString(shown = 107, amount = 1))
+        assertFalse(finishesString(shown = 106, amount = 1))
+        assertTrue(finishesString(shown = 100, amount = 10))
+        assertFalse(finishesString(shown = 90, amount = 10))
+        assertTrue(finishesString(shown = 0, amount = 108))
+    }
+
+    @Test
     fun theCountThatReachesTheGoalRejoices() {
         assertTrue(reachesGoal(before = 999, after = 1000, goal = 1000, byUser = true))
         // Adding a round of 108 that passes the goal counts too.

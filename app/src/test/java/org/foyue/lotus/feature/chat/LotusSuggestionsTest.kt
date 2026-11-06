@@ -25,4 +25,13 @@ class LotusSuggestionsTest {
         assertNotEquals(lotusSuggestions(22), lotusSuggestions(23))
         assertNotEquals(lotusSuggestions(4), lotusSuggestions(5))
     }
+
+    @Test
+    fun todayComesFirstInThisOrder() {
+        assertEquals(TodaySuggestion.Holy("阿彌陀佛聖誕"), todaySuggestion("阿彌陀佛聖誕", fastDay = true, openTodos = 2, events = 1))
+        assertEquals(TodaySuggestion.Fast, todaySuggestion(null, fastDay = true, openTodos = 2, events = 1))
+        assertEquals(TodaySuggestion.Open, todaySuggestion(null, fastDay = false, openTodos = 2, events = 1))
+        assertEquals(TodaySuggestion.Events, todaySuggestion(null, fastDay = false, openTodos = 0, events = 1))
+        assertEquals(null, todaySuggestion(null, fastDay = false, openTodos = 0, events = 0))
+    }
 }

@@ -73,6 +73,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.foyue.lotus.ui.nav.OnTabReselected
+import org.foyue.lotus.ui.nav.Tab
+import org.foyue.lotus.ui.nav.glideToTop
 import org.foyue.lotus.ui.components.PageTitle
 import org.foyue.lotus.ui.components.TabTopBar
 import org.foyue.lotus.AppContainer
@@ -346,8 +350,11 @@ private fun ShelfContent(
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = ((maxWidth / fontScale) / BOOK_SPAN).toInt().coerceAtLeast(2)
+        val list = rememberLazyListState()
+        OnTabReselected(Tab.Read) { list.glideToTop() }
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = list,
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item { PageTitle(stringResource(R.string.shelf_title)) }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 
 /**
  * The scripture corpus: the books bundled in the APK plus the book packs the
@@ -285,19 +286,35 @@ class CorpusStore(
     }
 
     /**
-     * Passages of [bookId] short enough to read at a glance, for 今日一則: plain text
-     * paragraphs of [minChars]–[maxChars] characters, in book order. An article whose title
-     * opens with 《 is an editor's note about the book, not the master's words, and is left out.
+     * The paragraph [paragraph] of [articleId], with where it is. Null when it is not on the phone
+     * or is not plain text.
      */
-    suspend fun shortPassages(bookId: String, minChars: Int, maxChars: Int): List<Passage> = query { db ->
+    suspend fun passage(articleId: String, paragraph: Int): Passage? = query { db ->
         db.rawQuery(
             "SELECT a.id, p.idx, p.orig, a.title, b.title, a.source_ref, b.collection_id, p.source FROM paragraph p " +
                 "JOIN article a ON a.id = p.article_id JOIN book b ON b.id = a.book_id " +
-                // Bound values arrive as text; cast them, or SQLite compares a number with text and nothing matches.
-                "WHERE a.book_id = ? AND p.kind = 'text' AND length(p.orig) BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER) AND a.title NOT LIKE '《%' " +
-                "ORDER BY a.sort, p.idx",
-            arrayOf(bookId, minChars.toString(), maxChars.toString()),
-        ).map { Passage(it.str(0), it.getInt(1), it.str(2), it.str(3), it.str(4), it.str(5), it.str(6), it.strOrNull(7)) }
+                "WHERE p.article_id = ? AND p.idx = ? AND p.kind = 'text'",
+            arrayOf(articleId, paragraph.toString()),
+        ).map { Passage(it.str(0), it.getInt(1), it.str(2), it.str(3), it.str(4), it.str(5), it.str(6), it.strOrNull(7)) }.firstOrNull()
+    }
+
+    /** The hand-chosen list of 今日一則. */
+    suspend fun dailyList(): List<DailyRef> = withContext(io) {
+        runCatching { context.assets.open(DAILY_LIST).bufferedReader().use { parseDailyList(it.readText()) } }.getOrDefault(emptyList())
+    }
+
+    /**
+     * [day]'s passage, read from the book so its words are exact. Should a revised book no longer
+     * hold a line of the list, the next line stands in for it.
+     */
+    suspend fun dailyPassage(day: LocalDate, list: List<DailyRef>): Passage? {
+        if (list.isEmpty()) return null
+        val from = dailyIndex(day, list.size)
+        for (i in list.indices) {
+            val ref = list[(from + i) % list.size]
+            passage(ref.articleId, ref.paragraph)?.takeIf { it.text.startsWith(ref.opening) }?.let { return it }
+        }
+        return null
     }
 
     /** Maps the id a source site uses (wenchao article id, foyue text path) to ours. */
@@ -399,6 +416,7 @@ class CorpusStore(
         const val OWN_TITLE = "我的書"
 
         const val ASSET = "corpus/corpus.db"
+        const val DAILY_LIST = "daily/passages.txt"
 
         /** Beside the corpus: the packs, and the stamp without which it is built again and they are all merged in. */
         const val BOOKS = "books"

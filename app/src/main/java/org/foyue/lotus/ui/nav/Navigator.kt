@@ -1,6 +1,17 @@
 package org.foyue.lotus.ui.nav
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +25,7 @@ import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.assistant.Preview
 import java.util.UUID
 
-enum class Tab { Home, Read, Nianfo, Journal }
+enum class Tab { Home, Read, Nianfo, Journal, Listen }
 
 sealed interface Route {
     val tab: Tab
@@ -57,6 +68,12 @@ sealed interface Route {
     data object Categories : Route { override val tab = Tab.Journal }
     data object JournalSearch : Route { override val tab = Tab.Journal }
 
+    /** The 聽 tab's page: the series, by kind. */
+    data object Listen : Route { override val tab = Tab.Listen }
+    data class ListenSeries(val seriesId: String) : Route { override val tab = Tab.Listen }
+    /** The whole player, opened from the small bar or the playing note. */
+    data object ListenPlayer : Route { override val tab = Tab.Listen }
+
     // Screens reachable from several tabs open on the tab they were opened from,
     // so Back returns to where the user was.
     data class Reader(val articleId: String, val paragraph: Int? = null, override val tab: Tab = Tab.Read) : Route
@@ -77,12 +94,13 @@ sealed interface Route {
             Tab.Read -> Shelf
             Tab.Nianfo -> Nianfo
             Tab.Journal -> Journal
+            Tab.Listen -> Listen
         }
     }
 }
 
 /** Editors rise from the foot of the screen, as Lifebear's do; every other page comes in from the side. */
-val Route.rises: Boolean get() = this is Route.JournalItem || this is Route.Diary || this is Route.Reflection
+val Route.rises: Boolean get() = this is Route.JournalItem || this is Route.Diary || this is Route.Reflection || this is Route.ListenPlayer
 
 /**
  * One screen on a back stack. Owns the ViewModels created inside it; they are cleared when it is popped.
@@ -97,6 +115,25 @@ class NavEntry(val route: Route, val depth: Int = 0) : ViewModelStoreOwner {
  * Per-tab back stacks, like a phone's bottom-navigation apps: switching tabs keeps
  * each tab's place; Back pops within the tab, then returns to Home.
  */
+/** Tabs tapped again while already on their first page; the page on show goes back to its start. */
+val LocalTabReselected = staticCompositionLocalOf<Flow<Tab>> { emptyFlow() }
+
+/** Runs [action] when [tab] is tapped again, as Muse's tab rail does; a newer tap replaces one still moving. */
+@Composable
+fun OnTabReselected(tab: Tab, action: suspend () -> Unit) {
+    val taps = LocalTabReselected.current
+    val current = rememberUpdatedState(action)
+    LaunchedEffect(taps, tab) { taps.filter { it == tab }.collectLatest { current.value() } }
+}
+
+/** Back to the top of a list: a glide from close by, however far down it was. */
+suspend fun LazyListState.glideToTop() {
+    if (firstVisibleItemIndex > GLIDE_ITEMS) scrollToItem(GLIDE_ITEMS)
+    animateScrollToItem(0)
+}
+
+private const val GLIDE_ITEMS = 6
+
 @Stable
 class Navigator : ViewModel() {
     private val stacks: Map<Tab, MutableList<NavEntry>> =
@@ -109,6 +146,23 @@ class Navigator : ViewModel() {
 
     /** Entries of every tab that are still alive, for state holders that must outlive tab switches. */
     val liveKeys: Set<String> get() = stacks.values.flatten().mapTo(HashSet()) { it.key }
+
+    private val reselects = MutableSharedFlow<Tab>(extraBufferCapacity = 1)
+
+    /** See [LocalTabReselected]. */
+    val reselected: Flow<Tab> = reselects.asSharedFlow()
+
+    /**
+     * A tap on the tab bar: another tab opens where it was left; the tab on show goes back to its
+     * first page; already there, that page goes back to its start.
+     */
+    fun tap(target: Tab) {
+        when {
+            target != tab -> tab = target
+            stacks.getValue(target).size > 1 -> popToRoot(target)
+            else -> reselects.tryEmit(target)
+        }
+    }
 
     fun select(target: Tab) {
         if (target == tab) {

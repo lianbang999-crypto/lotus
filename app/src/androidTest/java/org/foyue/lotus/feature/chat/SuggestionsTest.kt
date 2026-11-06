@@ -1,9 +1,14 @@
 package org.foyue.lotus.feature.chat
 
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.LotusApp
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ui.theme.LotusTheme
 import org.junit.Assert.assertEquals
@@ -20,7 +25,13 @@ class SuggestionsTest {
     @Test
     fun aSentenceToTryGoesIntoTheInput() {
         var put: String? = null
-        rule.setContent { LotusTheme(dark = false) { Suggestions(Agent.Lotus, onSuggest = { put = it }, hour = 14) } }
+        // 蓮寶's sentences follow the day, which it reads from the app's own store.
+        val container = (ApplicationProvider.getApplicationContext<Context>() as LotusApp).container
+        rule.setContent {
+            CompositionLocalProvider(LocalAppContainer provides container) {
+                LotusTheme(dark = false) { Suggestions(Agent.Lotus, onSuggest = { put = it }, hour = 14) }
+            }
+        }
         rule.onNodeWithText("這週我念了多少佛號？").performClick()
         assertEquals("這週我念了多少佛號？", put)
     }

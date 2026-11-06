@@ -30,13 +30,16 @@ class Ear internal constructor(
     private val scope: CoroutineScope,
     private val transcribe: suspend (ByteArray) -> String,
     private val allowed: suspend () -> Boolean,
+    private val opening: () -> Unit = {},
 ) {
     constructor(
         context: Context,
         scope: CoroutineScope,
         transcribe: suspend (ByteArray) -> String,
         allowed: suspend () -> Boolean,
-    ) : this(Listener(context), Recorder()::record, scope, transcribe, allowed)
+        /** Told as the microphone opens, so what the phone itself is playing does not go in with the words. */
+        opening: () -> Unit,
+    ) : this(Listener(context), Recorder()::record, scope, transcribe, allowed, opening)
 
     /** What was heard, or why nothing was. */
     sealed interface Heard {
@@ -64,6 +67,7 @@ class Ear internal constructor(
 
     /** Starts a take; [onHeard] gets partial words, perhaps [Heard.Again] and [Heard.Working], then one end. */
     fun listen(onHeard: (Heard) -> Unit) {
+        opening()
         cancel()
         deliver = onHeard
         if (phoneHears == false || !phone.available) {

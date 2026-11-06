@@ -12,6 +12,6 @@ class ScriptModeTest {
         assertEquals(ScriptMode.Traditional, ScriptMode.defaultFor(Locale.forLanguageTag("zh-Hant-SG")))
         assertEquals(ScriptMode.Simplified, ScriptMode.defaultFor(Locale.SIMPLIFIED_CHINESE))
         assertEquals(ScriptMode.Simplified, ScriptMode.defaultFor(Locale.forLanguageTag("zh")))
-        assertEquals(ScriptMode.Source, ScriptMode.defaultFor(Locale.US))
+        assertEquals(ScriptMode.Traditional, ScriptMode.defaultFor(Locale.US))
     }
 }

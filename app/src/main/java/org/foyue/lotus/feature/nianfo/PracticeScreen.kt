@@ -29,25 +29,18 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -69,6 +62,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.foyue.lotus.ui.nav.OnTabReselected
+import org.foyue.lotus.ui.nav.glideToTop
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
@@ -139,20 +135,6 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
     /** Whether the user keeps a 功過格 here (turned on in 設定). */
     val ledger: StateFlow<Boolean> = c.settings.ledger.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    /** Today's beans in the order they were put down, following the date across midnight. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val beans: StateFlow<List<Record>> = c.time.dates()
-        .flatMapLatest { c.agenda.deeds(it) }
-        .map { list -> list.sortedBy { it.createdAt } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** Puts a bean down for today; returns once it is kept, even if the page has gone. */
-    suspend fun putBean(white: Boolean, words: String) {
-        c.appScope.launch {
-            c.agenda.addDeed(c.time.now().toLocalDate(), if (white) RecordType.Merit else RecordType.Fault, words)
-        }.join()
-    }
-
 }
 
 /**
@@ -173,12 +155,6 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     var stopping by remember { mutableStateOf<Occurrence?>(null) }
     val number = remember { NumberFormat.getIntegerInstance() }
     val ledger by vm.ledger.collectAsStateWithLifecycle()
-    val beans by vm.beans.collectAsStateWithLifecycle()
-    var putting by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var dedicating by rememberSaveable { mutableStateOf(false) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     val addPractice = {
         onOpen(
@@ -200,7 +176,9 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     }
                 },
             )
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            val list = rememberLazyListState()
+            OnTabReselected(Tab.Nianfo) { list.glideToTop() }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                 item { PageTitle(stringResource(R.string.tab_practice)) }
 
                 item {
@@ -233,7 +211,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     // The bar's ＋ is the one way to add a 定課.
                     GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft)
                 }
-                if (practices.isEmpty()) {
+                // With a 功過格 here the section is not empty, and saying so would be untrue.
+                if (practices.isEmpty() && !ledger) {
                     item {
                         // The bar's ＋ adds one; the picture and line only say there is none yet.
                         Spot(R.drawable.spot_practice, stringResource(R.string.practice_empty))
@@ -253,42 +232,12 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                 }
                 if (ledger) {
                     item(key = "ledger") {
-                        LedgerRow(
-                            beans = beans,
-                            onBean = { putting = it },
-                            onOpen = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) },
-                        )
+                        LedgerRow(onOpen = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) })
                     }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
-    }
-
-    putting?.let { white ->
-        BeanDialog(
-            white = white,
-            onPut = { words ->
-                putting = null
-                scope.launch {
-                    vm.putBean(white, words)
-                    // A good deed may be dedicated to the West, as both teachers ask; only if the user would.
-                    if (white) {
-                        val result = snackbar.showSnackbar(
-                            context.getString(R.string.ledger_put_white),
-                            context.getString(R.string.ledger_dedicate),
-                            duration = SnackbarDuration.Short,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) dedicating = true
-                    }
-                }
-            },
-            onDismiss = { putting = null },
-        )
-    }
-    if (dedicating) {
-        VowSheet(onOpenArticle = { dedicating = false; onOpen(Route.Reader(it, tab = Tab.Nianfo)) }, onDismiss = { dedicating = false })
     }
 
     stopping?.let { o ->

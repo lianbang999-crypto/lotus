@@ -18,6 +18,8 @@ import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.feature.listen.ListenCatalog
+import org.foyue.lotus.feature.listen.ListenPlayer
 import org.foyue.lotus.ask.AgentRegistry
 import org.foyue.lotus.ask.AskClient
 import org.foyue.lotus.ask.CitationResolver
@@ -105,6 +107,14 @@ class AppContainer(context: Context) {
             .build()
     }
 
+    /** 聽: what can be listened to, from foyue.org. */
+    val listenCatalog: ListenCatalog by lazy { ListenCatalog(http, File(appContext.filesDir, "listen/catalog.json")) }
+
+    /** The one player of the 聽 tab. */
+    val listenPlayer: ListenPlayer by lazy {
+        ListenPlayer(appContext, settings, script = { script.display(settings.script.first()) }, onPlaying = { speaker.stop() })
+    }
+
     /** New versions from the project's site, in the release build only. */
     val updates: Updates by lazy {
         Updates(
@@ -142,7 +152,7 @@ class AppContainer(context: Context) {
     }
 
     /** Reads answers aloud with the phone's own voice. */
-    val speaker: Speaker by lazy { Speaker(appContext) }
+    val speaker: Speaker by lazy { Speaker(appContext) { listenPlayer.makeWay() } }
 
     /** Reading a whole article aloud in the reader, carried on into the next one. */
     val readAloud: ReadAloud by lazy { ReadAloud(speaker, appScope) { corpus.article(it) } }

@@ -19,7 +19,7 @@ import java.util.Locale
  * nothing is kept. One thing at a time; [speaking] is the id of what is being read,
  * or null. The engine starts on first use, preferring an offline Chinese voice.
  */
-class Speaker(context: Context) {
+class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
     private val app = context.applicationContext
     private var engine: TextToSpeech? = null
     private var ready = false
@@ -47,6 +47,7 @@ class Speaker(context: Context) {
 
     /** Reads [parts] one after another as [id]; [part] follows them. */
     fun read(id: String, parts: List<String>) {
+        onSpeaking()
         _speaking.value = id
         _part.value = 0
         val tts = engine

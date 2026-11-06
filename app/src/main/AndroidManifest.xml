@@ -14,6 +14,12 @@
     <!-- Updates from the project's site: the new APK is handed to Android's installer, which asks first. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- 聽: playing on with the screen off, and saying before a recording is played over mobile data. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Lets the app see whether the phone has a speech recognizer, in the app or as a dialog. -->
     <queries>
         <intent>
@@ -72,6 +78,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Exported for the system's media controls and earphone buttons, as a media session must be. -->
+        <service
+            android:name=".feature.listen.ListenService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".update.InstallReceiver"

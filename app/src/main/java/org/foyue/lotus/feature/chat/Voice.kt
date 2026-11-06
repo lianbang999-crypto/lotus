@@ -74,7 +74,7 @@ fun VoiceBar(
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
-    val ear = remember { Ear(context, scope, container::transcribe, container.recordingConsent::allowed) }
+    val ear = remember { Ear(context, scope, container::transcribe, container.recordingConsent::allowed, container.listenPlayer::makeWay) }
     var phase by remember { mutableStateOf(Phase.Listening) }
     var heard by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }

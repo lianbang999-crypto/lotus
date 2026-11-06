@@ -1,8 +1,6 @@
 package org.foyue.lotus.ui
 
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
-import androidx.annotation.DrawableRes
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
@@ -84,7 +82,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import org.foyue.lotus.ui.nav.LocalTabReselected
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -127,6 +132,11 @@ import org.foyue.lotus.feature.settings.SettingsScreen
 import org.foyue.lotus.ui.nav.NavEntry
 import org.foyue.lotus.ui.nav.Navigator
 import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.feature.listen.ListenMeteredDialog
+import org.foyue.lotus.feature.listen.ListenMiniBar
+import org.foyue.lotus.feature.listen.ListenPlayerScreen
+import org.foyue.lotus.feature.listen.ListenScreen
+import org.foyue.lotus.feature.listen.ListenSeriesScreen
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
 
@@ -139,6 +149,10 @@ fun LotusRoot(
     onThreadOpened: () -> Unit = {},
     askText: String? = null,
     onAskOpened: () -> Unit = {},
+    openCounter: Boolean = false,
+    onCounterOpened: () -> Unit = {},
+    openListen: Boolean = false,
+    onListenOpened: () -> Unit = {},
 ) {
     val nav: Navigator = viewModel()
     val saveable = rememberSaveableStateHolder()
@@ -196,6 +210,20 @@ fun LotusRoot(
             onDayOpened()
         }
     }
+    // The app icon's long press: the counter, on the 功課 page so Back lands there.
+    LaunchedEffect(openCounter) {
+        if (openCounter) {
+            nav.openFresh(Route.Counter())
+            onCounterOpened()
+        }
+    }
+    // The playing note tapped: the whole player, on the 聽 tab so Back lands there.
+    LaunchedEffect(openListen) {
+        if (openListen) {
+            nav.openFresh(Route.ListenPlayer)
+            onListenOpened()
+        }
+    }
     // A tapped answer note: the main conversation is the 蓮寶 tab, any other opens as a side chat.
     LaunchedEffect(openThread) {
         if (openThread != null) {
@@ -231,7 +259,7 @@ fun LotusRoot(
         Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it })
     }
 
-    CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell) {
+    CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell, LocalTabReselected provides nav.reselected) {
         // Before the first recording leaves the phone: who it goes to. Any screen's microphone waits on this.
         val consent = container.recordingConsent
         val consentAsked by consent.asking.collectAsStateWithLifecycle()
@@ -299,9 +327,13 @@ fun LotusRoot(
                         enter = expandVertically(tween(200), expandFrom = Alignment.Top),
                         exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Top),
                     ) {
-                        TabBar(nav.tab, nav::select)
+                        Column {
+                            ListenMiniBar(onOpen = { nav.push(Route.ListenPlayer) })
+                            TabBar(nav.tab, nav::tap)
+                        }
                     }
                 }
+                ListenMeteredDialog()
                 // While the panel is out the page only takes it back: a tap, or a swipe to the left.
                 if (side.value > 0f) {
                     val closeLabel = stringResource(R.string.panel_side_close)
@@ -380,7 +412,7 @@ private val PageEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
 
 private val Route.showsTabBar: Boolean
     get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo ||
-        this is Route.Journal
+        this is Route.Journal || this is Route.Listen || this is Route.ListenSeries
 
 @Composable
 private fun Screen(
@@ -439,8 +471,11 @@ private fun Screen(
         )
         // Opened through [open], which shows the day in the journal instead.
         is Route.JournalDay -> Unit
+        Route.Listen -> ListenScreen(onOpen = open)
+        is Route.ListenSeries -> ListenSeriesScreen(r.seriesId, onBack = { nav.back() })
+        Route.ListenPlayer -> ListenPlayerScreen(onBack = { nav.back() })
         is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
-        is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() })
+        is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() }, onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) })
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
         Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })
         Route.Categories -> CategoriesScreen(onBack = { nav.back() })
@@ -474,6 +509,12 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 val label = stringResource(look.label)
                 val tip = rememberTooltipState()
                 val scope = rememberCoroutineScope()
+                // As Muse's: felt the moment the finger lands, the icon giving a little under it, no ripple over the bar.
+                val press = remember { MutableInteractionSource() }
+                val pressed by press.collectIsPressedAsState()
+                val give by animateFloatAsState(if (pressed) TAB_PRESSED else 1f, spring(stiffness = Spring.StiffnessMedium), label = "tabPress")
+                val haptic = LocalHapticFeedback.current
+                LaunchedEffect(pressed) { if (pressed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     TooltipBox(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -485,6 +526,8 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                             Modifier
                                 .fillMaxSize()
                                 .combinedClickable(
+                                    interactionSource = press,
+                                    indication = null,
                                     role = Role.Tab,
                                     onLongClick = { scope.launch { tip.show() } },
                                     onClick = { onSelect(tab) },
@@ -492,12 +535,13 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                                 .semantics { contentDescription = label; this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
-                            // As Lifebear's stickers: the chosen tab in its soft colours, the others the same drawing in a quiet grey line.
-                            if (on) {
-                                Image(painterResource(look.selected), contentDescription = null, modifier = Modifier.size(30.dp))
-                            } else {
-                                Icon(painterResource(look.icon), contentDescription = null, tint = Lotus.colors.iconFaint, modifier = Modifier.size(30.dp))
-                            }
+                            // As Muse's: the chosen tab solid in ink, the others the same mark in a lighter grey line.
+                            Icon(
+                                if (on) look.selected else look.icon,
+                                contentDescription = null,
+                                tint = if (on) Lotus.colors.ink else Lotus.colors.iconFaint,
+                                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = give; scaleY = give },
+                            )
                         }
                     }
                 }
@@ -506,17 +550,20 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     }
 }
 
-/** The bar's order, and the side panel's: the conversation first, then what 蓮寶 keeps for you. */
-internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read)
+private const val TAB_PRESSED = 0.86f
 
-/** A tab's two stickers (drawn in ChatGPT after Lifebear's, `tab_*_on/off`) and its name. */
-internal class TabLook(@DrawableRes val icon: Int, @DrawableRes val selected: Int, @StringRes val label: Int)
+/** The bar's order, and the side panel's: the conversation first, then what 蓮寶 keeps for you. */
+internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read, Tab.Listen)
+
+/** A tab's two marks, at rest and chosen, as Muse's, and its name. */
+internal class TabLook(val icon: ImageVector, val selected: ImageVector, @StringRes val label: Int)
 
 internal fun Tab.look(): TabLook = when (this) {
-    Tab.Home -> TabLook(R.drawable.tab_home_off, R.drawable.tab_home_on, R.string.tab_home)
-    Tab.Read -> TabLook(R.drawable.tab_read_off, R.drawable.tab_read_on, R.string.tab_read)
-    Tab.Nianfo -> TabLook(R.drawable.tab_practice_off, R.drawable.tab_practice_on, R.string.tab_practice)
-    Tab.Journal -> TabLook(R.drawable.tab_journal_off, R.drawable.tab_journal_on, R.string.tab_journal)
+    Tab.Home -> TabLook(LotusIcons.Chat, LotusIcons.ChatSelected, R.string.tab_home)
+    Tab.Read -> TabLook(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
+    Tab.Nianfo -> TabLook(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_practice)
+    Tab.Journal -> TabLook(LotusIcons.Journal, LotusIcons.JournalSelected, R.string.tab_journal)
+    Tab.Listen -> TabLook(LotusIcons.Headphones, LotusIcons.HeadphonesSelected, R.string.tab_listen)
 }
 
 /** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */

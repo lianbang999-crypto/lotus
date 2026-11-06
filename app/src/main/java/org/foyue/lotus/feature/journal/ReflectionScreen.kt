@@ -44,11 +44,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.data.VirtueState
 import org.foyue.lotus.feature.nianfo.Bean
+import org.foyue.lotus.feature.nianfo.LedgerScreen
 import org.foyue.lotus.feature.nianfo.white
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TipIconButton
@@ -94,8 +96,16 @@ private val GROUPS = listOf(
     R.string.virtue_group_mind to listOf(Virtue.NoGreed, Virtue.NoAnger, Virtue.NoWrongView),
 )
 
+/** Today opens on the bowl, where beans are put down; an earlier day is a list of what it held. */
 @Composable
-fun ReflectionScreen(date: String, onBack: () -> Unit) {
+fun ReflectionScreen(date: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
+    val time = LocalAppContainer.current.time
+    val today = remember(date) { LocalDate.parse(date) == time.now().toLocalDate() }
+    if (today) LedgerScreen(onBack, onOpenArticle) else DayLedger(date, onBack)
+}
+
+@Composable
+private fun DayLedger(date: String, onBack: () -> Unit) {
     val day = LocalDate.parse(date)
     val vm = lotusViewModel(key = "reflection-$date") { ReflectionViewModel(it, day) }
     val reflection by vm.reflection.collectAsStateWithLifecycle()
@@ -115,8 +125,7 @@ fun ReflectionScreen(date: String, onBack: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BeanList(R.string.ledger_white, deeds.filter { it.white }) { removing = it }
-            BeanList(R.string.ledger_black, deeds.filter { !it.white }) { removing = it }
+            BeanList(deeds) { removing = it }
             GROUPS.forEach { (title, virtues) ->
                 val marked = virtues.filter { it in marks }
                 if (marked.isNotEmpty()) {
@@ -207,17 +216,20 @@ internal fun Virtue.labels(): Pair<Int, Int> = when (this) {
     Virtue.NoWrongView -> R.string.virtue_no_wrong_view to R.string.virtue_no_wrong_view_hint
 }
 
-/** The day's beans of one colour, each with its line, or when it was put down; a tap offers to take it back. */
+/**
+ * The day's beans in the order they were put down, each with its line, or when; a tap offers to take it
+ * back. Not by colour: two columns side by side would be a tally, which this is not.
+ */
 @Composable
-private fun BeanList(title: Int, beans: List<Record>, onTap: (Record) -> Unit) {
+private fun BeanList(beans: List<Record>, onTap: (Record) -> Unit) {
     if (beans.isEmpty()) return
-    DaySection(stringResource(title)) {
+    Column {
         beans.sortedBy { it.createdAt }.forEach { b ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onTap(b) }.padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Bean(b.white, 12.dp)
+                Bean(b.white, 14.dp, named = true)
                 Spacer(Modifier.width(12.dp))
                 Text(
                     b.title.ifBlank {

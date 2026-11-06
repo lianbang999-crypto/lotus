@@ -7,6 +7,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -60,8 +66,7 @@ import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.LocalLaunchReady
 import org.foyue.lotus.feature.journal.lunarLine
 import org.foyue.lotus.ask.Quote
-import org.foyue.lotus.corpus.dailyIndex
-import org.foyue.lotus.corpus.dailyWorthy
+import org.foyue.lotus.corpus.DailyRef
 import org.foyue.lotus.corpus.Passage
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
@@ -97,18 +102,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
 
-    private var passages: List<Passage>? = null
+    private var dailyList: List<DailyRef>? = null
 
     /**
-     * 今日一則: a short passage of the 嘉言錄, the same all day, read from the book on the
+     * 今日一則: a passage from the hand-chosen list, the same all day, read from the book on the
      * phone. No model is asked, so the words and where they are from are always exact.
      */
     val passage: StateFlow<Passage?> = c.time.dates()
-        .map { day ->
-            val all = passages ?: runCatching { c.corpus.shortPassages(DAILY_BOOK, 24, 120).filter(::dailyWorthy) }
-                .getOrDefault(emptyList()).also { passages = it }
-            all.takeIf { it.isNotEmpty() }?.let { it[dailyIndex(day, it.size)] }
-        }
+        .map { day -> c.corpus.dailyPassage(day, dailyList ?: c.corpus.dailyList().also { dailyList = it }) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** How 蓮寶 appears as the page opens; noted at once, so it happens only the once. */
@@ -132,7 +133,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
 /**
  * The 蓮寶 tab: one long conversation with 蓮寶 (Muse's main chat), opening on today's page.
- * Above the talk: 蓮寶 and a greeting, 今日一則 and today's practice; they scroll away as
+ * Above the talk: 蓮寶 and a greeting, 今日一則 and today's one line; they scroll away as
  * the conversation goes on, and 蓮寶 shrinks into the bar. The first open of each day starts
  * at the top of the page, other opens at the latest words.
  */
@@ -228,56 +229,133 @@ fun HomeScreen(
                 }
             }
             item(key = "today") {
-                // No heading: the rows say what they are, and 功課 is the tab's name.
-                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                    // The 功課 being counted, in its own unit and against its own goal.
-                    val counted = today[counter.phrase] ?: 0
-                    TodayRow(
-                        icon = LotusIcons.Mala,
-                        title = LocalInterfaceScript.current(counter.phrase),
-                        value = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label()),
-                        progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
-                        onClick = { onOpen(Route.Counter(tab = Tab.Home)) },
-                    )
-                    // 繼續閱讀 lives on the 閱讀 tab, once.
-                    // 定課 have their own rows below; the day's other items are counted here.
-                    // A day with nothing on it has no row: the 手帳 tab is a tap away.
-                    val others = agenda.filterNot { isPractice(it.item) }
-                    if (others.isNotEmpty()) {
-                        Hairline()
-                        val todos = others.filter { it.item.kind == RecordType.Todo }
-                        val events = others.count { it.item.kind == RecordType.Event }
-                        val open = todos.count { !it.done }
-                        TodayRow(
-                            icon = LotusIcons.CalendarPage,
-                            title = stringResource(R.string.home_agenda),
-                            value = if (open == 0 && events == 0) stringResource(R.string.home_agenda_done)
-                            else stringResource(R.string.home_agenda_value, open, events),
-                            caption = others.firstOrNull { !it.done }?.item?.title,
-                            onClick = { onOpen(Route.JournalDay(vm.todayKey)) },
-                        )
-                    }
-                    // 定課 are kept and ticked on the 功課 tab; here only how today stands.
-                    val practices = agenda.filter { isPractice(it.item) }
-                    if (practices.isNotEmpty()) {
-                        Hairline()
-                        val left = practices.count { !it.done }
-                        TodayRow(
-                            icon = LotusIcons.Practice,
-                            title = stringResource(R.string.practice_routines),
-                            value = if (left == 0) stringResource(R.string.home_practice_all_done) else stringResource(R.string.home_practice_left, left),
-                            caption = practices.firstOrNull { !it.done }?.item?.title,
-                            onClick = { onSelectTab(Tab.Nianfo) },
-                        )
-                    }
-                }
+                TodayLine(
+                    counted = today[counter.phrase] ?: 0,
+                    counter = counter,
+                    agenda = agenda,
+                    onCounter = { onOpen(Route.Counter(tab = Tab.Home)) },
+                    onAgenda = { onOpen(Route.JournalDay(vm.todayKey)) },
+                    onPractice = { onSelectTab(Tab.Nianfo) },
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
             }
         },
     )
 }
 
-/** The page's own items above the conversation: 蓮寶 and the greeting, 今日一則, today's practice. */
+/** The page's own items above the conversation: 蓮寶 and the greeting, 今日一則, today's one line. */
 private const val HEADER_ITEMS = 3
+
+/** What today's one line can hold. */
+internal enum class TodayPart { Count, Practice, Things }
+
+/** Only what is there: no count before the first recitation, nothing at all on an empty day. */
+internal fun todayParts(counted: Int, practices: Int, things: Int): List<TodayPart> = buildList {
+    if (counted > 0) add(TodayPart.Count)
+    if (practices > 0) add(TodayPart.Practice)
+    if (things > 0) add(TodayPart.Things)
+}
+
+/**
+ * How today stands, in one line: 南無阿彌陀佛 300 聲 · 定課還有 1 項 · 2 件事. One thing opens where
+ * it lives; more unfold into their rows. 繼續閱讀 lives on the 閱讀 tab, once.
+ */
+@Composable
+private fun TodayLine(
+    counted: Int,
+    counter: CounterSettings,
+    agenda: List<Occurrence>,
+    onCounter: () -> Unit,
+    onAgenda: () -> Unit,
+    onPractice: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val practices = agenda.filter { isPractice(it.item) }
+    val others = agenda.filterNot { isPractice(it.item) }
+    val todos = others.filter { it.item.kind == RecordType.Todo }
+    val events = others.count { it.item.kind == RecordType.Event }
+    val open = todos.count { !it.done }
+    val left = practices.count { !it.done }
+    val parts = todayParts(counted, practices.size, open + events)
+    if (parts.isEmpty()) return
+
+    val phrase = LocalInterfaceScript.current(counter.phrase)
+    val amount = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label())
+    val line = parts.map { part ->
+        when (part) {
+            TodayPart.Count -> "$phrase $amount"
+            TodayPart.Practice -> if (left == 0) stringResource(R.string.home_today_practice_done) else stringResource(R.string.home_today_practice_left, left)
+            TodayPart.Things -> stringResource(R.string.home_today_things, open + events)
+        }
+    }.joinToString(" · ")
+
+    var unfolded by rememberSaveable { mutableStateOf(false) }
+    val single = parts.singleOrNull()
+    val turn by animateFloatAsState(if (unfolded) 180f else 0f, tween(200), label = "today")
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(
+                    onClickLabel = if (single != null) null else stringResource(if (unfolded) R.string.home_today_fold else R.string.home_today_unfold),
+                    onClick = {
+                        when (single) {
+                            TodayPart.Count -> onCounter()
+                            TodayPart.Practice -> onPractice()
+                            TodayPart.Things -> onAgenda()
+                            null -> unfolded = !unfolded
+                        }
+                    },
+                )
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
+            Icon(
+                if (single != null) LotusIcons.ChevronRight else LotusIcons.ChevronDown,
+                contentDescription = null,
+                tint = Lotus.colors.inkFaint,
+                modifier = Modifier.size(18.dp).rotate(turn),
+            )
+        }
+        AnimatedVisibility(unfolded && single == null, enter = expandVertically(tween(200)), exit = shrinkVertically(tween(200))) {
+            Column {
+                if (TodayPart.Count in parts) {
+                    Hairline()
+                    TodayRow(
+                        icon = LotusIcons.Mala,
+                        title = phrase,
+                        value = amount,
+                        progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
+                        onClick = onCounter,
+                    )
+                }
+                if (TodayPart.Things in parts) {
+                    Hairline()
+                    TodayRow(
+                        icon = LotusIcons.CalendarPage,
+                        title = stringResource(R.string.home_agenda),
+                        value = stringResource(R.string.home_agenda_value, open, events),
+                        caption = others.firstOrNull { !it.done }?.item?.title,
+                        onClick = onAgenda,
+                    )
+                }
+                if (TodayPart.Practice in parts) {
+                    Hairline()
+                    TodayRow(
+                        icon = LotusIcons.Practice,
+                        title = stringResource(R.string.practice_routines),
+                        value = if (left == 0) stringResource(R.string.home_practice_all_done) else stringResource(R.string.home_practice_left, left),
+                        caption = practices.firstOrNull { !it.done }?.item?.title,
+                        onClick = onPractice,
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * One line of today's practice: a thin icon, what it is, how far along. No card
@@ -384,6 +462,3 @@ fun openingOf(born: Boolean, greetedToday: Boolean): Opening = when {
     !greetedToday -> Opening.Greeting
     else -> Opening.None
 }
-
-/** The book 今日一則 is drawn from: 印光大師嘉言錄, which the app always carries. */
-private const val DAILY_BOOK = "jy"

@@ -71,7 +71,7 @@ fun rememberDictation(text: () -> String, onText: (String) -> Unit): Dictation {
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
-    val ear = remember { Ear(context, scope, container::transcribe, container.recordingConsent::allowed) }
+    val ear = remember { Ear(context, scope, container::transcribe, container.recordingConsent::allowed, container.listenPlayer::makeWay) }
     DisposableEffect(ear) { onDispose { ear.cancel() } }
     val microphone = rememberMicrophone()
     val current by rememberUpdatedState(text)

@@ -67,6 +67,16 @@ private const val SLIP_COLUMNS = 3
 private const val SLIP_MOST = 24
 
 /**
+ * The same book with nothing on its slip, too small to hold words: what a book agent shows for a
+ * face. A picture to TalkBack as the cover is; the agent's name is said beside it.
+ */
+@Composable
+fun BookMark(collectionId: String, modifier: Modifier = Modifier) {
+    val dim = if (LocalDarkTheme.current) ColorFilter.tint(Color(0xFFC4C4C4), BlendMode.Modulate) else null
+    Image(painterResource(coverOf(collectionId)), null, modifier.aspectRatio(COVER_RATIO), contentScale = ContentScale.FillBounds, colorFilter = dim)
+}
+
+/**
  * A book as it stands on the shelf, its name brushed down the slip in the reading face. A
  * picture to TalkBack: whoever holds it says the title. It scales with the width given, so
  * a larger system font means larger books and fewer to a shelf.

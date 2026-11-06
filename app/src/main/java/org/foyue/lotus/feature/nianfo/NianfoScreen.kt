@@ -7,7 +7,18 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -122,7 +133,7 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     val lifetimeByPhrase: StateFlow<Map<String, Long>> = c.counter.lifetimeByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val failed: StateFlow<Boolean> = c.counter.failed
 
-    fun recite() = c.counter.recite(settings.value.phrase)
+    fun recite() = c.counter.recite(settings.value.phrase, settings.value.tapCounts)
     val undoable: StateFlow<Set<String>> = c.counter.undoable
     fun failureSeen() = c.counter.failureSeen()
 
@@ -140,7 +151,7 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Takes back the last thing done to the 功課 on the screen, whichever was counted since. */
-    fun undo() = c.counter.undo(settings.value.phrase)
+    fun undo() = c.counter.undo(settings.value.phrase, settings.value.tapCounts)
     fun finish() = c.counter.close()
 
     fun setPhrase(p: String) = viewModelScope.launch { c.settings.setPhrase(p) }
@@ -155,9 +166,13 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun setVolumeKeys(on: Boolean) = viewModelScope.launch { c.settings.setVolumeKeys(on) }
     fun setHaptics(on: Boolean) = viewModelScope.launch { c.settings.setHaptics(on) }
+    fun setStep(step: Int) = viewModelScope.launch { c.settings.setStep(step) }
 }
 
 private const val MALA = 108
+
+/** Whether a tap of [amount] from [shown] finishes a string: the beat a hand feels when it does. */
+fun finishesString(shown: Int, amount: Int): Boolean = shown % MALA + amount >= MALA
 
 /** How long 蓮寶 rejoices when the day's goal is reached. */
 private const val GOAL_MOMENT_MS = 2_400L
@@ -232,7 +247,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
         vm.recite()
         if (settings.haptics) {
             haptic.performHapticFeedback(
-                if (unit == PracticeUnit.Sheng && (shown + 1) % MALA == 0) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                if (unit == PracticeUnit.Sheng && finishesString(shown, settings.tapCounts)) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
             )
         }
         scope.launch {
@@ -257,6 +272,14 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
     }
 
     val number = remember { NumberFormat.getIntegerInstance() }
+
+    // Nothing shows while it is on, so a write that failed brings the page back to say so.
+    var quiet by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(failed) { if (failed) quiet = false }
+    if (quiet) {
+        QuietCounting(onTap = tap, onExit = { quiet = false })
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         // Opened from the 功課 page: back on the left, the phrase being recited, its settings on the right.
@@ -324,7 +347,9 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
                         else -> stringResource(R.string.nianfo_round, shown % MALA)
                     }
                     val target = if (goal > 0) stringResource(R.string.nianfo_goal, number.format(goal), unitLabel) else null
-                    Text(listOfNotNull(round, target).ifEmpty { listOf(unitLabel) }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                    // A tap worth more than one is said where the count is read, so no number surprises.
+                    val each = settings.tapCounts.takeIf { it > 1 }?.let { stringResource(R.string.nianfo_step_on, it) }
+                    Text(listOfNotNull(round, target, each).ifEmpty { listOf(unitLabel) }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                 }
             }
         }
@@ -353,6 +378,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
+            ActionButton(LotusIcons.Moon, R.string.nianfo_quiet) { quiet = true }
             // A 補記 put on an earlier day can be taken back too, though today shows none.
             ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0 || settings.phrase in undoable) {
                 vm.undo()
@@ -390,6 +416,69 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
     if (showSettings) {
         CounterSettingsSheet(settings, vm, onChantVolume = player::setVolume, onDismiss = { showSettings = false })
     }
+}
+
+/**
+ * Counting with nothing to look at: a black page, no number, the screen as dim as it goes, for a
+ * train or the dark before sleep. Taps and the volume keys count as ever, and the hand feels each
+ * string by the same beat. A long press or Back returns. The screen stays on: nothing here can count
+ * with it off.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit) {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.activityWindow()
+        // The system bars stay, dimmed by the page: hiding them brings Android's first-time notice,
+        // which would swallow taps that no one here can see were lost.
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val lightStatus = bars?.isAppearanceLightStatusBars
+        val lightNavigation = bars?.isAppearanceLightNavigationBars
+        window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = QUIET_BRIGHTNESS } }
+        bars?.isAppearanceLightStatusBars = false
+        bars?.isAppearanceLightNavigationBars = false
+        onDispose {
+            window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
+            lightStatus?.let { bars.isAppearanceLightStatusBars = it }
+            lightNavigation?.let { bars.isAppearanceLightNavigationBars = it }
+        }
+    }
+    BackHandler(onBack = onExit)
+    // Said once, then gone: the page is meant to be empty.
+    var hint by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(QUIET_HINT_MS)
+        hint = false
+    }
+    val said = stringResource(R.string.nianfo_quiet_said)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onExit,
+                onClick = onTap,
+            )
+            .semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hint) Text(stringResource(R.string.nianfo_quiet_hint), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A8A8A))
+    }
+}
+
+private const val QUIET_BRIGHTNESS = 0.01f
+private const val QUIET_HINT_MS = 3_000L
+
+private fun Context.activityWindow(): Window? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c.window
+        c = c.baseContext
+    }
+    return null
 }
 
 @Composable
@@ -590,6 +679,15 @@ private fun CounterSettingsSheet(settings: CounterSettings, vm: NianfoViewModel,
                     }
                     val other = settings.goal.takeIf { it !in choices }
                     Choice(other?.let(number::format) ?: stringResource(R.string.nianfo_goal_custom), other != null) { typing = true }
+                }
+            }
+            // Only a name recited is counted by the string; a sutra is one 遍 to a tap.
+            if (settings.unit == PracticeUnit.Sheng) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.nianfo_step))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CounterSettings.STEPS.forEach { s -> Choice(s.toString(), settings.step == s) { vm.setStep(s) } }
+                    }
                 }
             }
             ToggleRow(stringResource(R.string.nianfo_volume_keys), stringResource(R.string.nianfo_volume_keys_hint), settings.volumeKeys, vm::setVolumeKeys)
