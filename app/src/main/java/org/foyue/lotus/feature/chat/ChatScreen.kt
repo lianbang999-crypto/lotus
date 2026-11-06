@@ -125,6 +125,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.DisposableEffect
 import org.foyue.lotus.ui.components.TabTopBar
+import org.foyue.lotus.core.caretAfter
 import org.foyue.lotus.ui.components.Dictation
 import org.foyue.lotus.ui.components.rememberDictation
 import org.foyue.lotus.ui.components.LocalShell
@@ -368,6 +369,8 @@ fun ChatScreen(
                 streaming = streaming,
                 onSend = {
                     follow = true
+                    // Sent as it stands: no words of this take come after it into the empty box.
+                    dictation.cancel()
                     vm.send(draft, defaultQuestion)
                     draft = ""
                 },
@@ -915,7 +918,7 @@ private fun Composer(
             // Text put in from outside (a suggestion, voice, another app) lands with the caret after it.
             var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
             LaunchedEffect(draft) {
-                if (draft != field.text) field = TextFieldValue(draft, TextRange(draft.length))
+                if (draft != field.text) field = TextFieldValue(draft, TextRange(caretAfter(field.text, field.selection.end, draft)))
             }
             val style = MaterialTheme.typography.bodyLarge.copy(color = Lotus.colors.ink)
             BasicTextField(

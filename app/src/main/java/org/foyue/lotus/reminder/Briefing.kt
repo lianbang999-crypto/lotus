@@ -29,6 +29,7 @@ import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.label
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /** What a day's note holds: the holy day if it is one, timed events in order, to-dos still open, 定課 still to do. */
@@ -59,10 +60,16 @@ fun dayMark(day: LocalDate, fast: FastDays, format: (holy: String?, fast: FastDa
     return format(holy, kind, lunar.dayName)
 }
 
-/** The next time the note is due after [now]: today at [minutes] past midnight if still ahead, else tomorrow. */
+/**
+ * The next time the note is due after [now]: today at the clock time [minutes] past midnight if
+ * still ahead, else tomorrow. It is the time on the clock that counts, also on a day the clocks
+ * change: a time the change skips comes as much later as was skipped, a time that comes twice
+ * comes the first time only.
+ */
 fun nextBriefing(now: ZonedDateTime, minutes: Int): ZonedDateTime {
-    val today = now.toLocalDate().atStartOfDay(now.zone).plusMinutes(minutes.toLong())
-    return if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atStartOfDay(now.zone).plusMinutes(minutes.toLong())
+    val at = LocalTime.of(minutes / 60, minutes % 60)
+    val today = now.toLocalDate().atTime(at).atZone(now.zone)
+    return if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atTime(at).atZone(now.zone)
 }
 
 /**

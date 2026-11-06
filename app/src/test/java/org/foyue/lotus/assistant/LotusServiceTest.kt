@@ -1,7 +1,12 @@
 package org.foyue.lotus.assistant
 
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -29,6 +34,20 @@ class LotusServiceTest {
         baseUrl = server.url("/v1").toString(),
         io = Dispatchers.IO,
     )
+
+    @Test
+    fun aTranscriptionGivenUpOnDropsTheRequest() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().bodyDelay(30, TimeUnit.SECONDS).body("""{"text":"late"}""").build())
+        val http = OkHttpClient()
+        val s = LotusService(http, load = { saved }, save = { saved = it }, baseUrl = server.url("/v1").toString(), io = Dispatchers.IO)
+        val job = launch(Dispatchers.IO) { s.transcribe(ByteArray(64)) }
+        server.takeRequest()
+        withTimeout(5_000) { job.cancelAndJoin() }
+        // OkHttp lets go of the call as soon as it is cancelled, without waiting for the reply.
+        withTimeout(5_000) { while (http.dispatcher.runningCallsCount() > 0) delay(20) }
+        assertEquals(0, http.dispatcher.runningCallsCount())
+    }
 
     @Test
     fun registersOnceThenKeepsTheToken() = runBlocking {

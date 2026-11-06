@@ -77,7 +77,6 @@
     <string name="practice_every_day_at">每天 %1$s</string>
     <string name="practice_tracking">追蹤</string>
     <string name="practice_empty">還沒有定課</string>
-    <string name="practice_more">「%1$s」的更多動作</string>
     <string name="practice_stop">停止這項定課</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
     <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
@@ -86,7 +85,6 @@
     <string name="home_agenda_done">今天的待辦都完成了</string>
 
     <!-- Reader: shelf -->
-    <string name="shelf_download_size">未下載 · %1$s</string>
     <string name="shelf_update_size">有新版本 · %1$s</string>
     <string name="shelf_downloading">下載中 %1$d%%</string>
     <string name="shelf_download_cd">下載《%1$s》</string>
@@ -325,6 +323,13 @@
     <string name="voice_working">在轉成文字…</string>
     <string name="voice_offline">沒有連上網絡，說的話轉不成文字</string>
     <string name="voice_unavailable">現在聽不到，請直接打字</string>
+    <string name="voice_say_again">請再說一遍</string>
+    <string name="voice_consent_title">用錄音轉成文字？</string>
+    <string name="voice_consent_text">這部手機自己聽不了。若用錄音，你說的話會送到蓮寶的服務，再交給硅基流動轉成文字；已填自己的硅基流動密鑰時，則直接送給它。不想送出，打字也一樣。</string>
+    <string name="voice_consent_yes">用錄音</string>
+    <string name="voice_consent_no">不用</string>
+    <string name="settings_recording">錄音轉文字</string>
+    <string name="settings_recording_hint">手機自己聽不了時，把錄音交給蓮寶的服務和硅基流動轉成文字。手機自己的語音識別由手機提供，也可能用到網絡。</string>
     <string name="voice_tap_done">說完了</string>
     <string name="voice_tap_speak">換我說</string>
     <string name="voice_end">結束語音對話</string>
@@ -353,7 +358,6 @@
     <string name="panel_nothing_upcoming">接下來七天沒有定時的安排</string>
     <string name="panel_nothing_recent">這段對話還沒有替你記過事</string>
     <string name="about_me">關於我</string>
-    <string name="about_me_summary">你讓蓮寶記住的事，可以改、可以刪</string>
     <string name="about_me_intro">蓮寶回答時會參考這裡的事。它們只存在這台手機上，和蓮寶對話時會一併送到你設定的模型服務；日記和功過格不在這裡。</string>
     <string name="about_me_empty">還沒有內容</string>
     <string name="about_me_auto">由蓮寶整理</string>
@@ -427,7 +431,6 @@
     <string name="fast_six">六齋日</string>
     <string name="fast_ten">十齋日</string>
     <string name="journal_lunar">顯示農曆與佛菩薩聖誕</string>
-    <string name="journal_lunar_hint">日期旁顯示農曆</string>
     <string name="journal_lunar_every_day">每天都標農曆</string>
     <string name="journal_lunar_every_day_hint">關著時只標初一、十五、齋日與聖誕</string>
     <string name="remind_on_time">準時</string>
@@ -488,7 +491,6 @@
     <string name="ledger_put">放下</string>
     <string name="ledger_put_white">放了一顆白豆</string>
     <string name="ledger_dedicate">回向</string>
-    <string name="ledger_hide">不再顯示功過格</string>
     <string name="ledger_today">今天放了白豆 %1$d 顆、黑豆 %2$d 顆</string>
     <string name="ledger_white">白豆</string>
     <string name="ledger_black">黑豆</string>
@@ -514,7 +516,7 @@
     <string name="settings_briefing">每日一覽</string>
     <string name="settings_fast_eve">齋日提醒</string>
     <string name="settings_fast_eve_on">前一晚 %1$s，提醒明天是齋日或佛菩薩聖誕。</string>
-    <string name="settings_fast_eve_off">在齋日和佛菩薩聖誕的前一晚，用一則通知提醒。由手機自己推算，不用模型。</string>
+    <string name="settings_fast_eve_off">齋日和佛菩薩聖誕的前一晚，通知一次。</string>
     <string name="fast_eve_channel">齋日提醒</string>
     <string name="fast_eve_channel_hint">齋日和佛菩薩聖誕的前一晚提醒一次</string>
     <string name="fast_eve_title">明天</string>
@@ -523,7 +525,7 @@
     <string name="day_mark_both">%1$s，也是%2$s</string>
     <string name="settings_briefing_on">每天 %1$s，告訴你今天的安排與定課；沒有事的日子不打擾。</string>
     <string name="settings_briefing_time">時間 %1$s</string>
-    <string name="settings_briefing_off">每天在你選的時間，用一則通知告訴你今天的安排與定課。由手機自己整理，不用模型、不耗題數。</string>
+    <string name="settings_briefing_off">每天一則通知，列出今天的安排與定課。</string>
     <string name="reminder_today">今天 %1$s</string>
     <string name="reminder_tomorrow">明天 %1$s</string>
     <string name="reminder_on">%1$d月%2$d日 %3$s</string>
@@ -665,12 +667,9 @@
     <string name="settings_script_hint">複製和分享也用所選字形</string>
     <string name="settings_reminders">提醒</string>
     <string name="settings_notifications">通知</string>
-    <string name="settings_notifications_on">已允許</string>
     <string name="settings_notifications_off">未允許，手帳提醒無法顯示</string>
     <string name="settings_exact">準時提醒</string>
-    <string name="settings_exact_on">已允許，提醒會準時送達</string>
-    <string name="settings_exact_off">未允許：系統可能把提醒延後，最長約一小時</string>
-    <string name="settings_open_system">前往系統設定</string>
+    <string name="settings_exact_off">系統可能把提醒延後，最長約一小時</string>
     <string name="settings_lotus">蓮寶助手</string>
     <string name="settings_speaking">說話方式</string>
     <string name="speaking_short">簡短</string>
@@ -716,18 +715,21 @@
     <string name="settings_model_need_key">請先保存模型密鑰。</string>
     <string name="settings_model_bad_key">密鑰未被接受，請檢查是否填錯或已作廢。</string>
     <string name="settings_model_failed">連線失敗，請檢查服務地址。</string>
+    <!-- Updates from the site: one row in 設定 while a newer version waits; Android's installer asks first. -->
+    <string name="update_title">新版本 %1$s</string>
+    <string name="update_hint">從蓮寶的網站下載，資料都會留著</string>
+    <string name="update_action">更新</string>
+    <string name="update_downloading">下載中 %1$d%%</string>
+    <string name="update_install">安裝</string>
+    <string name="update_retry">沒下載成功，重試</string>
     <string name="backup_title">備份與恢復</string>
-    <string name="settings_group_general">一般</string>
-    <string name="settings_group_data">資料</string>
-    <string name="settings_group_lotus">蓮寶</string>
     <string name="settings_assistant_role">長按主畫面鍵叫蓮寶</string>
     <string name="settings_assistant_role_hint">在手機的預設應用程式裡，把數位助理設為蓮寶</string>
     <string name="settings_assistant_role_on">已設定</string>
-    <string name="settings_reminders_ok">已開啟</string>
-    <string name="settings_reminders_fix">需要開啟</string>
+    <string name="settings_reminders_fix">通知未開啟</string>
     <string name="settings_lotus_own_key">自己的密鑰</string>
     <string name="settings_key_input">貼上密鑰</string>
-    <string name="backup_hint">手機每天自動存一份快照。換手機、重裝或清除資料前，請匯出備份檔存到別處；自己加入的書也在這個檔裡，快照不含。密鑰不會寫進去，恢復後要重新填。</string>
+    <string name="backup_hint">手機每天存一份快照。換手機前，請匯出備份檔存到別處；自己加入的書只在這個檔裡。密鑰不會寫進去，恢復後要重新填。</string>
     <!-- 帳號: optional; the service's own words say what went wrong. -->
     <string name="account_title">帳號</string>
     <string name="account_signed_out">未登入</string>
@@ -764,6 +766,7 @@
     <string name="backup_err_not_backup">這不是蓮寶的備份檔。</string>
     <string name="backup_err_newer">這份備份來自較新版本的蓮寶，請先更新 App 再恢復。</string>
     <string name="backup_err_damaged">這份備份已損壞，無法恢復。</string>
+    <string name="backup_restore_failed">這次沒有恢復成功，資料還是原來的。請再恢復一次。</string>
     <string name="backup_err_io">讀寫檔案時出錯了，資料沒有改動。請再試一次。</string>
     <string name="backup_snapshots">手機上的快照</string>
     <string name="backup_counts">%1$d 條記錄 · %2$d 條關於我 · %3$d 段對話</string>

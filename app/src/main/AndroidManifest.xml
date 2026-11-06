@@ -11,6 +11,9 @@
          only while the microphone button is on. Nothing is recorded or kept by the app. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Updates from the project's site: the new APK is handed to Android's installer, which asks first. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Lets the app see whether the phone has a speech recognizer, in the app or as a dialog. -->
     <queries>
         <intent>
@@ -69,6 +72,10 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".update.InstallReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".reminder.ReminderReceiver"

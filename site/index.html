@@ -205,7 +205,7 @@
     <ol class="steps">
       <li>在 Android 手機上按上面的按鈕下載。</li>
       <li>打開下載的檔案；手機問是否允許安裝，選允許。</li>
-      <li>有新版本時，在這裡再下載裝一次，資料都會留著。</li>
+      <li>之後有新版本，蓮寶會在設定裡說一聲，點一下就能更新，資料都會留著。</li>
       <li class="sha" hidden>想核對檔案的話，SHA-256 是 <code class="sha-value"></code></li>
     </ol>
   </div>
@@ -231,11 +231,12 @@ const onScroll = () => bar.classList.toggle('scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 
-// The download is whatever release.json names; until it names a file, the buttons wait.
+// The download is whatever the service's release.json names (the app's updater reads the same
+// file); until it names a file, the buttons wait.
 document.querySelectorAll('.download-link').forEach(a => a.addEventListener('click', e => {
   if (a.hasAttribute('aria-disabled')) e.preventDefault();
 }));
-fetch('release.json', { cache: 'no-cache' }).then(r => r.json()).then(r => {
+fetch('https://lotus-api.foyue.org/v1/app/release.json', { cache: 'no-cache' }).then(r => r.json()).then(r => {
   if (!r.url) return;
   const bits = [];
   if (r.version) bits.push('版本 ' + r.version);

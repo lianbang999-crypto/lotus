@@ -74,10 +74,11 @@ fun VoiceBar(
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
-    val ear = remember { Ear(context, scope, container::transcribe) }
+    val ear = remember { Ear(context, scope, container::transcribe, container.recordingConsent::allowed) }
     var phase by remember { mutableStateOf(Phase.Listening) }
     var heard by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(false) }
     // Where this turn's messages begin, and how much of each answer has been read out.
     var turnStart by remember { mutableIntStateOf(messages.size) }
     val read = remember { mutableStateMapOf<String, Int>() }
@@ -90,11 +91,17 @@ fun VoiceBar(
         speaker.stop()
         heard = ""
         working = false
+        again = false
         phase = Phase.Listening
         ear.listen { h ->
             when (h) {
                 is Ear.Heard.Partial -> heard = h.text
+                Ear.Heard.Again -> {
+                    heard = ""
+                    again = true
+                }
                 Ear.Heard.Working -> working = true
+                Ear.Heard.Declined -> phase = Phase.Idle
                 is Ear.Heard.Final -> if (h.text.isBlank()) phase = Phase.Idle else {
                     working = false
                     heard = h.text
@@ -149,7 +156,7 @@ fun VoiceBar(
     }
 
     val line = when (phase) {
-        Phase.Listening -> heard.ifEmpty { stringResource(if (working) R.string.voice_working else R.string.voice_listening) }
+        Phase.Listening -> heard.ifEmpty { stringResource(if (working) R.string.voice_working else if (again) R.string.voice_say_again else R.string.voice_listening) }
         Phase.Thinking -> heard
         Phase.Speaking -> stringResource(R.string.voice_speaking)
         Phase.Card -> stringResource(R.string.voice_waiting_card)

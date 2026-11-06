@@ -11,8 +11,11 @@ Preview: `python3 -m http.server 5591 --bind 127.0.0.1` in this folder.
 
 ## Data, changed without touching the page
 
-- `release.json`: `{ version, url, size (bytes), sha256 }`. While `url` is null the button reads
-  即將開放下載 and does nothing.
+- The download button reads `https://lotus-api.foyue.org/v1/app/release.json`, the same file the
+  app's updater reads: `{ versionCode, version, url, size (bytes), sha256, minSdk }`. The APK and
+  that file live in R2 (`lotus-v2-books`, under `app/`), served by the API worker, since a Worker's
+  static assets stop at 25 MiB. `tools/release/publish-app.sh` builds, signs and uploads both, the
+  APK first. While the file is missing the button reads 即將開放下載 and does nothing.
 
 ## Not on the site (yet)
 

@@ -163,7 +163,7 @@ fun LotusPanel(
                             done.take(10).forEach { call ->
                                 val p = call.preview!!
                                 PanelRow(
-                                    icon = { Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.good, modifier = Modifier.size(20.dp)) },
+                                    icon = { Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
                                     title = p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() },
                                     subtitle = stringResource(doneLabel(p.action)) + (p.date?.let { " · " + shortDate(java.time.LocalDate.parse(it)) } ?: ""),
                                 ) { p.date?.let(onOpenDay) }
@@ -171,14 +171,14 @@ fun LotusPanel(
                         }
                     }
                 }
-                Tile(
-                    icon = { Icon(LotusIcons.User, null, modifier = Modifier.size(20.dp)) },
-                    title = stringResource(R.string.about_me),
-                    text = stringResource(R.string.about_me_summary),
-                    ground = Lotus.colors.lotusSoft,
-                    onClick = onAboutMe,
-                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
-                )
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onAboutMe),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(LotusIcons.User, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.about_me), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                    Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint)
+                }
             }
         }
     }
@@ -218,22 +218,6 @@ private fun PanelRow(icon: @Composable () -> Unit, title: String, subtitle: Stri
             }
         }
         Hairline()
-    }
-}
-
-@Composable
-private fun Tile(icon: @Composable () -> Unit, title: String, text: String, ground: Color, onClick: (() -> Unit)?, modifier: Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(ground)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        icon()
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
     }
 }
 

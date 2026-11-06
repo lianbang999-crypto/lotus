@@ -17,6 +17,7 @@ local.properties
 # Secrets never enter the repo
 *.jks
 *.keystore
+keystore.properties
 .env
 .dev.vars
 secrets/
@@ -34,3 +35,7 @@ app/src/main/assets/corpus/
 /evidence/
 /output/
 /.claude/worktrees/
+
+# The WeChat mini program (貼紙與記錄) is its own project, kept here only so the
+# in-app preview can read it; it is not part of the Android build.
+/lotus-miniprogram/

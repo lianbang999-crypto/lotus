@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -18,6 +20,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // The release key lives outside the repo (../keys/keystore.properties beside the project, or
+    // LOTUS_KEYSTORE naming another file). Every update must be signed with it, or phones refuse it:
+    // keep a copy somewhere safe.
+    val keystoreFile = File(System.getenv("LOTUS_KEYSTORE") ?: "${rootDir.parentFile}/keys/keystore.properties")
+    val keystore = keystoreFile.takeIf { it.isFile }?.let { f -> Properties().apply { f.reader(Charsets.UTF_8).use(::load) } }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            // A store file named without a folder sits beside the properties file.
+            storeFile = keystoreFile.resolveSibling(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".dev"
@@ -25,6 +42,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

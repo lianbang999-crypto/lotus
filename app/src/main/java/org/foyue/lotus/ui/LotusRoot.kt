@@ -97,6 +97,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalInterfaceScript
@@ -230,6 +232,18 @@ fun LotusRoot(
     }
 
     CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell) {
+        // Before the first recording leaves the phone: who it goes to. Any screen's microphone waits on this.
+        val consent = container.recordingConsent
+        val consentAsked by consent.asking.collectAsStateWithLifecycle()
+        if (consentAsked != null) {
+            AlertDialog(
+                onDismissRequest = { consent.answer(false) },
+                title = { Text(stringResource(R.string.voice_consent_title)) },
+                text = { Text(stringResource(R.string.voice_consent_text)) },
+                confirmButton = { TextButton(onClick = { consent.answer(true) }) { Text(stringResource(R.string.voice_consent_yes)) } },
+                dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
+            )
+        }
         BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
             val panelWidth = (maxWidth * 0.84f).coerceAtMost(360.dp)
             val panelPx = with(LocalDensity.current) { panelWidth.toPx() }
@@ -365,7 +379,7 @@ private const val PAGE_MS = 200
 private val PageEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
 
 private val Route.showsTabBar: Boolean
-    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo || this is Route.Counter ||
+    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo ||
         this is Route.Journal
 
 @Composable
@@ -410,7 +424,7 @@ private fun Screen(
             onOpenDay = { open(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
-        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
+        is Route.Settings -> SettingsScreen(onBack = { nav.back() })
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)

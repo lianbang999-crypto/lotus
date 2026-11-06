@@ -57,6 +57,36 @@ class BriefingTest {
     }
 
     @Test
+    fun onADayTheClocksChangeTheNoteKeepsTheTimeOnTheClock() {
+        val zone = ZoneId.of("America/New_York")
+        val seven = 7 * 60
+        // Spring forward at 02:00, autumn back at 02:00: 07:00 stays 07:00, not 08:00 or 06:00.
+        assertEquals(ZonedDateTime.of(2026, 3, 8, 7, 0, 0, 0, zone), nextBriefing(ZonedDateTime.of(2026, 3, 8, 1, 0, 0, 0, zone), seven))
+        assertEquals(ZonedDateTime.of(2026, 11, 1, 7, 0, 0, 0, zone), nextBriefing(ZonedDateTime.of(2026, 11, 1, 0, 30, 0, 0, zone), seven))
+        // From the evening before, the next day's note is on its clock time too.
+        assertEquals(ZonedDateTime.of(2026, 3, 8, 7, 0, 0, 0, zone), nextBriefing(ZonedDateTime.of(2026, 3, 7, 20, 0, 0, 0, zone), seven))
+        assertEquals(ZonedDateTime.of(2026, 11, 1, 20, 0, 0, 0, zone), nextBriefing(ZonedDateTime.of(2026, 10, 31, 21, 0, 0, 0, zone), 20 * 60))
+    }
+
+    @Test
+    fun aClockTimeTheChangeSkipsComesThatMuchLaterAndOneThatComesTwiceOnce() {
+        val zone = ZoneId.of("America/New_York")
+        val skipped = 2 * 60 + 30
+        val spring = nextBriefing(ZonedDateTime.of(2026, 3, 8, 1, 0, 0, 0, zone), skipped)
+        assertEquals(ZonedDateTime.of(2026, 3, 8, 3, 30, 0, 0, zone), spring)
+        // It has fired: the next is tomorrow's, not again today.
+        assertEquals(ZonedDateTime.of(2026, 3, 9, 2, 30, 0, 0, zone), nextBriefing(spring, skipped))
+
+        val twice = 90
+        val first = nextBriefing(ZonedDateTime.of(2026, 11, 1, 0, 30, 0, 0, zone), twice)
+        assertEquals(-4 * 3600, first.offset.totalSeconds)
+        assertEquals(1, first.hour)
+        // After the first 01:30, also during the hour's second time round, the next is tomorrow's.
+        assertEquals(2, nextBriefing(first, twice).dayOfMonth)
+        assertEquals(2, nextBriefing(first.withLaterOffsetAtOverlap().minusMinutes(10), twice).dayOfMonth)
+    }
+
+    @Test
     fun aHolyDayIsWorthANoteEvenWithNothingElse() {
         assertEquals(DayNote(emptyList(), 0, emptyList(), holyDay = "觀世音菩薩出家日"), dayNote(emptyList(), "觀世音菩薩出家日"))
     }

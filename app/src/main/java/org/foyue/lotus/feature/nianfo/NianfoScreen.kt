@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.heightIn
@@ -267,8 +268,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
                 Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
-            PhrasePicker(settings, onPick = { vm.setPhrase(it) }, onAdd = { p, u -> vm.addPhrase(p, u) }, onRemove = { vm.removePhrase(it) }, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.weight(1f))
+            PhrasePicker(settings, onPick = { vm.setPhrase(it) }, onAdd = { p, u -> vm.addPhrase(p, u) }, onRemove = { vm.removePhrase(it) }, modifier = Modifier.weight(1f))
             // 東林佛號 to recite along with: one tap plays the version last chosen, another stops it.
             if (chanting != null) {
                 TipIconButton(LotusIcons.StopFilled, stringResource(R.string.nianfo_chant_stop), onClick = { player.stop() })
@@ -350,7 +350,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
                 .padding(horizontal = 24.dp),
         )
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             // A 補記 put on an earlier day can be taken back too, though today shows none.
@@ -436,12 +436,12 @@ private fun PhrasePicker(
             Modifier
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable { open = true }
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.nianfo_phrase)) { open = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(LocalInterfaceScript.current(settings.phrase), fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(LotusIcons.ChevronDown, contentDescription = stringResource(R.string.nianfo_phrase), tint = Lotus.colors.inkFaint)
+            Icon(LotusIcons.ChevronDown, contentDescription = null, tint = Lotus.colors.inkFaint)
         }
         DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
             settings.choices.forEach { p ->

@@ -28,7 +28,7 @@ class LedgerTest {
     @Test
     fun aBeanIsPutDownFromItsButton() {
         var asked: Boolean? = null
-        rule.setContent { LotusTheme(dark = false) { LedgerRow(emptyList(), onBean = { asked = it }, onOpen = {}, onHide = {}) } }
+        rule.setContent { LotusTheme(dark = false) { LedgerRow(emptyList(), onBean = { asked = it }, onOpen = {}) } }
         rule.onNodeWithText("白豆記善，黑豆記過").assertIsDisplayed()
         rule.onNodeWithContentDescription("放一顆黑豆").performClick()
         assertEquals(false, asked)
@@ -39,7 +39,7 @@ class LedgerTest {
     @Test
     fun todaysBeansAreShownNotScored() {
         val beans = listOf(bean(RecordType.Merit, 1), bean(RecordType.Fault, 2), bean(RecordType.Merit, 3))
-        rule.setContent { LotusTheme(dark = false) { LedgerRow(beans, onBean = {}, onOpen = {}, onHide = {}) } }
+        rule.setContent { LotusTheme(dark = false) { LedgerRow(beans, onBean = {}, onOpen = {}) } }
         // Drawn as beans; only TalkBack hears how many of each.
         rule.onNodeWithContentDescription("今天放了白豆 2 顆、黑豆 1 顆").assertIsDisplayed()
         rule.onNodeWithText("白豆記善，黑豆記過").assertDoesNotExist()

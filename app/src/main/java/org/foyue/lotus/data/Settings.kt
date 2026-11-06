@@ -182,6 +182,11 @@ class Settings(context: Context) {
 
     suspend fun setMemoryAuto(on: Boolean) = store.edit { it[MEMORY_AUTO] = on }
 
+    /** Whether a recording may go out to be made into words where the phone cannot listen itself. Asked once, at the first need; off until then. */
+    val recordingAgreed: Flow<Boolean> = store.data.map { it[RECORDING_AGREED] ?: false }.distinctUntilChanged()
+
+    suspend fun setRecordingAgreed(on: Boolean) = store.edit { it[RECORDING_AGREED] = on }
+
     /** 功過格: the 功課 page keeps today's 白豆 and 黑豆. Off unless the user turns it on; 蓮寶 never asks. */
     val ledger: Flow<Boolean> = store.data.map { it[LEDGER] ?: false }.distinctUntilChanged()
 
@@ -224,7 +229,7 @@ class Settings(context: Context) {
     suspend fun setFastDays(kind: FastDays) = store.edit { it[FAST] = kind.name }
 
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
-    val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: true }.distinctUntilChanged()
+    val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: false }.distinctUntilChanged()
 
     /** Whether the reflection page also keeps a traditional list of good deeds and faults. */
 
@@ -334,6 +339,7 @@ class Settings(context: Context) {
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val BORN = booleanPreferencesKey("assistant.born")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
+        val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
         val LEDGER = booleanPreferencesKey("practice.ledger")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")

@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -138,6 +141,7 @@ class DiaryEditorViewModel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, note: Boolean = false) {
     val vm = lotusViewModel(key = "diary-$recordId-$date-${draft?.callId}-$note") {
@@ -173,6 +177,9 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
                 singleLine = false,
                 modifier = Modifier.heightIn(min = 240.dp).padding(horizontal = 20.dp, vertical = 16.dp),
             )
+        }
+        // At the foot of the page, and out of the way while the keyboard is up.
+        if (!WindowInsets.isImeVisible) {
             Hairline()
             // Tags show only where an entry already has some (蓮寶 may add them); categories and dates do the sorting.
             if (vm.tags.isNotEmpty()) {
@@ -192,7 +199,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
                         .padding(16.dp),
                 )
             }
-            Spacer(Modifier.navigationBarsPadding().height(24.dp))
+            Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
     }
 

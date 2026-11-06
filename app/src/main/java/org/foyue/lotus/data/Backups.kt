@@ -55,7 +55,7 @@ class BackupException(val reason: Reason, cause: Throwable? = null) : IOExceptio
  *
  * Restoring never swaps the database under a running app: [stage] checks the
  * file and puts it aside, the app restarts, and [applyStaged] moves it into
- * place before the database is first opened.
+ * place before the database is first opened, whole or not at all ([StagedRestore]).
  */
 class Backups(
     private val context: Context,
@@ -242,26 +242,23 @@ class Backups(
         }
 
         /**
-         * Moves a committed restore into place. Call before the database is
-         * first opened; does nothing when there is none.
+         * Moves a committed restore into place ([StagedRestore]). Call before the
+         * database is first opened; does nothing when there is none. False when it
+         * could not be done, the data then being as it was; it never throws, so a
+         * restore that fails cannot keep the app from opening.
          */
-        fun applyStaged(context: Context, places: Places = Places(context)) {
+        fun applyStaged(context: Context, places: Places = Places(context)): Boolean {
             val ready = File(places.home, "$RESTORE/ready")
-            val db = File(ready, DB)
-            if (!db.exists()) return
-            val main = context.getDatabasePath(places.dbName)
-            main.parentFile?.mkdirs()
-            for (suffix in listOf("", "-wal", "-shm", "-journal")) File(main.path + suffix).delete()
-            db.copyTo(main, overwrite = true)
-            File(ready, DB_WAL).takeIf { it.exists() }?.copyTo(File(main.path + "-wal"), overwrite = true)
-            val settings = File(ready, SETTINGS)
-            if (settings.exists()) {
-                val target = places.settings
-                target.parentFile?.mkdirs()
-                settings.copyTo(target, overwrite = true)
-            }
-            bringBooks(File(ready, BOOKS), places.corpus)
-            ready.deleteRecursively()
+            return StagedRestore(
+                ready = ready,
+                previous = File(places.home, "$RESTORE/previous"),
+                database = context.getDatabasePath(places.dbName),
+                settings = places.settings,
+                stagedDatabase = DB,
+                stagedLog = DB_WAL,
+                stagedSettings = SETTINGS,
+                bringBooks = { bringBooks(File(ready, BOOKS), places.corpus) },
+            ).run()
         }
 
         /**

@@ -77,7 +77,6 @@
     <string name="practice_every_day_at">每天 %1$s</string>
     <string name="practice_tracking">追踪</string>
     <string name="practice_empty">还没有定课</string>
-    <string name="practice_more">「%1$s」的更多动作</string>
     <string name="practice_stop">停止这项定课</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
     <string name="practice_stop_text">从明天起不再列出，也不再提醒。今天和以前做过的，都留在手帐里。</string>
@@ -86,7 +85,6 @@
     <string name="home_agenda_done">今天的待办都完成了</string>
 
     <!-- Reader: shelf -->
-    <string name="shelf_download_size">未下载 · %1$s</string>
     <string name="shelf_update_size">有新版本 · %1$s</string>
     <string name="shelf_downloading">下载中 %1$d%%</string>
     <string name="shelf_download_cd">下载《%1$s》</string>
@@ -325,6 +323,13 @@
     <string name="voice_working">在转成文字…</string>
     <string name="voice_offline">没有连上网络，说的话转不成文字</string>
     <string name="voice_unavailable">现在听不到，请直接打字</string>
+    <string name="voice_say_again">请再说一遍</string>
+    <string name="voice_consent_title">用录音转成文字？</string>
+    <string name="voice_consent_text">这部手机自己听不了。若用录音，你说的话会送到莲宝的服务，再交给硅基流动转成文字；已填自己的硅基流动密钥时，则直接送给它。不想发送，打字也一样。</string>
+    <string name="voice_consent_yes">用录音</string>
+    <string name="voice_consent_no">不用</string>
+    <string name="settings_recording">录音转文字</string>
+    <string name="settings_recording_hint">手机自己听不了时，把录音交给莲宝的服务和硅基流动转成文字。手机自己的语音识别由手机提供，也可能用到网络。</string>
     <string name="voice_tap_done">说完了</string>
     <string name="voice_tap_speak">换我说</string>
     <string name="voice_end">结束语音对话</string>
@@ -353,7 +358,6 @@
     <string name="panel_nothing_upcoming">接下来七天没有定时的安排</string>
     <string name="panel_nothing_recent">这段对话还没有替你记过事</string>
     <string name="about_me">关于我</string>
-    <string name="about_me_summary">你让莲宝记住的事，可以改、可以删</string>
     <string name="about_me_intro">莲宝回答时会参考这里的事。它们只存在这台手机上，和莲宝对话时会一并送到你设置的模型服务；日记和功过格不在这里。</string>
     <string name="about_me_empty">还没有内容</string>
     <string name="about_me_auto">由莲宝整理</string>
@@ -427,7 +431,6 @@
     <string name="fast_six">六斋日</string>
     <string name="fast_ten">十斋日</string>
     <string name="journal_lunar">显示农历与佛菩萨圣诞</string>
-    <string name="journal_lunar_hint">日期旁显示农历</string>
     <string name="journal_lunar_every_day">每天都标农历</string>
     <string name="journal_lunar_every_day_hint">关着时只标初一、十五、斋日与圣诞</string>
     <string name="remind_on_time">准时</string>
@@ -488,7 +491,6 @@
     <string name="ledger_put">放下</string>
     <string name="ledger_put_white">放了一颗白豆</string>
     <string name="ledger_dedicate">回向</string>
-    <string name="ledger_hide">不再显示功过格</string>
     <string name="ledger_today">今天放了白豆 %1$d 颗、黑豆 %2$d 颗</string>
     <string name="ledger_white">白豆</string>
     <string name="ledger_black">黑豆</string>
@@ -514,7 +516,7 @@
     <string name="settings_briefing">每日一览</string>
     <string name="settings_fast_eve">斋日提醒</string>
     <string name="settings_fast_eve_on">前一晚 %1$s，提醒明天是斋日或佛菩萨圣诞。</string>
-    <string name="settings_fast_eve_off">在斋日和佛菩萨圣诞的前一晚，用一则通知提醒。由手机自己推算，不用模型。</string>
+    <string name="settings_fast_eve_off">斋日和佛菩萨圣诞的前一晚，通知一次。</string>
     <string name="fast_eve_channel">斋日提醒</string>
     <string name="fast_eve_channel_hint">斋日和佛菩萨圣诞的前一晚提醒一次</string>
     <string name="fast_eve_title">明天</string>
@@ -523,7 +525,7 @@
     <string name="day_mark_both">%1$s，也是%2$s</string>
     <string name="settings_briefing_on">每天 %1$s，告诉你今天的安排与定课；没有事的日子不打扰。</string>
     <string name="settings_briefing_time">时间 %1$s</string>
-    <string name="settings_briefing_off">每天在你选的时间，用一则通知告诉你今天的安排与定课。由手机自己整理，不用模型、不耗题数。</string>
+    <string name="settings_briefing_off">每天一则通知，列出今天的安排与定课。</string>
     <string name="reminder_today">今天 %1$s</string>
     <string name="reminder_tomorrow">明天 %1$s</string>
     <string name="reminder_on">%1$d月%2$d日 %3$s</string>
@@ -665,12 +667,9 @@
     <string name="settings_script_hint">复制和分享也用所选字形</string>
     <string name="settings_reminders">提醒</string>
     <string name="settings_notifications">通知</string>
-    <string name="settings_notifications_on">已允许</string>
     <string name="settings_notifications_off">未允许，手帐提醒无法显示</string>
     <string name="settings_exact">准时提醒</string>
-    <string name="settings_exact_on">已允许，提醒会准时送达</string>
-    <string name="settings_exact_off">未允许：系统可能把提醒延后，最长约一小时</string>
-    <string name="settings_open_system">前往系统设置</string>
+    <string name="settings_exact_off">系统可能把提醒延后，最长约一小时</string>
     <string name="settings_lotus">莲宝助手</string>
     <string name="settings_speaking">说话方式</string>
     <string name="speaking_short">简短</string>
@@ -716,18 +715,21 @@
     <string name="settings_model_need_key">请先保存模型密钥。</string>
     <string name="settings_model_bad_key">密钥未被接受，请检查是否填错或已作废。</string>
     <string name="settings_model_failed">连接失败，请检查服务地址。</string>
+    <!-- Updates from the site: one row in 设置 while a newer version waits; Android's installer asks first. -->
+    <string name="update_title">新版本 %1$s</string>
+    <string name="update_hint">从莲宝的网站下载，数据都会留著</string>
+    <string name="update_action">更新</string>
+    <string name="update_downloading">下载中 %1$d%%</string>
+    <string name="update_install">安装</string>
+    <string name="update_retry">没下载成功，重试</string>
     <string name="backup_title">备份与恢复</string>
-    <string name="settings_group_general">通用</string>
-    <string name="settings_group_data">数据</string>
-    <string name="settings_group_lotus">莲宝</string>
     <string name="settings_assistant_role">长按 Home 键叫莲宝</string>
     <string name="settings_assistant_role_hint">在手机的默认应用里，把数字助理设为莲宝</string>
     <string name="settings_assistant_role_on">已设置</string>
-    <string name="settings_reminders_ok">已开启</string>
-    <string name="settings_reminders_fix">需要开启</string>
+    <string name="settings_reminders_fix">通知未开启</string>
     <string name="settings_lotus_own_key">自己的密钥</string>
     <string name="settings_key_input">贴上密钥</string>
-    <string name="backup_hint">手机每天自动存一份快照。换手机、重装或清除数据前，请导出备份文件存到别处；自己加入的书也在这个档里，快照不含。密钥不会写进去，恢复后要重新填。</string>
+    <string name="backup_hint">手机每天存一份快照。换手机前，请导出备份文件存到别处；自己加入的书只在这个档里。密钥不会写进去，恢复后要重新填。</string>
     <!-- 账号: optional; the service's own words say what went wrong. -->
     <string name="account_title">账号</string>
     <string name="account_signed_out">未登录</string>
@@ -764,6 +766,7 @@
     <string name="backup_err_not_backup">这不是莲宝的备份文件。</string>
     <string name="backup_err_newer">这份备份来自较新版本的莲宝，请先更新 App 再恢复。</string>
     <string name="backup_err_damaged">这份备份已损坏，无法恢复。</string>
+    <string name="backup_restore_failed">这次没有恢复成功，数据还是原来的。请再恢复一次。</string>
     <string name="backup_err_io">读写文件时出错了，数据没有改动。请再试一次。</string>
     <string name="backup_snapshots">手机上的快照</string>
     <string name="backup_counts">%1$d 条记录 · %2$d 条关于我 · %3$d 段对话</string>

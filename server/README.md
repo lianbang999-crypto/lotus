@@ -24,6 +24,9 @@ their own; the project's keys live only here. Models are SiliconFlow's (`UPSTREA
 - `GET /v1/books/index.json` (which also lists scripture agents beyond those the app ships with) and `GET /v1/books/<id>-<version>.db.gz`: the book packs from
   `tools/corpus/make_packs.py`, in R2 bucket `lotus-v2-books`. Public; a pack's name carries its version, so it
   is cached as immutable. Publish with `sh scripts/publish-books.sh ../build/books` (packs first, index last).
+- `GET /v1/app/release.json` and `GET /v1/app/lotus-<version>.apk`: the APK the site gives out and the file
+  naming the newest one, read by the site's button and the app's updater; in the same bucket under `app/`. Public,
+  the APK cached as immutable. Publish with `sh tools/release/publish-app.sh` from the repository root.
 
 Nothing the user says is stored: only install id, day, a hash of the question and its round count, kept 31 days
 by the Durable Object `Quota` (SQLite). Days turn over at midnight UTC+8.

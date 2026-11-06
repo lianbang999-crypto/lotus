@@ -111,6 +111,17 @@ internal fun namesBooks(subtitle: String, titles: List<String>, same: (String) -
     return parts.size >= 2 && parts.any { p -> names.any { it.startsWith(p) || p.startsWith(it) } }
 }
 
+/** A set without the line, where it only says what the rows under it say. */
+internal fun ShelfCollection.withoutListing(same: (String) -> String): ShelfCollection =
+    if (namesBooks(subtitle, books.map { it.info.title }, same)) copy(subtitle = "") else this
+
+/**
+ * A book's line on its own page: its fuller name and how many articles, unless the name
+ * already gives the number (820 問, not 820 問 · 820 篇).
+ */
+internal fun bookLine(subtitle: String, count: Int, articles: String): String =
+    listOfNotNull(subtitle.takeIf { it.isNotBlank() }, articles.takeUnless { count.toString() in subtitle }).joinToString(" · ")
+
 /**
  * The shelf: only the books on the phone. What else may be had waits on the download
  * page, for the reader to go and choose; the shelf does not offer it.
@@ -161,10 +172,7 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
     val shelf: StateFlow<Result<List<ShelfCollection>>?> = combine(local, versions, c.books.progress) { l, v, p ->
         val traditional = c.script.toTraditional()
         l?.map { shelf ->
-            // A set's line is left out where it only names the books listed under it.
-            shelfOf(shelf, v, p).map { col ->
-                if (namesBooks(col.subtitle, col.books.map { it.info.title }, traditional::convert)) col.copy(subtitle = "") else col
-            }
+            shelfOf(shelf, v, p).map { it.withoutListing(traditional::convert) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -495,13 +503,13 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
                 )
                 val status = when (state) {
                     is BookState.Here -> null
-                    is BookState.Available -> stringResource(
-                        if (state.update) R.string.shelf_update_size else R.string.shelf_download_size,
-                        Formatter.formatShortFileSize(context, state.book.bytes),
-                    )
+                    is BookState.Available -> Formatter.formatShortFileSize(context, state.book.bytes).let {
+                        if (state.update) stringResource(R.string.shelf_update_size, it) else it
+                    }
                     is BookState.Downloading -> stringResource(R.string.shelf_downloading, (state.fraction * 100).toInt())
                 }
-                val sub = listOf(script(book.info.subtitle), stringResource(R.string.shelf_articles, book.info.articleCount), status.orEmpty())
+                // The fuller name waits on the book's own page; the title and its set say enough here.
+                val sub = listOf(stringResource(R.string.shelf_articles, book.info.articleCount), status.orEmpty())
                     .filter { it.isNotBlank() }
                 Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
             }

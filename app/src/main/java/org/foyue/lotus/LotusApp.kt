@@ -2,6 +2,7 @@ package org.foyue.lotus
 
 import org.foyue.lotus.assistant.AnswerNotice
 import android.app.Application
+import android.widget.Toast
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -19,12 +20,14 @@ class LotusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // A restore the user confirmed goes into place before anything opens the database.
-        Backups.applyStaged(this)
+        if (!Backups.applyStaged(this)) Toast.makeText(this, R.string.backup_restore_failed, Toast.LENGTH_LONG).show()
         container = AppContainer(this)
         // An answer finished while the app is away is told once.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 container.answerNotice.onShown()
+                // Whether the site has a newer version: a quiet look, at most every few hours.
+                container.appScope.launch { container.updates.check() }
             }
             override fun onStop(owner: LifecycleOwner) {
                 container.answerNotice.onHidden()

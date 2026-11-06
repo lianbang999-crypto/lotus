@@ -79,6 +79,7 @@ import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Tip
+import org.foyue.lotus.core.caretAfter
 import org.foyue.lotus.ui.components.rememberDictation
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
@@ -147,7 +148,7 @@ fun QuickAddSheet(
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val voice = rememberDictation(text = { field.text }, onText = { field = TextFieldValue(it, TextRange(it.length)) })
+    val voice = rememberDictation(text = { field.text }, onText = { field = TextFieldValue(it, TextRange(caretAfter(field.text, field.selection.end, it))) })
     val canSave = text.isNotBlank() && !saving
     val where = dayTitle(date)
 

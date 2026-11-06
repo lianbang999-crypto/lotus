@@ -15,13 +15,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * Records what the user says, for a phone whose own recognizer cannot listen: 16 kHz mono, held
- * in memory only, handed over as WAV when [stop] is called, when the [Endpoint] hears the speaker
+ * in memory only, handed over as WAV when told to stop, when the [Endpoint] hears the speaker
  * pause, or after [MAX_SECONDS]; never written anywhere. The microphone is held only while
  * [record] runs.
  */
 class Recorder {
-    @Volatile private var going = false
-
     /** How a take ended. */
     sealed interface Take {
         class Wav(val bytes: ByteArray) : Take
@@ -32,11 +30,13 @@ class Recorder {
     }
 
     /**
-     * Records until [stop], [endpoint] or [MAX_SECONDS]; [onLevel] hears how loud each moment is,
-     * from 0 to 1. With an [endpoint], a take in which no speech was heard is [Take.Silent].
+     * Records until [stopped], [endpoint] or [MAX_SECONDS]; [onLevel] hears how loud each moment is,
+     * from 0 to 1. With an [endpoint], a take in which no speech was heard is [Take.Silent]. A take
+     * already told to stop does not open the microphone at all.
      */
     @SuppressLint("MissingPermission") // asked for by the screen before this runs
-    suspend fun record(endpoint: Endpoint? = null, onLevel: (Float) -> Unit = {}): Take = withContext(Dispatchers.IO) {
+    suspend fun record(endpoint: Endpoint? = null, stopped: () -> Boolean = { false }, onLevel: (Float) -> Unit = {}): Take = withContext(Dispatchers.IO) {
+        if (stopped()) return@withContext Take.Silent
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return@withContext Take.NoMicrophone
         val rec = runCatching {
@@ -44,11 +44,10 @@ class Recorder {
         }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: return@withContext Take.NoMicrophone
         val pcm = ByteArrayOutputStream()
         val buffer = ByteArray(min)
-        going = true
         try {
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) return@withContext Take.NoMicrophone
-            while (going && coroutineContext.isActive && pcm.size() < RATE * 2 * MAX_SECONDS) {
+            while (!stopped() && coroutineContext.isActive && pcm.size() < RATE * 2 * MAX_SECONDS) {
                 val n = rec.read(buffer, 0, buffer.size)
                 if (n < 0) break
                 if (n == 0) continue
@@ -58,7 +57,6 @@ class Recorder {
                 if (endpoint?.feed(loud, n * 1000 / (RATE * 2)) == true) break
             }
         } finally {
-            going = false
             onLevel(0f)
             runCatching { rec.stop() }
             rec.release()
@@ -68,10 +66,6 @@ class Recorder {
             endpoint != null && !endpoint.heard -> Take.Silent
             else -> Take.Wav(wav(pcm.toByteArray()))
         }
-    }
-
-    fun stop() {
-        going = false
     }
 
     companion object {

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -16,16 +17,21 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.LenientJson
 import org.foyue.lotus.ask.failureFor
 import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * The install's credits on the project's service: today's free ones ([used] of [limit],
@@ -192,23 +198,37 @@ class LotusService(
     private suspend fun post(path: String, body: RequestBody): JsonObject = send(baseUrl.trimEnd('/') + path, token(), body)
 
     private suspend fun send(url: String, token: String, body: RequestBody): JsonObject {
-        return withContext(io) {
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer $token")
-                .post(body)
-                .build()
-            val response = try {
-                http.newCall(request).execute()
-            } catch (e: IOException) {
-                throw AskFailure(AskFailure.Kind.Network, e.message, e)
-            }
-            response.use { r ->
-                if (!r.isSuccessful) throw failureFor(r)
-                runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
-                    ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed reply")
-            }
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .post(body)
+            .build()
+        // Given up on, the request goes too, up to the reply's last byte: a take the user left is not still being sent.
+        return suspendCancellableCoroutine { waiting ->
+            val call = http.newCall(request)
+            waiting.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    waiting.resumeWithException(AskFailure(AskFailure.Kind.Network, e.message, e))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        waiting.resume(reply(response))
+                    } catch (e: IOException) {
+                        waiting.resumeWithException(AskFailure(AskFailure.Kind.Network, e.message, e))
+                    } catch (e: AskFailure) {
+                        waiting.resumeWithException(e)
+                    }
+                }
+            })
         }
+    }
+
+    private fun reply(response: Response): JsonObject = response.use { r ->
+        if (!r.isSuccessful) throw failureFor(r)
+        val body = r.body.string()
+        runCatching { LenientJson.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed reply")
     }
 
     /** This install's token, asking the service for one the first time. */

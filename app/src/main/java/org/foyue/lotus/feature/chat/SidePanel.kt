@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.chat
 
+import kotlinx.coroutines.flow.map
+import org.foyue.lotus.update.UpdateState
 import org.foyue.lotus.ui.components.Spot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +85,11 @@ fun sideChats(all: List<ChatThread>, main: String, query: String): List<ChatThre
 }
 
 class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
+    /** A newer version waits in 設定: a dot on its button says so, nothing more. */
+    val updateWaiting: StateFlow<Boolean> = c.updates.state
+        .map { it !is UpdateState.None }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val threads: StateFlow<List<ChatThread>> = combine(c.database.chat().threads(), c.settings.mainThread) { all, main ->
         sideChats(all, main, "")
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -110,6 +118,9 @@ fun SidePanel(
     val threads by vm.threads.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     val shown = remember(threads, query) { sideChats(threads, "", query) }
+    // With no side chat there is nothing to name or search.
+    val any = threads.isNotEmpty()
+    LaunchedEffect(any) { if (!any) query = "" }
     Column(
         modifier
             .fillMaxHeight()
@@ -132,7 +143,7 @@ fun SidePanel(
             onClick = { onTab(Tab.Home) },
         )
         Hairline(Modifier.padding(vertical = 10.dp))
-        SectionLabel(stringResource(R.string.chat_side_chats))
+        if (any) SectionLabel(stringResource(R.string.chat_side_chats))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (shown.isEmpty()) {
                 Spot(
@@ -147,8 +158,12 @@ fun SidePanel(
         }
         // As in Muse: settings, search, a new side chat.
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(LotusIcons.Settings, stringResource(R.string.settings_title), onSettings)
-            SearchPill(query, onQuery = { query = it }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            val updateWaiting by vm.updateWaiting.collectAsStateWithLifecycle()
+            Box {
+                RoundButton(LotusIcons.Settings, stringResource(R.string.settings_title), onSettings)
+                if (updateWaiting) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(Lotus.colors.lotus))
+            }
+            if (any) SearchPill(query, onQuery = { query = it }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) else Spacer(Modifier.weight(1f))
             RoundButton(LotusIcons.Compose, stringResource(R.string.panel_side_new)) { onOpen(null, Agent.Lotus) }
         }
     }

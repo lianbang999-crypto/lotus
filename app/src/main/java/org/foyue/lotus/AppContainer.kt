@@ -1,6 +1,7 @@
 package org.foyue.lotus
 
 import org.foyue.lotus.R
+import org.foyue.lotus.core.RecordingConsent
 import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.feature.reader.ReadAloud
 import android.os.SystemClock
@@ -48,6 +49,9 @@ import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.nianfo.RecitationCounter
 import org.foyue.lotus.reminder.Briefing
 import org.foyue.lotus.reminder.Reminders
+import org.foyue.lotus.update.Updates
+import org.foyue.lotus.update.installApk
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -65,6 +69,7 @@ class AppContainer(context: Context) {
     val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir, onAgents = { agents.listed(it) }) }
     val database: LotusDatabase by lazy { LotusDatabase.open(appContext) }
     val settings = Settings(appContext)
+    val recordingConsent = RecordingConsent(settings.recordingAgreed) { settings.setRecordingAgreed(true) }
     val secrets = SecretStore(appContext)
 
     val counter: RecitationCounter by lazy { RecitationCounter(database.recitation(), appScope, time) }
@@ -98,6 +103,17 @@ class AppContainer(context: Context) {
             // Answers stream; a quiet minute means the service has stalled.
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
+    }
+
+    /** New versions from the project's site, in the release build only. */
+    val updates: Updates by lazy {
+        Updates(
+            http,
+            BuildConfig.VERSION_CODE,
+            enabled = !BuildConfig.DEBUG,
+            dir = File(appContext.cacheDir, "updates"),
+            install = { installApk(appContext, it) },
+        )
     }
 
     /** Every agent: the ones the app ships with, and those the book index lists. */

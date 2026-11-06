@@ -669,6 +669,26 @@ async function book(env: Env, name: string): Promise<Response> {
 }
 
 /**
+ * The APK the site gives out, and release.json naming the newest one (read by the site's
+ * download button and by the app's own updater). Public; an APK's name carries its version.
+ */
+async function app(env: Env, name: string): Promise<Response> {
+  if (name !== "release.json" && !/^lotus-\d+\.\d+\.\d+\.apk$/.test(name)) return failure(404, "not_found", "Not found");
+  const object = await env.BOOKS.get(`app/${name}`);
+  if (!object) return failure(404, "not_found", "Not found");
+  const release = name === "release.json";
+  return new Response(object.body, {
+    headers: {
+      "content-type": release ? "application/json; charset=utf-8" : "application/vnd.android.package-archive",
+      "content-length": String(object.size),
+      "cache-control": release ? "public, max-age=300" : "public, max-age=31536000, immutable",
+      ...(release ? { "access-control-allow-origin": "*" } : { "content-disposition": `attachment; filename="${name}"` }),
+      etag: object.httpEtag,
+    },
+  });
+}
+
+/**
  * The install's credits: today's free ones as used of the day's amount (the shape the app
  * has always read), what is bought or redeemed, membership months to come, and the prices.
  */
@@ -870,6 +890,9 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
     if (books && request.method === "GET") return book(env, books[1]);
+    const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
+    // HEAD too: some phones' download managers ask it first, and the publish script does.
+    if (download && (request.method === "GET" || request.method === "HEAD")) return app(env, download[1]);
 
     const { pathname } = new URL(request.url);
     const method = request.method;

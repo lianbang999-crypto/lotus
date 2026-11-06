@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.reader
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,5 +24,12 @@ class ShelfLineTest {
         assertFalse(namesBooks("印光大師校訂本", listOf("無量壽經"), same))
         assertFalse(namesBooks("", listOf("嘉言录"), same))
         assertFalse(namesBooks("講記 · 開示 · 問答", listOf("大安法師問答", "文昌帝君阴骘文广义节录"), same))
+    }
+
+    @Test
+    fun aBookLineGivesTheNumberOnce() {
+        assertEquals("820 問", bookLine("820 問", 820, "820 篇"))
+        assertEquals("印光法师嘉言录 · 34 篇", bookLine("印光法师嘉言录", 34, "34 篇"))
+        assertEquals("14 篇", bookLine("", 14, "14 篇"))
     }
 }

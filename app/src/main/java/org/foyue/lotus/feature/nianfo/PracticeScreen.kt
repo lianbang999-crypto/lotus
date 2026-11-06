@@ -2,9 +2,10 @@ package org.foyue.lotus.feature.nianfo
 
 import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.TipIconButton
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -49,8 +49,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -151,10 +153,6 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
         }.join()
     }
 
-    /** Puts the 功過格 away; every bean stays in the journal, and 設定 brings the row back. */
-    fun hideLedger() {
-        c.appScope.launch { c.settings.setLedger(false) }
-    }
 }
 
 /**
@@ -250,12 +248,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                         done = o.done,
                         onClick = { onOpen(Route.JournalItem(o.item.id, o.day.toString(), tab = Tab.Nianfo)) },
                         leading = { Ring(o, onToggle = { vm.toggle(o) }) },
-                        menu = { close ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.practice_stop)) },
-                                onClick = { close(); stopping = o },
-                            )
-                        },
+                        onStop = { stopping = o },
                     )
                 }
                 if (ledger) {
@@ -264,7 +257,6 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                             beans = beans,
                             onBean = { putting = it },
                             onOpen = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) },
-                            onHide = vm::hideLedger,
                         )
                     }
                 }
@@ -333,9 +325,10 @@ private fun GoalSection(label: String, color: Color, action: (@Composable () -> 
 }
 
 /**
- * One row, as in Muse's Goals: a mark on the left, the name, a line or two on where today
- * stands, and ⋮ for what else can be done with it.
+ * One row, as in Muse's Goals: a mark on the left, the name, and a line or two on where today
+ * stands. A long press offers [onStop]; the editor a tap opens holds everything else.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GoalRow(
     title: String,
@@ -344,48 +337,47 @@ private fun GoalRow(
     leading: @Composable () -> Unit,
     done: Boolean = false,
     progress: Float? = null,
-    menu: (@Composable (close: () -> Unit) -> Unit)? = null,
+    onStop: (() -> Unit)? = null,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { leading() }
-        Column(Modifier.weight(1f).padding(top = 12.dp, start = 4.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (done) Lotus.colors.inkFaint else Lotus.colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            lines.forEach { line ->
-                Text(line, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (progress != null) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(2.dp).clip(RoundedCornerShape(1.dp)),
-                    color = Lotus.colors.accent,
-                    trackColor = Lotus.colors.hairline,
-                    strokeCap = StrokeCap.Round,
-                    drawStopIndicator = {},
+    var open by remember { mutableStateOf(false) }
+    val stop = stringResource(R.string.practice_stop)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onStop?.let { { open = true } })
+                .then(if (onStop != null) Modifier.semantics { customActions = listOf(CustomAccessibilityAction(stop) { onStop(); true }) } else Modifier)
+                .padding(start = 4.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { leading() }
+            Column(Modifier.weight(1f).padding(top = 12.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (done) Lotus.colors.inkFaint else Lotus.colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                lines.forEach { line ->
+                    Text(line, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (progress != null) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(2.dp).clip(RoundedCornerShape(1.dp)),
+                        color = Lotus.colors.accent,
+                        trackColor = Lotus.colors.hairline,
+                        strokeCap = StrokeCap.Round,
+                        drawStopIndicator = {},
+                    )
+                }
             }
         }
-        if (menu != null) {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { open = true }) {
-                    Icon(LotusIcons.DotsVertical, stringResource(R.string.practice_more, title), tint = Lotus.colors.inkFaint)
-                }
-                DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+        if (onStop != null) {
+            DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text(stop) }, onClick = { open = false; onStop() })
             }
-        } else {
-            Spacer(Modifier.width(48.dp))
         }
     }
 }

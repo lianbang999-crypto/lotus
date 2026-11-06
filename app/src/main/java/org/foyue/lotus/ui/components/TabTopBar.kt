@@ -56,7 +56,7 @@ val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 
 /** How tall the bar's row is; with [TabTopBar]'s `overlay` the avatar hangs below it over the page. */
 private val BarHeight = 64.dp
-private val AvatarSize = 88.dp
+private val AvatarSize = 64.dp
 /** The status line under 蓮寶's name, with room for the fade to finish below it. */
 private val StatusHeight = 48.dp
 /** How far the fade under the bar runs from solid to clear. */
@@ -167,7 +167,7 @@ private fun LotusBadge(mood: LotusMood, pending: Int, onClick: () -> Unit) {
             stringResource(R.string.agent_lotus),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier
-                .offset(y = (-12).dp)
+                .offset(y = (-6).dp)
                 .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)

@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.settings
 
+import org.foyue.lotus.update.UpdateState
 import org.foyue.lotus.assistant.AccountInfo
 import org.foyue.lotus.assistant.AccountResult
 import org.foyue.lotus.assistant.Accounts
@@ -112,6 +113,13 @@ import androidx.core.content.ContextCompat
 private const val SILICONFLOW_INVITE = "https://cloud.siliconflow.cn/i/qnzpj5VH"
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
+    /** A newer version on the site, if there is one, and how far its download has come. */
+    val update: StateFlow<UpdateState> = c.updates.state
+
+    fun installUpdate() {
+        viewModelScope.launch { c.updates.update() }
+    }
+
     /** 每日一覽's time, minutes past midnight, or null while it is off. */
     val briefingAt: StateFlow<Int?> = c.settings.briefingAt.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -259,12 +267,15 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun logout() = viewModelScope.launch { c.accounts.logout(); _accountSaid.value = null }
 
+    val recordingAgreed: StateFlow<Boolean> = c.settings.recordingAgreed.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setRecordingAgreed(on: Boolean) = viewModelScope.launch { c.settings.setRecordingAgreed(on) }
+
     val speaking: StateFlow<SpeakingStyle> = c.settings.speaking.stateIn(viewModelScope, SharingStarted.Eagerly, SpeakingStyle())
     fun setAnswerLength(length: AnswerLength) = viewModelScope.launch { c.settings.setAnswerLength(length) }
     fun setAnswerPoints(points: Boolean) = viewModelScope.launch { c.settings.setAnswerPoints(points) }
 
     // How the journal's month looks; set once, so here rather than in the journal's menu.
-    val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val showDaily: StateFlow<Boolean> = c.settings.monthShowsDaily.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val lunar: StateFlow<Boolean> = c.settings.calendarLunar.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val lunarEveryDay: StateFlow<Boolean> = c.settings.lunarEveryDay.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val fastDays: StateFlow<FastDays> = c.settings.fastDays.stateIn(viewModelScope, SharingStarted.Eagerly, FastDays.Default)
@@ -304,7 +315,7 @@ private enum class SettingsPage(@StringRes val title: Int) {
  * addresses are never on the first page.
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit) {
     val vm = lotusViewModel { SettingsViewModel(it) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
@@ -337,7 +348,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(if (p == null) 0.dp else 14.dp),
             ) {
                 when (p) {
-                    null -> SettingsList(vm, notifications && exact, onOpen = { page = it }, onAboutMe = onAboutMe)
+                    null -> SettingsList(vm, notifications, onOpen = { page = it })
                     SettingsPage.Display -> DisplayPage(vm)
                     SettingsPage.Reminders -> RemindersPage(notifications, exact, vm)
                     SettingsPage.Backup -> BackupSection()
@@ -350,41 +361,38 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit) {
 }
 
 @Composable
-private fun SettingsList(vm: SettingsViewModel, remindersOk: Boolean, onOpen: (SettingsPage) -> Unit, onAboutMe: () -> Unit) {
+private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: (SettingsPage) -> Unit) {
     val script by vm.script.collectAsStateWithLifecycle()
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
     val ledger by vm.ledger.collectAsStateWithLifecycle()
 
-    // As in Muse, how much is left comes first.
-    UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp)) { onOpen(SettingsPage.Assistant) }
+    // A newer version, only when there is one: one quiet row, nothing else asks.
+    val update by vm.update.collectAsStateWithLifecycle()
+    UpdateRow(update, vm::installUpdate)
 
-    Group(stringResource(R.string.settings_group_general))
+    // As in Muse, how much is left comes first.
+    UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp, bottom = 8.dp)) { onOpen(SettingsPage.Assistant) }
+
     SettingRow(stringResource(R.string.settings_display), value = stringResource(script.label())) { onOpen(SettingsPage.Display) }
     Hairline()
+    // Said only when reminders could not reach the user at all; nothing presses them to turn anything on.
     SettingRow(
         stringResource(R.string.settings_reminders),
-        value = stringResource(if (remindersOk) R.string.settings_reminders_ok else R.string.settings_reminders_fix),
-        warn = !remindersOk,
+        value = if (notifications) null else stringResource(R.string.settings_reminders_fix),
     ) { onOpen(SettingsPage.Reminders) }
     Hairline()
     // The user's own, set once here: nothing elsewhere offers it.
     SwitchRow(stringResource(R.string.settings_ledger), stringResource(R.string.settings_ledger_hint), ledger, vm::setLedger)
 
-    Group(stringResource(R.string.settings_group_data))
-    val account by vm.account.collectAsStateWithLifecycle()
-    SettingRow(stringResource(R.string.account_title), value = account?.name ?: stringResource(R.string.account_signed_out)) { onOpen(SettingsPage.Account) }
-    Hairline()
-    SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }
-
-
-    Group(stringResource(R.string.settings_group_lotus))
-    SettingRow(stringResource(R.string.about_me), onClick = onAboutMe)
     Hairline()
     // How many questions are left is the card's at the top; the row only leads on.
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
     Hairline()
-    AssistantRoleRow()
+    val account by vm.account.collectAsStateWithLifecycle()
+    SettingRow(stringResource(R.string.account_title), value = account?.name ?: stringResource(R.string.account_signed_out)) { onOpen(SettingsPage.Account) }
+    Hairline()
+    SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }
 }
 
 /**
@@ -525,11 +533,6 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
     }
 }
 
-@Composable
-private fun Group(title: String) {
-    Text(title, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 24.dp, bottom = 4.dp))
-}
-
 /** One line of the list: what it is, where it stands, and an arrow to its page. */
 @Composable
 private fun SettingRow(title: String, value: String? = null, subtitle: String? = null, warn: Boolean = false, onClick: () -> Unit) {
@@ -548,6 +551,26 @@ private fun SettingRow(title: String, value: String? = null, subtitle: String? =
     }
 }
 
+/** 新版本 0.2.0 · 更新; while it downloads, how far; if it failed, 重試. */
+@Composable
+private fun UpdateRow(state: UpdateState, onUpdate: () -> Unit) {
+    val (release, value) = when (state) {
+        UpdateState.None -> return
+        is UpdateState.Available -> state.release to stringResource(R.string.update_action)
+        is UpdateState.Downloading -> state.release to stringResource(R.string.update_downloading, (state.progress * 100).toInt())
+        is UpdateState.Ready -> state.release to stringResource(R.string.update_install)
+        is UpdateState.Failed -> state.release to stringResource(R.string.update_retry)
+    }
+    SettingRow(
+        stringResource(R.string.update_title, release.version),
+        value = value,
+        subtitle = stringResource(R.string.update_hint),
+        warn = state is UpdateState.Failed,
+        onClick = { if (state !is UpdateState.Downloading) onUpdate() },
+    )
+    Hairline()
+}
+
 @Composable
 private fun DisplayPage(vm: SettingsViewModel) {
     val script by vm.script.collectAsStateWithLifecycle()
@@ -563,7 +586,7 @@ private fun DisplayPage(vm: SettingsViewModel) {
     val fastDays by vm.fastDays.collectAsStateWithLifecycle()
     Text(stringResource(R.string.tab_journal), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
     SwitchRow(stringResource(R.string.journal_show_daily), null, showDaily) { vm.setShowDaily(it) }
-    SwitchRow(stringResource(R.string.journal_lunar), stringResource(R.string.journal_lunar_hint), lunar) { vm.setLunar(it) }
+    SwitchRow(stringResource(R.string.journal_lunar), null, lunar) { vm.setLunar(it) }
     if (lunar) {
         SwitchRow(stringResource(R.string.journal_lunar_every_day), stringResource(R.string.journal_lunar_every_day_hint), lunarEveryDay) { vm.setLunarEveryDay(it) }
         Text(stringResource(R.string.fast_days), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
@@ -594,26 +617,19 @@ private fun RemindersPage(notifications: Boolean, exact: Boolean, vm: SettingsVi
     TimedNoteRow(R.string.settings_briefing, R.string.settings_briefing_on, R.string.settings_briefing_off, Briefing.DEFAULT_AT, briefingAt, vm::setBriefingAt)
     val fastEveAt by vm.fastEveAt.collectAsStateWithLifecycle()
     TimedNoteRow(R.string.settings_fast_eve, R.string.settings_fast_eve_on, R.string.settings_fast_eve_off, Briefing.DEFAULT_EVE_AT, fastEveAt, vm::setFastEveAt)
-    Hairline(Modifier.padding(vertical = 8.dp))
-    StatusRow(
-        title = stringResource(R.string.settings_notifications),
-        status = stringResource(if (notifications) R.string.settings_notifications_on else R.string.settings_notifications_off),
-        ok = notifications,
-        onFix = {
+    // What the system holds back, only while it does; each row opens the place to change it.
+    if (!notifications || !exact) Hairline(Modifier.padding(vertical = 8.dp))
+    if (!notifications) {
+        SettingRow(stringResource(R.string.settings_notifications), subtitle = stringResource(R.string.settings_notifications_off)) {
             context.startActivity(
                 Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
             )
-        },
-    )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        StatusRow(
-            title = stringResource(R.string.settings_exact),
-            status = stringResource(if (exact) R.string.settings_exact_on else R.string.settings_exact_off),
-            ok = exact,
-            onFix = {
-                context.startActivity(Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
-            },
-        )
+        }
+    }
+    if (!exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        SettingRow(stringResource(R.string.settings_exact), subtitle = stringResource(R.string.settings_exact_off)) {
+            context.startActivity(Intent(SystemSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
+        }
     }
 }
 
@@ -621,10 +637,6 @@ private fun RemindersPage(notifications: Boolean, exact: Boolean, vm: SettingsVi
 private fun AssistantPage(vm: SettingsViewModel) {
     val context = LocalContext.current
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
-    val quota by vm.quota.collectAsStateWithLifecycle()
-    UsageCard(quota, modelKeySet)
-    if (!modelKeySet) RedeemRow(vm)
-    Hairline(Modifier.padding(vertical = 8.dp))
     // 說話方式: how long, and whether as points; who 蓮寶 is stays as it is.
     val speaking by vm.speaking.collectAsStateWithLifecycle()
     Text(stringResource(R.string.settings_speaking), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
@@ -636,16 +648,20 @@ private fun AssistantPage(vm: SettingsViewModel) {
         Choice(stringResource(R.string.speaking_points), speaking.points) { vm.setAnswerPoints(true) }
     }
     Hairline(Modifier.padding(vertical = 8.dp))
-    // Most never bring a key of their own, so its fields stay folded until asked for.
-    var own by rememberSaveable { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { own = !own }.padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.settings_lotus_own_key), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        if (modelKeySet) Text(stringResource(R.string.settings_key_saved_short), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-        Icon(if (own) LotusIcons.ChevronDown else LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
+    val recordingAgreed by vm.recordingAgreed.collectAsStateWithLifecycle()
+    SwitchRow(stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_hint), recordingAgreed) { vm.setRecordingAgreed(it) }
+    Hairline()
+    AssistantRoleRow()
+    // A code and a key are for the few who have one, so their fields stay folded until asked for.
+    if (!modelKeySet) {
+        var redeeming by rememberSaveable { mutableStateOf(false) }
+        Hairline()
+        FoldRow(stringResource(R.string.redeem_label), redeeming) { redeeming = !redeeming }
+        if (redeeming) RedeemRow(vm)
     }
+    Hairline()
+    var own by rememberSaveable { mutableStateOf(false) }
+    FoldRow(stringResource(R.string.settings_lotus_own_key), own, if (modelKeySet) stringResource(R.string.settings_key_saved_short) else null) { own = !own }
     if (!own) return
     KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
     Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
@@ -660,6 +676,19 @@ private fun AssistantPage(vm: SettingsViewModel) {
     EndpointEditor(vm)
 }
 
+/** A row that opens what lies under it in place. */
+@Composable
+private fun FoldRow(title: String, open: Boolean, value: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        Icon(if (open) LotusIcons.ChevronDown else LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
 private fun AnswerLength.label(): Int = when (this) {
     AnswerLength.Short -> R.string.speaking_short
     AnswerLength.Usual -> R.string.speaking_usual
@@ -672,7 +701,7 @@ private fun RedeemRow(vm: SettingsViewModel) {
     var code by remember { mutableStateOf("") }
     val result by vm.redeemed.collectAsStateWithLifecycle()
     val busy by vm.redeeming.collectAsStateWithLifecycle()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = code,
             onValueChange = { code = it.uppercase().take(24) },
@@ -687,19 +716,6 @@ private fun RedeemRow(vm: SettingsViewModel) {
         }
     }
     result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp)) }
-}
-
-@Composable
-private fun StatusRow(title: String, status: String, ok: Boolean, onFix: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(status, style = MaterialTheme.typography.bodySmall, color = if (ok) Lotus.colors.good else Lotus.colors.inkFaint)
-        }
-        if (!ok) {
-            TextButton(onClick = onFix) { Text(stringResource(R.string.settings_open_system), color = Lotus.colors.accent) }
-        }
-    }
 }
 
 @Composable

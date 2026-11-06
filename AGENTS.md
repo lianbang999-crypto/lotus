@@ -37,6 +37,14 @@ python3 -I tools/corpus/make_packs.py --full build/corpus/corpus.db \
 sh server/scripts/publish-books.sh build/books   # uploads to R2 lotus-v2-books, index last
 ```
 
+The APK given out on lotus.foyue.org is signed with the release key kept outside the repository
+(`../keys/`, or `$LOTUS_KEYSTORE`; never commit it, and keep a copy: every update must be signed with it).
+Raise `versionCode`/`versionName` in `app/build.gradle.kts`, then:
+
+```sh
+sh tools/release/publish-app.sh   # builds, signs, uploads the APK, then release.json, to R2
+```
+
 Toolchain: AGP 9.4 (built-in Kotlin), Kotlin 2.4, KSP 2.3, Compose BOM 2026.09, Room 2.8,
 compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions.toml`.
 
@@ -53,7 +61,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
   user's own colour (修行 and 生活 seeded; any other the user makes; earlier unused defaults tidied once); removing one
   leaves its records uncategorized. `Backups` writes all of it (database + settings + the books of the user's own, never keys) to one zip, keeps a
-  daily snapshot on the phone (no books: they are on the phone already, and a restore never takes one away) and one before every restore; a restore is staged and moved into place at the next start, books merged in by building the corpus again. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind (with each assistant request
+  daily snapshot on the phone (no books: they are on the phone already, and a restore never takes one away) and one before every restore; a restore is staged and moved into place at the next start (`StagedRestore`: copied and checked beside the data, a mark, then renames; killed anywhere it finishes at the next start, failed it puts all back and is dropped), books merged in by building the corpus again. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind (with each assistant request
   at most 20: the user's requests of 蓮寶 first, then those sharing words with the question, `MemoryRank`, 繁簡 alike). As in Kelivo, `MemoryOrganizer` keeps them in the background:
   every few questions it asks a small model once what the user's own words hold worth keeping (身份, 做事方式, 表達風格,
   用戶指令), adds it and rewrites its own entries when they change; never from tool results, diaries or quoted text. A weekly
@@ -121,6 +129,11 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   is its client; a user key of their own bypasses it. See `server/README.md`. An account is optional
   (`assistant/Accounts`, 設定 › 帳號; docs/ACCOUNTS.md): a phone or email and a password, so credits follow the
   person; its session is a secret (never in a backup) that `AccountSession` adds to every request to the service.
+- `update/Updates` the APK's own updates (no store in between): release.json from the service
+  (`/v1/app/release.json`, the same file the site's download button reads) is read at most every six hours
+  in release builds; a newer version is one quiet row in 設定 and a dot on its button in the side panel,
+  nothing more. 更新 downloads it, checks size and SHA-256, and hands it to Android's installer
+  (`installApk`, `InstallReceiver`), which asks the user; the data stays, as the key is the same.
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder. `Briefing` is 每日一覽:
   an opt-in note at the user's time of what today holds, made on the phone (no model), silent on empty days;
@@ -133,9 +146,10 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
   time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. `core/Ear` is
   the one voice path, only while the microphone is on: the phone's own recognizer (`core/Listener`) first; where it
-  is missing, fails or never answers, a recording held in memory (`core/Recorder`, ended by `Endpoint` when the
-  speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. No system
-  dialog. `rememberDictation` gives every box the same tap-to-dictate (the chat and the journal's quick add); a
+  is missing, fails or never answers (`ListenClock`: a recognizer gone quiet is let go, its words kept), a recording held in memory (`core/Recorder`, ended by `Endpoint` when the
+  speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. A switch with no words yet says 請再說一遍. Before the first
+  recording, `RecordingConsent` (one dialog in `LotusRoot`; a switch in 設定 › 蓮寶助手 takes the yes back) says who receives it; never claim the phone's recognizer is offline. No system
+  dialog. `rememberDictation` gives every box the same tap-to-dictate (the chat and the journal's quick add); what the user edits meanwhile stays theirs (`DictationText`), and sending the box or leaving the app ends the take; a
   long press on the chat's microphone is the voice conversation (`feature/chat/Voice`), which reads cards out but
   never confirms one by voice.
 - `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own

@@ -145,8 +145,7 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                             fontFamily = ReadingFont,
                             textAlign = TextAlign.Center,
                         )
-                        val sub = listOf(script(c.book.subtitle), stringResource(R.string.shelf_articles, c.book.articleCount))
-                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        val sub = bookLine(script(c.book.subtitle), c.book.articleCount, stringResource(R.string.shelf_articles, c.book.articleCount))
                         Spacer(Modifier.height(6.dp))
                         Text(sub, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(18.dp))

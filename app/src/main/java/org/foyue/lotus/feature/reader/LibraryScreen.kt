@@ -61,7 +61,7 @@ class LibraryViewModel(private val c: AppContainer) : ViewModel() {
     val failed: StateFlow<String?> = _failed.asStateFlow()
 
     val library: StateFlow<List<ShelfCollection>?> = combine(local, remote, versions, c.books.progress) { l, r, v, p ->
-        if (l == null || r == null) null else libraryOf(l, r, v, p)
+        if (l == null || r == null) null else libraryOf(l, r, v, p).map { it.withoutListing(c.script.toTraditional()::convert) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {

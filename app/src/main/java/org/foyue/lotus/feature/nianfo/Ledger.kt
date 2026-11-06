@@ -74,11 +74,11 @@ internal val Record.white: Boolean get() = kind == RecordType.Merit
 
 /**
  * The 功過格's row among the 定課: today's beans, and a white and a black one to put down. A tap on
- * the row opens the day's, where a bean can be taken back; ⋮ puts the row away again.
+ * the row opens the day's, where a bean can be taken back. 設定 alone turns it off.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LedgerRow(beans: List<Record>, onBean: (white: Boolean) -> Unit, onOpen: () -> Unit, onHide: () -> Unit) {
+internal fun LedgerRow(beans: List<Record>, onBean: (white: Boolean) -> Unit, onOpen: () -> Unit) {
     val title = stringResource(R.string.journal_section_reflection)
     Row(
         Modifier
@@ -110,15 +110,6 @@ internal fun LedgerRow(beans: List<Record>, onBean: (white: Boolean) -> Unit, on
         }
         BeanButton(white = true) { onBean(true) }
         BeanButton(white = false) { onBean(false) }
-        var open by remember { mutableStateOf(false) }
-        Box {
-            IconButton(onClick = { open = true }) {
-                Icon(LotusIcons.DotsVertical, stringResource(R.string.practice_more, title), tint = Lotus.colors.inkFaint)
-            }
-            DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.ledger_hide)) }, onClick = { open = false; onHide() })
-            }
-        }
     }
 }
 
