@@ -1,5 +1,8 @@
 package org.foyue.lotus.ui.components
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings as SystemSettings
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -129,6 +133,25 @@ private fun stillOf(mood: LotusMood): Int = when (mood) {
     LotusMood.Greeting -> R.drawable.lotus_greeting
 }
 
+/** Whether the system's "remove animations" is on, following the setting if it changes while the page lives. */
+@Composable
+internal fun rememberAnimationsOff(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    fun off() = SystemSettings.Global.getFloat(resolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var still by remember { mutableStateOf(off()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                still = off()
+            }
+        }
+        resolver.registerContentObserver(SystemSettings.Global.getUriFor(SystemSettings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        still = off()
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return still
+}
+
 /**
  * The lotus child in [mood], sized by [modifier]. It moves the way nanoMuse's face
  * does, only quieter: a slow breath at rest, a quicker one with a small bob while
@@ -138,10 +161,7 @@ private fun stillOf(mood: LotusMood): Int = when (mood) {
  */
 @Composable
 fun LotusAvatar(mood: LotusMood, modifier: Modifier = Modifier, disc: Boolean = false) {
-    val context = LocalContext.current
-    val still = remember {
-        SystemSettings.Global.getFloat(context.contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val still = rememberAnimationsOff()
     val density = LocalDensity.current
     val label = stringResource(mood.label)
 

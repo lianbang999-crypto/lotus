@@ -41,6 +41,7 @@ import org.foyue.lotus.corpus.Shelf
 import org.foyue.lotus.ui.components.Loading
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.SectionHeader
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
@@ -65,10 +66,20 @@ class LibraryViewModel(private val c: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch { refresh() }
+        loadIndex()
+    }
+
+    private fun loadIndex() {
         viewModelScope.launch {
             remote.value = c.books.index()
             _offline.value = remote.value == null
         }
+    }
+
+    /** Asks for the list again, once the network is back. */
+    fun retry() {
+        _offline.value = false
+        loadIndex()
     }
 
     private suspend fun refresh() {
@@ -122,7 +133,7 @@ fun LibraryScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         TopBar(stringResource(R.string.library_title), onBack = onBack)
         val list = library
         when {
-            offline -> Notice(stringResource(R.string.library_offline))
+            offline -> Notice(stringResource(R.string.library_offline), onRetry = vm::retry)
             list == null -> Loading()
             list.isEmpty() -> Spot(R.drawable.spot_books, stringResource(R.string.library_empty))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -154,7 +165,7 @@ fun LibraryScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Notice(text: String) {
+private fun Notice(text: String, onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -162,5 +173,6 @@ private fun Notice(text: String) {
     ) {
         Icon(LotusIcons.BookDownload, contentDescription = null, tint = Lotus.colors.iconFaint)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, textAlign = TextAlign.Center)
+        TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onClick = onRetry, tint = Lotus.colors.inkSoft)
     }
 }

@@ -1,9 +1,13 @@
 package org.foyue.lotus.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.corpus.OwnBook
+import org.foyue.lotus.corpus.OwnChapter
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,6 +19,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** Export, restore and undo, on a database of its own (not the app's). */
@@ -22,7 +27,10 @@ import java.util.zip.ZipOutputStream
 class BackupTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val home = File(context.cacheDir, "backup-test")
-    private val places = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"))
+    private val corpus = File(home, "corpus")
+    private val books = File(corpus, "books")
+    private val stamp = File(corpus, "corpus.stamp")
+    private val places = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"), corpus = corpus)
     private var clock = 1_800_000_000_000L
     private lateinit var db: LotusDatabase
     private lateinit var backups: Backups
@@ -86,6 +94,111 @@ class BackupTest {
         assertEquals(listOf("週六陪媽媽看醫生"), memories())
         assertEquals("after", places.settings.readText())
     }
+
+    /** A file in the form of a book of the user's own. */
+    private fun ownBook(id: String, words: String): File {
+        books.mkdirs()
+        val file = File(books, "$id.db")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            db.execSQL("CREATE TABLE paragraph (text TEXT)")
+            db.execSQL("INSERT INTO meta VALUES ('pack', ?)", arrayOf(id))
+            db.execSQL("INSERT INTO paragraph VALUES (?)", arrayOf(words))
+        }
+        return file
+    }
+
+    private fun wordsOf(file: File): String =
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT text FROM paragraph", null).use { it.moveToFirst(); it.getString(0) }
+        }
+
+    @Test
+    fun ownBooksComeBackFromAnExportAndNothingIsTakenAway() = runBlocking {
+        val words = "自己的書，一字不差。"
+        ownBook("mine-aaaa1111", words)
+        val file = ByteArrayOutputStream()
+        assertEquals(1, backups.export(file).books)
+        // A book that is only a download is not the backup's to carry.
+        File(books, "wenchao.db").writeText("a pack")
+
+        // A new phone: the book is gone, another of its own is there, and the corpus has been built.
+        File(books, "mine-aaaa1111.db").delete()
+        ownBook("mine-bbbb2222", "這本留著")
+        stamp.writeText("built")
+        assertEquals(1, backups.stage(ByteArrayInputStream(file.toByteArray())).books)
+        assertTrue(File(books, "mine-aaaa1111.db").exists().not())
+        backups.commitStaged()
+        reopen()
+
+        assertEquals(words, wordsOf(File(books, "mine-aaaa1111.db")))
+        assertEquals("這本留著", wordsOf(File(books, "mine-bbbb2222.db")))
+        // Without its stamp the corpus is built again at the next open, merging every pack in.
+        assertTrue(!stamp.exists())
+    }
+
+    /** The whole way, on the real corpus: added, exported, gone from the phone, restored, and read again. */
+    @Test
+    fun anOwnBookIsReadWordForWordAfterARestoreOnAPhoneWithoutIt() = runBlocking {
+        val real = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"))
+        val store = CorpusStore(context)
+        val id = store.addOwnBook(OwnBook("自己的書", listOf(OwnChapter("第一章", listOf("第一段，一字不差。", "第二段。")))))
+        try {
+            val file = ByteArrayOutputStream()
+            val exporting = Backups(context, { db }, { clock }, places = real)
+            assertTrue(exporting.export(file).books >= 1)
+            store.removeBook(id)
+            assertTrue(CorpusStore(context).article("$id-1") == null)
+
+            exporting.stage(ByteArrayInputStream(file.toByteArray()))
+            exporting.commitStaged()
+            db.close()
+            Backups.applyStaged(context, real)
+            db = LotusDatabase.open(context, NAME)
+
+            val article = CorpusStore(context).article("$id-1")
+            assertEquals(listOf("第一段，一字不差。", "第二段。"), article?.paragraphs?.map { it.orig })
+        } finally {
+            CorpusStore(context).removeBook(id)
+        }
+    }
+
+    @Test
+    fun aRestoreWithNoBooksLeavesTheCorpusAlone() = runBlocking {
+        val file = ByteArrayOutputStream()
+        assertEquals(0, backups.export(file).books)
+        corpus.mkdirs()
+        stamp.writeText("built")
+        backups.stage(ByteArrayInputStream(file.toByteArray()))
+        backups.commitStaged()
+        reopen()
+        assertEquals("built", stamp.readText())
+    }
+
+    @Test
+    fun aSnapshotLeavesTheBooksWhereTheyAre() = runBlocking {
+        ownBook("mine-aaaa1111", "不用再存一份")
+        assertEquals(0, backups.snapshot().manifest.books)
+    }
+
+    @Test
+    fun aBookThatIsNotWhatItIsNamedIsRefused() = runBlocking {
+        val good = ByteArrayOutputStream().also { backups.export(it) }.toByteArray()
+        val bad = ownBook("mine-cccc3333", "另一本").readBytes()
+        val entries = entriesOf(good) + ("books/mine-dddd4444.db" to bad)
+        assertRefused(BackupException.Reason.Damaged, zip(*entries.toTypedArray()))
+        // Names of any other form are not written anywhere.
+        val escaping = entriesOf(good) + ("books/../../evil.db" to bad)
+        // Newer Androids refuse such a zip outright; on older ones it is staged with the entry left out.
+        runCatching { backups.stage(ByteArrayInputStream(zip(*escaping.toTypedArray()))) }
+        assertTrue(!File(home, "evil.db").exists() && !File(home, "restore/evil.db").exists())
+        backups.discardStaged()
+    }
+
+    private fun entriesOf(bytes: ByteArray): List<Pair<String, ByteArray>> =
+        ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+            generateSequence { z.nextEntry }.map { it.name to z.readBytes() }.toList()
+        }
 
     @Test
     fun aDailySnapshotIsTakenOnce() = runBlocking {

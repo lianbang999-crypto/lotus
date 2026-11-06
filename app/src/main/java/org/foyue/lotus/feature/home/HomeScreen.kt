@@ -153,8 +153,6 @@ fun HomeScreen(
     // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
     // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
     var opening by remember { mutableStateOf<Opening?>(null) }
-    // Once the first open's birth is over, the page goes down to 蓮寶's welcome.
-    var born by remember { mutableStateOf(false) }
     var startAtTop by rememberSaveable { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) {
         val o = vm.opening()
@@ -187,7 +185,6 @@ fun HomeScreen(
         onAboutMe = { onOpen(Route.AboutMe()) },
         openPanel = openPanel,
         onPanelOpened = onPanelOpened,
-        revealWelcome = born,
         main = true,
         startAtTop = top,
         headerItems = HEADER_ITEMS,
@@ -196,7 +193,7 @@ fun HomeScreen(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     when (opening) {
                         null -> Box(Modifier.size(104.dp))
-                        Opening.Birth -> LotusBirth(Modifier.size(104.dp)) { opening = Opening.None; born = true }
+                        Opening.Birth -> LotusBirth(Modifier.size(104.dp)) { opening = Opening.None }
                         else -> LotusAvatar(
                             // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
                             if (opening == Opening.Greeting) LotusMood.Greeting else mood,
@@ -223,7 +220,7 @@ fun HomeScreen(
                     val asker = agents.forCollection(p.collectionId)
                     DailyPassage(
                         p,
-                        onOpen = { onOpen(Route.Reader(p.articleId, p.paragraph)) },
+                        onOpen = { onOpen(Route.Reader(p.articleId, p.paragraph, tab = Tab.Home)) },
                         // The question carries the source text, as the reader's 問這一段 does, so the answer's quotes stay checkable.
                         onAsk = asker?.let { a -> { onOpen(Route.Chat(null, a.agent, Quote(p.articleId, p.sourceRef, p.paragraph, p.articleTitle, p.text))) } },
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -240,7 +237,7 @@ fun HomeScreen(
                         title = LocalInterfaceScript.current(counter.phrase),
                         value = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label()),
                         progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
-                        onClick = { onOpen(Route.Counter) },
+                        onClick = { onOpen(Route.Counter(tab = Tab.Home)) },
                     )
                     // 繼續閱讀 lives on the 閱讀 tab, once.
                     // 定課 have their own rows below; the day's other items are counted here.

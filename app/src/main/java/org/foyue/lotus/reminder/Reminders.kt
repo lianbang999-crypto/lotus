@@ -37,7 +37,7 @@ import java.time.ZonedDateTime
  * re-derived from the database, so a missed or stale alarm never shows a reminder
  * for an item that was changed, completed or deleted in the meantime.
  */
-class Reminders(
+open class Reminders(
     private val context: Context,
     private val dao: RecordDao,
     private val time: TimeSource,
@@ -55,7 +55,7 @@ class Reminders(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
     /** Sets (or clears) the alarm for [item]. Call after every change to the item or its completions. */
-    suspend fun update(item: Record) = schedule(item, time.now())
+    open suspend fun update(item: Record) = schedule(item, time.now())
 
     fun cancel(itemId: String) {
         PendingIntent.getBroadcast(

@@ -226,7 +226,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                             (lifetime[p] ?: 0L).takeIf { it > n }?.let { stringResource(R.string.nianfo_lifetime, number.format(it), unit) },
                         ),
                         progress = if (goal > 0) (n.toFloat() / goal).coerceAtMost(1f) else null,
-                        onClick = { vm.choose(p); onOpen(Route.Counter) },
+                        onClick = { vm.choose(p); onOpen(Route.Counter()) },
                         leading = { Icon(LotusIcons.Mala, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp)) },
                     )
                 }

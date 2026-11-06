@@ -25,7 +25,7 @@ sealed interface Route {
     data object Search : Route { override val tab = Tab.Read }
     /** The 功課 tab's page; the counter opens from it. */
     data object Nianfo : Route { override val tab = Tab.Nianfo }
-    data object Counter : Route { override val tab = Tab.Nianfo }
+    data class Counter(override val tab: Tab = Tab.Nianfo) : Route
     /** Every 功課 by month: what was counted each day and which 定課 were done. */
     data object PracticeRecords : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }

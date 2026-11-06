@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.foyue.lotus.corpus.CorpusStore
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -29,6 +30,8 @@ data class BackupManifest(
     val recitations: Int,
     val memories: Int,
     val chats: Int,
+    /** Books of the user's own in the file; older backups have none. */
+    val books: Int = 0,
 )
 
 /** A backup kept on this phone, taken by itself. */
@@ -40,13 +43,15 @@ class BackupException(val reason: Reason, cause: Throwable? = null) : IOExceptio
 
 /**
  * The user's data as one file, to keep elsewhere or take to a new phone: the
- * journal database and the settings. Never the keys (they stay on this phone)
- * nor the scripture (it comes with the app and the packs).
+ * journal database, the settings and the books of the user's own, which cannot be
+ * had again from anywhere else. Never the keys (they stay on this phone) nor the
+ * scripture (it comes with the app and the packs).
  *
  * A backup is a zip of `manifest.json`, `lotus.db` (with its `-wal` when there
- * is one) and `settings.preferences_pb`. The phone also keeps snapshots of its
- * own, one a day, and one more right before anything is restored, so a restore
- * can always be undone.
+ * is one), `settings.preferences_pb` and `books/mine-*.db`. The phone also keeps
+ * snapshots of its own, one a day, and one more right before anything is restored,
+ * so a restore can always be undone. A snapshot leaves the books out: it stays on
+ * this phone, where they are already, and restoring never takes a book away.
  *
  * Restoring never swaps the database under a running app: [stage] checks the
  * file and puts it aside, the app restarts, and [applyStaged] moves it into
@@ -60,8 +65,14 @@ class Backups(
     /** Where the files are; tests point these elsewhere. */
     private val places: Places = Places(context),
 ) {
-    /** The database's name, where snapshots and restores are kept, and the settings file. */
-    class Places(context: Context, val dbName: String = DB, val home: File = context.noBackupFilesDir, val settings: File = settingsFile(context))
+    /** The database's name, where snapshots and restores are kept, the settings file, and the corpus's folder. */
+    class Places(
+        context: Context,
+        val dbName: String = DB,
+        val home: File = context.noBackupFilesDir,
+        val settings: File = settingsFile(context),
+        val corpus: File = CorpusStore.dirOf(context),
+    )
 
     private val lock = Mutex()
     private val snapshotDir get() = File(places.home, SNAPSHOTS).apply { mkdirs() }
@@ -72,7 +83,7 @@ class Backups(
         withContext(io) {
             val temp = File(context.cacheDir, "export.zip")
             try {
-                val manifest = write(temp)
+                val manifest = write(temp, ownBooks = true)
                 temp.inputStream().use { it.copyTo(out) }
                 out.flush()
                 manifest
@@ -158,34 +169,39 @@ class Backups(
      * first so the copy is usually the one file; whatever lands in between is
      * copied with it.
      */
-    private fun write(target: File): BackupManifest {
+    private fun write(target: File, ownBooks: Boolean = false): BackupManifest {
         val db = database().openHelper.writableDatabase
         db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
         val main = context.getDatabasePath(places.dbName)
         val wal = File(main.path + "-wal")
         val settings = places.settings
-        db.beginTransaction()
-        try {
-            val manifest = BackupManifest(
-                format = FORMAT,
-                schema = db.version,
-                createdAt = now(),
-                records = db.count("record"),
-                recitations = db.count("recitation_session"),
-                memories = db.count("memory"),
-                chats = db.count("chat_thread"),
-            )
-            ZipOutputStream(target.outputStream().buffered()).use { zip ->
+        val books = if (ownBooks) ownBookFiles(places) else emptyList()
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            db.beginTransaction()
+            val manifest = try {
+                val manifest = BackupManifest(
+                    format = FORMAT,
+                    schema = db.version,
+                    createdAt = now(),
+                    records = db.count("record"),
+                    recitations = db.count("recitation_session"),
+                    memories = db.count("memory"),
+                    chats = db.count("chat_thread"),
+                    books = books.size,
+                )
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
                 zip.closeEntry()
                 zip.add(DB, main)
                 if (wal.length() > 0) zip.add(DB_WAL, wal)
                 if (settings.exists()) zip.add(SETTINGS, settings)
+                manifest
+            } finally {
+                db.endTransaction()
             }
+            // The books are files of their own: no write to the journal need wait on them.
+            books.forEach { zip.add("$BOOKS/${it.name}", it) }
             return manifest
-        } finally {
-            db.endTransaction()
         }
     }
 
@@ -197,7 +213,11 @@ class Backups(
         private const val SETTINGS = "settings.preferences_pb"
         private const val SNAPSHOTS = "snapshots"
         private const val RESTORE = "restore"
+        private const val BOOKS = CorpusStore.BOOKS
         private val ENTRIES = setOf(MANIFEST, DB, DB_WAL, SETTINGS)
+
+        /** A book of the user's own, by exact form of name, so nothing can be written elsewhere. */
+        private val OWN_BOOK_FILE = Regex("${CorpusStore.OWN}-[0-9A-Za-z-]{1,40}\\.db")
 
         /** A backup much larger than any journal is not one of ours. */
         private const val MAX_ENTRY = 512L shl 20
@@ -240,8 +260,28 @@ class Backups(
                 target.parentFile?.mkdirs()
                 settings.copyTo(target, overwrite = true)
             }
+            bringBooks(File(ready, BOOKS), places.corpus)
             ready.deleteRecursively()
         }
+
+        /**
+         * Puts the books of a restored backup beside the packs and has the corpus built again,
+         * which merges them in. Books already here stay: a restore never takes one away.
+         */
+        private fun bringBooks(from: File, corpus: File) {
+            val books = from.listFiles().orEmpty().filter { OWN_BOOK_FILE.matches(it.name) }
+            if (books.isEmpty()) return
+            val target = File(corpus, BOOKS).apply { mkdirs() }
+            books.forEach { book ->
+                val part = File(target, book.name + ".part")
+                book.copyTo(part, overwrite = true)
+                if (!part.renameTo(File(target, book.name))) throw IOException("Could not bring back ${book.name}")
+            }
+            File(corpus, CorpusStore.STAMP).delete()
+        }
+
+        private fun ownBookFiles(places: Places): List<File> =
+            File(places.corpus, BOOKS).listFiles().orEmpty().filter { OWN_BOOK_FILE.matches(it.name) }.sortedBy { it.name }
 
         private fun settingsFile(context: Context) = File(context.filesDir, "datastore/settings.preferences_pb")
 
@@ -256,8 +296,10 @@ class Backups(
         private fun unzip(input: InputStream, dir: File) {
             ZipInputStream(input.buffered()).use { zip ->
                 generateSequence { zip.nextEntry }.forEach { e ->
-                    if (e.isDirectory || e.name !in ENTRIES) return@forEach
-                    File(dir, e.name).outputStream().use { out ->
+                    val book = e.name.startsWith("$BOOKS/") && OWN_BOOK_FILE.matches(e.name.removePrefix("$BOOKS/"))
+                    if (e.isDirectory || (e.name !in ENTRIES && !book)) return@forEach
+                    val file = File(dir, e.name).also { it.parentFile?.mkdirs() }
+                    file.outputStream().use { out ->
                         val buffer = ByteArray(1 shl 16)
                         var total = 0L
                         while (true) {
@@ -288,9 +330,19 @@ class Backups(
                 }
             }.getOrDefault(false)
             if (!ok) throw BackupException(BackupException.Reason.Damaged)
+            if (!File(dir, BOOKS).listFiles().orEmpty().all(::soundBook)) throw BackupException(BackupException.Reason.Damaged)
             // A log the check left behind still belongs to the copy; it travels with it.
             return manifest
         }
+
+        /** A book's file is a sound database and says it is the book it is named for. */
+        private fun soundBook(file: File): Boolean = runCatching {
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                val sound = db.rawQuery("PRAGMA integrity_check", null).use { it.moveToFirst() && it.getString(0) == "ok" }
+                val named = db.rawQuery("SELECT value FROM meta WHERE key = 'pack'", null).use { it.moveToFirst() && it.getString(0) == file.name.removeSuffix(".db") }
+                sound && named
+            }
+        }.getOrDefault(false)
 
         private fun ZipOutputStream.add(name: String, file: File) {
             putNextEntry(ZipEntry(name))

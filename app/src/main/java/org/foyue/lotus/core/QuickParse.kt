@@ -14,19 +14,34 @@ import java.time.temporal.TemporalAdjusters
  *   "三天後", "週末", "下週五", "下個月5號", "11月3日", "15號") gives its date, as do lunar days
  *   ("初一", "十五", "廿三", "農曆九月十九", "臘月初八"), taken as the next such day from today.
  *   Both are taken out of the title.
- * - Several lines, or a long passage with no time, is a diary entry, kept word for word.
+ * - Several lines, a long passage with no time, or a very long one whatever it mentions, is a
+ *   diary entry, kept word for word.
  * - A short line naming a gathering (會議, 共修, 法會…) is an all-day event; anything else a to-do.
+ * - "提醒我" asks for a reminder at the time, "提前一小時提醒我" for one that long before.
  */
 object QuickParse {
-    data class Guess(val kind: RecordType, val date: LocalDate?, val time: Int?, val title: String)
+    /** [remind] is how many minutes before the time a reminder was asked for (0: at the time); null when none was. */
+    data class Guess(val kind: RecordType, val date: LocalDate?, val time: Int?, val title: String, val remind: Int? = null)
 
     /** Above this many characters, a line with no time reads as a diary entry. */
     const val DIARY_LENGTH = 40
+
+    /** Above this many characters it is a diary entry even if it mentions an hour: a passage is not one event's title. */
+    const val PASSAGE_LENGTH = 100
 
     fun parse(text: String, today: LocalDate): Guess {
         var rest = text.trim()
         var date: LocalDate? = null
         var period: String? = null
+        var remind: Int? = null
+
+        // First, or its 小時 would read as an hour of the day.
+        val line = rest.trimEnd('。', '.', '！', '!')
+        AHEAD.find(line)?.let { m ->
+            remind = minutesAhead(m)
+            rest = line.substring(0, m.range.first).trim()
+        }
+        if (remind == null && ASKS_REMINDER.containsMatchIn(rest) && !NO_REMINDER.containsMatchIn(rest)) remind = 0
 
         fun take(regex: Regex, use: (MatchResult) -> Boolean) {
             val m = regex.find(rest) ?: return
@@ -109,21 +124,49 @@ object QuickParse {
         // A part of the day alone ("明晚聚餐") sets the day but no time.
 
         val title = rest
+            .trim(*TITLE_EDGES)
             .replace(Regex("^(記得|记得|提醒我|別忘了|别忘了)"), "")
-            .trim(' ', '　', '，', ',', '。', '.', '、', ':', '：', '；', ';')
+            .replace(Regex("[，,、\\s]*提醒我$"), "")
+            .trim(*TITLE_EDGES)
             .replace(Regex("\\s{2,}"), " ")
             .ifBlank { text.trim() }
 
         val whole = text.trim()
         val kind = when {
+            whole.length >= PASSAGE_LENGTH -> RecordType.Diary
             time != null -> RecordType.Event
             '\n' in whole || whole.length >= DIARY_LENGTH -> RecordType.Diary
             EVENT_WORDS.containsMatchIn(title) -> RecordType.Event
             else -> RecordType.Todo
         }
-        // A diary entry keeps every word as written.
-        return Guess(kind, date, time, if (kind == RecordType.Diary) whole else title)
+        // A diary entry keeps every word as written, and what it mentions asks nothing of the phone.
+        return if (kind == RecordType.Diary) Guess(kind, date, time, whole) else Guess(kind, date, time, title, remind)
     }
+
+    /** At the end: "，提前一小時提醒我", "提前半小时", "提前 30 分鐘提醒", "提前兩天". */
+    internal val AHEAD = Regex(
+        "[，,]?\\s*提前\\s*(\\d{1,3}|[一二兩两三四五六七八九十]{1,3}|半)\\s*(?:個|个)?\\s*(分鐘|分钟|分|小時|小时|鐘頭|钟头|天)\\s*(?:提醒(?:我)?)?$",
+    )
+
+    /** The minutes an [AHEAD] match asks for; null when they make no sense. */
+    internal fun minutesAhead(m: MatchResult): Int? {
+        val count = m.groupValues[1]
+        val unit = m.groupValues[2]
+        val n = when (count) {
+            "半" -> return when (unit) { "小時", "小时", "鐘頭", "钟头" -> 30; "天" -> 720; else -> null }
+            else -> number(count)
+        }
+        val minutes = when (unit) {
+            "天" -> n * 1440
+            "小時", "小时", "鐘頭", "钟头" -> n * 60
+            else -> n
+        }
+        return minutes.takeIf { it in 1..10_080 }
+    }
+
+    private val ASKS_REMINDER = Regex("提醒我|提醒一下")
+    private val NO_REMINDER = Regex("(不用|不要|不必|無須|无须|別|别|勿)\\s*提醒")
+    private val TITLE_EDGES = charArrayOf(' ', '　', '，', ',', '。', '.', '、', ':', '：', '；', ';')
 
     private const val NUM = "\\d{1,2}|[零〇一二兩两三四五六七八九十廿]{1,3}"
     private const val LUNAR_MONTH = "正|一|二|三|四|五|六|七|八|九|十|十一|十二|冬|臘|腊"

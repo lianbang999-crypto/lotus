@@ -135,7 +135,8 @@ fun BackupSection() {
     when (val s = state) {
         BackupViewModel.State.Working -> Text(stringResource(R.string.backup_working), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
         is BackupViewModel.State.Exported -> Text(
-            stringResource(R.string.backup_exported, s.manifest.records),
+            if (s.manifest.books > 0) stringResource(R.string.backup_exported_books, s.manifest.records, s.manifest.books)
+            else stringResource(R.string.backup_exported, s.manifest.records),
             style = MaterialTheme.typography.bodySmall,
             color = Lotus.colors.good,
         )
@@ -181,7 +182,8 @@ fun BackupSection() {
             title = { Text(stringResource(R.string.backup_confirm_title, takenAt(context, s.manifest.createdAt))) },
             text = {
                 Text(
-                    stringResource(R.string.backup_counts, s.manifest.records, s.manifest.memories, s.manifest.chats) + "\n\n" +
+                    stringResource(R.string.backup_counts, s.manifest.records, s.manifest.memories, s.manifest.chats) +
+                        (if (s.manifest.books > 0) " · " + stringResource(R.string.backup_counts_books, s.manifest.books) else "") + "\n\n" +
                         stringResource(R.string.backup_confirm_text),
                 )
             },

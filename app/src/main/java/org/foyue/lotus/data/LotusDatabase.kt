@@ -143,8 +143,8 @@ interface RecitationDao {
     @Query("UPDATE recitation_session SET count = count + :delta, updatedAt = :now WHERE id = :id AND count + :delta >= 0")
     suspend fun add(id: String, delta: Int, now: Long): Int
 
-    @Query("SELECT * FROM recitation_session WHERE day = :day AND count > 0 ORDER BY updatedAt DESC LIMIT 1")
-    suspend fun latestNonEmpty(day: String): RecitationSession?
+    @Query("SELECT * FROM recitation_session WHERE day = :day AND phrase = :phrase AND count > 0 ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun latestNonEmpty(day: String, phrase: String): RecitationSession?
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM recitation_session WHERE day = :day")
     fun dayTotal(day: String): Flow<Int>

@@ -45,15 +45,15 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `corpus/` scripture DB (framework SQLite): the APK's books plus the packs the user downloaded
   (`BookPacks`: index and packs from `server/`, checked by size and SHA-256, merged by `CorpusStore.addPack`
   and merged again after every app update). Nothing but packs writes to it. A book the user adds from a .txt or
-  .epub of their own (`OwnBookParser`) is made into a pack on the phone, in the `mine` collection (我的書); it never
-  leaves the phone, is never deleted when a schema change stops it merging, and the assistant's search leaves it out. Original text, existing vernacular
+  .epub of their own (`OwnBookParser`) is made into a pack on the phone, in the `mine` collection (我的書); it leaves
+  the phone only in the backup file the user exports, is never deleted when a schema change stops it merging, and the assistant's search leaves it out. Original text, existing vernacular
   and anything AI-generated are always kept apart; AI output never enters this DB.
 - `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
   writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
   record); recitation counts are not records and stay in `RecitationSession`. A `Category` is the
   user's own colour (修行 and 生活 seeded; any other the user makes; earlier unused defaults tidied once); removing one
-  leaves its records uncategorized. `Backups` writes all of it (database + settings, never keys) to one zip, keeps a
-  daily snapshot on the phone and one before every restore; a restore is staged and moved into place at the next start. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind (with each assistant request
+  leaves its records uncategorized. `Backups` writes all of it (database + settings + the books of the user's own, never keys) to one zip, keeps a
+  daily snapshot on the phone (no books: they are on the phone already, and a restore never takes one away) and one before every restore; a restore is staged and moved into place at the next start, books merged in by building the corpus again. `Memory` rows are 關於我: short facts 蓮寶 keeps in mind (with each assistant request
   at most 20: the user's requests of 蓮寶 first, then those sharing words with the question, `MemoryRank`, 繁簡 alike). As in Kelivo, `MemoryOrganizer` keeps them in the background:
   every few questions it asks a small model once what the user's own words hold worth keeping (身份, 做事方式, 表達風格,
   用戶指令), adds it and rewrites its own entries when they change; never from tool results, diaries or quoted text. A weekly
@@ -63,11 +63,13 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `feature/<name>/` one package per feature: screen + ViewModel together. The 蓮寶 tab (`feature/home`) is the
   main conversation: `ChatScreen(main = true)` on the thread kept in `Settings.mainThread`, with the page's own items
   (蓮寶, 今日一則, today's practice) above the messages; other threads are side chats. `feature/journal/Agenda`
-  is the journal's by-date view over every kind of record (and its writes). The journal is one scrolling month;
+  is the journal's by-date view over every kind of record (and its writes). A repeating item opened on a later day asks on saving how far the
+  change reaches: from that day on (`Agenda.split`, done marks going with it) or all of it; there is no single-occurrence change. Quick add's `QuickParse` also hears "提醒我" and
+  "提前一小時提醒我" (a Bell chip shows it); a diary keeps the day it was opened on, whatever days its words mention. The journal is one scrolling month;
   a day opens only in its drawer (`Route.JournalDay` from links and reminders is turned into that by `LotusRoot`).
   The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
-  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. A day's count can be set
-  right for seven days (改數目, `RecitationCounter.correct`); 結束本座 opens the 回向偈 or 蓮池大師's 發願文
+  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. 撤銷 takes back the last thing done to the 功課 on the screen, never another's. A day's count can be set
+  right for seven days (改數目, `RecitationCounter.correct`); a write that failed stays said until read (`failed`, `failureSeen`); 結束本座 opens the 回向偈 or 蓮池大師's 發願文
   (`Dedication.kt`), read word for word from the bundled 嘉言錄 and 600問, nothing kept or counted. 功過格 is the
   user's own, as 印光大師 asks (為己之學), kept with 大安法師's white and black beans: off unless turned on in 設定, it is
   a row among the 定課 (`Ledger.kt`) where a 白豆 or 黑豆 is put down for today, with a line if the user likes (`Merit`

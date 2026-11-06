@@ -1,5 +1,11 @@
 package org.foyue.lotus.feature.reader
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import org.foyue.lotus.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -226,12 +232,35 @@ fun PieceText(
     val dots = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 6f)) }
     val rule = Lotus.colors.gold
     val ruleWidth = with(LocalDensity.current) { 1.5.dp.toPx() }
+    // TalkBack's double tap is its own: on this text it selects the passage in this text's layer,
+    // and the terms the book annotates here are named actions, as a finger's tap cannot reach them.
+    val selectHere = stringResource(if (layer == Layer.Trans) R.string.reader_select_vernacular else R.string.reader_select_original)
+    val terms = selector?.footnotes?.get(paragraph).orEmpty()
+        .filter { it.layer == layer && it.range.first >= base && it.range.first < base + text.length }
+        .map { stringResource(R.string.reader_open_note, it.term) to it }
     Text(
         text,
         style = style,
         textAlign = textAlign,
         onTextLayout = { piece.layout = it },
         modifier = modifier
+            .then(
+                if (selector == null) Modifier
+                else Modifier.semantics {
+                    onClick(selectHere) {
+                        selector.selectParagraph(paragraph, layer)
+                        true
+                    }
+                    if (terms.isNotEmpty()) {
+                        customActions = terms.map { (label, note) ->
+                            CustomAccessibilityAction(label) {
+                                selector.footnote = note
+                                true
+                            }
+                        }
+                    }
+                },
+            )
             .onGloballyPositioned { piece.coords = it }
             .drawBehind {
                 val s = selector ?: return@drawBehind

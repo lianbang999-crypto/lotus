@@ -1,5 +1,10 @@
 package org.foyue.lotus.feature.journal
 
+import android.Manifest
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
@@ -52,6 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -80,14 +86,18 @@ import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.outline
 
 
+/** As much as a diary holds; what is pasted beyond it is said to be left out, never dropped quietly. */
+private const val MAX_TEXT = 20_000
+
 /**
  * The one way to add, from the composer's 「＋」, the journal's ＋ and a day's ＋: one line to write,
  * with nothing to choose first. As it is typed the phone works out what it is ([QuickParse]: a time
- * makes an event, a long passage a diary, else a to-do) and when, and shows that in the chips under
- * the line, each a tap from being changed; a chip once changed stays as set. Nothing leaves the
- * phone to sort it. Saved with the arrow or the keyboard's ✓, the sheet closes only once the record
- * is stored; if storing fails the words stay, to try again. Closed unsaved, what was typed is kept
- * as [draft] for next time. [onSaved] is told the day and its name.
+ * makes an event, a long passage a diary, else a to-do), when, and whether a reminder was asked for,
+ * and shows that in the chips under the line, each a tap from being changed; a chip once changed
+ * stays as set. A diary stays on the day it was opened from: the days it mentions are its words, not
+ * its date. Nothing leaves the phone to sort it. Saved with the arrow or the keyboard's ✓, the sheet
+ * closes only once the record is stored; if storing fails the words stay, to try again. Closed
+ * unsaved, what was typed is kept as [draft] for next time. [onSaved] is told the day and its name.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,6 +113,7 @@ fun QuickAddSheet(
     onSaved: (LocalDate, String) -> Unit = { _, _ -> },
 ) {
     val c = LocalAppContainer.current
+    val context = LocalContext.current
     val categories by produceState(emptyList<Category>()) { value = c.agenda.categoriesNow() }
     val today = remember { c.time.today() }
     val start = initialTitle ?: draft
@@ -116,10 +127,19 @@ fun QuickAddSheet(
     var timeSet by remember { mutableStateOf<Int?>(null) }
     var timeTouched by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<String?>(null) }
+    var remindSet by remember { mutableStateOf<Int?>(null) }
+    var remindTouched by remember { mutableStateOf(false) }
+    var clipped by remember { mutableStateOf(false) }
     val kind = kindSet ?: guess.kind
-    val date = dateSet ?: guess.date ?: initialDate ?: today
-    val time = if (timeTouched) timeSet else guess.time
     val diary = kind == RecordType.Diary
+    val date = dateSet ?: guess.date.takeUnless { diary } ?: initialDate ?: today
+    val time = if (timeTouched) timeSet else guess.time
+    val remind = when {
+        diary -> null
+        remindTouched -> remindSet
+        else -> guess.remind
+    }
+    var pickRemind by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var kinds by remember { mutableStateOf(false) }
@@ -137,22 +157,22 @@ fun QuickAddSheet(
         onDismiss()
     }
 
-    fun save() {
-        if (!canSave) return
+    fun write() {
         saving = true
         failed = false
         // A diary keeps every word; anything else is the line with its day and time words taken out.
         val title = if (diary) text.trim() else guess.title.ifBlank { text.trim() }
         val record = c.agenda.create(kind, date).let { r ->
-            if (diary) r.copy(body = title) else r.copy(title = title, time = time, category = category)
+            if (diary) r.copy(body = title) else r.copy(title = title, time = time, category = category, remindBefore = remind.takeIf { time != null })
         }
         val day = date
         val name = where
         c.appScope.launch {
-            val stored = runCatching { c.agenda.save(record, emptyList()) }.isSuccess
+            val stored = runCatching { c.agenda.save(record, emptyList()) }
             withContext(Dispatchers.Main) {
                 saving = false
-                if (stored) {
+                if (stored.isSuccess) {
+                    if (stored.getOrNull() == false) Toast.makeText(context, R.string.reminder_not_set, Toast.LENGTH_LONG).show()
                     onDraft("")
                     onSaved(day, name)
                     onDismiss()
@@ -163,6 +183,18 @@ fun QuickAddSheet(
         }
     }
 
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // Saved either way, as in the editor; without the permission the reminder simply cannot be shown.
+        write()
+    }
+
+    fun save() {
+        if (!canSave) return
+        val needsPermission = remind != null && time != null && !c.reminders.notificationsAllowed &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else write()
+    }
+
     /** The full editor (repeat, reminder, note), carrying what was typed and chosen. */
     fun more() {
         onDraft("")
@@ -171,7 +203,7 @@ fun QuickAddSheet(
             Route.JournalItem(
                 null,
                 date.toString(),
-                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, category = category),
+                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, remindBefore = remind.takeIf { time != null }, category = category),
             ),
         )
     }
@@ -187,7 +219,11 @@ fun QuickAddSheet(
                 val style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
                 BasicTextField(
                     value = field,
-                    onValueChange = { field = it.copy(text = it.text.take(2_000)); failed = false },
+                    onValueChange = { v ->
+                        clipped = v.text.length > MAX_TEXT
+                        field = v.copy(text = v.text.take(MAX_TEXT))
+                        failed = false
+                    },
                     textStyle = style.copy(color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
                     maxLines = 8,
@@ -223,6 +259,14 @@ fun QuickAddSheet(
                         }
                     }
                 }
+            }
+            if (clipped) {
+                Text(
+                    stringResource(R.string.quick_too_long),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.fault,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
             if (failed) {
                 Text(
@@ -260,6 +304,14 @@ fun QuickAddSheet(
                 if (!diary) {
                     // Unset, the time is only its clock; set, it shows the hour.
                     Chip(LotusIcons.Clock, time?.let(::clock), label = stringResource(R.string.quick_time)) { pickTime = true }
+                    // Asked for in words: in plain sight, so what it will do is not a guess. It needs an hour first.
+                    if (remind != null) {
+                        Chip(
+                            LotusIcons.Bell,
+                            if (time != null) remindLabel(remind) else stringResource(R.string.quick_remind_needs_time),
+                            label = stringResource(R.string.item_remind),
+                        ) { if (time != null) pickRemind = true else pickTime = true }
+                    }
                     // The category as its colour, one chip like the rest; its menu ends with editing them.
                     val chosen = categories.firstOrNull { it.id == category }
                     Box {
@@ -298,6 +350,15 @@ fun QuickAddSheet(
     LaunchedEffect(Unit) { focus.requestFocus() }
     if (pickDate) DateDialog(date, onPick = { dateSet = it; pickDate = false }, onDismiss = { pickDate = false })
     if (pickTime) TimeDialog(time ?: (8 * 60), onPick = { timeSet = it; timeTouched = true; pickTime = false }, onDismiss = { pickTime = false })
+    if (pickRemind) {
+        OptionSheet(
+            stringResource(R.string.item_remind),
+            listOf<Int?>(null).plus(REMIND_OPTIONS).map { m -> m to (m?.let { remindLabel(it) } ?: stringResource(R.string.item_remind_none)) },
+            remind,
+            onPick = { remindSet = it; remindTouched = true; pickRemind = false },
+            onDismiss = { pickRemind = false },
+        )
+    }
 }
 
 private fun kindIcon(kind: RecordType): ImageVector = when (kind) {

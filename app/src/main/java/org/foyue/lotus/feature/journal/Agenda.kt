@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.journal
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.data.CounterSettings
@@ -177,8 +179,13 @@ class Agenda(
 
     suspend fun popularTags(limit: Int = 12): List<String> = dao.popularTags(limit)
 
-    /** Writes [record] and, when given, replaces its tags. Updates its reminder. */
-    suspend fun save(record: Record, tags: List<String>? = null) {
+    /**
+     * Writes [record] and, when given, replaces its tags, all or nothing: if this throws, nothing
+     * was stored and saving again is safe. Then updates its reminder. False means the record is
+     * stored but its alarm could not be set; the alarms are all set again at the next boot or
+     * app update, and saving the item again tries at once.
+     */
+    suspend fun save(record: Record, tags: List<String>? = null): Boolean {
         val stamped = record.copy(updatedAt = now())
         db.withTransaction {
             dao.save(stamped)
@@ -187,14 +194,25 @@ class Agenda(
                 dao.addTags(normalizeTags(tags).map { RecordTag(stamped.id, it) })
             }
         }
-        if (stamped.kind?.scheduled == true) reminders.update(stamped)
+        return stamped.kind?.scheduled != true || remind(stamped)
+    }
+
+    private suspend fun remind(item: Record): Boolean = try {
+        reminders.update(item)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not set a reminder", e)
+        false
     }
 
     /**
      * A change to a repeating item from one day on: [old] ends the day before [fresh]
-     * starts, and [fresh] carries the change. Both are written together.
+     * starts, and [fresh] carries the change. Both are written together, and what was
+     * marked done from that day on goes with [fresh]. Returns as [save] does.
      */
-    suspend fun split(old: Record, fresh: Record, tags: List<String>) {
+    suspend fun split(old: Record, fresh: Record, tags: List<String>): Boolean {
         val cut = old.copy(repeatUntil = LocalDate.parse(fresh.date).minusDays(1).toString(), updatedAt = now())
         val started = fresh.copy(updatedAt = now())
         db.withTransaction {
@@ -202,9 +220,10 @@ class Agenda(
             dao.save(started)
             dao.clearTags(started.id)
             dao.addTags(normalizeTags(tags).map { RecordTag(started.id, it) })
+            dao.moveDone(cut.id, started.id, started.date)
         }
-        reminders.update(cut)
-        reminders.update(started)
+        val ended = remind(cut)
+        return remind(started) && ended
     }
 
     suspend fun delete(record: Record, scope: DeleteScope = DeleteScope.All, day: LocalDate = LocalDate.parse(record.date)) {
@@ -338,6 +357,7 @@ class Agenda(
     )
 
     companion object {
+        private const val TAG = "Agenda"
         private val json = Json { ignoreUnknownKeys = true }
 
         fun marksOf(reflection: Record?): Map<Virtue, VirtueState> =

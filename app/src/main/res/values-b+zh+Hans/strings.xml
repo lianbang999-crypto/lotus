@@ -99,12 +99,15 @@
     <string name="own_adding">正在加入…</string>
     <string name="own_added">已加入《%1$s》，共 %2$d 篇</string>
     <string name="own_unsupported">只能加入 .txt 或 .epub 文件</string>
+    <string name="own_remove_title">移除《%1$s》？</string>
+    <string name="own_remove_text">这是您自己加入的书，不能重新下载。移除后，只有之前导出的备份文件里还有它；在书里写的笔记会留著。</string>
+    <string name="own_remove">移除</string>
     <string name="own_empty">这个文件里没有读得出的文字</string>
     <string name="own_unreadable">这个文件读不出来，可能已损坏或太大（上限 30 MB）</string>
     <string name="library_entry_count">还有 %1$d 部可下载</string>
     <string name="library_entry_updates">还有 %1$d 部可下载 · %2$d 部有新版本</string>
     <string name="library_note">下载后不用网络也能读；长按已下载的书可以移除。</string>
-    <string name="library_offline">现在连不上网络。连上后，这里会列出可以下载的书。</string>
+    <string name="library_offline">现在连不上网络。连上后按重试，这里会列出可以下载的书。</string>
     <string name="library_empty">目前没有其他可下载的书。</string>
     <string name="shelf_title">阅读</string>
     <string name="shelf_search_hint">搜索篇名或原文</string>
@@ -147,7 +150,9 @@
     <string name="reader_sleep">定时停止</string>
     <string name="reader_sleep_left">%1$d 分后停</string>
     <string name="reader_unmark">取消划线</string>
-    <string name="reader_select_paragraph">选取这一段</string>
+    <string name="reader_select_original">选取这段原文</string>
+    <string name="reader_select_vernacular">选取这段白话</string>
+    <string name="reader_open_note">查看注释：%1$s</string>
     <string name="journal_mark_line">划线：%1$s</string>
     <string name="reader_note_title">阅读笔记</string>
     <string name="reader_note_hint">写下这一段给你的体会…</string>
@@ -181,6 +186,7 @@
     <string name="nianfo_phrase_save">加入</string>
     <string name="nianfo_phrase_remove">移除「%1$s」</string>
     <string name="nianfo_correct">改数目</string>
+    <string name="nianfo_write_failed">有一笔没存成功，这里是已存的数目。可用改数目补上；点一下收起。</string>
     <string name="nianfo_correct_title">改「%1$s」的数目</string>
     <string name="nianfo_correct_hint">七天内的数目都能改</string>
     <string name="nianfo_correct_recorded">这天记了 %1$s %2$s</string>
@@ -304,6 +310,9 @@
     <string name="journal_earlier">之前还没完成的 %1$d 项</string>
     <string name="journal_search_more">已显示最近 %1$d 条 · 载入更早的</string>
     <string name="quick_save_failed">没有存成功，内容还在，再按一次就重试。</string>
+    <string name="quick_too_long">太长了，只收得下前 20,000 字，后面的没有进来。</string>
+    <string name="quick_remind_needs_time">选个时间才能提醒</string>
+    <string name="reminder_not_set">已存好，但提醒没有设成功。可以打开这项再存一次。</string>
     <string name="voice_input">用说的</string>
     <string name="voice_prompt">请说…</string>
     <string name="voice_talk">语音对话</string>
@@ -393,6 +402,10 @@
     <string name="item_inexact">系统可能把提醒延后，最长约一小时。允许「闹钟与提醒」后会准时送达。</string>
     <string name="item_allow_exact">去允许</string>
     <string name="item_note">备注</string>
+    <string name="item_change_title">这是重复的安排</string>
+    <string name="item_change_repeating">可以只改%1$s及以后的，之前的日子照旧；也可以连之前的一起改。</string>
+    <string name="item_change_from_day">只改%1$s及以后</string>
+    <string name="item_change_all">全部都改</string>
     <string name="item_delete">删除</string>
     <string name="item_delete_title">删除这项安排？</string>
     <string name="item_delete_single">删除后无法复原。</string>
@@ -608,6 +621,7 @@
     <string name="chat_sources_show">展开原文</string>
     <string name="chat_sources_hide">收起原文</string>
     <string name="chat_read_aloud">朗读</string>
+    <string name="speech_unavailable">这台手机的朗读引擎没有启动，或没有中文语音。可在系统设置里安装后再试。</string>
     <string name="chat_stop_reading">停止朗读</string>
     <string name="chat_save_note">存成笔记</string>
     <string name="chat_note_saved">已存成笔记</string>
@@ -713,7 +727,7 @@
     <string name="settings_reminders_fix">需要开启</string>
     <string name="settings_lotus_own_key">自己的密钥</string>
     <string name="settings_key_input">贴上密钥</string>
-    <string name="backup_hint">手机每天自动存一份快照。换手机、重装或清除数据前，请导出备份文件存到别处。密钥不会写进去，恢复后要重新填。</string>
+    <string name="backup_hint">手机每天自动存一份快照。换手机、重装或清除数据前，请导出备份文件存到别处；自己加入的书也在这个档里，快照不含。密钥不会写进去，恢复后要重新填。</string>
     <!-- 账号: optional; the service's own words say what went wrong. -->
     <string name="account_title">账号</string>
     <string name="account_signed_out">未登录</string>
@@ -745,6 +759,8 @@
     <string name="backup_restore_file">从备份文件恢复</string>
     <string name="backup_working">处理中…</string>
     <string name="backup_exported">已导出，共 %d 条记录。</string>
+    <string name="backup_counts_books">%d 本自己加入的书</string>
+    <string name="backup_exported_books">已导出，共 %1$d 条记录、%2$d 本自己加入的书。</string>
     <string name="backup_err_not_backup">这不是莲宝的备份文件。</string>
     <string name="backup_err_newer">这份备份来自较新版本的莲宝，请先更新 App 再恢复。</string>
     <string name="backup_err_damaged">这份备份已损坏，无法恢复。</string>

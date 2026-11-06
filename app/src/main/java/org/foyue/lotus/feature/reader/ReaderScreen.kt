@@ -103,8 +103,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -701,7 +702,6 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
     val showTrans = p.trans != null && settings.mode != ReadingMode.Original
     val orig = script(p.orig)
     val trans = script(p.trans.orEmpty())
-    val selectAll = stringResource(R.string.reader_select_paragraph)
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Column(
@@ -711,15 +711,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
             .onGloballyPositioned { coords = it }
             .then(
                 if (selector == null || p.kind == ParagraphKind.Source) Modifier
-                else Modifier
-                    .selectable(selector) { coords }
-                    // TalkBack's double tap is its own; it selects the whole passage instead.
-                    .semantics {
-                        onClick(selectAll) {
-                            selector.selectParagraph(p.index, if (showOrig) Layer.Orig else Layer.Trans)
-                            true
-                        }
-                    },
+                else Modifier.selectable(selector) { coords },
             )
             // Paragraphs stand apart by a little under half a line, as in a printed page.
             .padding(horizontal = PageMargin, vertical = (settings.fontSize * 0.4f).dp),
@@ -1173,7 +1165,11 @@ private fun BoxScope.FootnoteCard(note: Footnote?, onClose: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = ReadingFont,
                     color = Lotus.colors.inkSoft,
-                    modifier = Modifier.padding(end = 16.dp).heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState())
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }

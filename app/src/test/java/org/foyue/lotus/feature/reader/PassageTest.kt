@@ -98,6 +98,14 @@ class PassageTest {
     }
 
     @Test
+    fun markOnWordsThatStandTwiceIsNotGuessedAtOnceTheTextMoved() {
+        // Marked on the second 念佛; words added in front leave its offsets on something else.
+        val span = Span(Layer.Orig, Spot(0, 7), Spot(0, 9))
+        assertEquals(span, locate(note(span, "念佛"), listOf(para(0, "一心念佛，常時念佛。"))))
+        assertNull(locate(note(span, "念佛"), listOf(para(0, "勸人一心念佛，常時念佛。"))))
+    }
+
+    @Test
     fun readingAloudGoesSentenceBySentenceFromAParagraph() {
         val ps = listOf(
             para(0, "不讀。"),

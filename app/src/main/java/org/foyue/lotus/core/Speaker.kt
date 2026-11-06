@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,30 +36,34 @@ class Speaker(context: Context) {
     private val _completed = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val completed: SharedFlow<String> = _completed.asSharedFlow()
 
-    /** Reads [text] as [id], or stops if [id] is already being read. False when the phone has no Chinese voice. */
-    fun toggle(id: String, text: String): Boolean {
-        if (_speaking.value == id) {
-            stop()
-            return true
-        }
-        return read(id, pieces(text))
+    /** Told when the phone's speech engine could not start or has no Chinese voice, once for each try. */
+    private val _unavailable = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val unavailable: SharedFlow<Unit> = _unavailable.asSharedFlow()
+
+    /** Reads [text] as [id], or stops if [id] is already being read. */
+    fun toggle(id: String, text: String) {
+        if (_speaking.value == id) stop() else read(id, pieces(text))
     }
 
     /** Reads [parts] one after another as [id]; [part] follows them. */
-    fun read(id: String, parts: List<String>): Boolean {
+    fun read(id: String, parts: List<String>) {
         _speaking.value = id
         _part.value = 0
         val tts = engine
-        if (tts == null) {
-            pending = id to parts
-            engine = TextToSpeech(app) { status -> onReady(status) }
-            return true
+        when {
+            tts == null -> {
+                pending = id to parts
+                // With no engine to bind to, it refuses from inside its own constructor, before it can be kept.
+                var refused: Int? = null
+                var kept = false
+                val made = TextToSpeech(app) { status -> if (kept) onReady(status) else refused = status }
+                engine = made
+                kept = true
+                refused?.let(::onReady)
+            }
+            !ready -> pending = id to parts
+            else -> say(tts, id, parts)
         }
-        if (!ready) {
-            pending = id to parts
-            return true
-        }
-        return say(tts, id, parts)
     }
 
     /**
@@ -94,8 +99,13 @@ class Speaker(context: Context) {
         ready = status == TextToSpeech.SUCCESS &&
             listOf(Locale.TRADITIONAL_CHINESE, Locale.SIMPLIFIED_CHINESE).any { tts.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE }
         if (!ready) {
+            // Let this engine go: the next reading starts another, so a voice installed meanwhile is found.
+            Log.w(TAG, "No speech engine with a Chinese voice: status $status")
+            engine = null
+            tts.shutdown()
             _speaking.value = null
             pending = null
+            _unavailable.tryEmit(Unit)
             return
         }
         tts.voices?.firstOrNull { it.locale.language == "zh" && !it.isNetworkConnectionRequired }?.let { tts.voice = it }
@@ -129,20 +139,20 @@ class Speaker(context: Context) {
         return utterance.substringBeforeLast('#') to i
     }
 
-    private fun say(tts: TextToSpeech, id: String, parts: List<String>): Boolean {
+    private fun say(tts: TextToSpeech, id: String, parts: List<String>) {
         if (parts.isEmpty()) {
             _speaking.value = null
-            return true
+            return
         }
         lastPart = parts.lastIndex
         parts.forEachIndexed { i, part ->
             val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             tts.speak(part, mode, Bundle(), "$id#$i")
         }
-        return true
     }
 
     companion object {
+        private const val TAG = "Speaker"
         private val SENTENCE_END = charArrayOf('。', '！', '？', '；', '!', '?', '\n')
 
         /**

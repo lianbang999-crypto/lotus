@@ -29,9 +29,10 @@ import java.util.UUID
  *
  * A day's count can be set right for [EDIT_DAYS] days ([correct]): beads counted
  * elsewhere are put in, a number tapped wrong is taken down, and the record is the
- * user's word for that day. Undo takes back the last entry whole: one tap, a whole
- * correction. The entries live only while the app runs; after a restart undo falls
- * back to one count off today's latest sitting, and [correct] is the way to fix more.
+ * user's word for that day. Undo takes back the given 功課's last entry whole: one tap,
+ * a whole correction; another 功課's counts are never touched by it. The entries live
+ * only while the app runs; after a restart undo falls back to one count off that 功課's
+ * latest sitting today, and [correct] is the way to fix more.
  */
 class RecitationCounter(
     private val dao: RecitationDao,
@@ -45,7 +46,7 @@ class RecitationCounter(
         data class Add(val phrase: String, val amount: Int, override val at: Long, val day: LocalDate? = null) : Op
         /** Sets [phrase]'s count on [day] to [total]. */
         data class Set(val phrase: String, val day: LocalDate, val total: Int, override val at: Long) : Op
-        data class Undo(override val at: Long) : Op
+        data class Undo(val phrase: String, override val at: Long) : Op
         data class Close(override val at: Long) : Op
     }
 
@@ -54,27 +55,35 @@ class RecitationCounter(
     /** The open session. Touched only by the worker coroutine. */
     private var open: RecitationSession? = null
 
-    /** What was changed, newest last, as (sitting, amount), and the day it was made on. Touched only by the worker coroutine. */
-    private class Entry(val changes: List<Pair<String, Int>>, val madeOn: String) {
-        constructor(session: String, amount: Int, madeOn: String) : this(listOf(session to amount), madeOn)
+    /** What was changed, newest last, as (sitting, amount), in which 功課, and the day it was made on. Touched only by the worker coroutine. */
+    private class Entry(val phrase: String, val changes: List<Pair<String, Int>>, val madeOn: String) {
+        constructor(phrase: String, session: String, amount: Int, madeOn: String) : this(phrase, listOf(session to amount), madeOn)
     }
     private val entries = ArrayDeque<Entry>()
-    private val _undoable = MutableStateFlow(false)
+    private val _undoable = MutableStateFlow<Set<String>>(emptySet())
 
-    /** True while there is an entry made today to take back, even one put on an earlier day. */
-    val undoable: StateFlow<Boolean> = _undoable.asStateFlow()
+    /** The 功課 that have an entry made today to take back, even one put on an earlier day. */
+    val undoable: StateFlow<Set<String>> = _undoable.asStateFlow()
 
     private val _failed = MutableStateFlow(false)
 
-    /** True after a write failed, until the next write succeeds. */
+    /**
+     * True after a write failed, until [failureSeen]. A later write that succeeds does not clear
+     * it: the count is still short by what failed, and in a run of taps the notice would be gone
+     * before anyone could read it.
+     */
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
+
+    /** The user has read the notice, or has set the number right. */
+    fun failureSeen() {
+        _failed.value = false
+    }
 
     init {
         scope.launch {
             for (op in ops) {
                 try {
                     apply(op)
-                    _failed.value = false
                 } catch (e: Exception) {
                     Log.e(TAG, "Recitation write failed", e)
                     open = null
@@ -104,8 +113,9 @@ class RecitationCounter(
     /** The days whose counts may still be set right, today first. */
     fun editableDays(): List<LocalDate> = time.now().toLocalDate().let { today -> (0 until EDIT_DAYS).map { today.minusDays(it.toLong()) } }
 
-    fun undo() {
-        ops.trySend(Op.Undo(millis()))
+    /** Takes back the last thing done to [phrase]; other 功課 stay as they are. */
+    fun undo(phrase: String) {
+        ops.trySend(Op.Undo(phrase, millis()))
     }
 
     /** Ends the current sitting; the next tap starts a new session. */
@@ -145,13 +155,13 @@ class RecitationCounter(
                         updatedAt = op.at,
                     )
                     dao.insert(session)
-                    remember(Entry(session.id, op.amount, day))
+                    remember(Entry(op.phrase, session.id, op.amount, day))
                 } else if (current != null && current.day == day && current.phrase == op.phrase &&
                     op.at - current.updatedAt < IDLE_MS
                 ) {
                     check(dao.add(current.id, op.amount, op.at) == 1) { "Session ${current.id} vanished" }
                     open = current.copy(count = current.count + op.amount, updatedAt = op.at)
-                    remember(Entry(current.id, op.amount, day))
+                    remember(Entry(op.phrase, current.id, op.amount, day))
                 } else {
                     val session = RecitationSession(
                         id = UUID.randomUUID().toString(),
@@ -163,7 +173,7 @@ class RecitationCounter(
                     )
                     dao.insert(session)
                     open = session
-                    remember(Entry(session.id, op.amount, day))
+                    remember(Entry(op.phrase, session.id, op.amount, day))
                 }
             }
 
@@ -171,16 +181,17 @@ class RecitationCounter(
                 val changes = dao.setDayTotal(op.day.toString(), op.phrase, op.total, op.at, UUID.randomUUID().toString())
                 // The open sitting may have been taken down; the next tap starts afresh.
                 if (changes.any { it.first == open?.id }) open = null
-                if (changes.isNotEmpty()) remember(Entry(changes, day))
+                if (changes.isNotEmpty()) remember(Entry(op.phrase, changes, day))
             }
 
             is Op.Undo -> {
                 // Only what was done today is taken back whole; yesterday's taps stay where they are.
-                if (entries.lastOrNull()?.madeOn != day) entries.clear()
-                val last = entries.removeLastOrNull()
-                _undoable.value = entries.isNotEmpty()
+                entries.removeAll { it.madeOn != day }
+                publishUndoable()
                 val current = open
-                if (last != null) {
+                val at = entries.indexOfLast { it.phrase == op.phrase }
+                if (at >= 0) {
+                    val last = entries[at]
                     if (last.changes.size == 1) {
                         val (session, amount) = last.changes.single()
                         if (dao.add(session, -amount, op.at) == 1 && current?.id == session) {
@@ -190,10 +201,13 @@ class RecitationCounter(
                         dao.shift(last.changes.map { (id, amount) -> id to -amount }, op.at)
                         if (last.changes.any { it.first == current?.id }) open = null
                     }
+                    // Off the list only once written: a write that failed can be tried again.
+                    entries.removeAt(at)
+                    publishUndoable()
                     return
                 }
-                val target = if (current != null && current.day == day && current.count > 0) current
-                else dao.latestNonEmpty(day)
+                val target = if (current != null && current.day == day && current.phrase == op.phrase && current.count > 0) current
+                else dao.latestNonEmpty(day, op.phrase)
                 if (target != null && dao.add(target.id, -1, op.at) == 1 && current?.id == target.id) {
                     open = current.copy(count = current.count - 1, updatedAt = op.at)
                 }
@@ -206,7 +220,11 @@ class RecitationCounter(
     private fun remember(entry: Entry) {
         entries.addLast(entry)
         if (entries.size > MAX_ENTRIES) entries.removeFirst()
-        _undoable.value = true
+        publishUndoable()
+    }
+
+    private fun publishUndoable() {
+        _undoable.value = entries.mapTo(HashSet()) { it.phrase }
     }
 
     companion object {

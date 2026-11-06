@@ -626,7 +626,9 @@ fun JournalScreen(
                         list.scrollToItem(row)
                     } else {
                         val by = (row - list.firstVisibleItemIndex) * rowPx - list.firstVisibleItemScrollOffset
-                        list.animateScrollBy(by, tween(settleMs(abs(by), totalPx), easing = SettleEasing))
+                        // The panel's own time while it moves too, whatever way each has to go; alone, the week's.
+                        val panel = abs(targetPx - sheetPx)
+                        list.animateScrollBy(by, tween(settleMs(if (panel > 0f) panel else abs(by), totalPx), easing = SettleEasing))
                     }
                 }
                 Column(Modifier.fillMaxSize()) {

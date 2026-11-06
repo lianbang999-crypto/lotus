@@ -70,7 +70,9 @@ import org.foyue.lotus.ui.components.TabTopBar
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
+import androidx.compose.material3.AlertDialog
 import org.foyue.lotus.corpus.BookInfo
+import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.corpus.RemoteBook
 import org.foyue.lotus.corpus.Shelf
 import org.foyue.lotus.ui.components.Loading
@@ -461,6 +463,7 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
     val context = LocalContext.current
     val state = book.state
     var menu by remember { mutableStateOf(false) }
+    var confirmOwn by remember { mutableStateOf(false) }
     val title = script(book.info.title)
     Box {
         Row(
@@ -525,8 +528,25 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
         DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.shelf_remove)) },
-                onClick = { menu = false; onRemove() },
+                onClick = {
+                    menu = false
+                    if (book.info.collectionId == CorpusStore.OWN) confirmOwn = true else onRemove()
+                },
             )
         }
+    }
+    // A downloaded book can be had again with a tap; one of the user's own cannot.
+    if (confirmOwn) {
+        AlertDialog(
+            onDismissRequest = { confirmOwn = false },
+            title = { Text(stringResource(R.string.own_remove_title, title)) },
+            text = { Text(stringResource(R.string.own_remove_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmOwn = false; onRemove() }) {
+                    Text(stringResource(R.string.own_remove), color = Lotus.colors.fault)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmOwn = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

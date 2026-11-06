@@ -40,15 +40,15 @@ class CorpusStore(
         database()
     }
 
-    private val dir: File get() = File(context.noBackupFilesDir, "corpus")
+    private val dir: File get() = dirOf(context)
 
     /** Where downloaded packs are kept, one `<book>.db` each, to merge again after an app update. */
-    val packDir: File get() = File(dir, "books").apply { mkdirs() }
+    val packDir: File get() = File(dir, BOOKS).apply { mkdirs() }
 
     private fun install(): SQLiteDatabase {
         val dir = dir.apply { mkdirs() }
         val target = File(dir, "corpus.db")
-        val stamp = File(dir, "corpus.stamp")
+        val stamp = File(dir, STAMP)
         val key = installKey()
         val fresh = !target.exists() || !stamp.exists() || stamp.readText() != key
         if (fresh) {
@@ -399,6 +399,12 @@ class CorpusStore(
         const val OWN_TITLE = "我的書"
 
         const val ASSET = "corpus/corpus.db"
+
+        /** Beside the corpus: the packs, and the stamp without which it is built again and they are all merged in. */
+        const val BOOKS = "books"
+        const val STAMP = "corpus.stamp"
+
+        fun dirOf(context: Context): File = File(context.noBackupFilesDir, "corpus")
 
         private fun kindOf(s: String) = when (s) {
             "heading" -> ParagraphKind.Heading

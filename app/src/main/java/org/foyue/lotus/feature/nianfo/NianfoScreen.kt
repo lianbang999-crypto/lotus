@@ -84,6 +84,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.delay
@@ -121,7 +122,8 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     val failed: StateFlow<Boolean> = c.counter.failed
 
     fun recite() = c.counter.recite(settings.value.phrase)
-    val undoable: StateFlow<Boolean> = c.counter.undoable
+    val undoable: StateFlow<Set<String>> = c.counter.undoable
+    fun failureSeen() = c.counter.failureSeen()
 
     /** The days whose count can still be set right, today first. */
     fun editableDays(): List<LocalDate> = c.counter.editableDays()
@@ -131,8 +133,13 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
         c.database.recitation().dayByPhrase(day.toString()).map { l -> l.firstOrNull { it.phrase == settings.value.phrase }?.total?.toInt() ?: 0 }
 
     /** Sets the chosen 功課's count on [day] to [total]: beads counted elsewhere put in, or a wrong number set right. */
-    fun correct(day: LocalDate, total: Int) = c.counter.correct(settings.value.phrase, day, total)
-    fun undo() = c.counter.undo()
+    fun correct(day: LocalDate, total: Int) {
+        c.counter.failureSeen()
+        c.counter.correct(settings.value.phrase, day, total)
+    }
+
+    /** Takes back the last thing done to the 功課 on the screen, whichever was counted since. */
+    fun undo() = c.counter.undo(settings.value.phrase)
     fun finish() = c.counter.close()
 
     fun setPhrase(p: String) = viewModelScope.launch { c.settings.setPhrase(p) }
@@ -197,7 +204,8 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
     var counting by remember { mutableStateOf(false) }
     var before by remember { mutableIntStateOf(shown) }
     var counted by remember { mutableStateOf(settings.phrase) }
-    var rejoicing by remember { mutableStateOf(false) }
+    var moment by remember { mutableIntStateOf(0) }
+    var gladFor by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(shown, settings.phrase) {
         // Turning to another 功課 is not reaching its goal.
         val reached = counted == settings.phrase && reachesGoal(before, shown, goal, counting)
@@ -205,11 +213,18 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
         before = shown
         if (reached) {
             if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            rejoicing = true
-            delay(GOAL_MOMENT_MS)
-            rejoicing = false
+            gladFor = settings.phrase
+            moment++
         }
     }
+    // Timed apart from the count above: the next tap changes the count, and must not cut this short and leave it on screen.
+    LaunchedEffect(moment) {
+        if (moment > 0) {
+            delay(GOAL_MOMENT_MS)
+            gladFor = null
+        }
+    }
+    val rejoicing = gladFor == settings.phrase
 
     val tap: () -> Unit = {
         counting = true
@@ -316,7 +331,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
 
         Text(
             when {
-                failed -> stringResource(R.string.save_failed)
+                failed -> stringResource(R.string.nianfo_write_failed)
                 notice != null -> notice!!
                 // The whole count only once there is more of it than today's, as on the 功課 page; the line keeps its place.
                 lifetime > shown -> stringResource(R.string.nianfo_lifetime, number.format(lifetime), unitLabel)
@@ -325,14 +340,21 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = if (failed) Lotus.colors.fault else Lotus.colors.inkFaint,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            // A write that failed stays said until it is read: a tap puts the notice away.
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (failed) Modifier.clickable(role = Role.Button, onClick = vm::failureSeen).semantics { liveRegion = LiveRegionMode.Polite }
+                    else Modifier,
+                )
+                .padding(horizontal = 24.dp),
         )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             // A 補記 put on an earlier day can be taken back too, though today shows none.
-            ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0 || undoable) {
+            ActionButton(LotusIcons.Undo, R.string.nianfo_undo, enabled = shown > 0 || settings.phrase in undoable) {
                 vm.undo()
             }
             ActionButton(LotusIcons.Pencil, R.string.nianfo_correct) { showCorrect = true }

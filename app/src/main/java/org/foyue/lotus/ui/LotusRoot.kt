@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.assistant.AssistantDraft
+import android.widget.Toast
 import org.foyue.lotus.feature.journal.QuickAddSheet
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.layout.Box
@@ -204,6 +205,12 @@ fun LotusRoot(
     }
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    // Reading aloud is asked for from many places; wherever it was, say why nothing is heard.
+    LaunchedEffect(container) {
+        container.speaker.unavailable.collect {
+            Toast.makeText(context, R.string.speech_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
     // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
     var lotusRequest by remember { mutableStateOf(false) }
 
@@ -407,7 +414,7 @@ private fun Screen(
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)
-        Route.Counter -> NianfoScreen(onBack = { nav.back() }, onOpenArticle = { nav.push(Route.Reader(it, tab = Tab.Nianfo)) })
+        is Route.Counter -> NianfoScreen(onBack = { nav.back() }, onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) })
         Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
         Route.Journal -> JournalScreen(
             onOpen = open,

@@ -120,7 +120,9 @@ data class Marked(val record: Record, val span: Span)
 /**
  * Where [note]'s marked words lie in [paragraphs] now. The words are checked against
  * the text: if the article was revised and they moved, they are looked for in the same
- * paragraph; if they are gone, nothing is drawn (the note itself is kept).
+ * paragraph. If they are gone, or stand there more than once so that which was meant
+ * cannot be told, nothing is drawn rather than a mark in the wrong place (the note
+ * itself is kept).
  */
 fun locate(note: Record, paragraphs: List<Paragraph>): Span? {
     val mark = PassageMark.decode(note.data) ?: return null
@@ -130,5 +132,6 @@ fun locate(note: Record, paragraphs: List<Paragraph>): Span? {
     if (quote.contains('\n')) return null
     val text = paragraphs.getOrNull(mark.fromParagraph)?.layerText(mark.layer) ?: return null
     val at = text.indexOf(quote).takeIf { it >= 0 && quote.isNotEmpty() } ?: return null
+    if (text.indexOf(quote, at + 1) >= 0) return null
     return Span(mark.layer, Spot(mark.fromParagraph, at), Spot(mark.fromParagraph, at + quote.length))
 }

@@ -73,8 +73,8 @@ class RecitationCounterTest {
     fun undoNeverGoesBelowZero() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         c.recite("南無阿彌陀佛")
-        c.undo()
-        c.undo()
+        c.undo("南無阿彌陀佛")
+        c.undo("南無阿彌陀佛")
         assertEquals(0, dao.rows.single().count)
     }
 
@@ -82,7 +82,7 @@ class RecitationCounterTest {
     fun undoAfterRestartReachesTodaysLatestSession() = runTest(UnconfinedTestDispatcher()) {
         counter().recite("南無阿彌陀佛", 108)
         // A fresh counter, as after the app was killed: it has no open session in memory.
-        counter().undo()
+        counter().undo("南無阿彌陀佛")
         assertEquals(107, dao.rows.single().count)
     }
 
@@ -91,7 +91,7 @@ class RecitationCounterTest {
         val c = counter()
         c.recite("南無阿彌陀佛")
         now = now.plusDays(1)
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(1, dao.rows.single().count)
     }
 
@@ -107,9 +107,9 @@ class RecitationCounterTest {
     fun undoTakesBackAWholeBatch() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         c.recite("南無阿彌陀佛", 3000)
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(0, dao.rows.sumOf { it.count })
-        assertFalse(c.undoable.value)
+        assertTrue(c.undoable.value.isEmpty())
     }
 
     @Test
@@ -117,11 +117,11 @@ class RecitationCounterTest {
         val c = counter()
         c.recite("南無阿彌陀佛", 1000)
         repeat(2) { c.recite("南無阿彌陀佛") }
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(1001, dao.rows.sumOf { it.count })
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(1000, dao.rows.sumOf { it.count })
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(0, dao.rows.sumOf { it.count })
     }
 
@@ -141,10 +141,10 @@ class RecitationCounterTest {
     fun aCountPutOnAnEarlierDayCanBeTakenBack() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         c.recite("南無阿彌陀佛", 108, now.toLocalDate().minusDays(2))
-        assertTrue(c.undoable.value)
-        c.undo()
+        assertTrue("南無阿彌陀佛" in c.undoable.value)
+        c.undo("南無阿彌陀佛")
         assertEquals(0, dao.rows.sumOf { it.count })
-        assertFalse(c.undoable.value)
+        assertTrue(c.undoable.value.isEmpty())
     }
 
     @Test
@@ -159,19 +159,65 @@ class RecitationCounterTest {
         val c = counter()
         c.recite("南無阿彌陀佛", 500)
         now = now.plusDays(1)
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(500, dao.rows.single().count)
     }
 
     @Test
-    fun aFailedWriteIsReportedAndCountingRecovers() = runTest(UnconfinedTestDispatcher()) {
+    fun aFailedWriteStaysReportedUntilSeenAndCountingGoesOn() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         dao.failNext = true
         c.recite("南無阿彌陀佛")
         assertTrue(c.failed.value)
+        // The next tap is kept, but the count is still one short: the notice is not swept away.
         c.recite("南無阿彌陀佛")
-        assertFalse(c.failed.value)
+        assertTrue(c.failed.value)
         assertEquals(1, dao.rows.sumOf { it.count })
+        c.failureSeen()
+        assertFalse(c.failed.value)
+    }
+
+    @Test
+    fun undoOnlyTouchesTheGivenPhrase() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛")
+        c.recite("阿彌陀佛")
+        // Back on the first, though the second was counted last.
+        c.undo("南無阿彌陀佛")
+        assertEquals(0, dao.rows.first { it.phrase == "南無阿彌陀佛" }.count)
+        assertEquals(1, dao.rows.first { it.phrase == "阿彌陀佛" }.count)
+        assertEquals(setOf("阿彌陀佛"), c.undoable.value)
+        c.undo("阿彌陀佛")
+        assertEquals(0, dao.rows.sumOf { it.count })
+        assertTrue(c.undoable.value.isEmpty())
+    }
+
+    @Test
+    fun undoAfterRestartStaysWithinThePhrase() = runTest(UnconfinedTestDispatcher()) {
+        val before = counter()
+        before.recite("南無阿彌陀佛", 5)
+        before.recite("阿彌陀佛", 7)
+        val fresh = counter()
+        fresh.undo("南無阿彌陀佛")
+        assertEquals(4, dao.rows.first { it.phrase == "南無阿彌陀佛" }.count)
+        assertEquals(7, dao.rows.first { it.phrase == "阿彌陀佛" }.count)
+        // A 功課 with nothing today has nothing to take back, whatever else was counted.
+        fresh.undo("大悲咒")
+        assertEquals(11, dao.rows.sumOf { it.count })
+    }
+
+    @Test
+    fun anUndoThatFailedCanBeTriedAgain() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛", 108)
+        dao.failNext = true
+        c.undo("南無阿彌陀佛")
+        assertTrue(c.failed.value)
+        assertEquals(108, dao.rows.single().count)
+        // The batch is still there to take back whole, not one count at a time.
+        assertEquals(setOf("南無阿彌陀佛"), c.undoable.value)
+        c.undo("南無阿彌陀佛")
+        assertEquals(0, dao.rows.single().count)
     }
 }
 
@@ -216,9 +262,9 @@ class RecitationCorrectionTest {
         c.recite(amitabha, 200, day(1))
         c.correct(amitabha, day(1), 100)
         assertEquals(100, total(1))
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(700, total(1))
-        c.undo()
+        c.undo("南無阿彌陀佛")
         assertEquals(500, total(1))
     }
 
@@ -238,7 +284,7 @@ class RecitationCorrectionTest {
         c.recite(amitabha, 108, day(3))
         c.correct(amitabha, day(3), 108)
         assertEquals(1, dao.rows.size)
-        assertFalse(c.undoable.value && dao.rows.single().count != 108)
+        assertFalse(c.undoable.value.isNotEmpty() && dao.rows.single().count != 108)
     }
 
     @Test
@@ -266,14 +312,18 @@ private class FakeRecitationDao : RecitationDao {
     }
 
     override suspend fun add(id: String, delta: Int, now: Long): Int {
+        if (failNext) {
+            failNext = false
+            error("disk full")
+        }
         val row = state.value.find { it.id == id } ?: return 0
         if (row.count + delta < 0) return 0
         state.value = state.value.map { if (it.id == id) it.copy(count = it.count + delta, updatedAt = now) else it }
         return 1
     }
 
-    override suspend fun latestNonEmpty(day: String) =
-        state.value.filter { it.day == day && it.count > 0 }.maxByOrNull { it.updatedAt }
+    override suspend fun latestNonEmpty(day: String, phrase: String) =
+        state.value.filter { it.day == day && it.phrase == phrase && it.count > 0 }.maxByOrNull { it.updatedAt }
 
     override fun dayTotal(day: String): Flow<Int> = state.map { l -> l.filter { it.day == day }.sumOf { it.count } }
     override fun lifetimeTotal(): Flow<Long> = state.map { l -> l.sumOf { it.count.toLong() } }

@@ -6,6 +6,8 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings as SystemSettings
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -58,8 +60,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -71,6 +75,7 @@ import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +83,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.core.schedule
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
@@ -89,7 +95,7 @@ import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 
 /** Reminder choices, in minutes before the occurrence. */
-private val REMIND_OPTIONS = listOf(0, 5, 15, 30, 60, 1440)
+internal val REMIND_OPTIONS = listOf(0, 5, 15, 30, 60, 1440)
 
 class ItemEditorViewModel(
     private val c: AppContainer,
@@ -100,12 +106,20 @@ class ItemEditorViewModel(
     private val preset: Preview? = null,
 ) : ViewModel() {
     private var original: Record? = null
+    private var originalTags: List<String> = emptyList()
+
+    /** The new record being made; kept, so that saving again after a failure cannot make a second one. */
+    private var created: Record? = null
 
     var loaded by mutableStateOf(itemId == null)
         private set
     var missing by mutableStateOf(false)
         private set
     var saving by mutableStateOf(false)
+        private set
+
+    /** The last save did not reach the database; what was typed is still here to try again. */
+    var failed by mutableStateOf(false)
         private set
 
     var kind by mutableStateOf(RecordType.Todo)
@@ -127,6 +141,19 @@ class ItemEditorViewModel(
     val repeats: Boolean get() = original?.repeat?.let { it != Repeat.None } == true
     val canSave: Boolean get() = loaded && !saving && title.isNotBlank()
 
+    /**
+     * Whether saving must first ask how far the change reaches: a repeating item, opened on a day
+     * after its first, with something changed. A new start before that day can only be all of it.
+     */
+    val asksScope: Boolean get() {
+        val o = original ?: return false
+        if (fromAssistant || o.repeat == Repeat.None || day <= LocalDate.parse(o.date)) return false
+        val moved = date.toString() != o.date
+        if (moved && date < day) return false
+        return moved || kind != o.kind || title.trim() != o.title || note.trim() != o.body || time != o.time ||
+            repeat != o.repeat || remindBefore.takeIf { time != null } != o.remindBefore || category != o.category || tags != originalTags
+    }
+
     init {
         viewModelScope.launch { suggestions = c.agenda.popularTags() }
         viewModelScope.launch { categories = c.agenda.categoriesNow() }
@@ -141,6 +168,7 @@ class ItemEditorViewModel(
                     title = item.title
                     note = item.body
                     tags = c.agenda.tags(item.id)
+                    originalTags = tags
                     date = LocalDate.parse(item.date)
                     time = item.time
                     repeat = item.repeat
@@ -179,12 +207,16 @@ class ItemEditorViewModel(
         if (minutes == null) remindBefore = null
     }
 
-    /** Writes the item, then calls [onSaved]. The write finishes even if the screen is closed meanwhile. */
-    fun save(onSaved: () -> Unit) {
+    /**
+     * Writes the item, then calls [onSaved]. The write finishes even if the screen is closed meanwhile.
+     * With [fromDay] a repeating item changes from the day it was opened on; earlier days stay as they were.
+     */
+    fun save(onSaved: () -> Unit, fromDay: Boolean = false) {
         if (!canSave) return
         saving = true
+        failed = false
         val base = original
-        val item = (base ?: c.agenda.create(kind, date)).copy(
+        val item = (base ?: created ?: c.agenda.create(kind, date).also { created = it }).copy(
             type = kind.id,
             title = title.trim(),
             body = note.trim(),
@@ -200,13 +232,33 @@ class ItemEditorViewModel(
         val tagList = tags
         viewModelScope.launch {
             try {
-                withContext(NonCancellable) { c.agenda.save(item, tagList) }
+                val reminded = withContext(NonCancellable) {
+                    if (fromDay && base != null) c.agenda.split(base, startingOn(base, item), tagList) else c.agenda.save(item, tagList)
+                }
                 draft?.let { c.assistant.resolveEdited(it.threadId, it.callId, item, tagList) }
+                if (!reminded) Toast.makeText(c.appContext, R.string.reminder_not_set, Toast.LENGTH_LONG).show()
                 onSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ItemEditor", "Could not save", e)
+                failed = true
             } finally {
                 saving = false
             }
         }
+    }
+
+    /** The new record that carries [item]'s change on from the day opened, or from the new date it was given. */
+    private fun startingOn(base: Record, item: Record): Record {
+        val start = if (item.date != base.date) date else base.schedule.nextOnOrAfter(day) ?: day
+        val fresh = c.agenda.create(kind, start)
+        return item.copy(
+            id = fresh.id,
+            date = start.toString(),
+            createdAt = fresh.createdAt,
+            repeatUntil = base.repeatUntil?.takeIf { repeat == base.repeat && it >= start.toString() },
+        )
     }
 
     fun delete(scope: DeleteScope, onDeleted: () -> Unit) {
@@ -230,15 +282,19 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
     val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft, preset) }
     var sheet by remember { mutableStateOf<EditorSheet?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var askScope by remember { mutableStateOf(false) }
+    var fromDay by remember { mutableStateOf(false) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Saved either way; without the permission the reminder simply cannot be shown.
-        vm.save(onDone)
+        vm.save(onDone, fromDay)
     }
-    val save = {
+    val write = { onlyFromDay: Boolean ->
+        fromDay = onlyFromDay
         val needsPermission = vm.remindBefore != null && vm.time != null && !vm.notificationsAllowed &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onDone)
+        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onDone, onlyFromDay)
     }
+    val save = { if (vm.asksScope) askScope = true else write(false) }
     val color = CategoryColor.of(vm.categories.firstOrNull { it.id == vm.category }?.color).color
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -248,6 +304,14 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
         if (vm.missing) {
             Faint(stringResource(R.string.not_found), Modifier.padding(16.dp))
             return@Column
+        }
+        if (vm.failed) {
+            Text(
+                stringResource(R.string.quick_save_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.fault,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             // The same two icons as in quick add.
@@ -367,6 +431,13 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
         }
         null -> Unit
     }
+    if (askScope) {
+        ChangeScopeDialog(
+            day = vm.day,
+            onChoose = { onlyFromDay -> askScope = false; write(onlyFromDay) },
+            onDismiss = { askScope = false },
+        )
+    }
     if (confirmDelete) {
         DeleteDialog(
             repeats = vm.repeats,
@@ -470,7 +541,7 @@ internal fun EditorBottomSheet(title: String, onDismiss: () -> Unit, content: @C
 
 /** A short list of choices in a bottom sheet, the chosen one ticked. */
 @Composable
-private fun <T> OptionSheet(title: String, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, onDismiss: () -> Unit) {
+internal fun <T> OptionSheet(title: String, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, onDismiss: () -> Unit) {
     EditorBottomSheet(title, onDismiss) {
         Column(Modifier.selectableGroup()) {
             options.forEach { (value, label) ->
@@ -493,7 +564,7 @@ private fun <T> OptionSheet(title: String, options: List<Pair<T, String>>, selec
 
 
 @Composable
-private fun remindLabel(minutes: Int): String = when {
+internal fun remindLabel(minutes: Int): String = when {
     minutes == 0 -> stringResource(R.string.remind_on_time)
     minutes < 60 -> stringResource(R.string.remind_minutes, minutes)
     minutes < 1440 -> stringResource(R.string.remind_hours, minutes / 60)
@@ -557,6 +628,23 @@ internal fun DeleteDialog(
                 TextButton(onClick = { onDelete(DeleteScope.All) }) {
                     Text(stringResource(if (repeats) R.string.item_delete_all else R.string.item_delete), color = Lotus.colors.fault)
                 }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}
+
+/** How far a change to a repeating item reaches, asked when it was opened on a later day. */
+@Composable
+private fun ChangeScopeDialog(day: LocalDate, onChoose: (fromDay: Boolean) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.item_change_title)) },
+        text = { Text(stringResource(R.string.item_change_repeating, shortDate(day))) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = { onChoose(true) }) { Text(stringResource(R.string.item_change_from_day, shortDate(day))) }
+                TextButton(onClick = { onChoose(false) }) { Text(stringResource(R.string.item_change_all)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
         },

@@ -231,4 +231,39 @@ class AgendaTest {
         assertEquals(10, entry.firstAt)
         assertEquals(99, entry.lastAt)
     }
+
+    @Test
+    fun aChangeFromOneDayOnTakesWhatWasDoneFromThenWithIt() = runTest {
+        val a = agenda()
+        val daily = a.create(RecordType.Todo, LocalDate.of(2026, 10, 1)).copy(title = "早課", repeat = Repeat.Daily)
+        a.save(daily)
+        val before = LocalDate.of(2026, 10, 19)
+        val cut = LocalDate.of(2026, 10, 20)
+        a.setDoneNow(daily, before, true)
+        a.setDoneNow(daily, cut, true)
+
+        val fresh = a.create(RecordType.Todo, cut).copy(title = "晚課", repeat = Repeat.Daily)
+        a.split(daily, fresh, emptyList())
+
+        val earlier = a.occurrences(before, before).first().single()
+        assertEquals("早課", earlier.item.title)
+        assertTrue(earlier.done)
+        val later = a.occurrences(cut, cut).first().single()
+        assertEquals("晚課", later.item.title)
+        assertTrue(later.done)
+    }
+
+    @Test
+    fun aRecordStaysStoredWhenItsReminderCannotBeSet() = runTest {
+        val failing = object : Reminders(context, db.records(), time) {
+            override suspend fun update(item: Record) = error("too many alarms")
+        }
+        val a = Agenda(db, CorpusStore(context), failing, time, backgroundScope)
+        val item = a.create(RecordType.Event, LocalDate.of(2026, 10, 26)).copy(title = "共修", time = 8 * 60, remindBefore = 0)
+        assertFalse(a.save(item))
+        assertEquals("共修", a.get(item.id)?.title)
+        // Saved once more it stays one record.
+        assertFalse(a.save(item))
+        assertEquals(1, a.occurrences(LocalDate.of(2026, 10, 26), LocalDate.of(2026, 10, 26)).first().size)
+    }
 }

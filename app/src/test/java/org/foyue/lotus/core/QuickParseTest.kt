@@ -57,6 +57,45 @@ class QuickParseTest {
     }
 
     @Test
+    fun aReminderAskedForIsHeard() {
+        val morning = p("明天早上六點提醒我做早課")
+        assertEquals(RecordType.Event, morning.kind)
+        assertEquals("做早課", morning.title)
+        assertEquals(6 * 60, morning.time)
+        assertEquals(0, morning.remind)
+
+        val after = p("明天六點做早課，提醒我")
+        assertEquals("做早課", after.title)
+        assertEquals(0, after.remind)
+
+        val ahead = p("明天三點看醫生，提前一小時提醒我。")
+        assertEquals("看醫生", ahead.title)
+        assertEquals(15 * 60, p("下午三點看醫生，提前半小时").time)
+        assertEquals(3 * 60, ahead.time)
+        assertEquals(60, ahead.remind)
+        assertEquals(30, p("下午三點看醫生，提前半小时").remind)
+        assertEquals(2880, p("下午三點開會提前兩天提醒").remind)
+
+        // Asked with no hour yet: the sheet asks for one.
+        val noHour = p("提醒我買香")
+        assertEquals("買香", noHour.title)
+        assertNull(noHour.time)
+        assertEquals(0, noHour.remind)
+
+        assertNull(p("明天六點做早課").remind)
+        assertNull(p("明天六點做早課，不用提醒我").remind)
+    }
+
+    @Test
+    fun aPassageStaysAPassageWhateverItMentions() {
+        val words = "今天早上八點起床，" + "念佛的時候心比較靜，想起師父說的話，覺得要更珍惜每一天的時間。".repeat(3) + "提醒我自己。"
+        val diary = p(words)
+        assertEquals(RecordType.Diary, diary.kind)
+        assertEquals(words, diary.title)
+        assertNull(diary.remind)
+    }
+
+    @Test
     fun nothingRecognisedLeavesTheLineAsItIs() {
         assertEquals("八正道", p("八正道").title)
         assertNull(p("八正道").time)
