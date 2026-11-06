@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import org.foyue.lotus.ask.AskFailure
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -135,6 +136,40 @@ class LotusServiceTest {
         server.enqueue(MockResponse.Builder().code(400).body("""{"error":{"message":"這個兌換碼已經用過了。","code":"used"}}""").build())
         server.enqueue(MockResponse.Builder().body("""{"used":0,"limit":10}""").build())
         assertEquals(Redeemed.Refused("這個兌換碼已經用過了。"), service().redeem("ABCD-EFGH-JKMN-PQRS"))
+    }
+
+    @Test
+    fun anUnlockAsksForItsFeatureAndReadsTheBalanceAgain() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().body("""{"charged":450,"paid":50,"unlocks":["lotus"]}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"used":0,"limit":30,"paid":50,"unlocks":["lotus"],"unlockPrices":{"lotus":450}}""").build())
+        val s = service()
+        assertEquals(Unlocked.Done, s.unlock("lotus"))
+        val request = server.takeRequest()
+        assertEquals("/v1/unlock", request.url.encodedPath)
+        assertEquals("Bearer abc.sig", request.headers["Authorization"])
+        assertEquals("""{"feature":"lotus"}""", request.body!!.utf8())
+        assertEquals(setOf("lotus"), s.quota.value?.unlocks)
+        assertEquals(450, s.quota.value?.lotusPrice)
+    }
+
+    @Test
+    fun tooFewBoughtCreditsIsSaidAndNotAFailure() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().code(402).body("""{"error":{"message":"積分不夠","code":"not_enough"}}""").build())
+        server.enqueue(MockResponse.Builder().body("""{"used":0,"limit":30}""").build())
+        val s = service()
+        assertEquals(Unlocked.NotEnough, s.unlock("lotus"))
+        // A service that says nothing of unlocks leaves what the phone knows alone.
+        assertEquals(null, s.quota.value?.unlocks)
+    }
+
+    @Test
+    fun aServiceThatCannotUnlockIsAFailureNotAPayment() = runBlocking {
+        saved = "abc.sig"
+        server.enqueue(MockResponse.Builder().code(404).body("""{"error":{"message":"Not found","code":"not_found"}}""").build())
+        val failed = runCatching { service().unlock("lotus") }.exceptionOrNull()
+        assertTrue(failed is AskFailure)
     }
 
     @Test

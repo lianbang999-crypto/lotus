@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Makes the short touch sounds into app/src/main/res/raw: a wooden fish's knock, two wooden beads meeting, one drop
+on still water, and a bean landing in a glazed bowl. Made by arithmetic with a fixed seed, so they come out the same every time and owe
+nothing to any recording. Usage: counter_sounds.py [directory]; prints each one's length and level to check."""
+import math, os, random, struct, sys, wave
+
+RATE = 44100
+
+
+def modes(t, parts, slide=0.0):
+    """A struck thing: a few resonances, each dying at its own rate."""
+    s = 0.0
+    for f, a, d in parts:
+        ph = 2 * math.pi * f * (t + slide * (1 - math.exp(-t * 60)))
+        s += a * math.exp(-d * t) * math.sin(ph)
+    return s
+
+
+def woodfish(n):
+    # A hollow note, the wood over it, and a dry top; the mallet touching is a few milliseconds of soft noise.
+    parts = [(198.0, 0.30, 24.0), (392.0, 1.00, 21.0), (611.0, 0.34, 34.0), (884.0, 0.42, 46.0), (1470.0, 0.16, 80.0), (2630.0, 0.06, 150.0)]
+    low = 0.0
+    out = []
+    for i in range(n):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * 0.35
+        out.append(modes(t, parts, 0.0016) + 0.55 * low * math.exp(-t * 900))
+    return out
+
+
+def bead(n):
+    # Small, hard and over at once: kept low in level and without its highest ring, so that it never ticks at the ear.
+    parts = [(1180.0, 0.55, 95.0), (1920.0, 1.00, 120.0), (3040.0, 0.40, 170.0), (4300.0, 0.10, 260.0)]
+    low = 0.0
+    out = []
+    for i in range(n):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * 0.25
+        # The second bead settles against the first a moment later, more softly.
+        later = t - 0.021
+        s = modes(t, parts) + 0.35 * low * math.exp(-t * 1100)
+        if later > 0:
+            s += 0.32 * modes(later, parts)
+        out.append(s)
+    return out
+
+
+def drop(n):
+    # A drop's note rises as its bubble closes, and it has no attack to speak of; a smaller one follows.
+    def one(t, start, rise, decay):
+        ph = 2 * math.pi * (start * t + rise * (1 - math.exp(-t * 26)) / 26)
+        return math.sin(ph) * min(1.0, t / 0.004) * math.exp(-t * decay)
+
+    out = []
+    for i in range(n):
+        t = i / RATE
+        s = one(t, 470.0, 620.0, 17.0)
+        later = t - 0.085
+        if later > 0:
+            s += 0.28 * one(later, 690.0, 540.0, 26.0)
+        out.append(s)
+    return out
+
+
+def bowl_bean(n):
+    # A small dry bean on glaze: a light high tick, and the little hop after it.
+    parts = [(2350.0, 1.00, 170.0), (3650.0, 0.55, 230.0), (5500.0, 0.18, 340.0), (820.0, 0.22, 90.0)]
+    out = []
+    for i in range(n):
+        t = i / RATE
+        later = t - 0.058
+        s = modes(t, parts)
+        if later > 0:
+            s += 0.26 * modes(later, parts)
+        out.append(s)
+    return out
+
+
+def write(path, make, seconds, level):
+    random.seed(108)
+    n = int(RATE * seconds)
+    raw = make(n)
+    out = []
+    for i, v in enumerate(raw):
+        t = i / RATE
+        v *= min(1.0, t / 0.0008) * min(1.0, (seconds - t) / 0.03)
+        out.append(v)
+    peak = max(abs(v) for v in out)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"".join(struct.pack("<h", int(v / peak * level * 32767)) for v in out))
+    rms = math.sqrt(sum((v / peak * level) ** 2 for v in out) / n)
+    print(f"{os.path.basename(path)}: {seconds:.2f} s, peak {level:.2f}, rms {rms:.3f}")
+
+
+if __name__ == "__main__":
+    where = sys.argv[1] if len(sys.argv) > 1 else "app/src/main/res/raw"
+    os.makedirs(where, exist_ok=True)
+    write(os.path.join(where, "woodfish.wav"), woodfish, 0.32, 0.86)
+    write(os.path.join(where, "bead.wav"), bead, 0.14, 0.55)
+    write(os.path.join(where, "drop.wav"), drop, 0.42, 0.62)
+    write(os.path.join(where, "bean.wav"), bowl_bean, 0.16, 0.5)

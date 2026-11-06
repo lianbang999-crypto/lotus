@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { payUnlock, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -212,4 +212,17 @@ test("the small model reads the words, not the pictures", () => {
   const messages = [{ role: "user", content: [{ type: "text", text: "謝謝" }, { type: "image_url", image_url: { url: "x" } }] }];
   assert.deepEqual(smallTalkBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
   assert.deepEqual(memoryBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
+});
+
+test("an unlock is paid once, only from what was bought, and asking again charges nothing", () => {
+  const w = { free: 30, freeDay: "2026-11-06", paid: 500, memberLeft: 0, memberNext: 0 };
+  const first = payUnlock(w, 450, false)!;
+  assert.equal(first.charged, 450);
+  assert.deepEqual(first.wallet, { ...w, paid: 50 });
+  const again = payUnlock(first.wallet, 450, true)!;
+  assert.equal(again.charged, 0);
+  assert.deepEqual(again.wallet, first.wallet);
+  // Today's free credits are for questions: thirty of them make up nothing here.
+  assert.equal(payUnlock({ ...w, paid: 449 }, 450, false), null);
+  assert.ok(UNLOCKABLE.includes("lotus"));
 });

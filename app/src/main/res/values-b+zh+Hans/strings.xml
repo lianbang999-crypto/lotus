@@ -171,7 +171,20 @@
     <string name="search_empty">没有找到相关内容</string>
 
     <!-- Nianfo -->
-    <string name="nianfo_today">今日</string>
+    <string name="stage_more">更多</string>
+    <string name="stage_on">开</string>
+    <string name="nianfo_mode_lotus_price">莲花 · %1$d 积分</string>
+    <string name="lotus_trying">试看莲花</string>
+    <string name="lotus_unlock_for">%1$d 积分解锁</string>
+    <string name="lotus_leave">不用了</string>
+    <string name="lotus_unlock_title">解锁莲花</string>
+    <string name="lotus_unlock">解锁</string>
+    <string name="lotus_unlock_text">用 %1$d 积分解锁，之后一直可用。念珠和木鱼不用解锁，计数也一样。</string>
+    <string name="lotus_unlock_text_yuan">用 %1$d 积分（约 %2$s 元）解锁，之后一直可用。念珠和木鱼不用解锁，计数也一样。</string>
+    <string name="lotus_unlock_have">你买的积分还有 %1$d。</string>
+    <string name="lotus_unlock_short">还不够。每天送的积分是给问答用的，不能用在这里。</string>
+    <string name="lotus_unlock_failed">暂时连不上，没有扣积分，请稍后再试。</string>
+    <string name="practice_window">%1$s，今天 %2$s %3$s</string>
     <string name="nianfo_lifetime">累计 %1$s %2$s</string>
     <string name="nianfo_goal">目标 %1$s %2$s</string>
     <string name="nianfo_round">本串 %1$d / 108</string>
@@ -215,7 +228,14 @@
     <string name="nianfo_daily_goal">每日目标</string>
     <string name="nianfo_volume_keys">音量键计数</string>
     <string name="nianfo_volume_keys_hint">按音量键也能计数</string>
-    <string name="nianfo_haptics">轻震反馈</string>
+    <string name="nianfo_haptics">震动</string>
+    <string name="nianfo_mode">念佛时看什么</string>
+    <string name="nianfo_mode_mala">念珠</string>
+    <string name="nianfo_mode_lotus">莲花</string>
+    <string name="nianfo_mode_fish">木鱼</string>
+    <string name="nianfo_sound">音效</string>
+    <string name="nianfo_sound_hint">点一下响一声，静默计数时不响</string>
+    <string name="nianfo_sound_volume">音效音量</string>
     <string name="nianfo_step">点一下算几声</string>
     <string name="nianfo_step_on">一下 %1$d 声</string>
     <string name="nianfo_quiet">静默计数</string>
@@ -503,11 +523,19 @@
     <!-- 功过格 as white and black beans: the user's own, turned on in 设置; nothing totals or scores them. -->
     <string name="settings_ledger">功过格</string>
     <string name="settings_ledger_hint">在功课页放白豆、黑豆，只有你看得到</string>
-    <string name="ledger_hint">白豆记善，黑豆记过</string>
+    <string name="ledger_hint">一念一事，白豆记善，黑豆记过</string>
     <string name="ledger_add_white">放一颗白豆</string>
     <string name="ledger_add_black">放一颗黑豆</string>
     <string name="ledger_words_hint">一句话，可不写</string>
     <string name="ledger_add_words">加一句</string>
+    <string name="ledger_recite">念佛</string>
+    <string name="ledger_backfill">补记其他日子</string>
+    <string name="ledger_backfill_here">在这天补记</string>
+    <string name="ledger_backfilled">补记</string>
+    <string name="ledger_that_day">这天的豆子</string>
+    <string name="ledger_that_day_empty">这天还没有豆子</string>
+    <string name="ledger_vow_add">写一句自己的愿</string>
+    <string name="ledger_vow_hint">一句自己的愿，只有你看得到</string>
     <string name="ledger_time_and_words">%1$s · %2$s</string>
     <string name="ledger_words_done">放好</string>
     <string name="ledger_to_water">换成水</string>
@@ -517,6 +545,16 @@
     <string name="ledger_taken_white">拿掉了一颗白豆</string>
     <string name="ledger_taken_black">拿掉了一颗黑豆</string>
     <string name="ledger_undo">撤销</string>
+    <string name="ledger_open_jar">打开琉璃瓮</string>
+    <string name="ledger_pour_white">把白豆倒进钵里</string>
+    <string name="ledger_pour_black">把黑豆倒进钵里</string>
+    <string name="ledger_pour_back">倒回去</string>
+    <string name="ledger_jar_hint">按住白豆或黑豆倒进钵里；点瓮拈一颗，左右拖动摇一摇</string>
+    <string name="ledger_no_words">这天没有写字</string>
+    <string name="ledger_pick">从瓮里拈一颗</string>
+    <string name="ledger_prev_month">上个月</string>
+    <string name="ledger_next_month">下个月</string>
+    <string name="ledger_month">%1$d年%2$d月</string>
     <string name="ledger_put_failed">没有放下，再放一次</string>
     <string name="ledger_put_white">放了一颗白豆</string>
     <string name="ledger_put_black">放了一颗黑豆</string>

@@ -5,7 +5,9 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
@@ -66,6 +68,8 @@ class CounterFlowTest {
 
     private fun tap() = rule.onNode(hasContentDescription("輕點計數", substring = true)).performClick()
 
+    private fun hasUndoButton() = rule.onAllNodes(hasContentDescription("撤銷上一次")).fetchSemanticsNodes().isNotEmpty()
+
     private fun todayCount(phrase: String) = runBlocking { c.counter.todayByPhrase.first()[phrase] ?: 0 }
 
     /** With the clock in hand: real writes come in while the screen's time moves only as this says. */
@@ -90,7 +94,6 @@ class CounterFlowTest {
         tick { shows("2") }
         rule.mainClock.advanceTimeBy(3_000)
         assertTrue(!shows("今日目標圓滿 · 隨喜"))
-        assertTrue(shows("今日"))
         assertEquals(2, todayCount(first))
     }
 
@@ -107,8 +110,67 @@ class CounterFlowTest {
         runBlocking { c.settings.setPhrase(first) }
         rule.waitUntil(10_000) { shows(first) }
 
-        rule.onNodeWithContentDescription("撤銷上一次").performClick()
+        rule.onNodeWithContentDescription("更多").performClick()
+        rule.onNodeWithText("撤銷上一次").performClick()
         rule.waitUntil(10_000) { todayCount(first) == 0 }
         assertEquals(1, todayCount(second))
+    }
+
+    @Test
+    fun takingBackShowsAfterATapAndThenGoes() {
+        show()
+        rule.waitUntil(10_000) { shows(first) }
+        assertTrue(!hasUndoButton())
+        tap()
+        rule.waitUntil(10_000) { todayCount(first) == 1 && hasUndoButton() }
+        rule.onNodeWithContentDescription("撤銷上一次").performClick()
+        rule.waitUntil(10_000) { todayCount(first) == 0 }
+        rule.waitUntil(10_000) { !hasUndoButton() }
+    }
+
+    @Test
+    fun aFingerDrawnUpEndsTheSittingAndCountsNothing() {
+        show()
+        rule.waitUntil(10_000) { shows(first) }
+        rule.onNode(hasContentDescription("輕點計數", substring = true)).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -30f))
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -viewConfiguration.touchSlop * 40))
+            up()
+        }
+        // The sheet's words come from the books, which a test may find still opening; that the sitting ended is said at once.
+        rule.waitUntil(10_000) { shows("本座已結束，下一聲開始新的一座") }
+        Thread.sleep(300)
+        assertEquals(0, todayCount(first))
+    }
+
+    @Test
+    fun theLotusCanBeTriedThoughNothingIsKeptAndItCountsAsEver() {
+        val before = runBlocking { c.settings.counter.first() }
+        runBlocking { c.settings.setLotusUnlocked(false); c.settings.setCounterMode(org.foyue.lotus.data.CounterMode.Mala) }
+        show()
+        rule.waitUntil(10_000) { shows(first) }
+        rule.onNodeWithContentDescription("更多").performClick()
+        rule.onNodeWithText("計數設定").performClick()
+        rule.waitUntil(10_000) { shows("蓮花 · 450 積分") }
+        rule.onNodeWithText("蓮花 · 450 積分").performClick()
+        rule.waitUntil(10_000) { shows("試看蓮花") }
+        assertEquals(org.foyue.lotus.data.CounterMode.Mala, runBlocking { c.settings.counter.first().mode })
+        rule.onNodeWithText("450 積分解鎖", substring = true).performClick()
+        rule.waitUntil(10_000) { shows("解鎖蓮花") }
+        rule.onNodeWithText("取消").performClick()
+        runBlocking { c.settings.setCounterMode(before.mode); c.settings.setLotusUnlocked(before.lotusUnlocked) }
+    }
+
+    @Test
+    fun aThumbThatWandersALittleStillCounts() {
+        show()
+        rule.waitUntil(10_000) { shows(first) }
+        rule.onNode(hasContentDescription("輕點計數", substring = true)).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(6f, -40f))
+            up()
+        }
+        rule.waitUntil(10_000) { todayCount(first) == 1 }
     }
 }

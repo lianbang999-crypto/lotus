@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.nianfo
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
@@ -9,6 +10,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.random.Random
 import org.foyue.lotus.data.Record
 
 /** What holds the day's beans. Saved in 設定 under [key], which never changes. */
@@ -23,10 +25,28 @@ enum class Vessel(val key: String) {
 }
 
 /** A bean being carried by the finger. */
-internal class CarriedBean(val white: Boolean, val from: Offset) {
+internal class CarriedBean(val white: Boolean, val from: Offset, val since: Float = 0f) {
     var at: Offset = from
     var moved = false
 }
+
+/** A bean between the jar and the bowl: [into] the bowl it falls freely; out of it, it goes over the lip. */
+internal class Stream(
+    val id: String,
+    val white: Boolean,
+    val into: Boolean,
+    val from: Offset,
+    val to: Offset,
+    val u: Float,
+    val v: Float,
+    val home: Float,
+    val started: Float,
+    val lasts: Float,
+    val fromSize: Float,
+    val toSize: Float,
+    val rot: Float,
+    val high: Float,
+)
 
 /** A bean in the air on its way down. */
 internal class Flight(
@@ -132,9 +152,27 @@ internal class LedgerStage {
     }
 
     /** How far down the page the two waiting beans lie, set from the room there is. */
-    var seedY = 322f
+    var seedY = 340f
+    private var whiteBorn = -1f
+    private var blackBorn = -1f
 
-    fun seed(white: Boolean) = Offset(if (white) 112f else 228f, seedY)
+    fun seed(white: Boolean): Offset = seedAt(white, viewEase)
+
+    /** Where a waiting bean lies, the jar shut (0) or open (1). */
+    fun seedAt(white: Boolean, q: Float) =
+        Offset(if (white) 84f - 22f * q else 256f + 22f * q, seedY + (maxOf(seedY, VIEW_SEED_Y) - seedY) * q)
+
+    /** How grown a waiting bean is: the one that takes the place of a bean just put down comes up gently. */
+    fun seedGrown(white: Boolean): Float {
+        val p = ((clock - if (white) whiteBorn else blackBorn) / 0.24f).coerceIn(0f, 1f)
+        return if (still) 1f else p * p * (3f - 2f * p)
+    }
+
+    /** A bean in the hand: it swells a little past its size and settles, not all at once. */
+    fun carriedSize(bean: CarriedBean): Float {
+        val p = ((clock - bean.since) / 0.16f).coerceIn(0f, 1f) - 1f
+        return LEDGER_SEED_SIZE + (CARRIED_SIZE - LEDGER_SEED_SIZE) * (1f + 2.7f * p * p * p + 1.7f * p * p)
+    }
 
     /** A carried bean let go where nothing receives it. */
     fun goBack(bean: CarriedBean) {
@@ -152,6 +190,15 @@ internal class LedgerStage {
         sinking.clear()
         lifted.clear()
         droplets.clear()
+        finishPours()
+        viewT = if (viewing) 1f else 0f
+        jarAlpha = 1f
+        jarTilt = 0f
+        jarWob = 0f
+        jarWobSpeed = 0f
+        bowlTip = 0f
+        petalState = 0
+        petalAlpha = 0f
         sway = 0f
         swaySpeed = 0f
         change = if (vessel == Vessel.Water) 1f else 0f
@@ -163,6 +210,7 @@ internal class LedgerStage {
         seen = true
         if (v == vessel) return
         vessel = v
+        petalUntil = clock
         if (still) change = if (v == Vessel.Water) 1f else 0f
         nextQuiet = clock + 3f
         redraw()
@@ -173,11 +221,20 @@ internal class LedgerStage {
         val ids = records.mapTo(HashSet()) { it.id }
         if (ids.isNotEmpty()) greeted = true
         pending.removeAll(ids)
-        val gone = pile.beans.filter { it.id !in ids && it.id !in pending }
+        records.forEach { known[it.id] = it.toJarBean() }
+        val gone = pile.beans.filter { !fromJar(it.id) && it.id !in ids && it.id !in pending }
         gone.forEach { pile.remove(it.id) }
         flights.removeAll { !it.returning && it.id !in ids && it.id !in pending }
         records.sortedBy { it.createdAt }.forEach { r ->
-            if (r.id !in pile && flights.none { it.id == r.id }) pile.settle(r.id, r.white, rests[r.id])
+            if (r.id !in pile && r.id !in outgoing && flights.none { it.id == r.id } && streams.none { it.id == r.id }) {
+                pile.settle(r.id, r.white, rests[r.id])
+                if (comingBack.remove(r.id) && !still) {
+                    pile.beans.last().apply {
+                        z = 26f
+                        lively = 0.25f
+                    }
+                }
+            }
         }
         redraw()
     }
@@ -190,6 +247,7 @@ internal class LedgerStage {
     fun launch(id: String, white: Boolean, from: Offset, to: Offset?, u: Float, v: Float) {
         pending += id
         greeted = true
+        if (white) whiteBorn = clock else blackBorn = clock
         val carried = from != seed(white)
         val size = if (carried) CARRIED_SIZE else LEDGER_SEED_SIZE
         val ground = BowlShape.groundY(u, v)
@@ -219,6 +277,21 @@ internal class LedgerStage {
         return Offset(kotlin.math.cos(a) * d, sin(a) * d)
     }
 
+    /** Another day's bowl is turned to: nothing of this day's stays, not even what is in the air. */
+    fun clearDay() {
+        pending.clear()
+        flights.clear()
+        sinking.clear()
+        lifted.clear()
+        pile.clear()
+        streams.clear()
+        pourQueue.clear()
+        outgoing.clear()
+        pouredThen = null
+        bowlFadeAt = clock
+        redraw()
+    }
+
     /** The write failed: the bean was never put down. */
     fun cancel(id: String) {
         pending -= id
@@ -238,7 +311,25 @@ internal class LedgerStage {
     }
 
     /** A finger set down on the page, away from the waiting beans. Returns the bean it touched, if any. */
-    fun touch(at: Offset): PiledBean? {
+    fun touch(page: Offset): PiledBean? {
+        val at = page - Offset(0f, bowlDrop)
+        if (viewing) {
+            pile.at(at.x, at.y, BowlShape.BEAN + 8f)?.let { if (!still) pile.hop(it.id) }
+            redraw()
+            return null
+        }
+        return touchShut(at)
+    }
+
+    /** Whether a finger on the page is on the bowl, which it can then draw down towards the jar. */
+    fun overBowl(page: Offset): Boolean {
+        val at = page - Offset(0f, bowlDrop)
+        val x = (at.x - BowlShape.CENTER_X) / (BowlShape.RIM_RX + 8f)
+        val y = (at.y - BowlShape.RIM_Y - 30f) / (BowlShape.RIM_RY + 60f)
+        return vessel == Vessel.Bowl && hypot(x, y) < 1f
+    }
+
+    private fun touchShut(at: Offset): PiledBean? {
         if (vessel == Vessel.Bowl) {
             val bean = pile.at(at.x, at.y, BowlShape.BEAN + 8f)
             if (bean != null) {
@@ -246,9 +337,7 @@ internal class LedgerStage {
                 redraw()
                 return bean
             }
-            val nx = (at.x - BowlShape.CENTER_X) / (BowlShape.RIM_RX + 8f)
-            val ny = (at.y - BowlShape.RIM_Y - 30f) / (BowlShape.RIM_RY + 60f)
-            if (hypot(nx, ny) < 1f && !still) {
+            if (overBowl(at) && !still) {
                 swaySpeed += if (at.x < BowlShape.CENTER_X) -0.7f else 0.7f
                 pile.jolt()
                 ticks++
@@ -271,6 +360,21 @@ internal class LedgerStage {
     fun feel(forceU: Float, forceV: Float, dt: Float) {
         if (still) return
         pile.tilt(forceU, forceV, dt)
+        if (viewing) {
+            if (hypot(forceU, forceV) > SHAKE) {
+                stir(3)
+                jarWobSpeed += forceU * 0.0004f
+            }
+        } else if (forceV > TIP_FORCE && clock > 2f) {
+            // The top of the phone raised and held: the bowl goes over towards the jar at the foot.
+            tiltHeld += dt
+            if (tiltHeld > 0.35f) {
+                tiltHeld = 0f
+                handPour()
+            }
+        } else {
+            tiltHeld = 0f
+        }
         petalVx += forceU * dt * 0.04f
         petalVy += forceV * dt * 0.03f
     }
@@ -284,6 +388,9 @@ internal class LedgerStage {
 
         val target = if (vessel == Vessel.Water) 1f else 0f
         change += sign(target - change) * min(abs(target - change), dt / 0.3f)
+
+        advanceJar(dt)
+        advancePetal(dt)
 
         val landing = flights.filter { clock - it.started >= it.lasts }
         flights.removeAll(landing)
@@ -311,16 +418,6 @@ internal class LedgerStage {
                 petalVx += (petalX - r.at.x) / d * 16f * r.strength
                 petalVy += (petalY - r.at.y) / d * 9f * r.strength
             }
-        }
-        petalVx *= 1f - 1.4f * dt
-        petalVy *= 1f - 1.4f * dt
-        petalX += (petalVx + sin(clock / 5.2f) * 2.2f) * dt
-        petalY += (petalVy + sin(clock / 6.1f + 1.5f) * 1.1f) * dt
-        val ox = (petalX - POND_CENTER.x) / (POND_RX - 22f)
-        val oy = (petalY - POND_CENTER.y) / (POND_RY - 16f)
-        if (ox * ox + oy * oy > 1f) {
-            petalVx += (POND_CENTER.x - petalX) * 0.04f
-            petalVy += (POND_CENTER.y - petalY) * 0.05f
         }
         // Now and then the pond stirs by itself.
         if (vessel == Vessel.Water && clock > nextQuiet) {
@@ -357,7 +454,7 @@ internal class LedgerStage {
      * Whether nothing is happening but the petal's slow drift, which needs far fewer frames.
      */
     val calm: Boolean
-        get() = carried == null && flights.isEmpty() && ripples.isEmpty() && sinking.isEmpty() && lifted.isEmpty() &&
+        get() = jarAtRest && carried == null && flights.isEmpty() && ripples.isEmpty() && sinking.isEmpty() && lifted.isEmpty() &&
             droplets.isEmpty() && !pile.moving && (change == 0f || change == 1f) && abs(sway) < 0.001f && abs(swaySpeed) < 0.01f &&
             leaves.all { abs(it.speed) < 0.01f } && abs(petalVx) + abs(petalVy) < 0.5f && !greeting
 
@@ -374,7 +471,509 @@ internal class LedgerStage {
     /** Whether the waiting beans still have their hop to give. */
     private val greeting: Boolean get() = !still && !greeted && clock < HOP_AT + HOP_APART + HOP_SECONDS
 
+    // ---- The jar ----
+
+    /** Whether the jar stands on this page at all: not on an earlier day's, which is being added to. */
+    var showJar = true
+
+    /** The jar is open over the bowl. */
+    var viewing by mutableStateOf(false)
+        private set
+
+    /** The bean just picked out of the jar, on show until the next touch. */
+    var picked by mutableStateOf<JarBean?>(null)
+        private set
+    var pickedAt = 0f
+        private set
+    var pickedRot = 0f
+        private set
+    var pickedFrom = Offset.Zero
+        private set
+
+    /** 0 is the jar at the foot of the page, 1 over the bowl. */
+    var viewT = 0f
+        private set
+    val viewEase: Float get() = viewT * viewT * (3f - 2f * viewT)
+
+    /** How far down the bowl has moved, to make room for the jar. */
+    val bowlDrop: Float get() = viewEase * 130f
+
+    var jarTilt = 0f
+        private set
+    var jarWob = 0f
+        private set
+    private var jarWobSpeed = 0f
+    var jarAlpha = 1f
+        private set
+
+    /** The bowl's forward lean as it pours, or as a finger draws it down. */
+    var bowlTip = 0f
+        private set
+    var handTip = 0f
+
+    var slots: List<JarSlot> = emptyList()
+        private set
+
+    /** The jar's picture is out of date. */
+    var jarDirty = true
+
+    val streams = ArrayList<Stream>()
+    private val pourQueue = ArrayDeque<String>()
+    private var nextOut = 0f
+    private var pouredThen: (() -> Unit)? = null
+    private var closingAt: Float? = null
+    private var jarBeans: List<JarBean> = emptyList()
+    private val known = HashMap<String, JarBean>()
+    private val comingBack = HashSet<String>()
+
+    /** Beans of the day that have gone over the lip, and so do not lie in the bowl whatever the records say. */
+    private val outgoing = HashSet<String>()
+    private var stirred = false
+    private var leftWhite = 0
+    private var leftBlack = 0
+    private var pouring: Boolean? = null
+    private var burst = 0
+    private var burstWhite = true
+    private var nextEmit = 0f
+    private var fromJarCount = 0
+    private var tiltHeld = 0f
+    private var bowlFadeAt = -10f
+
+    /** Set by whoever saves when the bowl was poured: the user's hand has tipped it. */
+    var onHandPour: (() -> Unit)? = null
+
+    private fun fromJar(id: String) = id.startsWith(FROM_JAR)
+
+    /** How clear the bowl's beans are: another day's fade in. */
+    val bowlBeansAlpha: Float get() = if (still) 1f else ((clock - bowlFadeAt) / 0.28f).coerceIn(0f, 1f)
+
+    private val jarAtRest: Boolean
+        get() = (viewT == 0f || viewT == 1f) && streams.isEmpty() && pourQueue.isEmpty() && closingAt == null && pouring == null && burst == 0 &&
+            abs(jarTilt) < 0.01f && abs(jarWob) < 0.001f && abs(jarWobSpeed) < 0.01f && bowlTip < 0.002f && handTip == 0f && jarAlpha == 1f &&
+            (picked == null || clock - pickedAt > 0.6f) && clock - bowlFadeAt > 0.3f &&
+            clock - whiteBorn > 0.3f && clock - blackBorn > 0.3f
+
+    fun hasLeft(white: Boolean) = if (white) leftWhite > 0 else leftBlack > 0
+
+    /** Where the jar stands and how it leans. */
+    fun jarX() = 170f
+    fun jarY() = jarYAt(viewEase)
+    fun jarYAt(q: Float) = (seedY - 10f) + (84f - (seedY - 10f)) * q
+    fun jarScale() = 0.78f + (1.22f - 0.78f) * viewEase
+
+    fun mouth(): Offset {
+        val a = jarTilt + jarWob
+        val s = jarScale()
+        return Offset(jarX() + sin(a) * 52f * s, jarY() - kotlin.math.cos(a) * 52f * s)
+    }
+
+    fun overJar(at: Offset): Boolean {
+        if (!showJar || vessel != Vessel.Bowl) return false
+        val s = jarScale()
+        return abs(at.x - jarX()) < 50f * s && abs(at.y - jarY()) < 58f * s
+    }
+
+    /** The month's beans for the jar. Nothing changes if they are the same ones. */
+    fun setJar(beans: List<JarBean>) {
+        val known = beans.mapTo(HashSet()) { it.id }
+        val whole = beans + jarBeans.filter { it.id in outgoing && it.id !in known }
+        if (whole.size == jarBeans.size && whole.mapTo(HashSet()) { it.id } == jarBeans.mapTo(HashSet()) { it.id }) return
+        jarBeans = whole
+        fillJar()
+        recount()
+        redraw()
+    }
+
+    /** Another month's jar stands in this one's place. */
+    fun anotherJar(beans: List<JarBean>) {
+        pile.beans.filter { fromJar(it.id) }.forEach { pile.lift(it.id) }
+        streams.removeAll { fromJar(it.id) }
+        pourQueue.removeAll { fromJar(it) }
+        stirred = false
+        jarBeans = beans
+        fillJar()
+        recount()
+        picked = null
+        if (!still) jarAlpha = 0f
+        redraw()
+    }
+
+    /** What the jar has still to give the bowl, in what it is showing: its true proportion, less what is out already. */
+    private fun recount() {
+        val (white, black) = JarShape.shares(jarBeans)
+        val out = pile.beans.filter { fromJar(it.id) } + streams.filter { fromJar(it.id) && it.into }
+        var outWhite = 0
+        var outBlack = 0
+        for (o in out) {
+            val isWhite = if (o is PiledBean) o.white else (o as Stream).white
+            if (isWhite) outWhite++ else outBlack++
+        }
+        leftWhite = maxOf(0, white - outWhite)
+        leftBlack = maxOf(0, black - outBlack)
+    }
+
+    /** The jar goes off to its place at the same time as its picture is out of date, whatever it was doing. */
+    private fun finishPours() {
+        streams.filter { !it.into }.forEach { arrive(it.id) }
+        streams.clear()
+        pourQueue.forEach {
+            pile.lift(it)
+            arrive(it)
+        }
+        pourQueue.clear()
+        pouredThen?.let {
+            pouredThen = null
+            it()
+        }
+    }
+
+    private fun fillJar() {
+        slots = JarShape.slots(jarBeans)
+        if (stirred) shuffle(Random(7), slots.size)
+        jarDirty = true
+    }
+
+    private fun shuffle(random: Random, times: Int) {
+        if (slots.size < 2) return
+        repeat(times) {
+            val a = slots[random.nextInt(slots.size)]
+            val b = slots[random.nextInt(slots.size)]
+            val kept = a.bean
+            a.bean = b.bean
+            b.bean = kept
+        }
+    }
+
+    /** The jar goes up over the bowl, and the waiting beans now pour instead of being put down. */
+    fun openJar() {
+        if (!showJar || vessel != Vessel.Bowl || viewing || pourQueue.isNotEmpty()) return
+        viewing = true
+        closingAt = null
+        recount()
+        if (still) viewT = 1f
+        redraw()
+    }
+
+    /** What was poured goes back, the jar comes down, and all is as it was. */
+    fun closeJar(then: () -> Unit = {}) {
+        if (!viewing) {
+            then()
+            return
+        }
+        viewing = false
+        picked = null
+        pouring = null
+        burst = 0
+        closingThen = then
+        streams.removeAll { it.into }
+        if (still) {
+            viewT = 0f
+            jarTilt = 0f
+            pourBack()
+        } else {
+            closingAt = clock + 0.5f
+        }
+        redraw()
+    }
+
+    private var closingThen: () -> Unit = {}
+
+    /** Another day's bowl is turned to with the jar open: no pouring back, as that day's page has no jar. */
+    fun shutJarAtOnce() {
+        if (!viewing) return
+        viewing = false
+        picked = null
+        pouring = null
+        burst = 0
+        closingAt = null
+        closingThen = {}
+        pile.beans.filter { fromJar(it.id) }.forEach { pile.lift(it.id) }
+        streams.removeAll { fromJar(it.id) }
+        pourQueue.removeAll { fromJar(it) }
+        slots.forEach { it.gone = false }
+        jarDirty = true
+        redraw()
+    }
+
+    private fun pourBack() {
+        pourBowl(viewOnly = true) {
+            slots.forEach { it.gone = false }
+            jarDirty = true
+            recount()
+            closingThen()
+            closingThen = {}
+        }
+    }
+
+    /** A finger on a waiting bean: the jar leans that way and that colour comes out, until the finger lifts. */
+    fun startPour(white: Boolean, once: Boolean = false) {
+        if (!viewing || !hasLeft(white)) return
+        if (still) {
+            while (hasLeft(white)) emit(white)
+            pile.rest()
+            redraw()
+            return
+        }
+        pouring = if (once) null else white
+        burst = maxOf(burst, 8)
+        burstWhite = white
+    }
+
+    fun stopPour() {
+        pouring = null
+    }
+
+    /** One bean of that colour out of the jar. The places it leaves are its share of what the jar shows. */
+    private fun emit(white: Boolean) {
+        val n = ++fromJarCount
+        val side = if (white) -1f else 1f
+        val u = side * (26f + mix(n + 3) * 44f)
+        val v = (mix(n + 4) - 0.5f) * 50f
+        val home = side * 48f
+        val left = if (white) --leftWhite else --leftBlack
+        val pool = slots.filterTo(ArrayList()) { it.bean.white == white && !it.gone }
+        val take = maxOf(1, (pool.size.toFloat() / (left + 1)).let { kotlin.math.round(it).toInt() })
+        repeat(min(take, pool.size)) { pool.removeAt((mix(n + it * 3) * pool.size).toInt().coerceAtMost(pool.size - 1)).gone = true }
+        jarDirty = true
+        val id = "$FROM_JAR$n"
+        if (still) {
+            pile.drop(id, white, u, v, 0f, home)
+            return
+        }
+        val m = mouth()
+        val ground = BowlShape.groundY(u, v) + bowlDrop
+        streams += Stream(id, white, true, m, Offset(BowlShape.CENTER_X + u, ground - 20f), u, v, home, clock, 0.43f + mix(n) * 0.07f, 5f, BowlShape.BEAN, mix(n + 8) * 6f, 0f)
+        ticks++
+    }
+
+    /** The bowl leans and its beans go over the lip into the jar: today's, or only what the jar lent it. */
+    fun pourBowl(viewOnly: Boolean = false, done: () -> Unit = {}) {
+        val list = pile.beans.filter { fromJar(it.id) == viewOnly }.sortedBy { abs(it.v) }.map { it.id }
+        if (!viewOnly) outgoing += list
+        if (still || vessel == Vessel.Water || list.isEmpty()) {
+            list.forEach {
+                pile.lift(it)
+                arrive(it)
+            }
+            if (pourQueue.isEmpty() && pouredThen == null) {
+                done()
+            } else {
+                val earlier = pouredThen
+                pouredThen = {
+                    earlier?.invoke()
+                    done()
+                }
+            }
+            redraw()
+            return
+        }
+        pourQueue.addAll(list)
+        nextOut = clock
+        val earlier = pouredThen
+        pouredThen = {
+            earlier?.invoke()
+            done()
+        }
+        redraw()
+    }
+
+    /** The user's own hand has tipped the bowl. */
+    fun handPour() {
+        if (viewing || !showJar || vessel != Vessel.Bowl || pourQueue.isNotEmpty() || flights.isNotEmpty() || pile.beans.isEmpty()) return
+        onHandPour?.invoke()
+    }
+
+    private fun arrive(id: String) {
+        if (fromJar(id)) return
+        val bean = known[id] ?: return
+        if (jarBeans.none { it.id == id }) {
+            jarBeans = jarBeans + bean
+            fillJar()
+        }
+    }
+
+    /** A bean out of the jar at random: when it was put down, and what was said of it. */
+    fun pickOne(): JarBean? {
+        if (!viewing) return null
+        val pool = slots.filter { !it.gone }
+        if (pool.isEmpty()) return null
+        val slot = pool[Random.nextInt(pool.size)]
+        picked = slot.bean
+        pickedFrom = mouth()
+        pickedAt = clock
+        pickedRot = slot.rot
+        jarWobSpeed += 0.6f
+        ticks++
+        redraw()
+        return slot.bean
+    }
+
+    fun dropPick() {
+        picked = null
+        redraw()
+    }
+
+    /** The jar shaken: the days lose their order, as much as it is shaken. */
+    fun stir(times: Int) {
+        if (!viewing) return
+        stirred = true
+        shuffle(Random, times)
+        jarDirty = true
+        redraw()
+    }
+
+    fun shakeBy(dx: Float) {
+        jarWobSpeed += dx * 0.012f
+        if (abs(dx) > 2f) stir(2)
+    }
+
+    /** A bean taken away and brought back by 撤銷 drops back to where it lay. */
+    fun comeBack(id: String) {
+        comingBack += id
+    }
+
+    private fun advanceJar(dt: Float) {
+        val goalView = if (viewing) 1f else 0f
+        viewT += sign(goalView - viewT) * min(abs(goalView - viewT), dt / 0.5f)
+        if (jarAlpha < 1f) jarAlpha = min(1f, jarAlpha + dt / 0.3f)
+
+        closingAt?.let {
+            if (clock >= it) {
+                closingAt = null
+                pourBack()
+            }
+        }
+
+        val col = pouring ?: if (burst > 0) burstWhite else null
+        val goalTilt = if (col == null) 0f else if (col) -1.32f else 1.32f
+        jarTilt += (goalTilt - jarTilt) * min(1f, dt * if (col == null) 9f else 7f)
+        if (col != null && abs(jarTilt) > 0.95f && clock >= nextEmit) {
+            if (hasLeft(col)) {
+                emit(col)
+                nextEmit = clock + 0.062f
+                if (burst > 0) burst--
+            } else {
+                pouring = null
+                burst = 0
+            }
+        }
+        jarWobSpeed += (-jarWob * 90f - jarWobSpeed * 6f) * dt
+        jarWob = (jarWob + jarWobSpeed * dt).coerceIn(-0.3f, 0.3f)
+        val goalTip = if (pourQueue.isNotEmpty()) 0.17f else handTip
+        bowlTip += (goalTip - bowlTip) * min(1f, dt * 9f)
+
+        if (pourQueue.isNotEmpty() && clock >= nextOut) {
+            val id = pourQueue.removeFirst()
+            nextOut = clock + if (pourQueue.size > 40) 0.022f else 0.042f
+            pile.beans.firstOrNull { it.id == id }?.let { b ->
+                pile.lift(id)
+                val n = id.hashCode()
+                val ground = BowlShape.groundY(b.u, b.v) + bowlDrop
+                val m = mouth()
+                streams += Stream(
+                    id, b.white, false, Offset(BowlShape.CENTER_X + b.u, ground - b.z), Offset(m.x + (mix(n) - 0.5f) * 8f, m.y + 4f),
+                    0f, 0f, 0f, clock, 0.43f + mix(n + 1) * 0.09f, BowlShape.BEAN, 3.4f, b.rot,
+                    min(ground, BowlShape.RIM_Y + bowlDrop - 6f) - 34f,
+                )
+            }
+        }
+        val arrived = streams.filter { clock - it.started >= it.lasts }
+        streams.removeAll(arrived)
+        for (f in arrived) {
+            if (f.into) {
+                pile.drop(f.id, f.white, f.u, f.v, 12f, f.home)
+            } else {
+                jarWobSpeed += (mix(f.id.hashCode()) - 0.5f) * 0.5f
+                if (fromJar(f.id)) {
+                    slots.firstOrNull { it.gone && it.bean.white == f.white }?.let {
+                        it.gone = false
+                        jarDirty = true
+                    }
+                }
+                arrive(f.id)
+                ticks++
+            }
+        }
+        if (pourQueue.isEmpty() && streams.none { !it.into }) {
+            pouredThen?.let {
+                pouredThen = null
+                it()
+            }
+        }
+    }
+
+    // ---- The petal: 雨天曼陀羅華. Now and then one comes down, rests, and is gone. ----
+
+    private var petalState = 0
+    private var petalLand = 0f
+    private var petalUntil = 0f
+    private var nextPetal = 3f
+    private var petalCount = 0
+
+    var petalAlpha = 0f
+        private set
+    var petalRot = 0.9f
+        private set
+
+    private fun advancePetal(dt: Float) {
+        petalVx *= 1f - 1.4f * dt
+        petalVy *= 1f - 1.4f * dt
+        when (petalState) {
+            0 -> if (clock >= nextPetal) {
+                val n = ++petalCount
+                petalX = 40f + mix(n * 7 + 1) * 260f
+                petalY = -14f
+                petalAlpha = 0f
+                petalVx = 0f
+                petalVy = 0f
+                petalLand = when {
+                    vessel == Vessel.Water -> POND_CENTER.y - 40f + mix(n * 7 + 2) * 90f
+                    abs(petalX - BowlShape.CENTER_X) < 92f -> BowlShape.RIM_Y + 16f + mix(n * 7 + 3) * 22f + bowlDrop
+                    else -> 250f + bowlDrop
+                }
+                petalState = 1
+            }
+            1 -> {
+                petalAlpha = min(1f, petalAlpha + dt)
+                petalY += (16f + petalVy) * dt
+                petalX += (sin(clock / 1.3f) * 14f + petalVx) * dt
+                petalRot = 0.9f + sin(clock / 1.3f) * 0.5f
+                if (petalY >= petalLand) {
+                    petalState = 2
+                    petalUntil = clock + if (vessel == Vessel.Water) 9f else 2.5f
+                    if (vessel == Vessel.Water) ripples += Ripple(Offset(petalX, petalY), clock, 1.4f, 26f, 0.35f)
+                }
+            }
+            else -> {
+                if (vessel == Vessel.Water) {
+                    petalRot += sin(clock / 4.1f) * 0.05f * dt
+                    petalX += (petalVx + sin(clock / 5.2f) * 2.2f) * dt
+                    petalY += (petalVy + sin(clock / 6.1f + 1.5f) * 1.1f) * dt
+                    val ox = (petalX - POND_CENTER.x) / (POND_RX - 22f)
+                    val oy = (petalY - POND_CENTER.y) / (POND_RY - 16f)
+                    if (ox * ox + oy * oy > 1f) {
+                        petalVx += (POND_CENTER.x - petalX) * 0.04f
+                        petalVy += (POND_CENTER.y - petalY) * 0.05f
+                    }
+                }
+                if (clock > petalUntil) {
+                    petalAlpha -= dt / 1.2f
+                    if (petalAlpha <= 0f) {
+                        petalAlpha = 0f
+                        petalState = 0
+                        nextPetal = clock + 18f + mix(petalCount * 7 + 4) * 22f
+                    }
+                }
+            }
+        }
+    }
+
     companion object {
+        private const val FROM_JAR = "jar:"
+        private const val SHAKE = 900f
+        private const val TIP_FORCE = 540f
+        private const val VIEW_SEED_Y = 432f
+
         const val FLIGHT_SECONDS = 0.4f
         const val LET_FALL_SECONDS = 0.14f
         private const val HOP_AT = 0.7f

@@ -80,12 +80,12 @@ import org.foyue.lotus.feature.journal.DeleteScope
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.ui.components.FloatingCircle
-import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.PageTitle
 import org.foyue.lotus.ui.components.TabTopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.ui.nav.StageOrigin
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
@@ -132,17 +132,22 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.agenda.delete(o.item, DeleteScope.FromDay, o.day.plusDays(1)) }
     }
 
+    /** The picture in the counter's window, at rest; it is never the one being counted on. */
+    internal val stillCounter = CounterStage()
+
+    /** Which the 功過格's window shows, empty. */
+    val vessel: StateFlow<Vessel> = c.settings.ledgerVessel.map { Vessel.of(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Vessel.Bowl)
+
     /** Whether the user keeps a 功過格 here (turned on in 設定). */
     val ledger: StateFlow<Boolean> = c.settings.ledger.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
 }
 
 /**
- * The 功課 tab, laid out as Muse's Goals: 追蹤 first (today's 念佛), then 定課, each with a ring
- * to mark today done. Every row says where today stands in a line or two. Nothing counts days
+ * The 功課 tab: a window onto what is being counted and, once it is turned on in 設定, onto the 功過格;
+ * under them any other 功課 in use, then 定課, each with a ring to mark today done. Nothing counts days
  * in a row, scores or compares, and nothing sets the user to examine themselves: the ten
- * wholesome deeds are 蓮寶's own rules. A 功過格 shows among the 定課 only once the user has
- * turned it on in 設定 ([LedgerRow]).
+ * wholesome deeds are 蓮寶's own rules.
  */
 @Composable
 fun PracticeScreen(onOpen: (Route) -> Unit) {
@@ -155,6 +160,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     var stopping by remember { mutableStateOf<Occurrence?>(null) }
     val number = remember { NumberFormat.getIntegerInstance() }
     val ledger by vm.ledger.collectAsStateWithLifecycle()
+    val vessel by vm.vessel.collectAsStateWithLifecycle()
 
     val addPractice = {
         onOpen(
@@ -181,15 +187,27 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                 item { PageTitle(stringResource(R.string.tab_practice)) }
 
-                item {
-                    GoalSection(stringResource(R.string.practice_tracking), Lotus.colors.inkSoft) {
-                        TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords) }, tint = Lotus.colors.inkFaint)
+                // What is being counted opens from its window, its picture still; nothing counts here.
+                item(key = "counter-window") {
+                    CounterWindow(
+                        phrase = counter.phrase,
+                        unit = counter.unit,
+                        mode = counter.shownMode,
+                        today = today[counter.phrase] ?: 0,
+                        goal = counter.goal,
+                        lifetime = lifetime[counter.phrase] ?: 0L,
+                        still = vm.stillCounter,
+                        onOpen = { onOpen(Route.Counter()) },
+                    )
+                }
+                if (ledger) {
+                    item(key = "ledger-window") {
+                        LedgerWindow(vessel, onOpen = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) })
                     }
                 }
-                // Each 功課 in use, in its own unit and against its own goal: the one being counted,
-                // and any with a goal or ever counted. The rest wait in the counter's picker.
-                val tracked = counter.choices.filter { it == counter.phrase || counter.goalOf(it) > 0 || (lifetime[it] ?: 0L) > 0L }
-                items(tracked, key = { "t-$it" }) { p ->
+                // Each other 功課 in use, in its own unit and against its own goal. The rest wait in the counter's picker.
+                val others = counter.choices.filter { it != counter.phrase && (counter.goalOf(it) > 0 || (lifetime[it] ?: 0L) > 0L) }
+                items(others, key = { "t-$it" }) { p ->
                     val n = today[p] ?: 0
                     val goal = counter.goalOf(p)
                     val unit = stringResource(counter.unitOf(p).label())
@@ -202,17 +220,21 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                             (lifetime[p] ?: 0L).takeIf { it > n }?.let { stringResource(R.string.nianfo_lifetime, number.format(it), unit) },
                         ),
                         progress = if (goal > 0) (n.toFloat() / goal).coerceAtMost(1f) else null,
-                        onClick = { vm.choose(p); onOpen(Route.Counter()) },
+                        onClick = {
+                            StageOrigin.value = androidx.compose.ui.graphics.TransformOrigin.Center
+                            vm.choose(p)
+                            onOpen(Route.Counter())
+                        },
                         leading = { Icon(LotusIcons.Mala, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp)) },
                     )
                 }
-                item { Hairline(Modifier.padding(vertical = 12.dp)) }
                 item {
-                    // The bar's ＋ is the one way to add a 定課.
-                    GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft)
+                    // The bar's ＋ is the one way to add a 定課; the record of what has been done is kept beside it.
+                    GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft) {
+                        TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords) }, tint = Lotus.colors.inkFaint)
+                    }
                 }
-                // With a 功過格 here the section is not empty, and saying so would be untrue.
-                if (practices.isEmpty() && !ledger) {
+                if (practices.isEmpty()) {
                     item {
                         // The bar's ＋ adds one; the picture and line only say there is none yet.
                         Spot(R.drawable.spot_practice, stringResource(R.string.practice_empty))
@@ -229,11 +251,6 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                         leading = { Ring(o, onToggle = { vm.toggle(o) }) },
                         onStop = { stopping = o },
                     )
-                }
-                if (ledger) {
-                    item(key = "ledger") {
-                        LedgerRow(onOpen = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) })
-                    }
                 }
                 item { Spacer(Modifier.height(24.dp)) }
             }

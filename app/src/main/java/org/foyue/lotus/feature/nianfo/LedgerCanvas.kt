@@ -52,11 +52,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.R
@@ -64,6 +64,7 @@ import org.foyue.lotus.ui.theme.Lotus
 
 private const val PAGE_WIDTH = 340f
 private const val PAGE_HEIGHT = 372f
+private const val OPEN_PAGE_HEIGHT = 470f
 private const val MAX_WIDTH_DP = 460f
 
 /** Below this a carried bean let go is going back, not going in. */
@@ -84,9 +85,20 @@ internal fun LedgerCanvas(
     onPut: (white: Boolean, from: Offset, to: Offset?, floor: Offset?) -> Unit,
     onTouched: (PiledBean?) -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the jar is on the page: not on the water, nor on an earlier day's bowl. */
+    jarShown: Boolean = true,
+    /** Whether touching the page answers under the finger. */
+    haptics: Boolean = true,
+    /** A sound when a bean lands, for those who asked for one. */
+    sound: org.foyue.lotus.core.TapSound? = null,
 ) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
-    val haptic = LocalHapticFeedback.current
+    val feel = LocalHapticFeedback.current
+    val feeling by rememberUpdatedState(haptics)
+    val soundNow by rememberUpdatedState(sound)
+    fun touchAnswer(type: androidx.compose.ui.hapticfeedback.HapticFeedbackType) {
+        if (feeling) feel.performHapticFeedback(type)
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val putNow by rememberUpdatedState(onPut)
     val touchedNow by rememberUpdatedState(onTouched)
@@ -106,7 +118,8 @@ internal fun LedgerCanvas(
                     }
                     if (stage.drainTicks() > 0 && now - lastTick > 60L) {
                         lastTick = now
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                        touchAnswer(HapticFeedbackType.SegmentFrequentTick)
+                        soundNow?.play(TAP_VOLUME)
                     }
                 }
             }
@@ -119,13 +132,9 @@ internal fun LedgerCanvas(
         val widthPx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
         val artScale = min(widthPx, MAX_WIDTH_DP * density.density) / PAGE_WIDTH
-        val fit = min(1f, heightPx / (PAGE_HEIGHT * artScale))
-        val shown = artScale * fit
-        val ox = (widthPx - PAGE_WIDTH * shown) / 2f
-        val spare = max(0f, heightPx - PAGE_HEIGHT * shown)
-        val oy = spare * 0.3f
+        val restFit = PageFit.at(0f, widthPx, heightPx, artScale)
         // Spare height goes under the bowl, so that the beans wait nearer the thumb.
-        stage.seedY = 322f + spare * 0.7f / shown * 0.7f
+        stage.seedY = 322f + restFit.spare * 0.7f / restFit.shown * 0.7f
 
         val art by produceState<LedgerArt?>(null, artScale, dark) {
             value = withContext(Dispatchers.Default) { LedgerArt(artScale, dark) }
@@ -150,7 +159,10 @@ internal fun LedgerCanvas(
                 )
             }
         }
-        val toUnits by rememberUpdatedState { p: Offset -> Offset((p.x - ox) / shown, (p.y - oy) / shown) }
+        val toUnits by rememberUpdatedState { p: Offset ->
+            val fit = PageFit.at(stage.viewEase, widthPx, heightPx, artScale)
+            Offset((p.x - fit.ox) / fit.shown, (p.y - fit.oy) / fit.shown)
+        }
 
         Canvas(
             Modifier
@@ -160,15 +172,58 @@ internal fun LedgerCanvas(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val start = toUnits(down.position)
-                        val white = listOf(true, false).firstOrNull { (start - stage.seed(it)).getDistance() < 36f }
-                        if (white == null) {
-                            touchedNow(stage.touch(start))
+                        if (stage.picked != null) {
+                            stage.dropPick()
                             return@awaitEachGesture
                         }
-                        val bean = CarriedBean(white, stage.seed(white))
+                        val white = listOf(true, false).firstOrNull { (start - stage.seed(it)).getDistance() < 36f }
+                        if (stage.viewing) {
+                            when {
+                                stage.viewT < 0.6f -> Unit
+                                white != null -> {
+                                    if (stage.hasLeft(white)) touchAnswer(HapticFeedbackType.SegmentTick)
+                                    stage.startPour(white)
+                                    follow(down.id) { }
+                                    stage.stopPour()
+                                }
+                                stage.overJar(start) -> {
+                                    var last = start.x
+                                    var moved = 0f
+                                    follow(down.id) { at ->
+                                        val x = toUnits(at).x
+                                        stage.shakeBy(x - last)
+                                        moved += abs(x - last)
+                                        last = x
+                                    }
+                                    if (moved < 8f && stage.pickOne() != null) touchAnswer(HapticFeedbackType.SegmentTick)
+                                }
+                                else -> stage.touch(start)
+                            }
+                            return@awaitEachGesture
+                        }
+                        if (white == null) {
+                            if (jarShown && stage.overJar(start)) {
+                                touchAnswer(HapticFeedbackType.SegmentTick)
+                                stage.openJar()
+                                return@awaitEachGesture
+                            }
+                            val bean = stage.touch(start)
+                            touchedNow(bean)
+                            // A finger on the bowl itself can draw it down, and over it goes into the jar.
+                            if (bean == null && jarShown && stage.overBowl(start)) {
+                                follow(down.id) { at ->
+                                    val dy = toUnits(at).y - start.y
+                                    stage.handTip = (dy / 320f).coerceIn(0f, 0.2f)
+                                    if (dy > 62f) stage.handPour()
+                                }
+                                stage.handTip = 0f
+                            }
+                            return@awaitEachGesture
+                        }
+                        val bean = CarriedBean(white, stage.seed(white), stage.clock)
                         bean.at = bean.from - Offset(0f, 5f)
                         stage.carried = bean
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        touchAnswer(HapticFeedbackType.SegmentTick)
                         down.consume()
                         var lifted = false
                         while (true) {
@@ -198,33 +253,90 @@ internal fun LedgerCanvas(
         ) {
             stage.frame // Read so that this redraws, and only this, when anything moves.
             val a = art ?: return@Canvas
+            val fit = PageFit.at(stage.viewEase, widthPx, heightPx, artScale)
             withTransform({
-                translate(ox, oy)
-                scale(fit, fit, Offset.Zero)
+                translate(fit.ox, fit.oy)
+                scale(fit.fit, fit.fit, Offset.Zero)
             }) {
                 drawStage(stage, a, front, pond)
             }
         }
 
-        // TalkBack's way to the beans: names with no picture and no hold on the finger.
+        // TalkBack's way to the beans and the jar: names with no picture and no hold on the finger.
+        val half = with(density) { 36.dp.toPx() }
+        val viewing = stage.viewing
         for (isWhite in listOf(true, false)) {
-            val label = stringResource(if (isWhite) R.string.ledger_add_white else R.string.ledger_add_black)
-            val place = stage.seed(isWhite)
-            val half = with(density) { 36.dp.toPx() }
+            val label = stringResource(
+                when {
+                    viewing && isWhite -> R.string.ledger_pour_white
+                    viewing -> R.string.ledger_pour_black
+                    isWhite -> R.string.ledger_add_white
+                    else -> R.string.ledger_add_black
+                },
+            )
             Box(
                 Modifier
-                    .offset { IntOffset((ox + place.x * shown - half).roundToInt(), (oy + place.y * shown - half).roundToInt()) }
+                    .offset {
+                        val q = if (viewing) 1f else 0f
+                        val fit = PageFit.at(q, widthPx, heightPx, artScale)
+                        val place = stage.seedAt(isWhite, q)
+                        IntOffset((fit.ox + place.x * fit.shown - half).roundToInt(), (fit.oy + place.y * fit.shown - half).roundToInt())
+                    }
                     .size(72.dp)
                     .semantics {
                         role = Role.Button
                         contentDescription = label
                         onClick {
-                            putNow(isWhite, stage.seed(isWhite), null, null)
+                            if (stage.viewing) stage.startPour(isWhite, once = true) else putNow(isWhite, stage.seed(isWhite), null, null)
                             true
                         }
                     },
             )
         }
+        if (jarShown) {
+            val label = stringResource(if (viewing) R.string.ledger_pick else R.string.ledger_open_jar)
+            Box(
+                Modifier
+                    .offset {
+                        val q = if (viewing) 1f else 0f
+                        val fit = PageFit.at(q, widthPx, heightPx, artScale)
+                        val y = stage.jarYAt(q)
+                        IntOffset((fit.ox + stage.jarX() * fit.shown - half).roundToInt(), (fit.oy + y * fit.shown - half).roundToInt())
+                    }
+                    .size(72.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = label
+                        onClick {
+                            if (stage.viewing) stage.pickOne() else stage.openJar()
+                            true
+                        }
+                    },
+            )
+        }
+    }
+}
+
+/** How the page sits in the room there is. Open, the jar over the bowl needs more height than the page at rest. */
+private class PageFit(val fit: Float, val shown: Float, val ox: Float, val oy: Float, val spare: Float) {
+    companion object {
+        fun at(q: Float, width: Float, height: Float, artScale: Float): PageFit {
+            val page = PAGE_HEIGHT + (OPEN_PAGE_HEIGHT - PAGE_HEIGHT) * q
+            val fit = min(1f, height / (page * artScale))
+            val shown = artScale * fit
+            val spare = max(0f, height - page * shown)
+            return PageFit(fit, shown, (width - PAGE_WIDTH * shown) / 2f, spare * 0.3f, spare)
+        }
+    }
+}
+
+/** Waits for the finger to lift, telling [onMove] where it goes. */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.follow(id: androidx.compose.ui.input.pointer.PointerId, onMove: (Offset) -> Unit) {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return
+        change.consume()
+        if (!change.pressed) return
+        onMove(change.position)
     }
 }
 
@@ -288,11 +400,16 @@ private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path,
     val e = stage.change * stage.change * (3f - 2f * stage.change)
     val pivot = Offset(PAGE_WIDTH / 2f * s, 150f * s)
     if (e < 1f) {
-        withTransform({ scale(1f - e * 0.04f, 1f - e * 0.04f, pivot) }) { drawBowl(stage, art, front, 1f - e) }
+        withTransform({ scale(1f - e * 0.04f, 1f - e * 0.04f, pivot) }) {
+            // Behind the bowl: on its way up it passes at the back.
+            if (stage.showJar) drawJar(stage, art, (1f - e) * stage.jarAlpha)
+            drawBowl(stage, art, front, 1f - e)
+        }
     }
     if (e > 0f) {
         withTransform({ scale(1.04f - e * 0.04f, 1.04f - e * 0.04f, pivot) }) { drawPond(stage, art, pond, e) }
     }
+    if (stage.petalAlpha > 0f) floatingPetal(art, stage.petalX, stage.petalY, stage.petalRot, stage.petalAlpha)
     for (l in stage.lifted) {
         val p = (stage.clock - l.started) / 0.38f
         bean(art, l.white, l.at.x, l.at.y - p * 34f, BowlShape.BEAN, l.rot, (1f - p).coerceIn(0f, 1f))
@@ -305,19 +422,70 @@ private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path,
         val x = u * u * f.from.x + 2f * u * q * midX + q * q * f.to.x
         val y = u * u * f.from.y + 2f * u * q * (if (f.returning) (f.from.y + f.to.y) / 2f else f.high) + q * q * f.to.y
         val size = f.fromSize + ((if (f.returning) LEDGER_SEED_SIZE else BowlShape.BEAN) - f.fromSize) * q
-        bean(art, f.white, x, y, size, if (f.returning) SEED_TILT else SEED_TILT + p * 2.6f)
+        bean(art, f.white, x, y, size, if (f.returning) LedgerArt.SEED_TILT else LedgerArt.SEED_TILT + p * 2.6f)
+    }
+    for (f in stage.streams) {
+        val p = ((stage.clock - f.started) / f.lasts).coerceIn(0f, 1f)
+        val x: Float
+        val y: Float
+        if (f.into) {
+            x = f.from.x + (f.to.x - f.from.x) * p
+            y = f.from.y + (f.to.y - f.from.y) * p * p
+        } else {
+            val u = 1f - p
+            x = u * u * f.from.x + 2f * u * p * (f.from.x + f.to.x) / 2f + p * p * f.to.x
+            y = u * u * f.from.y + 2f * u * p * f.high + p * p * f.to.y
+        }
+        bean(art, f.white, x, y, f.fromSize + (f.toSize - f.fromSize) * p, f.rot + p * 3f)
     }
     for (white in listOf(true, false)) {
         val at = stage.seed(white)
         val away = stage.carried?.white == white || stage.flights.any { it.returning && it.white == white }
         val hop = stage.seedHop(white)
-        shadow(art, at.x, at.y + 13f, if (away) 10f else LEDGER_SEED_SIZE - hop * 0.5f, if (away) 0.1f else 0.2f)
-        if (!away) bean(art, white, at.x, at.y - hop, LEDGER_SEED_SIZE, SEED_TILT)
+        val grown = stage.seedGrown(white)
+        // Open, a colour the jar has no more of fades where it lay.
+        val faint = if (stage.viewing && !stage.hasLeft(white)) 0.28f else 1f
+        shadow(art, at.x, at.y + 13f, if (away) 10f else (LEDGER_SEED_SIZE - hop * 0.5f) * grown, (if (away) 0.1f else 0.2f) * faint)
+        if (!away) bean(art, white, at.x, at.y - hop, LEDGER_SEED_SIZE * (0.6f + 0.4f * grown), LedgerArt.SEED_TILT, grown * faint)
     }
-    stage.carried?.let { bean(art, it.white, it.at.x, it.at.y, CARRIED_SIZE, SEED_TILT) }
+    stage.carried?.let { bean(art, it.white, it.at.x, it.at.y, stage.carriedSize(it), LedgerArt.SEED_TILT) }
+    stage.picked?.let { one ->
+        val p = ((stage.clock - stage.pickedAt) / 0.52f).coerceIn(0f, 1f)
+        val q = 1f - (1f - p) * (1f - p)
+        val u = 1f - q
+        val from = stage.pickedFrom
+        val x = u * u * from.x + 2f * u * q * (from.x + PICKED_X) / 2f + q * q * PICKED_X
+        val y = u * u * from.y + 2f * u * q * (min(from.y, PICKED_Y) - 30f) + q * q * PICKED_Y
+        shadow(art, x, y + 26f * q, 26f * q, 0.14f * q)
+        bean(art, one.white, x, y, 4f + 26f * q, LedgerArt.SEED_TILT + (p - 1f) * 3.4f)
+    }
 }
 
-private const val SEED_TILT = -0.32f
+private const val PICKED_X = 170f
+private const val PICKED_Y = 204f
+
+private fun DrawScope.drawJar(stage: LedgerStage, art: LedgerArt, alpha: Float) {
+    if (stage.jarDirty) {
+        art.paintJarBeans(stage.slots)
+        stage.jarDirty = false
+    }
+    val s = art.scale
+    val size = stage.jarScale()
+    val y = stage.jarY()
+    shadow(art, stage.jarX(), y + 52f * size, 25f * size, 0.16f * (1f - stage.viewEase) * alpha)
+    val to = size / LedgerArt.JAR_SHARP
+    withTransform({
+        translate(stage.jarX() * s, y * s)
+        rotate((stage.jarTilt + stage.jarWob) * 57.2958f, Offset.Zero)
+        scale(to, to, Offset.Zero)
+    }) {
+        val w = art.jarBack.image.width / 2f
+        val h = art.jarBack.image.height / 2f
+        drawImage(art.jarBack.image, Offset(-w, -h), alpha = alpha)
+        drawImage(art.jarBeans, Offset(-w, -h), alpha = alpha)
+        drawImage(art.jarFront.image, Offset(-w, -h), alpha = alpha)
+    }
+}
 
 private fun DrawScope.piece(sprite: Sprite, scale: Float, alpha: Float) {
     drawImage(sprite.image, Offset(sprite.box.left * scale, sprite.box.top * scale), alpha = alpha)
@@ -333,19 +501,24 @@ private fun DrawScope.shadow(art: LedgerArt, x: Float, y: Float, rx: Float, alph
     )
 }
 
-/** A bean at (x, y) with the body radius [size], turned by [rot] radians. */
-private fun DrawScope.bean(art: LedgerArt, white: Boolean, x: Float, y: Float, size: Float, rot: Float, alpha: Float = 1f) {
-    val large = size > 14f
-    val sprite = when {
-        white && large -> art.whiteLarge
-        white -> art.whiteSmall
-        large -> art.blackLarge
-        else -> art.blackSmall
+/** A bean at (x, y) with the body radius [size], lying turned by [rot] radians; [squash] is how hard it has just landed. */
+private fun DrawScope.bean(art: LedgerArt, white: Boolean, x: Float, y: Float, size: Float, rot: Float, alpha: Float = 1f, squash: Float = 0f) {
+    val sprite: Sprite
+    val left: Float
+    if (size > 14f) {
+        sprite = if (white) art.whiteLarge else art.blackLarge
+        left = rot - LedgerArt.SEED_TILT
+    } else {
+        // The nearest of its pictures, and the small rest turned: the light on it stays above and to the left.
+        val near = (rot / LedgerArt.TURN).roundToInt()
+        sprite = (if (white) art.whiteSmall else art.blackSmall)[Math.floorMod(near, LedgerArt.TURNS)]
+        left = rot - near * LedgerArt.TURN
     }
     val to = size / LedgerArt.BEAN_BODY * (LedgerArt.BEAN_BOX * 2f * art.scale) / sprite.image.width
     withTransform({
         translate(x * art.scale, y * art.scale)
-        rotate(rot * 57.2958f, Offset.Zero)
+        if (squash > 0f) scale(1f + 0.12f * squash, 1f - 0.16f * squash, Offset.Zero)
+        rotate(left * 57.2958f, Offset.Zero)
         scale(to, to, Offset.Zero)
     }) {
         drawImage(sprite.image, Offset(-sprite.image.width / 2f, -sprite.image.height / 2f), alpha = alpha)
@@ -355,24 +528,27 @@ private fun DrawScope.bean(art: LedgerArt, white: Boolean, x: Float, y: Float, s
 private fun DrawScope.drawBowl(stage: LedgerStage, art: LedgerArt, front: Path, alpha: Float) {
     val s = art.scale
     val foot = Offset(BowlShape.CENTER_X * s, (BowlShape.RIM_Y + BowlShape.HEIGHT) * s)
-    withTransform({ rotate(stage.sway * 57.2958f, foot) }) {
+    withTransform({
+        translate(0f, stage.bowlDrop * s)
+        rotate((stage.sway + stage.bowlTip) * 57.2958f, foot)
+    }) {
         piece(art.bowl, s, alpha)
         val beans = stage.pile.beans
+        val clear = alpha * stage.bowlBeansAlpha
+        // What is higher goes over what is lower, and the nearer over the further; the oldest lie beneath them all.
         val order = beans.indices.sortedWith(
-            compareBy({ it >= beans.size - 70 }, { BowlShape.groundY(beans[it].u, beans[it].v) }),
+            compareBy({ it >= beans.size - 70 }, { BowlShape.groundY(beans[it].u, beans[it].v) + beans[it].z * 2f }),
         )
         for (i in order) {
             val b = beans[i]
             val ground = BowlShape.groundY(b.u, b.v)
             val up = min(1f, b.z / 90f)
-            shadow(art, BowlShape.CENTER_X + b.u, ground + BowlShape.BEAN * 0.62f, BowlShape.BEAN * (1f - 0.35f * up), 0.2f * (1f - 0.6f * up) * alpha)
-            bean(art, b.white, BowlShape.CENTER_X + b.u, ground - b.z, BowlShape.BEAN * (1f + b.z / 380f), b.rot, alpha)
+            shadow(art, BowlShape.CENTER_X + b.u, ground + BowlShape.BEAN * 0.62f, BowlShape.BEAN * (1f - 0.35f * up), 0.2f * (1f - 0.6f * up) * clear)
+            bean(art, b.white, BowlShape.CENTER_X + b.u, ground - b.z, BowlShape.BEAN * (1f + b.z / 380f), b.rot, clear, b.squash)
         }
         // What lies in front of the beans goes over them: the near lip hides the ones beneath it.
         clipPath(front) { piece(art.bowl, s, alpha) }
     }
-    val c = stage.clock
-    floatingPetal(art, 68f + sin(c / 2.6f) * 7f, 46f + sin(c / 3.7f) * 5f, 0.7f + sin(c / 3.1f) * 0.25f, alpha)
 }
 
 private fun DrawScope.floatingPetal(art: LedgerArt, x: Float, y: Float, rot: Float, alpha: Float) {
@@ -433,5 +609,7 @@ private fun DrawScope.drawPond(stage: LedgerStage, art: LedgerArt, pond: Path, a
             alpha = a,
         )
     }
-    floatingPetal(art, stage.petalX, stage.petalY, 0.9f + sin(now / 4.1f) * 0.2f, alpha)
 }
+
+/** How loud a bean is: not more than a bean. */
+private const val TAP_VOLUME = 0.6f

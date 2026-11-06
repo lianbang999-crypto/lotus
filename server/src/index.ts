@@ -4,8 +4,8 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   addMembership, costMicro, type CreditRules, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
-  newDevice, normalizeCode, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
-  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES,
+  newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE,
 } from "./rules";
 import {
   CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, loginOf, newEmailCode,
@@ -56,6 +56,8 @@ export interface Env {
   SEARCH_KEY?: string;
   /** What one web search costs, and what the search service charges the project for it (millionths of a 元). */
   PRICE_SEARCH: string;
+  /** The lotus on the counter, once and for good. */
+  PRICE_LOTUS: string;
   SEARCH_COST_MICRO: string;
   /** Pages read for 蓮寶, per install per day; free, since only this Worker does the work. */
   DAILY_READS: string;
@@ -131,6 +133,7 @@ export class Quota extends DurableObject<Env> {
         owner TEXT PRIMARY KEY, free INTEGER NOT NULL, freeDay TEXT NOT NULL, paid INTEGER NOT NULL,
         memberLeft INTEGER NOT NULL, memberNext INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS unlocks (owner TEXT NOT NULL, feature TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, feature));
       CREATE TABLE IF NOT EXISTS ledger (
         id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, at INTEGER NOT NULL, delta INTEGER NOT NULL, kind TEXT NOT NULL
       );
@@ -276,6 +279,24 @@ export class Quota extends DurableObject<Env> {
     return { ok: true, credits: code.credits, months: code.months };
   }
 
+  /** What [owner] has unlocked. */
+  unlocks(owner: string): string[] {
+    return this.ctx.storage.sql.exec<{ feature: string }>("SELECT feature FROM unlocks WHERE owner = ?", owner).toArray().map((r) => r.feature);
+  }
+
+  /** Unlocks [feature] for good, paid once from what was bought; asking again changes nothing and charges nothing. */
+  unlock(owner: string, feature: string, price: number, day: string, now: number, rules: CreditRules): { ok: true; charged: number; paid: number } | { ok: false; paid: number } {
+    const w = this.wallet(owner, day, now, rules);
+    const paid = payUnlock(w, price, this.unlocks(owner).includes(feature));
+    if (!paid) return { ok: false, paid: w.paid };
+    if (paid.charged > 0) {
+      this.store(owner, paid.wallet);
+      this.ctx.storage.sql.exec("INSERT INTO unlocks (owner, feature, at) VALUES (?, ?, ?)", owner, feature, now);
+      this.note(owner, now, -paid.charged, "unlock");
+    }
+    return { ok: true, charged: paid.charged, paid: paid.wallet.paid };
+  }
+
   issue(codes: { hash: string; credits: number; months: number }[], batch: string, now: number): void {
     for (const c of codes) {
       this.ctx.storage.sql.exec("INSERT INTO codes (hash, credits, months, batch, createdAt) VALUES (?, ?, ?, ?, ?)", c.hash, c.credits, c.months, batch, now);
@@ -400,6 +421,9 @@ export class Quota extends DurableObject<Env> {
   link(device: string, user: string, day: string, now: number, rules: CreditRules): void {
     if (this.one("SELECT COUNT(*) AS n FROM links WHERE device = ?", device) > 0) return;
     this.ctx.storage.sql.exec("INSERT INTO links (device, user, at) VALUES (?, ?, ?)", device, user, now);
+    // What was unlocked goes with the rest of what was paid for, and whether or not any credits are left to move.
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO unlocks (owner, feature, at) SELECT ?, feature, at FROM unlocks WHERE owner = ?", `u:${user}`, device);
+    this.ctx.storage.sql.exec("DELETE FROM unlocks WHERE owner = ?", device);
     const from = this.wallet(device, day, now, rules);
     if (from.paid === 0 && from.memberLeft === 0) return;
     const owner = `u:${user}`;
@@ -705,7 +729,22 @@ async function quota(env: Env, device: string): Promise<Response> {
     memberNext: w.memberLeft > 0 ? w.memberNext : null,
     prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "2"), search: Number(env.PRICE_SEARCH ?? "4") },
     perYuan: Number(env.CREDITS_PER_YUAN ?? "50"),
+    unlocks: await quotaOf(env).unlocks(device),
+    unlockPrices: { lotus: lotusPrice(env) },
   });
+}
+
+function lotusPrice(env: Env): number {
+  return Number(env.PRICE_LOTUS ?? "450");
+}
+
+async function unlock(request: Request, env: Env, device: string): Promise<Response> {
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  const feature = typeof body?.feature === "string" ? body.feature : "";
+  if (!UNLOCKABLE.includes(feature)) return failure(400, "bad_request", "沒有這一項");
+  const r = await quotaOf(env).unlock(device, feature, lotusPrice(env), dayOf(Date.now()), Date.now(), creditRules(env));
+  if (!r.ok) return failure(402, "not_enough", "積分不夠");
+  return json({ charged: r.charged, paid: r.paid, unlocks: await quotaOf(env).unlocks(device) });
 }
 
 async function redeem(request: Request, env: Env, device: string): Promise<Response> {
@@ -920,7 +959,7 @@ export default {
       return account(request, env, device, accountPath[1]);
     }
 
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/history" ||
+    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/history" ||
       pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
@@ -930,6 +969,7 @@ export default {
       if (method === "GET" && pathname === "/v1/models") return json({ object: "list", data: MODELS.map((id) => ({ id, object: "model" })) });
       if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
       if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
+      if (method === "POST" && pathname === "/v1/unlock") return unlock(request, env, device);
       if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
       if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);
       if (method === "POST" && pathname === "/v1/web/read") return readPage(request, env, device);

@@ -43,6 +43,12 @@ internal class PiledBean(val id: String, val white: Boolean, val seed: Int) {
     var vz = 0f
     var rot = 0f
     var lively = 0f
+
+    /** Where on the floor it gathers, across the bowl: the middle, unless poured to one side. */
+    var home = 0f
+
+    /** How hard it has just landed, for the moment it gives under its own weight; dies away at once. */
+    var squash = 0f
 }
 
 /** Where a bean came to rest, kept while the app runs so that it is found there again. */
@@ -76,7 +82,7 @@ internal class BeanPile {
     operator fun contains(id: String): Boolean = all.any { it.id == id }
 
     /** A bean falling into the bowl from [z] above the floor at (u, v). */
-    fun drop(id: String, white: Boolean, u: Float, v: Float, z: Float) {
+    fun drop(id: String, white: Boolean, u: Float, v: Float, z: Float, home: Float = 0f) {
         val seed = id.hashCode()
         all += PiledBean(id, white, seed).also {
             it.u = u
@@ -87,6 +93,7 @@ internal class BeanPile {
             it.vv = (mix(seed + 6) - 0.5f) * 30f
             it.rot = mix(seed + 2) * 6f
             it.lively = 1.1f
+            it.home = home
         }
     }
 
@@ -119,6 +126,11 @@ internal class BeanPile {
     fun remove(id: String) {
         all.removeAll { it.id == id }
         all.forEach { it.lively = max(it.lively, 0.5f) }
+    }
+
+    /** Takes a bean out with no stir among the others, as when many go at once. */
+    fun lift(id: String) {
+        all.removeAll { it.id == id }
     }
 
     fun clear() = all.clear()
@@ -165,7 +177,7 @@ internal class BeanPile {
     }
 
     /** Whether anything is moving still. */
-    val moving: Boolean get() = all.any { it.z > 0f || it.vz != 0f || it.lively > 0f }
+    val moving: Boolean get() = all.any { it.z > 0f || it.vz != 0f || it.lively > 0f || it.squash > 0f }
 
     /** The bean nearest (x, y) on the page, within reach of a finger. */
     fun at(x: Float, y: Float, reach: Float): PiledBean? {
@@ -203,6 +215,7 @@ internal class BeanPile {
             it.vu = 0f
             it.vv = 0f
             it.lively = 0f
+            it.squash = 0f
         }
     }
 
@@ -211,17 +224,19 @@ internal class BeanPile {
         val n = all.size
         for (i in from until n) {
             val b = all[i]
+            b.squash = max(0f, b.squash - STEP * 7f)
             b.vz -= GRAVITY * STEP
             b.z += b.vz * STEP
             if (b.z <= 0f) {
                 if (b.vz < -70f) {
                     landings++
                     kick += (if (b.u < 0f) -1f else 1f) * (0.05f + min(-b.vz, 520f) * 0.00022f)
+                    b.squash = min(1f, -b.vz / 420f)
                 }
                 b.z = 0f
                 b.vz = if (b.vz < -26f) -b.vz * 0.36f else 0f
                 if (b.lively > 0f) {
-                    b.vu -= b.u * 3.2f * STEP
+                    b.vu -= (b.u - b.home) * 3.2f * STEP
                     b.vv -= b.v * 3.2f * STEP
                     b.vu *= 1f - 1.5f * STEP
                     b.vv *= 1f - 1.5f * STEP

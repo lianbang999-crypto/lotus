@@ -49,10 +49,10 @@ class LedgerTest {
     }
 
     @Test
-    fun theRowSaysNothingOfTheDayAndOpensIt() {
+    fun theWindowSaysNothingOfTheDayAndOpensIt() {
         var opened = false
-        rule.setContent { LotusTheme(dark = false) { LedgerRow(onOpen = { opened = true }) } }
-        rule.onNodeWithText("白豆記善，黑豆記過").assertIsDisplayed().assertHasClickAction().performClick()
+        rule.setContent { LotusTheme(dark = false) { LedgerWindow(Vessel.Bowl, onOpen = { opened = true }) } }
+        rule.onNodeWithText("一念一事，白豆記善，黑豆記過").assertIsDisplayed().assertHasClickAction().performClick()
         assertTrue(opened)
     }
 

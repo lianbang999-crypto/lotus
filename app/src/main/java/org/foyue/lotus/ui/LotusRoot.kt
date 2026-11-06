@@ -1,5 +1,9 @@
 package org.foyue.lotus.ui
 
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import org.foyue.lotus.ui.nav.StageOrigin
+import org.foyue.lotus.ui.nav.opensFromWindow
 import androidx.compose.foundation.Image
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.shrinkVertically
@@ -391,6 +395,10 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
     val sameTab = from.route.tab == to.route.tab
     return when {
         !sameTab || to.depth == from.depth -> EnterTransition.None togetherWith ExitTransition.None
+        from.route is Route.Nianfo && to.route.opensFromWindow ->
+            (scaleIn(tween(PAGE_MS + 60, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeIn(tween(PAGE_MS))) togetherWith fadeOut(tween(PAGE_MS), 0.9f)
+        to.route is Route.Nianfo && from.route.opensFromWindow ->
+            fadeIn(tween(PAGE_MS), 0.9f) togetherWith (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(PAGE_MS)))
         to.depth > from.depth && to.route.rises ->
             slideInVertically(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith fadeOut(tween(PAGE_MS, easing = PageEasing), 0.96f)
         to.depth > from.depth ->
@@ -403,6 +411,9 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
                 slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { it }
     }.apply { targetContentZIndex = if (to.depth >= from.depth) 1f else -1f }
 }
+
+/** How small a page is as it starts out of a window on the 功課 tab. */
+private const val WINDOW_SCALE = 0.4f
 
 /** Android's short animation time, which Lifebear uses for every page. */
 private const val PAGE_MS = 200
@@ -475,7 +486,12 @@ private fun Screen(
         is Route.ListenSeries -> ListenSeriesScreen(r.seriesId, onBack = { nav.back() })
         Route.ListenPlayer -> ListenPlayerScreen(onBack = { nav.back() })
         is Route.JournalItem -> ItemEditorScreen(r.itemId, r.date, onDone = { nav.back() }, draft = r.draft, preset = r.preset)
-        is Route.Reflection -> ReflectionScreen(r.date, onBack = { nav.back() }, onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) })
+        is Route.Reflection -> ReflectionScreen(
+            r.date,
+            onBack = { nav.back() },
+            onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
+            onOpenCounter = { nav.push(Route.Counter(tab = r.tab)) },
+        )
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
         Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })
         Route.Categories -> CategoriesScreen(onBack = { nav.back() })

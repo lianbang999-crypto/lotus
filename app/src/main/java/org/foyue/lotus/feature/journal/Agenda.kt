@@ -283,6 +283,10 @@ class Agenda(
         dao.save(base.copy(data = data, body = text, updatedAt = now()))
     }
 
+    /** Every bean there is, oldest first, for the 功過格's jars. */
+    fun allDeeds(): Flow<List<Record>> =
+        dao.dated("0000-01-01", "9999-12-31").map { list -> list.filter { it.kind == RecordType.Merit || it.kind == RecordType.Fault } }
+
     fun deeds(day: LocalDate): Flow<List<Record>> =
         dao.dated(day.toString(), day.toString()).map { list -> list.filter { it.kind == RecordType.Merit || it.kind == RecordType.Fault } }
 

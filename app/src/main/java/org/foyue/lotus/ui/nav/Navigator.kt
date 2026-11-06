@@ -100,6 +100,14 @@ sealed interface Route {
 }
 
 /** Editors rise from the foot of the screen, as Lifebear's do; every other page comes in from the side. */
+/** Where on the screen the 功課 tab's window last tapped lies: its page opens out of there and goes back into it. */
+object StageOrigin {
+    var value: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+}
+
+/** A page that opens out of a window on the 功課 tab. */
+val Route.opensFromWindow: Boolean get() = this is Route.Counter || (this is Route.Reflection && tab == Tab.Nianfo)
+
 val Route.rises: Boolean get() = this is Route.JournalItem || this is Route.Diary || this is Route.Reflection || this is Route.ListenPlayer
 
 /**

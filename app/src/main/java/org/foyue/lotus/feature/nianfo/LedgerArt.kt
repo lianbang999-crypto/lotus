@@ -3,6 +3,7 @@ package org.foyue.lotus.feature.nianfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -57,14 +58,56 @@ internal class LedgerArt(val scale: Float, dark: Boolean) {
     }
     val petal = sprite(Rect(-13f, -13f, 13f, 13f)) { paintPetal(tones, 9f) }
 
-    /** Beans at rest in the bowl, and the larger pair waiting at the foot of the page. */
-    val whiteSmall = bean(true, 0.75f)
-    val blackSmall = bean(false, 0.75f)
-    val whiteLarge = bean(true, 1.25f)
-    val blackLarge = bean(false, 1.25f)
+    /**
+     * Beans in the bowl, one picture to each way they can lie: the bean and its scar turn, the light on them does
+     * not. The larger pair wait at the foot of the page, lying one way.
+     */
+    val whiteSmall = List(TURNS) { bean(true, 0.75f, it * TURN) }
+    val blackSmall = List(TURNS) { bean(false, 0.75f, it * TURN) }
+    val whiteLarge = bean(true, 1.25f, SEED_TILT)
+    val blackLarge = bean(false, 1.25f, SEED_TILT)
 
-    private fun bean(white: Boolean, sharp: Float) =
-        sprite(Rect(-BEAN_BOX, -BEAN_BOX, BEAN_BOX, BEAN_BOX), sharp) { paintBean(tones, white) }
+    /** The 琉璃甕, its glass behind and in front of the beans; drawn at its largest and made smaller at the foot of the page. */
+    val jarBack = sprite(JAR_BOX, JAR_SHARP) { paintJarBack(tones) }
+    val jarFront = sprite(JAR_BOX, JAR_SHARP) { paintJarFront(tones) }
+    private val tinyWhite = List(TINY_TURNS) { tiny(true, it) }
+    private val tinyBlack = List(TINY_TURNS) { tiny(false, it) }
+
+    /** What lies in the jar, made again only when that changes. */
+    val jarBeans = ImageBitmap(jarBack.image.width, jarBack.image.height)
+
+    private val jarClip = Path().apply {
+        addPath(pathOf(jarOutline(1.4f)))
+    }
+
+    private fun tiny(white: Boolean, turn: Int): Sprite {
+        val sharp = JarShape.BEAN * JAR_SHARP / BEAN_BODY
+        return sprite(Rect(-BEAN_BOX, -BEAN_BOX, BEAN_BOX, BEAN_BOX), sharp) { paintBean(tones, white, turn * TAU / TINY_TURNS) }
+    }
+
+    fun paintJarBeans(slots: List<JarSlot>) {
+        val s = scale * JAR_SHARP
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(jarBeans), Size(jarBeans.width.toFloat(), jarBeans.height.toFloat())) {
+            drawRect(Color.Transparent, blendMode = BlendMode.Clear)
+            withTransform({
+                scale(s, s, Offset.Zero)
+                translate(-JAR_BOX.left, -JAR_BOX.top)
+                clipPath(jarClip)
+                scale(1f / s, 1f / s, Offset.Zero)
+            }) {
+                for (i in slots.indices.reversed()) {
+                    val slot = slots[i]
+                    if (slot.gone) continue
+                    val list = if (slot.bean.white) tinyWhite else tinyBlack
+                    val image = list[Math.floorMod((slot.rot / TAU * TINY_TURNS).toInt(), TINY_TURNS)].image
+                    drawImage(image, Offset(slot.x * s - image.width / 2f, slot.y * s - image.height / 2f))
+                }
+            }
+        }
+    }
+
+    private fun bean(white: Boolean, sharp: Float, turn: Float) =
+        sprite(Rect(-BEAN_BOX, -BEAN_BOX, BEAN_BOX, BEAN_BOX), sharp) { paintBean(tones, white, turn) }
 
     private fun sprite(box: Rect, sharp: Float = 1f, paint: DrawScope.() -> Unit): Sprite {
         val s = scale * sharp
@@ -82,11 +125,17 @@ internal class LedgerArt(val scale: Float, dark: Boolean) {
         /** Half the width of a bean's picture; its body has radius [BEAN_BODY] within it. */
         const val BEAN_BOX = 24f
         const val BEAN_BODY = 18f
+        const val SEED_TILT = -0.32f
+        const val TURNS = 24
+        const val TURN = TAU / TURNS
+        const val JAR_SHARP = 1.22f
+        private const val TINY_TURNS = 12
+        val JAR_BOX = Rect(-62f, -64f, 62f, 64f)
     }
 }
 
 /** The colours, dimmed for a dark page so that nothing glares at night: water most, as there is most of it. */
-private class Tones(private val dark: Boolean) {
+internal class Tones(val dark: Boolean) {
     val line = Color(0xFF8A5233)
     val blackRing = if (dark) Color(0xFF8C7D6E) else Color(0xFF2A221D)
     val waterLine = if (dark) Color(0xFF6F9498) else Color(0xFF7FA3A6)
@@ -106,39 +155,40 @@ private class Tones(private val dark: Boolean) {
     fun clay(c: Long) = if (dark) lerp(Color(c), night, 0.28f) else Color(c)
     fun plant(c: Long) = if (dark) lerp(Color(c), night, 0.32f) else Color(c)
     fun water(c: Long) = if (dark) lerp(Color(c), deepWater, 0.76f) else Color(c)
+    fun glass(c: Long) = if (dark) lerp(Color(c), deepWater, 0.7f) else Color(c)
 }
 
-private fun wobble(a: Float, f: Float, p: Float): Float = sin(a * f + p) * 0.6f + sin(a * f * 2.3f + p * 1.7f) * 0.4f
+internal fun wobble(a: Float, f: Float, p: Float): Float = sin(a * f + p) * 0.6f + sin(a * f * 2.3f + p * 1.7f) * 0.4f
 
-private fun oval(cx: Float, cy: Float, rx: Float, ry: Float, from: Float = 0f, to: Float = TAU, n: Int = 60, wob: Float = 0f, p: Float = 0f): List<Offset> =
+internal fun oval(cx: Float, cy: Float, rx: Float, ry: Float, from: Float = 0f, to: Float = TAU, n: Int = 60, wob: Float = 0f, p: Float = 0f): List<Offset> =
     List(n + 1) { i ->
         val a = from + (to - from) * i / n
         val w = if (wob == 0f) 0f else wobble(a, 3f, p) * wob
         Offset(cx + (rx + w) * cos(a), cy + (ry + w * ry / rx) * sin(a))
     }
 
-private fun curve(a: Offset, b: Offset, c: Offset, d: Offset, n: Int = 18): List<Offset> =
+internal fun curve(a: Offset, b: Offset, c: Offset, d: Offset, n: Int = 18): List<Offset> =
     List(n + 1) { i ->
         val t = i.toFloat() / n
         val u = 1f - t
         a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t)
     }
 
-private fun pathOf(points: List<Offset>) = Path().apply {
+internal fun pathOf(points: List<Offset>) = Path().apply {
     moveTo(points[0].x, points[0].y)
     for (i in 1 until points.size) lineTo(points[i].x, points[i].y)
     close()
 }
 
-private fun DrawScope.wash(points: List<Offset>, color: Color, alpha: Float = 1f) = drawPath(pathOf(points), color, alpha)
+internal fun DrawScope.wash(points: List<Offset>, color: Color, alpha: Float = 1f) = drawPath(pathOf(points), color, alpha)
 
-private inline fun DrawScope.inside(points: List<Offset>, block: DrawScope.() -> Unit) = clipPath(pathOf(points), block = block)
+internal inline fun DrawScope.inside(points: List<Offset>, block: DrawScope.() -> Unit) = clipPath(pathOf(points), block = block)
 
 /**
  * A line of brush: an outline around [points] whose width breathes, tapering at the ends if it is
  * open. The polygon is what makes it read as drawn by hand rather than stroked by a machine.
  */
-private fun DrawScope.brush(
+internal fun DrawScope.brush(
     points: List<Offset>,
     width: Float,
     color: Color,
@@ -168,7 +218,7 @@ private fun DrawScope.brush(
 }
 
 /** A lotus petal from its base to its tip, broad at the shoulders. */
-private fun petal(bx: Float, by: Float, tx: Float, ty: Float, w: Float): List<Offset> {
+internal fun petal(bx: Float, by: Float, tx: Float, ty: Float, w: Float): List<Offset> {
     val dx = tx - bx
     val dy = ty - by
     val d = hypot(dx, dy).let { if (it == 0f) 1f else it }
@@ -209,7 +259,7 @@ internal fun bowlFront(): Path = Path().apply {
     close()
 }
 
-private fun DrawScope.paintBowl(t: Tones) {
+internal fun DrawScope.paintBowl(t: Tones) {
     val c = BowlShape.CENTER_X
     val y = BowlShape.RIM_Y
     val h = BowlShape.HEIGHT
@@ -257,7 +307,7 @@ private fun DrawScope.paintBowl(t: Tones) {
     brush(oval(c, y, rx - 4f, ry - 3.5f, 4.5f, 4.72f, 10), 1.8f, t.shine, alpha = 0.9f, taper = 5f)
 }
 
-private fun DrawScope.paintPond(t: Tones) {
+internal fun DrawScope.paintPond(t: Tones) {
     val x = POND_CENTER.x
     val y = POND_CENTER.y
     wash(oval(x + 2f, y + 3f, POND_RX + 6f, POND_RY + 5f, n = 120, wob = 2.5f, p = 1f), t.water(0xFFE8F1EF), t.pondEdge)
@@ -292,7 +342,7 @@ private fun DrawScope.paintPond(t: Tones) {
     wash(oval(258f, 92f, 42f, 17f, n = 40, wob = 1f, p = 3f), t.leafShadow, 0.3f)
 }
 
-private fun DrawScope.paintLeaf(t: Tones, cx: Float, cy: Float, rx: Float, ry: Float, rot: Float, seed: Float) {
+internal fun DrawScope.paintLeaf(t: Tones, cx: Float, cy: Float, rx: Float, ry: Float, rot: Float, seed: Float) {
     translate(cx, cy) {
         rotate(rot * 180f / PI.toFloat(), Offset.Zero) {
             val notch = 0.15f
@@ -345,11 +395,49 @@ private fun DrawScope.paintBloom(t: Tones, cx: Float, cy: Float, s: Float) {
     for (a in listOf(-0.32f, 0.32f)) one(a, 20f, 9.5f, 0xFFFAE6DB)
 }
 
+/** A petal of the flowers that rain there: round and light, so that it is not taken for a leaf. */
 private fun DrawScope.paintPetal(t: Tones, s: Float) {
-    val p = petal(0f, s, 0f, -s, s * 0.55f)
-    wash(p, t.plant(0xFFF2CDBE))
-    inside(p) { wash(oval(0f, -s * 0.7f, s * 0.5f, s * 0.4f, n = 12), t.plant(0xFFE8A996), 0.6f) }
-    brush(p, 1.5f, t.line, closed = true, phase = 1f, breath = 4f)
+    val p = petal(0f, s, 0f, -s, s * 0.74f)
+    wash(p, t.plant(0xFFF7DDD2))
+    inside(p) { wash(oval(0f, -s * 0.72f, s * 0.6f, s * 0.42f, n = 16), t.plant(0xFFEFBFB0), 0.55f) }
+    brush(p, 1.05f, t.line, closed = true, alpha = 0.8f, phase = 1f, breath = 4f)
+}
+
+/** The jar's outline, about its own middle, drawn in by [inset]. */
+private fun jarOutline(inset: Float = 0f): List<Offset> {
+    val down = List(70) { i -> -52f + 104f * i / 69f }
+    return down.map { Offset(-JarShape.halfWidth(it) + inset, it) } + Offset(0f, 54f) + down.asReversed().map { Offset(JarShape.halfWidth(it) - inset, it) }
+}
+
+private fun DrawScope.paintJarBack(t: Tones) {
+    val o = jarOutline()
+    wash(o, t.glass(0xFFE2F0EC), 0.72f)
+    inside(o) {
+        wash(oval(8f, 16f, 38f, 40f, n = 40, wob = 1.5f, p = 2f), t.glass(0xFFCFE4DF), 0.7f)
+        wash(oval(-10f, -6f, 24f, 26f, n = 30, wob = 1f, p = 5f), t.glass(0xFFF2F8F6), 0.75f)
+    }
+}
+
+private fun DrawScope.paintJarFront(t: Tones) {
+    val o = jarOutline()
+    inside(o) {
+        for (deg in listOf(-48f, 48f, -26f, 26f, 0f)) {
+            val a = deg * PI.toFloat() / 180f
+            val si = sin(a)
+            val co = cos(a)
+            brush(petal(si * 16f, 53f, si * 33f, 30f + 8f * co, 3f + 4.6f * co), 0.95f, t.line, closed = true, alpha = 0.55f, phase = deg, breath = 5f)
+        }
+        brush(curve(Offset(-30f, -16f), Offset(-38f, -6f), Offset(-40f, 8f), Offset(-36f, 22f), 16), 3.2f, t.shine, alpha = 0.82f, taper = 4f)
+        brush(curve(Offset(-23f, -13f), Offset(-27f, -9f), Offset(-29f, -4f), Offset(-30f, 1f), 8), 1.6f, t.shine, alpha = 0.7f, taper = 4f)
+    }
+    val rim = oval(0f, -52f, 15.5f, 4f, n = 36, wob = 0.2f, p = 1f)
+    wash(rim, t.glass(0xFFEEF6F3))
+    brush(rim, 1.5f, t.line, closed = true, phase = 1f, breath = 5f)
+    brush(oval(0f, -41f, 12.5f, 2.6f, 0.1f, 3.04f, 18, 0.1f, 2f), 1f, t.line, alpha = 0.6f, taper = 4f)
+    val ys = List(70) { i -> -51f + 103f * i / 69f }
+    brush(ys.map { Offset(-JarShape.halfWidth(it), it) }, 2.2f, t.line, phase = 0.7f, taper = 40f)
+    brush(ys.map { Offset(JarShape.halfWidth(it), it) }, 2.2f, t.line, phase = 1.9f, taper = 40f)
+    brush(oval(0f, 52f, 25f, 4.6f, 0f, 3.14f, 20, 0.2f, 3f), 2.2f, t.line, taper = 14f)
 }
 
 /** The bean itself, a little bent, its scar on the inner side; black and white are the same bean. */
@@ -360,9 +448,16 @@ private fun beanOutline(r: Float): List<Offset> = List(73) { i ->
     Offset(r * 1.16f * ca, r * 0.86f * sa - r * 0.11f * ca * ca + r * 0.05f)
 }
 
-private fun DrawScope.paintBean(t: Tones, white: Boolean) {
+private fun List<Offset>.turned(a: Float): List<Offset> {
+    val c = cos(a)
+    val s = sin(a)
+    return map { Offset(it.x * c - it.y * s, it.x * s + it.y * c) }
+}
+
+/** The bean lying turned by [turn]: its shape and scar go with it, but the light stays where it is, above and to the left. */
+private fun DrawScope.paintBean(t: Tones, white: Boolean, turn: Float) {
     val r = LedgerArt.BEAN_BODY
-    val shape = beanOutline(r)
+    val shape = beanOutline(r).turned(turn)
     wash(shape, if (white) Color(0xFFFFFCF4) else Color(0xFF3D342D))
     inside(shape) {
         if (white) {
@@ -373,7 +468,7 @@ private fun DrawScope.paintBean(t: Tones, white: Boolean) {
             brush(curve(Offset(-r * 0.92f, -r * 0.2f), Offset(-r * 0.72f, -r * 0.42f), Offset(-r * 0.5f, -r * 0.34f), Offset(-r * 0.34f, -r * 0.22f), 10), r * 0.17f, Color(0xFF85776A), alpha = 0.9f, taper = 4f)
         }
     }
-    brush(curve(Offset(-r * 0.24f, -r * 0.62f), Offset(-r * 0.1f, -r * 0.54f), Offset(r * 0.12f, -r * 0.54f), Offset(r * 0.24f, -r * 0.62f), 12), r * 0.15f, if (white) Color(0xFFBBA886) else Color(0xFF958676), taper = 4f)
+    brush(curve(Offset(-r * 0.24f, -r * 0.62f), Offset(-r * 0.1f, -r * 0.54f), Offset(r * 0.12f, -r * 0.54f), Offset(r * 0.24f, -r * 0.62f), 12).turned(turn), r * 0.15f, if (white) Color(0xFFBBA886) else Color(0xFF958676), taper = 4f)
     brush(shape, r * 0.17f, if (white) t.line else t.blackRing, closed = true, phase = if (white) 1f else 2f, breath = 6f)
 }
 

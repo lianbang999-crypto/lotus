@@ -22,9 +22,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.ZoneId
 import org.foyue.lotus.R
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.ui.theme.Lotus
 
 /*
@@ -49,30 +52,14 @@ internal fun Bean(white: Boolean, size: Dp, modifier: Modifier = Modifier, named
 /** Whether a 功過格 record is a white bean; anything else of the day's is a black one. */
 internal val Record.white: Boolean get() = kind == RecordType.Merit
 
-/**
- * The 功過格's row among the 定課: its name and nothing of what the day holds, for anyone may be
- * looking over a shoulder. A tap opens today's bowl. 設定 alone turns it off.
- */
+/** Whether this bean was put down on another day than the one it belongs to. */
+internal fun Record.backfilled(zone: ZoneId = ZoneId.systemDefault()): Boolean =
+    Instant.ofEpochMilli(createdAt).atZone(zone).toLocalDate().toString() != date
+
+/** When a bean was put down; for one added afterwards that hour says nothing of the day, so it says only that. */
 @Composable
-internal fun LedgerRow(onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(start = 4.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Bean(white = true, size = 14.dp, modifier = Modifier.offset(x = (-5).dp, y = (-3).dp))
-            Bean(white = false, size = 14.dp, modifier = Modifier.offset(x = 5.dp, y = 3.dp))
-        }
-        Column(Modifier.weight(1f).padding(top = 12.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                stringResource(R.string.journal_section_reflection),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Lotus.colors.ink,
-            )
-            Text(stringResource(R.string.ledger_hint), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-        }
-    }
+internal fun Record.whenPut(): String {
+    if (backfilled()) return stringResource(R.string.ledger_backfilled)
+    val at = Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
+    return clock(at.hour * 60 + at.minute)
 }

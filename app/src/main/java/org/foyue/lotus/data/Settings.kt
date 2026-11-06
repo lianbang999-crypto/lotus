@@ -97,6 +97,15 @@ enum class PracticeUnit(val key: String) {
     }
 }
 
+/** What a name is counted on: a string of beads, a lotus or a wooden fish. Saved under [key], which never changes. */
+enum class CounterMode(val key: String) {
+    Mala("mala"), Lotus("lotus"), Fish("fish");
+
+    companion object {
+        fun of(key: String?): CounterMode = entries.firstOrNull { it.key == key } ?: Mala
+    }
+}
+
 /** The 東林佛號 the counter can play to recite along with; never counted. */
 enum class Chant(val key: String) {
     Standard("standard"), Together("together");
@@ -124,7 +133,17 @@ data class CounterSettings(
     /** The 東林佛號 last chosen to play along with, and how loud. */
     val chant: Chant = Chant.Standard,
     val chantVolume: Float = 0.6f,
+    /** What a name is counted on; a sutra or a bow keeps its plain ring. */
+    val mode: CounterMode = CounterMode.Mala,
+    /** A sound to each tap on a picture, off until asked for, as the page may be used in company. */
+    val sound: Boolean = false,
+    val soundVolume: Float = 0.6f,
+    /** Whether the service has said the lotus is unlocked here; it is asked again whenever it is reached. */
+    val lotusUnlocked: Boolean = false,
 ) {
+    /** What is on the page: the lotus only where it is unlocked, as a backup can bring the choice to a phone that has not. */
+    val shownMode: CounterMode get() = if (mode == CounterMode.Lotus && !lotusUnlocked) CounterMode.Mala else mode
+
     /**
      * What the picker offers: the three every practitioner knows, then the user's own. One
      * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
@@ -223,9 +242,34 @@ class Settings(context: Context) {
     suspend fun setLedger(on: Boolean) = store.edit { it[LEDGER] = on }
 
     /** What holds the 功過格's beans (`Vessel.key`): the user turns between the two on its page, and it stays. */
+    /** A sound when a bean lands, off until asked for, as the page may be used in company. */
+    val ledgerSound: Flow<Boolean> = store.data.map { it[LEDGER_SOUND] ?: false }.distinctUntilChanged()
+
+    /** Whether touching the 功過格's page answers under the finger. */
+    val ledgerHaptics: Flow<Boolean> = store.data.map { it[LEDGER_HAPTICS] ?: true }.distinctUntilChanged()
+
     val ledgerVessel: Flow<String?> = store.data.map { it[LEDGER_VESSEL] }.distinctUntilChanged()
 
     suspend fun setLedgerVessel(key: String) = store.edit { it[LEDGER_VESSEL] = key }
+
+    /** When today's bowl was last poured into the jar: what was put down before that lies in the jar. */
+    val ledgerPouredAt: Flow<Long> = store.data.map { it[LEDGER_POURED] ?: 0L }.distinctUntilChanged()
+
+    /** The bowl was poured at [at], on [day]. */
+    suspend fun setLedgerPoured(at: Long, day: String) = store.edit {
+        it[LEDGER_POURED] = at
+        it[LEDGER_SEEN] = day
+    }
+
+    /** The day the 功過格 was last opened on, as yyyy-MM-dd, so that a new day's first opening pours yesterday's bowl. */
+    val ledgerSeen: Flow<String?> = store.data.map { it[LEDGER_SEEN] }.distinctUntilChanged()
+
+    suspend fun setLedgerSeen(day: String) = store.edit { it[LEDGER_SEEN] = day }
+
+    /** The 功過格's one line of the user's own vow. Theirs alone: shown on that page and sent nowhere; 蓮寶 never reads it. */
+    val ledgerVow: Flow<String> = store.data.map { it[LEDGER_VOW].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setLedgerVow(line: String) = store.edit { if (line.isEmpty()) it.remove(LEDGER_VOW) else it[LEDGER_VOW] = line }
 
     /** Whether the journal's categories were brought to 修行 and 生活 (`DefaultCategories.tidy`). */
     val categoriesTidied: Flow<Boolean> = store.data.map { it[CATEGORIES_TIDIED] ?: false }.distinctUntilChanged()
@@ -303,6 +347,10 @@ class Settings(context: Context) {
             goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapValues { it.value.toIntOrNull() ?: 0 } },
             chant = Chant.of(p[CHANT]) ?: Chant.Standard,
             chantVolume = p[CHANT_VOLUME] ?: 0.6f,
+            mode = CounterMode.of(p[COUNTER_MODE]),
+            sound = p[COUNTER_SOUND] ?: false,
+            soundVolume = p[COUNTER_SOUND_VOLUME] ?: 0.6f,
+            lotusUnlocked = p[LOTUS_UNLOCKED] ?: false,
         )
     }.distinctUntilChanged()
 
@@ -346,6 +394,12 @@ class Settings(context: Context) {
         it[GOALS] = CounterSettings.joinPairs(goals.filterValues { v -> v != "0" })
     }
 
+    suspend fun setCounterMode(mode: CounterMode) = store.edit { it[COUNTER_MODE] = mode.key }
+    suspend fun setLotusUnlocked(on: Boolean) = store.edit { it[LOTUS_UNLOCKED] = on }
+    suspend fun setLedgerSound(on: Boolean) = store.edit { it[LEDGER_SOUND] = on }
+    suspend fun setLedgerHaptics(on: Boolean) = store.edit { it[LEDGER_HAPTICS] = on }
+    suspend fun setCounterSound(on: Boolean) = store.edit { it[COUNTER_SOUND] = on }
+    suspend fun setCounterSoundVolume(volume: Float) = store.edit { it[COUNTER_SOUND_VOLUME] = volume.coerceIn(0f, 1f) }
     suspend fun setChant(chant: Chant) = store.edit { it[CHANT] = chant.key }
     suspend fun setChantVolume(volume: Float) = store.edit { it[CHANT_VOLUME] = volume.coerceIn(0f, 1f) }
 
@@ -377,6 +431,12 @@ class Settings(context: Context) {
         val GOALS = stringPreferencesKey("counter.goals")
         val UNITS = stringPreferencesKey("counter.units")
         val CHANT = stringPreferencesKey("counter.chant")
+        val COUNTER_MODE = stringPreferencesKey("counter.mode")
+        val COUNTER_SOUND = booleanPreferencesKey("counter.sound")
+        val LOTUS_UNLOCKED = booleanPreferencesKey("counter.lotusUnlocked")
+        val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
+        val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
+        val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")
         val CHANT_VOLUME = floatPreferencesKey("counter.chantVolume")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
@@ -394,6 +454,9 @@ class Settings(context: Context) {
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
         val LEDGER = booleanPreferencesKey("practice.ledger")
         val LEDGER_VESSEL = stringPreferencesKey("practice.ledger.vessel")
+        val LEDGER_VOW = stringPreferencesKey("practice.ledger.vow")
+        val LEDGER_POURED = longPreferencesKey("practice.ledger.pouredAt")
+        val LEDGER_SEEN = stringPreferencesKey("practice.ledger.seen")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")

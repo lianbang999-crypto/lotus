@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -51,6 +50,7 @@ import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.data.VirtueState
 import org.foyue.lotus.feature.nianfo.Bean
 import org.foyue.lotus.feature.nianfo.LedgerScreen
+import org.foyue.lotus.feature.nianfo.whenPut
 import org.foyue.lotus.feature.nianfo.white
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TipIconButton
@@ -96,16 +96,21 @@ private val GROUPS = listOf(
     R.string.virtue_group_mind to listOf(Virtue.NoGreed, Virtue.NoAnger, Virtue.NoWrongView),
 )
 
-/** Today opens on the bowl, where beans are put down; an earlier day is a list of what it held. */
+/** Today opens on the bowl, where beans are put down; an earlier day is a list of what it held, and its own bowl opens from there. */
 @Composable
-fun ReflectionScreen(date: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
+fun ReflectionScreen(date: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit, onOpenCounter: () -> Unit) {
     val time = LocalAppContainer.current.time
     val today = remember(date) { LocalDate.parse(date) == time.now().toLocalDate() }
-    if (today) LedgerScreen(onBack, onOpenArticle) else DayLedger(date, onBack)
+    var adding by rememberSaveable(date) { mutableStateOf(false) }
+    when {
+        today -> LedgerScreen(onBack, onOpenArticle, onOpenCounter)
+        adding -> LedgerScreen({ adding = false }, onOpenArticle, onOpenCounter, day = LocalDate.parse(date))
+        else -> DayLedger(date, onBack, onAdd = { adding = true })
+    }
 }
 
 @Composable
-private fun DayLedger(date: String, onBack: () -> Unit) {
+private fun DayLedger(date: String, onBack: () -> Unit, onAdd: () -> Unit) {
     val day = LocalDate.parse(date)
     val vm = lotusViewModel(key = "reflection-$date") { ReflectionViewModel(it, day) }
     val reflection by vm.reflection.collectAsStateWithLifecycle()
@@ -117,6 +122,7 @@ private fun DayLedger(date: String, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.reflection_title, shortDate(day)), onBack = onBack) {
+            TipIconButton(LotusIcons.Bowl, stringResource(R.string.ledger_backfill_here), onClick = onAdd)
             if (reflection != null || deeds.isNotEmpty()) {
                 TipIconButton(LotusIcons.Trash, stringResource(R.string.delete), onClick = { deleting = true })
             }
@@ -232,10 +238,7 @@ private fun BeanList(beans: List<Record>, onTap: (Record) -> Unit) {
                 Bean(b.white, 14.dp, named = true)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    b.title.ifBlank {
-                        val at = Instant.ofEpochMilli(b.createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
-                        clock(at.hour * 60 + at.minute)
-                    },
+                    b.title.ifBlank { b.whenPut() },
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (b.title.isBlank()) Lotus.colors.inkFaint else Lotus.colors.ink,
                 )

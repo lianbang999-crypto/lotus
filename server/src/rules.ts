@@ -246,6 +246,20 @@ export function spend(w: Wallet, price: number): { wallet: Wallet; fromFree: num
   return { wallet: { ...w, free: w.free - fromFree, paid: w.paid - fromPaid }, fromFree, fromPaid };
 }
 
+/** What can be unlocked with credits, each once and then for good. */
+export const UNLOCKABLE = ["lotus"];
+
+/**
+ * Paying to unlock something: only from credits bought or redeemed, as the free ones are given for questions and
+ * the gifts that pay for them go to nothing else. Already unlocked costs nothing, so a retry never charges twice;
+ * null when there is not enough.
+ */
+export function payUnlock(w: Wallet, price: number, already: boolean): { wallet: Wallet; charged: number } | null {
+  if (already) return { wallet: w, charged: 0 };
+  if (w.paid < price) return null;
+  return { wallet: { ...w, paid: w.paid - price }, charged: price };
+}
+
 /** A membership of [months] starts now, or follows the months already bought. */
 export function addMembership(w: Wallet, months: number, now: number): Wallet {
   return { ...w, memberLeft: w.memberLeft + months, memberNext: w.memberLeft > 0 ? w.memberNext : now };

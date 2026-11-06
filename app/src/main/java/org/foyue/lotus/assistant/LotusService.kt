@@ -50,6 +50,10 @@ data class Quota(
     val searchPrice: Int = 0,
     /** 1 元 buys this many credits; fixed. */
     val perYuan: Int = 0,
+    /** What this install or account has unlocked; null from a service that does not say. */
+    val unlocks: Set<String>? = null,
+    /** The lotus on the counter, once and for good; 0 before the service said. */
+    val lotusPrice: Int = 0,
 ) {
     /** [credits] in 元 at the fixed rate, as "12" or "0.4"; null before the service said the rate. */
     fun yuan(credits: Int): String? = perYuan.takeIf { it > 0 }?.let {
@@ -66,6 +70,14 @@ data class Quota(
     val nearlyUsed: Boolean get() = paid < price && limit > 0 && used * 5 >= limit * 4
 
     val usedUp: Boolean get() = left == 0
+}
+
+/** How an unlock went. */
+sealed interface Unlocked {
+    data object Done : Unlocked
+
+    /** Not enough bought credits; nothing was taken. */
+    data object NotEnough : Unlocked
 }
 
 /** How a redeem code went. */
@@ -110,6 +122,7 @@ class LotusService(
                     val used = o["used"]?.jsonPrimitive?.intOrNull ?: return@use null
                     val limit = o["limit"]?.jsonPrimitive?.intOrNull ?: return@use null
                     val prices = o["prices"] as? JsonObject
+                    val unlockPrices = o["unlockPrices"] as? JsonObject
                     Quota(
                         used,
                         limit,
@@ -119,6 +132,8 @@ class LotusService(
                         scripturePrice = (prices?.get("scripture") as? JsonPrimitive)?.intOrNull ?: 1,
                         searchPrice = (prices?.get("search") as? JsonPrimitive)?.intOrNull ?: 0,
                         perYuan = o["perYuan"]?.jsonPrimitive?.intOrNull ?: 0,
+                        unlocks = (o["unlocks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet(),
+                        lotusPrice = (unlockPrices?.get("lotus") as? JsonPrimitive)?.intOrNull ?: 0,
                     )
                 }
             }.getOrNull()?.let { _quota.value = it }
@@ -150,6 +165,35 @@ class LotusService(
                 } else {
                     val message = ((o?.get("error") as? JsonObject)?.get("message") as? JsonPrimitive)?.content
                     if (r.code == 400 || r.code == 429) Redeemed.Refused(message.orEmpty()) else throw failureFor(r)
+                }
+            }
+        }
+        refreshQuota()
+        return result
+    }
+
+    /**
+     * Unlocks [feature] for this install or account, paid once from what was bought; asking again charges nothing.
+     * A network failure or a service that cannot do it is thrown as [AskFailure]; then the balance is read again.
+     */
+    suspend fun unlock(feature: String): Unlocked {
+        val token = token()
+        val result = withContext(io) {
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/unlock")
+                .header("Authorization", "Bearer $token")
+                .post(buildJsonObject { put("feature", feature) }.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                when {
+                    r.isSuccessful -> Unlocked.Done
+                    r.code == 402 -> Unlocked.NotEnough
+                    else -> throw failureFor(r)
                 }
             }
         }

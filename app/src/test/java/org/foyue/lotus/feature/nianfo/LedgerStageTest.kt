@@ -201,4 +201,304 @@ class LedgerStageTest {
         val b = stage.pile.beans.single()
         assertTrue(BowlShape.groundY(b.u, b.v) - BowlShape.BEAN > BowlShape.RIM_Y - BowlShape.RIM_RY + 7f)
     }
+
+    @Test
+    fun turningToAnotherDayLeavesNothingOfThisOne() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("old")), mapOf("old" to BeanRest(0f, 0f, 0f)))
+        stage.launch("flying", true, stage.seed(true), null, 0f, 0f)
+        stage.clearDay()
+        assertTrue(stage.pile.beans.isEmpty())
+        assertTrue(stage.flights.isEmpty())
+        stage.sync(listOf(bean("other")), emptyMap())
+        assertEquals(listOf("other"), stage.pile.beans.map { it.id })
+    }
+
+    @Test
+    fun aBeanIsBackfilledOnlyIfPutDownOnAnotherDay() {
+        val zone = java.time.ZoneId.of("Asia/Taipei")
+        val noon = java.time.LocalDate.parse("2026-11-06").atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        assertFalse(bean("a", at = noon).backfilled(zone))
+        assertTrue(bean("b", at = noon + 86_400_000L).backfilled(zone))
+    }
+
+    private fun jar(whites: Int, blacks: Int) = List(whites + blacks) { JarBean("old$it", it < whites, "2026-11-01", if (it == 0) "words" else "") }
+
+    private fun LedgerStage.opened(whites: Int, blacks: Int) = apply {
+        setJar(jar(whites, blacks))
+        openJar()
+        run(0.6f)
+    }
+
+    @Test
+    fun theJarOpensOverTheBowlAndTheBowlMakesRoom() {
+        val stage = LedgerStage()
+        val low = stage.jarY()
+        stage.opened(3, 3)
+        assertTrue(stage.viewing)
+        assertTrue(stage.jarY() < low)
+        assertEquals(130f, stage.bowlDrop, 0.01f)
+    }
+
+    @Test
+    fun onlyTheColourChosenPoursAndTheJarGivesNoMoreThanItHas() {
+        val stage = LedgerStage().opened(5, 4)
+        stage.startPour(true)
+        stage.run(3f)
+        stage.stopPour()
+        stage.run(2f)
+        val out = stage.pile.beans.filter { it.id.startsWith("jar:") }
+        assertEquals(5, out.size)
+        assertTrue(out.all { it.white })
+        assertFalse(stage.hasLeft(true))
+        assertTrue(stage.hasLeft(false))
+    }
+
+    @Test
+    fun aPouredColourGathersOnItsOwnSide() {
+        val stage = LedgerStage().opened(10, 10)
+        stage.startPour(true)
+        stage.run(2f)
+        stage.stopPour()
+        stage.startPour(false)
+        stage.run(2f)
+        stage.stopPour()
+        stage.run(6f)
+        val out = stage.pile.beans.filter { it.id.startsWith("jar:") }
+        assertTrue(out.filter { it.white }.map { it.u }.average() < -15.0)
+        assertTrue(out.filter { !it.white }.map { it.u }.average() > 15.0)
+    }
+
+    @Test
+    fun aTapPoursAFewAndAHoldPoursOn() {
+        val stage = LedgerStage().opened(40, 0)
+        stage.startPour(true, once = true)
+        stage.run(3f)
+        assertEquals(8, stage.pile.beans.size)
+    }
+
+    @Test
+    fun closingPutsBackAllThatWasLentAndLeavesTheDayInTheBowl() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("today")), mapOf("today" to BeanRest(0f, 0f, 0f)))
+        stage.opened(6, 6)
+        stage.startPour(true)
+        stage.run(2f)
+        stage.stopPour()
+        var closed = 0
+        stage.closeJar { closed++ }
+        stage.run(4f)
+        assertFalse(stage.viewing)
+        assertEquals(1, closed)
+        assertEquals(listOf("today"), stage.pile.beans.map { it.id })
+        assertTrue(stage.slots.none { it.gone })
+        assertEquals(12, stage.slots.size)
+        stage.run(2f)
+        assertTrue(stage.calm)
+    }
+
+    @Test
+    fun theDaysRecordsTakeNothingFromTheBowlThatTheJarLentIt() {
+        val stage = LedgerStage().opened(4, 0)
+        stage.startPour(true)
+        stage.run(1.5f)
+        stage.stopPour()
+        stage.sync(emptyList(), emptyMap())
+        assertEquals(4, stage.pile.beans.size)
+    }
+
+    @Test
+    fun shakingLosesTheOrderAndNoBean() {
+        val stage = LedgerStage().opened(20, 20)
+        val before = stage.slots.map { it.bean.id }
+        stage.stir(60)
+        val after = stage.slots.map { it.bean.id }
+        assertEquals(before.toSet(), after.toSet())
+        assertEquals(before.size, after.size)
+        assertFalse(before == after)
+    }
+
+    @Test
+    fun aBeanPickedOutSaysItsDayAndStaysInTheJar() {
+        val stage = LedgerStage().opened(1, 0)
+        val one = stage.pickOne()
+        assertEquals("old0", one?.id)
+        assertEquals("words", stage.picked?.words)
+        assertEquals(1, stage.slots.count { !it.gone })
+        stage.dropPick()
+        assertEquals(null, stage.picked)
+    }
+
+    @Test
+    fun theJarIsNotOpenedOnWaterOrOnAnEarlierDay() {
+        val water = LedgerStage()
+        water.setVessel(Vessel.Water)
+        water.openJar()
+        assertFalse(water.viewing)
+        val earlier = LedgerStage()
+        earlier.showJar = false
+        earlier.openJar()
+        assertFalse(earlier.viewing)
+    }
+
+    @Test
+    fun aPourCarriesTheBowlIntoTheJarAndSaysSoOnceTheLastIsIn() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a"), bean("b", white = false, at = 2)), emptyMap())
+        var done = 0
+        stage.pourBowl { done++ }
+        assertFalse(stage.calm)
+        stage.run(0.01f)
+        assertEquals(0, done)
+        stage.run(2f)
+        assertEquals(1, done)
+        assertTrue(stage.pile.beans.isEmpty())
+        assertEquals(setOf("a", "b"), stage.slots.map { it.bean.id }.toSet())
+    }
+
+    @Test
+    fun aBeanGoneOverTheLipDoesNotComeBackWithTheRecords() {
+        val stage = LedgerStage()
+        val day = listOf(bean("a"), bean("b", at = 2), bean("c", at = 3))
+        stage.sync(day, emptyMap())
+        stage.pourBowl()
+        stage.run(2f)
+        stage.sync(day, emptyMap())
+        assertTrue(stage.pile.beans.isEmpty())
+        stage.setJar(emptyList())
+        assertEquals(3, stage.slots.size)
+    }
+
+    @Test
+    fun heldStillOrOnWaterAPourIsAtOnce() {
+        val still = LedgerStage()
+        still.holdStill(true)
+        still.sync(listOf(bean("a")), emptyMap())
+        var done = false
+        still.pourBowl { done = true }
+        assertTrue(done)
+        assertTrue(still.pile.beans.isEmpty())
+        assertEquals(1, still.slots.size)
+
+        val water = LedgerStage()
+        water.setVessel(Vessel.Water)
+        water.sync(listOf(bean("a")), emptyMap())
+        done = false
+        water.pourBowl { done = true }
+        assertTrue(done)
+        assertTrue(water.pile.beans.isEmpty())
+    }
+
+    @Test
+    fun heldStillTheJarOpensAndPoursAtOnce() {
+        val stage = LedgerStage()
+        stage.holdStill(true)
+        stage.setJar(jar(3, 2))
+        stage.openJar()
+        assertEquals(1f, stage.viewT)
+        stage.startPour(true)
+        assertEquals(3, stage.pile.beans.size)
+        assertFalse(stage.pile.moving)
+        var closed = false
+        stage.closeJar { closed = true }
+        assertTrue(closed)
+        assertTrue(stage.pile.beans.isEmpty())
+        assertEquals(0f, stage.viewT)
+    }
+
+    @Test
+    fun anotherMonthsJarTakesBackWhatTheLastOneLent() {
+        val stage = LedgerStage().opened(5, 0)
+        stage.startPour(true)
+        stage.run(1.5f)
+        stage.stopPour()
+        stage.anotherJar(listOf(JarBean("other", false, "2026-10-01", "")))
+        assertTrue(stage.pile.beans.isEmpty())
+        assertEquals(listOf("other"), stage.slots.map { it.bean.id })
+        assertTrue(stage.hasLeft(false))
+        assertFalse(stage.hasLeft(true))
+    }
+
+    @Test
+    fun aHandOnTheBowlPoursOnlyWhereThereIsSomethingToPourAndAJarToPourItIn() {
+        var asked = 0
+        val stage = LedgerStage()
+        stage.onHandPour = { asked++ }
+        stage.handPour()
+        assertEquals(0, asked)
+        stage.sync(listOf(bean("a")), emptyMap())
+        stage.handPour()
+        assertEquals(1, asked)
+        stage.showJar = false
+        stage.handPour()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun aPetalComesDownNowAndThenAndGoes() {
+        val stage = LedgerStage()
+        var seen = false
+        repeat(60 * 30) {
+            stage.advance(1f / 60f)
+            if (stage.petalAlpha > 0f) seen = true
+        }
+        assertTrue(seen)
+        stage.run(45f)
+        val heldStill = LedgerStage()
+        heldStill.holdStill(true)
+        assertEquals(0f, heldStill.petalAlpha)
+    }
+
+    @Test
+    fun aBeanGivesWhenItLandsAndThatDiesAway() {
+        val pile = BeanPile()
+        pile.drop("x", true, 0f, 0f, 80f)
+        var gave = 0f
+        repeat(40) {
+            pile.advance(1f / 60f)
+            gave = maxOf(gave, pile.beans[0].squash)
+        }
+        assertTrue(gave > 0.2f)
+        repeat(600) { pile.advance(1f / 60f) }
+        assertEquals(0f, pile.beans[0].squash)
+        assertFalse(pile.moving)
+    }
+
+    @Test
+    fun aWaitingBeanComesUpAfterOneIsPutDown() {
+        val stage = LedgerStage()
+        stage.run(1f)
+        assertEquals(1f, stage.seedGrown(true))
+        stage.launch("x", true, stage.seed(true), null, 0f, 0f)
+        assertTrue(stage.seedGrown(true) < 0.1f)
+        assertEquals(1f, stage.seedGrown(false))
+        stage.run(0.3f)
+        assertEquals(1f, stage.seedGrown(true))
+    }
+
+    @Test
+    fun aBeanBroughtBackDropsToItsPlace() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a")), mapOf("a" to BeanRest(5f, 5f, 0f)))
+        stage.takeOut("a")
+        stage.comeBack("a")
+        stage.sync(listOf(bean("a")), mapOf("a" to BeanRest(5f, 5f, 0f)))
+        val back = stage.pile.beans.single()
+        assertTrue(back.z > 0f)
+        assertEquals(5f, back.u)
+    }
+
+    @Test
+    fun turningToAnotherDayWithTheJarOpenShutsItAndLeavesNothingLent() {
+        val stage = LedgerStage().opened(4, 0)
+        stage.startPour(true)
+        stage.run(1.5f)
+        stage.shutJarAtOnce()
+        stage.clearDay()
+        assertFalse(stage.viewing)
+        assertTrue(stage.pile.beans.isEmpty())
+        assertTrue(stage.slots.none { it.gone })
+        stage.run(1f)
+        assertEquals(0f, stage.viewT)
+    }
 }
