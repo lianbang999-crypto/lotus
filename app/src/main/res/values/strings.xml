@@ -247,7 +247,7 @@
     <string name="journal_close_day">收起這一天</string>
     <string name="journal_expand_day">展開這一天</string>
     <string name="journal_add_on_day">在這天新增</string>
-    <string name="journal_has_records">有日記、閱讀或反省</string>
+    <string name="journal_has_records">有日記、閱讀或功過格</string>
     <string name="journal_sessions">%1$d 座</string>
     <string name="journal_cancel">取消</string>
     <string name="category_none">未分類</string>
@@ -266,7 +266,7 @@
     <string name="sticker_heart">感恩</string>
     <string name="sticker_tea">喝茶</string>
     <string name="sticker_walk">散步</string>
-    <string name="sticker_bike">騎車</string>
+    <string name="sticker_bike">出行</string>
     <string name="sticker_cake">生日</string>
     <string name="sticker_gift">禮物</string>
     <string name="sticker_notebook">學習</string>
@@ -534,7 +534,7 @@
     <string name="agent_lotus">蓮寶</string>
     <string name="agent_lotus_hint">生活與修行助理：幫你記事、查手帳、請教經典</string>
     <string name="chat_thinking_lotus">蓮寶在想…</string>
-    <string name="chat_disclaimer_lotus">蓮寶由 AI 驅動，可能出錯；經典內容請以原文為準。</string>
+    <string name="chat_disclaimer_lotus">AI 可能出錯，經文以原文為準</string>
     <string name="chat_err_needs_model_key">蓮寶需要模型密鑰才能回答。請在「設定」中填寫你的硅基流動（或其他兼容服務）密鑰。</string>
     <!-- What the empty 蓮寶 page offers, by the time of day: the journal, practice, the books. -->
     <string name="chat_suggest_morning_1">今天有什麼安排？</string>

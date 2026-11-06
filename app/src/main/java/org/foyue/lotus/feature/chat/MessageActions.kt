@@ -40,14 +40,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.foyue.lotus.R
 import org.foyue.lotus.ui.theme.Lotus
-import org.foyue.lotus.ui.theme.ReadingFont
 
 /** How a replied-to message starts the input: its opening words, quoted, then a new line. */
 fun replyQuote(text: String, max: Int = 60): String {
@@ -149,7 +147,7 @@ private fun SelectSheet(text: String, onDismiss: () -> Unit) {
         ) {
             Text(stringResource(R.string.chat_select_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             SelectionContainer {
-                Text(text, style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink))
+                Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, color = Lotus.colors.ink))
             }
         }
     }

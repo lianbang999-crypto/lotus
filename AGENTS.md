@@ -76,7 +76,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   "提前一小時提醒我" (a Bell chip shows it); a diary keeps the day it was opened on, whatever days its words mention. The journal is one scrolling month;
   a day opens only in its drawer (`Route.JournalDay` from links and reminders is turned into that by `LotusRoot`).
   The 功課 tab (`feature/nianfo/PracticeScreen`, still `Tab.Nianfo`) is laid out as Muse's Goals: 追蹤 (念佛)
-  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. 撤銷 takes back the last thing done to the 功課 on the screen, never another's. A day's count can be set
+  and 定課 (`isPractice`); the counter (`NianfoScreen`) opens from it as `Route.Counter`. A 定課 row has no ⋮: a tap opens it, a long press offers to stop it after today. The counter opens full-screen, with no tab bar under it. 撤銷 takes back the last thing done to the 功課 on the screen, never another's. A day's count can be set
   right for seven days (改數目, `RecitationCounter.correct`); a write that failed stays said until read (`failed`, `failureSeen`); 結束本座 opens the 回向偈 or 蓮池大師's 發願文
   (`Dedication.kt`), read word for word from the bundled 嘉言錄 and 600問, nothing kept or counted. 功過格 is the
   user's own, as 印光大師 asks (為己之學), kept with 大安法師's white and black beans: off unless turned on in 設定, it is
@@ -90,12 +90,16 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   (`PassageMark`), found again by its words if the text is revised. 註釋 terms are marked in the text and open in a
   card. `ReadAloud` reads a whole article sentence by sentence, app-wide so it runs on into the next article with the
   screen off; never counted as recitation. A book's 劃線與筆記 open from its page and export as text.
-  The shelf holds only the books on the phone; every other book waits on 下載經書 (`LibraryScreen`, icon
+  The shelf is a bookshelf: books stand face out on planks, by set, as many to a plank as the width and font scale allow
+  (`ShelfRow`). A book is one drawn thread-bound cover (`BookCover`; `book_*.png`, one colour a set, made from one ChatGPT
+  master by `tools/art/Books.java`), its title written down the slip by code (`slipColumns`), never in the picture, so any title
+  is right. The shelf holds only the books on the phone; every other book waits on 下載經書 (`LibraryScreen`, icon
   `BookDownload`), one entry at the shelf's end, where the reader chooses what to take and can remove it again.
 - `ask/` the scripture agents. Only 蓮寶 has a face; a book agent's chat shows a book mark and its name, and is
-  opened from a book's page (問這部書), a passage (問這一段) or 今日一則, never switched to inside a chat. A quote in
-  an answer is set as scripture (reading face, source line) only when `AnswerFormat.sourceOf` finds it in an
-  exact citation; otherwise it reads as plain words.
+  opened from a book's page (問這部書), a passage (問這一段) or 今日一則, never switched to inside a chat. An answer lies on
+  the page in the interface face, with no bubble (only the user's words have one); a quote in it is set as scripture
+  (reading face, a rule, source line) only when `AnswerFormat.sourceOf` finds it in an exact citation; otherwise it reads
+  as plain words. That the answer is AI's is said once, under the newest answer.
   Answers are NotebookLM-like: the articles they rest on fold under 「依 N 篇原文」, and an answer with sources
   can be kept as a reading note linked to its first exact passage (存成筆記). 文鈔 is asked through the project's
   service (`/v1/ask/wenchao`, which holds the wenchao key), or with the user's own key; 大安 asks foyue.org directly.
@@ -166,13 +170,18 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   Every tab wears `TabTopBar` (≡ for the side panel, 蓮寶 on its pill, one action) over a `PageTitle`, except the
   journal, whose one bar (≡, year (and 佛曆) over month, today, search, ＋) leaves the month its height; the side
   panel (主對話, the side chats, and at its foot settings, search and a new side chat; the tabs are not repeated there,
-  and settings open from nowhere else) lives in `LotusRoot`, which slides the page aside for it, and `LocalShell` lets any bar open it or 蓮寶's panel.
+  and settings open from nowhere else; its search and the 旁聊 label show only once there is a side chat; 關於我 opens from 蓮寶's panel alone) lives in `LotusRoot`, which slides the page aside for it, and `LocalShell` lets any bar open it or 蓮寶's panel.
   The look is white and restrained: the interface is black, white and grey (`Lotus.colors.accent` is
   ink); colour belongs to the user's categories (`CategoryColor`: Lifebear's 48, six to a row; words on a bar
   are `onShade`, black or white at 4.5:1, and a pale shade's ring is drawn darker by `outline` to show at 3:1;
   the 12 earlier keys still resolve, each to one of the 48) and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
-  event is a bar, a to-do a ring). The bottom tabs wear stickers drawn after Lifebear's (`tab_*_on` in their soft
-  colours, `tab_*_off` a grey line tinted `iconFaint`); empty pages (`spot_*`) and book covers (`cover_*`) are the same hand.
+  event is a bar, a to-do a ring). The pictures are 蓮寶's own: as Lifebear's life stickers are small moments, ours are
+  his days in the Land of Bliss, as the Dunhuang murals of the Pure Land draw it and the 阿彌陀經 tells it (蓮寶 is the murals' 化生童子; a petal
+  floats by each, 雨天曼陀羅華), with no figure of a buddha or bodhisattva. Stickers (`sticker_*`, whose keys and names stay the reader's own days) and empty
+  pages (`spot_*`) are moments. A bottom tab is one object in the same hand (`tab_*_on`; `tab_*_off` is its line alone, tinted `iconFaint`,
+  by `tools/art/TabLine.java`), as five small figures in grey cannot be told apart; function icons stay plain vectors. A set is drawn on flat
+  mid-grey in one ChatGPT conversation and cut with `tools/art/Moments.java`. The shelf's books (`book_*`) are the same hand.
+  Type is six sizes (`Theme.kt`: 24, 20, 18, 16, 14, 12); what the reader reads at is the reader's own setting.
   Pages move at Lifebear's rhythm (`LotusRoot.pageMotion`: 200 ms decelerating; in from the right, back out to it,
   editors rise from the foot, tabs switch at once); every menu is the same rounded white card. Icons are one set in `LotusIcons` (24 grid, 2px round line; a selected tab icon is
   solid, a resting one `iconFaint`, Muse's lighter grey; the tab row is inset 32dp as Muse's is): Tabler Icons (MIT) written in by `tools/icons/tabler.py` from `tools/icons/tabler/`, plus our own lotus

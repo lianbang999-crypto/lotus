@@ -247,7 +247,7 @@
     <string name="journal_close_day">收起这一天</string>
     <string name="journal_expand_day">展开这一天</string>
     <string name="journal_add_on_day">在这天新增</string>
-    <string name="journal_has_records">有日记、阅读或反省</string>
+    <string name="journal_has_records">有日记、阅读或功过格</string>
     <string name="journal_sessions">%1$d 座</string>
     <string name="journal_cancel">取消</string>
     <string name="category_none">未分类</string>
@@ -266,7 +266,7 @@
     <string name="sticker_heart">感恩</string>
     <string name="sticker_tea">喝茶</string>
     <string name="sticker_walk">散步</string>
-    <string name="sticker_bike">骑车</string>
+    <string name="sticker_bike">出行</string>
     <string name="sticker_cake">生日</string>
     <string name="sticker_gift">礼物</string>
     <string name="sticker_notebook">学习</string>
@@ -534,7 +534,7 @@
     <string name="agent_lotus">莲宝</string>
     <string name="agent_lotus_hint">生活与修行助理：帮你记事、查手帐、请教经典</string>
     <string name="chat_thinking_lotus">莲宝在想…</string>
-    <string name="chat_disclaimer_lotus">莲宝由 AI 驱动，可能出错；经典内容请以原文为准。</string>
+    <string name="chat_disclaimer_lotus">AI 可能出错，经文以原文为准</string>
     <string name="chat_err_needs_model_key">莲宝需要模型密钥才能回答。请在「设置」中填写你的硅基流动（或其他兼容服务）密钥。</string>
     <!-- What the empty 莲宝 page offers, by the time of day: the journal, practice, the books. -->
     <string name="chat_suggest_morning_1">今天有什么安排？</string>

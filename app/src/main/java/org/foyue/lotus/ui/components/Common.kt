@@ -152,7 +152,7 @@ fun Spot(@DrawableRes art: Int, text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(art), contentDescription = null, modifier = Modifier.size(64.dp))
+        Image(painterResource(art), contentDescription = null, modifier = Modifier.size(88.dp))
         Spacer(Modifier.height(12.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
     }

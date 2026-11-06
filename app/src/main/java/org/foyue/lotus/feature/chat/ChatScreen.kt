@@ -25,7 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,6 +89,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -98,7 +98,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import java.time.Instant
@@ -330,6 +329,7 @@ fun ChatScreen(
                                 speaking = speaking == m.id,
                                 onReadAloud = { vm.readAloud(m) },
                                 onSaveNote = { done -> vm.saveNote(m, done) },
+                                latest = i == messages.lastIndex,
                             )
                         }
                     }
@@ -592,11 +592,11 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = Lotus.colors.ink,
                 modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    // The user's words on a soft grey, as Muse sets them; 蓮寶's answers lie on the page itself.
-                    .clip(RoundedCornerShape(20.dp))
+                    .widthIn(max = LocalConfiguration.current.screenWidthDp.dp * 0.78f)
+                    // The one bubble: the user's words on a soft grey. 蓮寶's answers lie on the page itself.
+                    .clip(RoundedCornerShape(18.dp))
                     .background(Lotus.colors.accentSoft)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
             )
         }
     }
@@ -639,16 +639,18 @@ private fun AnswerMessage(
     speaking: Boolean,
     onReadAloud: () -> Unit,
     onSaveNote: (onSaved: () -> Unit) -> Unit,
+    latest: Boolean,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     // No name over an answer, as in Muse: who is speaking is the one at the top of the page.
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val style = TextStyle(fontFamily = ReadingFont, fontSize = 17.sp, lineHeight = 29.sp, color = Lotus.colors.ink)
+    // The answer lies on the page, at the page's own margin; only a verified quote is set in the reading face.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, color = Lotus.colors.ink)
         val choices = m.calls.filter { it.name == RecordTools.CHOICES }
         val thinking = m.text.isEmpty() && m.status == MessageStatus.Streaming
-        // As in Muse: the words, and the choices that answer them, in one grey bubble.
-        if (thinking || m.text.isNotEmpty() || choices.isNotEmpty()) AnswerBubble {
+        // The words, and the choices that answer them, together.
+        if (thinking || m.text.isNotEmpty() || choices.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (thinking) {
                 Thinking(agent.thinking())
             } else if (m.text.isNotEmpty()) {
@@ -711,7 +713,8 @@ private fun AnswerMessage(
                 TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onRetry, tint = Lotus.colors.inkSoft)
             }
             // "記好了。" after a card made on the phone: nothing to copy or read, and no model to warn of.
-            MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty() && !m.byPhone) Row(verticalAlignment = Alignment.CenterVertically) {
+            // The icons' own margin hangs out, so the first one lines up with the words above.
+            MessageStatus.Done -> if (m.text.isNotBlank() && m.calls.isEmpty() && !m.byPhone) Row(Modifier.offset(x = (-15).dp), verticalAlignment = Alignment.CenterVertically) {
                 AnswerAction(LotusIcons.Copy, stringResource(R.string.copy)) {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
                 }
@@ -729,7 +732,8 @@ private fun AnswerMessage(
                         enabled = !saved,
                     ) { onSaveNote { saved = true } }
                 }
-                Text(
+                // Said once, under the newest answer, not under every one.
+                if (latest) Text(
                     stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
                     style = MaterialTheme.typography.bodySmall,
                     color = Lotus.colors.inkFaint,
@@ -739,20 +743,6 @@ private fun AnswerMessage(
             MessageStatus.Streaming -> Unit
         }
     }
-}
-
-/** An answer's bubble, as in Muse: light grey, round, leaving a little room on the right. */
-@Composable
-private fun AnswerBubble(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .padding(end = 28.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
 }
 
 @Composable

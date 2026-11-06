@@ -137,7 +137,8 @@ val LocalDarkTheme = staticCompositionLocalOf { false }
 /** Serif for scripture and reading; the platform maps it to Noto Serif CJK where installed. */
 val ReadingFont: FontFamily = FontFamily.Serif
 
-// Close to Material's sizes, a step larger for body text: Chinese reads better a little bigger.
+// Six sizes and no more: Material's own 16, 14 and 12 for words, 18, 20 and 24 for headings, each a clear step
+// from the next. The chat and every list read at 16; what the reader reads at is the reader's own setting.
 // Every line shares its extra height evenly above and below the words, so a line of Chinese
 // sits on the centre line of the icons and buttons beside it (in an input, a row, a chip).
 private val Centred = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
@@ -146,16 +147,16 @@ private fun style(size: Int, line: Int, weight: FontWeight? = null) =
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, lineHeightStyle = Centred)
 
 private val LotusTypography = Typography(
-    headlineMedium = style(26, 34, FontWeight.SemiBold),
-    headlineSmall = style(22, 30, FontWeight.SemiBold),
-    titleLarge = style(20, 28, FontWeight.SemiBold),
-    titleMedium = style(17, 24, FontWeight.Medium),
-    titleSmall = style(15, 21, FontWeight.Medium),
-    bodyLarge = style(17, 26),
-    bodyMedium = style(15, 22),
-    bodySmall = style(13, 18),
-    labelLarge = style(15, 20, FontWeight.Medium),
-    labelMedium = style(13, 18, FontWeight.Medium),
+    headlineMedium = style(24, 32, FontWeight.SemiBold),
+    headlineSmall = style(20, 28, FontWeight.SemiBold),
+    titleLarge = style(18, 26, FontWeight.SemiBold),
+    titleMedium = style(16, 24, FontWeight.Medium),
+    titleSmall = style(14, 20, FontWeight.Medium),
+    bodyLarge = style(16, 24),
+    bodyMedium = style(14, 20),
+    bodySmall = style(12, 17),
+    labelLarge = style(14, 20, FontWeight.Medium),
+    labelMedium = style(12, 17, FontWeight.Medium),
     labelSmall = style(12, 16, FontWeight.Medium),
 )
 

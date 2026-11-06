@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.foyue.lotus.LotusApp
 import org.foyue.lotus.core.today
@@ -56,9 +57,12 @@ class BriefingNoteTest {
         container.settings.setBriefingAt(Briefing.DEFAULT_AT)
         container.agenda.save(todo)
         container.briefing.fire()
-        val shown = assertNotNull(note()).let { note()!! }
-        assertEquals("今天的安排", shown.notification.extras.getString("android.title"))
-        assertEquals(true, shown.notification.extras.getCharSequence("android.bigText")?.contains("待辦"))
+        // The system lists a posted notification a moment later.
+        var shown = note()
+        repeat(50) { if (shown == null) { delay(100); shown = note() } }
+        assertNotNull(shown)
+        assertEquals("今天的安排", shown!!.notification.extras.getString("android.title"))
+        assertEquals(true, shown!!.notification.extras.getCharSequence("android.bigText")?.contains("待辦"))
     }
 
     @Test

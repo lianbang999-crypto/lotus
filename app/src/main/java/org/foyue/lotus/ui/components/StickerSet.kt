@@ -12,8 +12,10 @@ enum class StickerPack(@StringRes val label: Int) {
 }
 
 /**
- * The built-in stickers, in Dunhuang mural colours. A placed sticker stores its
- * [key]; pictures can be redrawn without touching anyone's journal.
+ * The built-in stickers: 蓮寶's days in the Land of Bliss, as the Dunhuang murals of the Pure Land
+ * draw it and the 阿彌陀經 tells it (flowers raining, a crane to ride, 俱會一處). The names stay the
+ * reader's own days. A placed sticker stores its [key]; pictures can be redrawn without touching
+ * anyone's journal.
  */
 enum class StickerArt(val key: String, val pack: StickerPack, @DrawableRes val image: Int, @StringRes val label: Int) {
     Mala("mala", StickerPack.Practice, R.drawable.sticker_mala, R.string.sticker_mala),

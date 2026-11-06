@@ -117,7 +117,7 @@ private fun ReadingLine(call: CallUi) {
 private fun StateMark(state: CallState) {
     when (state) {
         CallState.Running, CallState.Pending -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Lotus.colors.accent)
-        CallState.Done -> Icon(LotusIcons.CircleCheck, stringResource(R.string.tool_done), tint = Lotus.colors.good, modifier = Modifier.size(16.dp))
+        CallState.Done -> Icon(LotusIcons.CircleCheck, stringResource(R.string.tool_done), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
         CallState.Declined -> Icon(LotusIcons.Ban, stringResource(R.string.tool_declined), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
         CallState.Failed -> Icon(LotusIcons.Alert, stringResource(R.string.tool_failed), tint = Lotus.colors.fault, modifier = Modifier.size(16.dp))
     }
@@ -213,7 +213,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 Text(stringResource(R.string.tool_working), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             }
             CallState.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.good, modifier = Modifier.size(18.dp))
+                Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 val doneLabel = when (p.action) {
                     Preview.Action.Create -> R.string.tool_done_create
@@ -221,7 +221,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                     Preview.Action.Delete -> R.string.tool_done_delete
                     Preview.Action.MarkDone, Preview.Action.MarkUndone, Preview.Action.Send -> R.string.tool_done_mark
                 }
-                Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.good, modifier = Modifier.weight(1f))
+                Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
                 if (p.action != Preview.Action.Delete && p.date != null) {
                     TipIconButton(LotusIcons.Calendar, stringResource(R.string.tool_open_day), { onOpenDay(p.date) })
                 }
@@ -340,7 +340,7 @@ fun ChoiceCard(call: CallUi, showQuestion: Boolean, answered: String?, onChoose:
                     .heightIn(min = 48.dp)
                     .alpha(if (answered != null && !chosen) 0.4f else 1f)
                     .clip(shape)
-                    // As in Muse: white on the bubble, a dashed edge until chosen, then solid ink and a check.
+                    // As in Muse: a dashed edge until chosen, then solid ink and a check.
                     .background(Lotus.colors.paper)
                     .then(if (chosen) Modifier.border(1.5.dp, Lotus.colors.accent, shape) else Modifier.dashedBorder(Lotus.colors.inkFaint, 14.dp))
                     .then(if (onChoose != null) Modifier.clickable(role = Role.Button) { onChoose(o) } else Modifier)

@@ -14,22 +14,26 @@ import org.foyue.lotus.corpus.OwnBookError
 import org.foyue.lotus.corpus.OwnBookParser
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -49,8 +53,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +88,7 @@ import org.foyue.lotus.ui.components.Message
 import org.foyue.lotus.ui.components.SectionHeader
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
@@ -181,7 +190,7 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
         r?.let { books -> LibraryCount(books.count { it.id !in v }, books.count { it.id in v && v[it.id] != it.version }) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val recent: StateFlow<List<RecentArticle>> = c.database.reading().recent(3)
+    val recent: StateFlow<List<RecentArticle>> = c.database.reading().recent(1)
         .map { positions ->
             val titles = c.corpus.titles(positions.map { it.articleId })
             positions.mapNotNull { p -> titles[p.articleId]?.let { RecentArticle(p.articleId, it.first, it.second) } }
@@ -265,10 +274,6 @@ sealed interface ImportResult {
     data class Failed(val kind: OwnBookError.Kind) : ImportResult
 }
 
-/** Collections with more books than [COLLAPSE_OVER] start collapsed to [COLLAPSED_BOOKS]. */
-private const val COLLAPSE_OVER = 12
-private const val COLLAPSED_BOOKS = 8
-
 @Composable
 fun ShelfScreen(onOpen: (Route) -> Unit) {
     val vm = lotusViewModel { ShelfViewModel(it) }
@@ -319,6 +324,13 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
     }
 }
 
+/** Roughly how wide a book and its share of the gap are at the usual font size; a larger font makes fewer, larger books. */
+private val BOOK_SPAN = 120.dp
+
+/** A set with more rows than this starts folded to [FOLDED_ROWS]. */
+private const val FOLD_OVER_ROWS = 4
+private const val FOLDED_ROWS = 3
+
 @Composable
 private fun ShelfContent(
     shelf: List<ShelfCollection>,
@@ -331,71 +343,119 @@ private fun ShelfContent(
 ) {
     val script = LocalScript.current
     val expanded = rememberSaveable { mutableStateOf(setOf<String>()) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        item { PageTitle(stringResource(R.string.shelf_title)) }
-        item { SearchPill(onClick = { onOpen(Route.Search) }) }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = ((maxWidth / fontScale) / BOOK_SPAN).toInt().coerceAtLeast(2)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            item { PageTitle(stringResource(R.string.shelf_title)) }
+            item { SearchPill(onClick = { onOpen(Route.Search) }) }
 
-        if (recent.isNotEmpty()) {
-            item { SectionHeader(stringResource(R.string.shelf_continue), modifier = Modifier.padding(top = 8.dp)) }
-            items(recent, key = { "recent-" + it.articleId }) { r ->
-                ContinueRow(r, onClick = { onOpen(Route.Reader(r.articleId)) })
+            recent.firstOrNull()?.let { r ->
+                item(key = "recent") { ContinueRow(r, onClick = { onOpen(Route.Reader(r.articleId)) }) }
             }
-        }
 
-        shelf.forEach { collection ->
-            item(key = "c-" + collection.id) {
-                SectionHeader(script(collection.title), script(collection.subtitle), Modifier.padding(top = 16.dp))
-            }
-            val open = collection.id in expanded.value || collection.books.size <= COLLAPSE_OVER
-            val visible = if (open) collection.books else collection.books.take(COLLAPSED_BOOKS)
-            items(visible, key = { "b-" + it.info.id }) { book ->
-                BookRow(
-                    book,
-                    onOpen = { onOpen(Route.Book(book.info.id)) },
-                    onDownload = {},
-                    onRemove = { onRemove(book.info.id) },
-                )
-            }
-            if (collection.books.size > COLLAPSE_OVER) {
-                item(key = "more-" + collection.id) {
-                    TextButton(
-                        onClick = {
-                            expanded.value = if (open) expanded.value - collection.id else expanded.value + collection.id
-                        },
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Text(
-                            if (open) stringResource(R.string.shelf_show_less)
-                            else stringResource(R.string.shelf_show_all, collection.books.size),
-                            color = Lotus.colors.accent,
-                        )
+            shelf.forEach { collection ->
+                item(key = "c-" + collection.id) {
+                    SectionHeader(script(collection.title), script(collection.subtitle), Modifier.padding(top = 12.dp))
+                }
+                val rows = collection.books.chunked(columns)
+                val folds = rows.size > FOLD_OVER_ROWS
+                val open = collection.id in expanded.value || !folds
+                items(if (open) rows else rows.take(FOLDED_ROWS), key = { "r-" + it.first().info.id }) { row ->
+                    ShelfRow(row, columns, onOpen = { onOpen(Route.Book(it)) }, onRemove = onRemove)
+                }
+                if (folds) {
+                    item(key = "more-" + collection.id) {
+                        TextButton(
+                            onClick = {
+                                expanded.value = if (open) expanded.value - collection.id else expanded.value + collection.id
+                            },
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) {
+                            Text(
+                                if (open) stringResource(R.string.shelf_show_less)
+                                else stringResource(R.string.shelf_show_all, collection.books.size),
+                                color = Lotus.colors.accent,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // The one way to more books: a door at the end of the shelf, said plainly, never pressed on the reader.
-        item(key = "library") {
-            val line = when {
-                library == null -> null
-                library.updates > 0 -> stringResource(R.string.library_entry_updates, library.notHere, library.updates)
-                else -> stringResource(R.string.library_entry_count, library.notHere)
+            // The one way to more books: a door at the end of the shelf, said plainly, never pressed on the reader.
+            item(key = "library") {
+                val line = when {
+                    library == null -> null
+                    library.updates > 0 -> stringResource(R.string.library_entry_updates, library.notHere, library.updates)
+                    else -> stringResource(R.string.library_entry_count, library.notHere)
+                }
+                ShelfDoor(LotusIcons.BookDownload, stringResource(R.string.library_title), line, Modifier.padding(top = 20.dp)) { onOpen(Route.Library) }
             }
-            ShelfDoor(LotusIcons.BookDownload, stringResource(R.string.library_title), line, Modifier.padding(top = 24.dp)) { onOpen(Route.Library) }
+            // A book of one's own, from a file on the phone; it stays on the phone.
+            item(key = "own") {
+                ShelfDoor(
+                    LotusIcons.BookUpload,
+                    stringResource(R.string.own_add),
+                    stringResource(if (importing) R.string.own_adding else R.string.own_add_line),
+                    onClick = { if (!importing) onImport() },
+                )
+            }
         }
-        // A book of one's own, from a file on the phone; it stays on the phone.
-        item(key = "own") {
-            ShelfDoor(
-                LotusIcons.BookUpload,
-                stringResource(R.string.own_add),
-                stringResource(if (importing) R.string.own_adding else R.string.own_add_line),
-                Modifier.padding(top = 8.dp),
-                onClick = { if (!importing) onImport() },
-            )
+    }
+}
+
+/** One shelf: books standing on a plank, as many as fit, left to right. */
+@Composable
+private fun ShelfRow(books: List<ShelfBook>, columns: Int, onOpen: (String) -> Unit, onRemove: (String) -> Unit) {
+    val dark = LocalDarkTheme.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
+            books.forEach { book -> ShelfItem(book, Modifier.weight(1f), onOpen = { onOpen(book.info.id) }, onRemove = { onRemove(book.info.id) }) }
+            repeat(columns - books.size) { Spacer(Modifier.weight(1f)) }
         }
+        // The plank, in the same line and flat colour as the books on it.
+        val shape = RoundedCornerShape(2.dp)
+        Box(
+            Modifier.fillMaxWidth().height(7.dp).clip(shape)
+                .background(if (dark) Color(0xFF4A3B2E) else Color(0xFFEFE2CC))
+                .border(1.dp, Color(0xFF6B4A2F), shape),
+        )
+    }
+}
+
+/** A book on the shelf: a tap opens it; a downloaded one can be taken off from its long-press menu. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ShelfItem(book: ShelfBook, modifier: Modifier, onOpen: () -> Unit, onRemove: () -> Unit) {
+    val title = LocalScript.current(book.info.title)
+    val state = book.state
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { if (state is BookState.Here) onOpen() },
+                    onLongClick = if (state == BookState.Here(downloaded = true)) ({ menu = true }) else null,
+                )
+                .semantics { contentDescription = title },
+            contentAlignment = Alignment.Center,
+        ) {
+            BookCover(book.info.collectionId, title, Modifier.fillMaxWidth())
+            if (state is BookState.Downloading) {
+                CircularProgressIndicator(
+                    progress = { state.fraction },
+                    modifier = Modifier.size(28.dp).background(Lotus.colors.paper, CircleShape).padding(4.dp),
+                    strokeWidth = 2.dp,
+                    color = Lotus.colors.accent,
+                    trackColor = Lotus.colors.hairline,
+                )
+            }
+        }
+        RemoveBook(book, title, menu, onDismiss = { menu = false }, onRemove = onRemove)
     }
 }
 
@@ -404,13 +464,10 @@ private fun ShelfContent(
 private fun ShelfDoor(icon: ImageVector, title: String, line: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .padding(start = 16.dp, end = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 64.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -442,6 +499,7 @@ private fun SearchPill(onClick: () -> Unit) {
     }
 }
 
+/** The one place the reader left off, at the head of the shelf. */
 @Composable
 private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
     val script = LocalScript.current
@@ -449,14 +507,14 @@ private fun ContinueRow(item: RecentArticle, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Plain rows, as the books below are: no bullet in front.
         Column(Modifier.weight(1f)) {
             Text(script(item.title), style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(script(item.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+            Text(stringResource(R.string.shelf_continue) + " · " + script(item.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
         }
+        Icon(LotusIcons.ChevronRight, contentDescription = null, tint = Lotus.colors.inkFaint)
     }
 }
 
@@ -471,7 +529,6 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
     val context = LocalContext.current
     val state = book.state
     var menu by remember { mutableStateOf(false) }
-    var confirmOwn by remember { mutableStateOf(false) }
     val title = script(book.info.title)
     Box {
         Row(
@@ -533,15 +590,22 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
                 is BookState.Here -> Unit
             }
         }
-        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.shelf_remove)) },
-                onClick = {
-                    menu = false
-                    if (book.info.collectionId == CorpusStore.OWN) confirmOwn = true else onRemove()
-                },
-            )
-        }
+        RemoveBook(book, title, menu, onDismiss = { menu = false }, onRemove = onRemove)
+    }
+}
+
+/** A long-press menu with one entry: take this book off the phone. */
+@Composable
+private fun RemoveBook(book: ShelfBook, title: String, expanded: Boolean, onDismiss: () -> Unit, onRemove: () -> Unit) {
+    var confirmOwn by remember { mutableStateOf(false) }
+    DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.shelf_remove)) },
+            onClick = {
+                onDismiss()
+                if (book.info.collectionId == CorpusStore.OWN) confirmOwn = true else onRemove()
+            },
+        )
     }
     // A downloaded book can be had again with a tap; one of the user's own cannot.
     if (confirmOwn) {

@@ -137,7 +137,7 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Image(painterResource(coverOf(c.book.collectionId)), contentDescription = null, modifier = Modifier.size(72.dp))
+                        BookCover(c.book.collectionId, script(c.book.title), Modifier.width(96.dp))
                         Spacer(Modifier.height(14.dp))
                         Text(
                             script(c.book.title),
