@@ -21,8 +21,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -38,6 +36,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -96,8 +97,8 @@ data class StickerDrag(val art: StickerArt, val finger: Offset, val moving: Stic
 
 /**
  * The sticker tray, as Lifebear's: low across the bottom with the month still in view and no
- * shade over it, five stickers to a row, two rows to a page (dots when there is more than one),
- * the packs along the bottom. Tap a sticker to put it on the selected day; press and hold to
+ * shade over it, five stickers to a row, one page to a theme (and to 最近) that scrolls rather than
+ * turns, half of a third row showing there is more, the themes along the bottom. Tap a sticker to put it on the selected day; press and hold to
  * lift it and drag it onto any day. The one line of help shows only until the first sticker
  * has been put down.
  */
@@ -112,13 +113,10 @@ fun StickerTray(
     modifier: Modifier = Modifier,
 ) {
     // Recent first when there is a recent page to show.
-    var chosen by rememberSaveable { mutableStateOf(if (recent.isEmpty()) StickerPack.Practice.name else RECENT) }
+    var chosen by rememberSaveable { mutableStateOf(if (recent.isEmpty()) StickerPack.Default.name else RECENT) }
     // Recent can empty while the tray is open (its last sticker taken off); then the first pack shows.
-    val page = if (chosen == RECENT && recent.isEmpty()) StickerPack.Practice.name else chosen
+    val page = if (chosen == RECENT && recent.isEmpty()) StickerPack.Default.name else chosen
     val shown = if (page == RECENT) recent.mapNotNull(StickerArt::of) else StickerArt.entries.filter { it.pack.name == page }
-    val pages = shown.chunked(TRAY_COLUMNS * 2).ifEmpty { listOf(emptyList()) }
-    val pager = rememberPagerState { pages.size }
-    LaunchedEffect(page) { pager.scrollToPage(0) }
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     Column(
         modifier
@@ -137,21 +135,14 @@ fun StickerTray(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
             )
         }
-        HorizontalPager(pager, Modifier.fillMaxWidth().padding(top = 6.dp), key = { it }) { i ->
-            // Always two rows high, so a short page (a few recent ones) does not shrink the tray.
-            Column(Modifier.height(TRAY_ITEM * 2).padding(horizontal = 8.dp)) {
-                pages[i].chunked(TRAY_COLUMNS).forEach { row ->
+        // Always the same height, so a short page (a few recent ones) does not shrink the tray.
+        key(page) {
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp).height(TRAY_ITEM * 2.5f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                shown.chunked(TRAY_COLUMNS).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { art -> TrayItem(art, onTap, onDrag, onDrop, Modifier.weight(1f)) }
                         repeat(TRAY_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            if (pages.size > 1) {
-                repeat(pages.size) { i ->
-                    Box(Modifier.padding(horizontal = 3.dp).size(5.dp).clip(CircleShape).background(if (i == pager.currentPage) Lotus.colors.ink else Lotus.colors.hairline))
                 }
             }
         }
@@ -181,7 +172,7 @@ private const val RECENT = "recent"
 /** Five to a row, as in Lifebear. */
 private const val TRAY_COLUMNS = 5
 
-private val TRAY_ITEM = 64.dp
+private val TRAY_ITEM = 56.dp
 
 /** How tall the tray is above the navigation bar, with and without its line of help. */
 val TRAY_HEIGHT = 200.dp

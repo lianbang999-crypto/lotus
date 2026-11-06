@@ -175,10 +175,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   ink); colour belongs to the user's categories (`CategoryColor`: Lifebear's 48, six to a row; words on a bar
   are `onShade`, black or white at 4.5:1, and a pale shade's ring is drawn darker by `outline` to show at 3:1;
   the 12 earlier keys still resolve, each to one of the 48) and to a few 蓮寶 brand moments (`lotus`). In the calendar, colour = category, shape = type (an
-  event is a bar, a to-do a ring). The pictures are 蓮寶's own: as Lifebear's life stickers are small moments, ours are
-  his days in the Land of Bliss, as the Dunhuang murals of the Pure Land draw it and the 阿彌陀經 tells it (蓮寶 is the murals' 化生童子; a petal
-  floats by each, 雨天曼陀羅華), with no figure of a buddha or bodhisattva. Stickers (`sticker_*`, whose keys and names stay the reader's own days) and empty
-  pages (`spot_*`) are moments. A bottom tab is one object in the same hand (`tab_*_on`; `tab_*_off` is its line alone, tinted `iconFaint`,
+  event is a bar, a to-do a ring). Stickers (`StickerArt`) come in themes, one icon each at the tray's foot, and every theme, now and later, is one page that scrolls, never turns; a theme holds as many as it truly needs, around thirty at most, and is not filled out to a number. 預設 is the reader's own
+  days as flat objects (`sticker_*`), 極樂世界 ten scenes the 阿彌陀經 names (`sticker_bliss_*`). A placed sticker stores its key, so keys never change and a theme brings its own. The other pictures are 蓮寶's own days in the Land of Bliss, as the Dunhuang murals of the Pure Land
+  draw it (蓮寶 is the murals' 化生童子; a petal floats by each, 雨天曼陀羅華), with no figure of a buddha or bodhisattva: empty pages (`spot_*`) are moments. A bottom tab is one object in the same hand (`tab_*_on`; `tab_*_off` is its line alone, tinted `iconFaint`,
   by `tools/art/TabLine.java`), as five small figures in grey cannot be told apart; function icons stay plain vectors. A set is drawn on flat
   mid-grey in one ChatGPT conversation and cut with `tools/art/Moments.java`. The shelf's books (`book_*`) are the same hand.
   Type is six sizes (`Theme.kt`: 24, 20, 18, 16, 14, 12); what the reader reads at is the reader's own setting.
