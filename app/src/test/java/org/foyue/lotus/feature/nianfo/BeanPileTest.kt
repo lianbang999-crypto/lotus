@@ -108,4 +108,14 @@ class BeanPileTest {
         assertNotNull(pile.at(BowlShape.CENTER_X + 3f, y, 16f))
         assertNull(pile.at(BowlShape.CENTER_X + 40f, y, 16f))
     }
+
+    @Test
+    fun aJoltToAVeryFullBowlStillComesToRest() {
+        val pile = BeanPile()
+        repeat(90) { pile.settle("b$it", it % 2 == 0) }
+        pile.jolt()
+        pile.hop("b0")
+        repeat(1200) { pile.advance(1f / 120f) }
+        assertFalse(pile.moving)
+    }
 }

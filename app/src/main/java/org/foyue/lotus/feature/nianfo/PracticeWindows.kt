@@ -133,15 +133,13 @@ internal fun CounterWindow(
 @Composable
 internal fun LedgerWindow(vessel: Vessel, onOpen: () -> Unit) {
     val name = stringResource(R.string.journal_section_reflection)
-    val hint = stringResource(R.string.ledger_hint)
     val dark = Lotus.colors.paper.luminance() < 0.5f
     StageWindow(
-        label = "$name，$hint",
+        label = name,
         onOpen = onOpen,
         picture = { Canvas(Modifier.fillMaxSize()) { paintEmptyVessel(vessel, dark) } },
     ) {
         Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = Lotus.colors.ink)
-        Text(hint, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     }
 }
 

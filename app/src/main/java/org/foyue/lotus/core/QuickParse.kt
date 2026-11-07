@@ -14,8 +14,9 @@ import java.time.temporal.TemporalAdjusters
  *   "三天後", "週末", "下週五", "下個月5號", "11月3日", "15號") gives its date, as do lunar days
  *   ("初一", "十五", "廿三", "農曆九月十九", "臘月初八"), taken as the next such day from today.
  *   Both are taken out of the title.
- * - Several lines, a long passage with no time, or a very long one whatever it mentions, is a
- *   diary entry, kept word for word.
+ * - Several lines, a long passage with no time, a very long one whatever it mentions, or a short
+ *   line saying how the day felt ("今天很開心") is a diary entry, kept word for word.
+ * - What repeats ("每週三共修") names no one day: its words stay as written, and its repeat is set in the editor.
  * - A short line naming a gathering (會議, 共修, 法會…) is an all-day event; anything else a to-do.
  * - "提醒我" asks for a reminder at the time, "提前一小時提醒我" for one that long before.
  */
@@ -48,18 +49,20 @@ object QuickParse {
             if (use(m)) rest = (rest.substring(0, m.range.first) + " " + rest.substring(m.range.last + 1)).trim()
         }
 
+        val everyWords = EVERY.containsMatchIn(rest)
+
         // Day words that also say when in the day.
         take(Regex("(今|明)(早|晚)")) { m ->
             date = today.plusDays(if (m.groupValues[1] == "明") 1 else 0)
             period = if (m.groupValues[2] == "早") "早上" else "晚上"
             true
         }
-        if (date == null) take(Regex("大[後后]天")) { date = today.plusDays(3); true }
-        if (date == null) take(Regex("[後后]天")) { date = today.plusDays(2); true }
-        if (date == null) take(Regex("明[天日兒儿]")) { date = today.plusDays(1); true }
-        if (date == null) take(Regex("今[天日]")) { date = today; true }
-        if (date == null) take(Regex("($NUM)\\s*天[後后]")) { m -> date = today.plusDays(number(m.groupValues[1]).toLong()); true }
-        if (date == null) take(Regex("(下)?(?:這|这)?(?:個|个)?(?:週末|周末)")) { m ->
+        if (date == null && !everyWords) take(Regex("大[後后]天")) { date = today.plusDays(3); true }
+        if (date == null && !everyWords) take(Regex("[後后]天")) { date = today.plusDays(2); true }
+        if (date == null && !everyWords) take(Regex("明[天日兒儿]")) { date = today.plusDays(1); true }
+        if (date == null && !everyWords) take(Regex("今[天日]")) { date = today; true }
+        if (date == null && !everyWords) take(Regex("($NUM)\\s*天[後后]")) { m -> date = today.plusDays(number(m.groupValues[1]).toLong()); true }
+        if (date == null && !everyWords) take(Regex("(下)?(?:這|这)?(?:個|个)?(?:週末|周末)")) { m ->
             val saturday = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
             // On a Sunday, 週末 is today; 下週末 is the one after.
             val coming = if (today.dayOfWeek == DayOfWeek.SUNDAY) today else saturday
@@ -67,20 +70,20 @@ object QuickParse {
             true
         }
         // Lunar days, before the common calendar's 月 and 號 can take them.
-        if (date == null) take(Regex("(?:農曆|农历)?\\s*(閏|闰)?($LUNAR_MONTH)月\\s*($LUNAR_DAY)")) { m ->
+        if (date == null && !everyWords) take(Regex("(?:農曆|农历)?\\s*(閏|闰)?($LUNAR_MONTH)月\\s*($LUNAR_DAY)")) { m ->
             val lunarWords = m.value.startsWith("農") || m.value.startsWith("农") || m.groupValues[3].first() in "初廿" ||
                 m.groupValues[2] in setOf("正", "冬", "臘", "腊")
             if (!lunarWords) return@take false
             nextLunar(today, lunarMonth(m.groupValues[2]), number(m.groupValues[3].removePrefix("初")))?.also { date = it } != null
         }
-        if (date == null) take(Regex("(?<![點点時时:：\\d一二三四五六七八九十])(?:農曆|农历)?\\s*(初[一二三四五六七八九十]|十五|廿[一二三四五六七八九]?|三十)(?![月點点時时號号日分秒個个歲岁人年本頁页元塊块次遍])")) { m ->
+        if (date == null && !everyWords) take(Regex("(?<![點点時时:：\\d一二三四五六七八九十])(?:農曆|农历)?\\s*(初[一二三四五六七八九十]|十五|廿[一二三四五六七八九]?|三十)(?![月點点時时號号日分秒個个歲岁人年本頁页元塊块次遍])")) { m ->
             nextLunar(today, null, number(m.groupValues[1].removePrefix("初")))?.also { date = it } != null
         }
-        if (date == null) take(Regex("下(?:個|个)?月\\s*($NUM)\\s*[號号日]")) { m ->
+        if (date == null && !everyWords) take(Regex("下(?:個|个)?月\\s*($NUM)\\s*[號号日]")) { m ->
             val next = today.plusMonths(1)
             dateOf(next.year, next.monthValue, number(m.groupValues[1]))?.also { date = it } != null
         }
-        if (date == null) take(Regex("(下)?(?:週|周|星期|禮拜|礼拜)([一二三四五六日天])")) { m ->
+        if (date == null && !everyWords) take(Regex("(下)?(?:週|周|星期|禮拜|礼拜)([一二三四五六日天])")) { m ->
             val day = WEEKDAYS.getValue(m.groupValues[2][0])
             date = if (m.groupValues[1].isNotEmpty()) {
                 // 下週五: the Friday of next week, counted from Monday.
@@ -90,13 +93,13 @@ object QuickParse {
             }
             true
         }
-        if (date == null) take(Regex("($NUM)\\s*月\\s*($NUM)\\s*[日號号]?")) { m ->
+        if (date == null && !everyWords) take(Regex("($NUM)\\s*月\\s*($NUM)\\s*[日號号]?")) { m ->
             dateOf(today.year, number(m.groupValues[1]), number(m.groupValues[2]))?.also { date = it } != null
         }
-        if (date == null) take(Regex("(?<![\\d:：])(\\d{1,2})/(\\d{1,2})(?![\\d/])")) { m ->
+        if (date == null && !everyWords) take(Regex("(?<![\\d:：])(\\d{1,2})/(\\d{1,2})(?![\\d/])")) { m ->
             dateOf(today.year, number(m.groupValues[1]), number(m.groupValues[2]))?.also { date = it } != null
         }
-        if (date == null) take(Regex("($NUM)\\s*[號号]")) { m ->
+        if (date == null && !everyWords) take(Regex("($NUM)\\s*[號号]")) { m ->
             dateOf(today.year, today.monthValue, number(m.groupValues[1]))?.also { date = it } != null
         }
 
@@ -136,6 +139,7 @@ object QuickParse {
             whole.length >= PASSAGE_LENGTH -> RecordType.Diary
             time != null -> RecordType.Event
             '\n' in whole || whole.length >= DIARY_LENGTH -> RecordType.Diary
+            DIARY_WORDS.containsMatchIn(whole) -> RecordType.Diary
             EVENT_WORDS.containsMatchIn(title) -> RecordType.Event
             else -> RecordType.Todo
         }
@@ -177,6 +181,11 @@ object QuickParse {
         '一' to DayOfWeek.MONDAY, '二' to DayOfWeek.TUESDAY, '三' to DayOfWeek.WEDNESDAY, '四' to DayOfWeek.THURSDAY,
         '五' to DayOfWeek.FRIDAY, '六' to DayOfWeek.SATURDAY, '日' to DayOfWeek.SUNDAY, '天' to DayOfWeek.SUNDAY,
     )
+
+    private val EVERY = Regex("每(?:天|日|週|周|星期|禮拜|礼拜|個月|个月|月|年)")
+
+    /** How a day felt: what is written down for its own sake, not to be done. */
+    private val DIARY_WORDS = Regex("心情|覺得|觉得|感到|開心(?!果)|开心(?!果)|難過|难过|夢見|梦见|夢到|梦到|感恩(?![節节])|慚愧|惭愧|懺悔|忏悔")
 
     private val EVENT_WORDS = Regex("會議|会议|開會|开会|聚會|聚会|聚餐|共修|法會|法会|佛七|講座|讲座|生日|約了|约了|看醫生|看医生|門診|门诊|面試|面试|航班|婚禮|婚礼|活動|活动")
 

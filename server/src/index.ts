@@ -58,6 +58,7 @@ export interface Env {
   PRICE_SEARCH: string;
   /** The lotus on the counter, once and for good. */
   PRICE_LOTUS: string;
+  PRICE_LOTUS_BIBS: string;
   SEARCH_COST_MICRO: string;
   /** Pages read for 蓮寶, per install per day; free, since only this Worker does the work. */
   DAILY_READS: string;
@@ -730,7 +731,7 @@ async function quota(env: Env, device: string): Promise<Response> {
     prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "2"), search: Number(env.PRICE_SEARCH ?? "4") },
     perYuan: Number(env.CREDITS_PER_YUAN ?? "50"),
     unlocks: await quotaOf(env).unlocks(device),
-    unlockPrices: { lotus: lotusPrice(env) },
+    unlockPrices: { lotus: lotusPrice(env), lotus_bibs: bibsPrice(env) },
   });
 }
 
@@ -738,11 +739,15 @@ function lotusPrice(env: Env): number {
   return Number(env.PRICE_LOTUS ?? "450");
 }
 
+function bibsPrice(env: Env): number {
+  return Number(env.PRICE_LOTUS_BIBS ?? "450");
+}
+
 async function unlock(request: Request, env: Env, device: string): Promise<Response> {
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   const feature = typeof body?.feature === "string" ? body.feature : "";
   if (!UNLOCKABLE.includes(feature)) return failure(400, "bad_request", "沒有這一項");
-  const r = await quotaOf(env).unlock(device, feature, lotusPrice(env), dayOf(Date.now()), Date.now(), creditRules(env));
+  const r = await quotaOf(env).unlock(device, feature, feature === "lotus_bibs" ? bibsPrice(env) : lotusPrice(env), dayOf(Date.now()), Date.now(), creditRules(env));
   if (!r.ok) return failure(402, "not_enough", "積分不夠");
   return json({ charged: r.charged, paid: r.paid, unlocks: await quotaOf(env).unlocks(device) });
 }

@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,39 +39,57 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.min
 import java.time.LocalDate
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
@@ -76,6 +97,7 @@ import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.today
 import org.foyue.lotus.core.QuickParse
 import org.foyue.lotus.data.Category
+import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Tip
@@ -94,11 +116,13 @@ private const val MAX_TEXT = 20_000
  * The one way to add, from the composer's 「＋」, the journal's ＋ and a day's ＋: one line to write,
  * with nothing to choose first. As it is typed the phone works out what it is ([QuickParse]: a time
  * makes an event, a long passage a diary, else a to-do), when, and whether a reminder was asked for,
- * and shows that in the chips under the line, each a tap from being changed; a chip once changed
- * stays as set. A diary stays on the day it was opened from: the days it mentions are its words, not
- * its date. Nothing leaves the phone to sort it. Saved with the arrow or the keyboard's ✓, the sheet
- * closes only once the record is stored; if storing fails the words stay, to try again. Closed
- * unsaved, what was typed is kept as [draft] for next time. [onSaved] is told the day and its name.
+ * and says that in one grey line under the words; a tap opens it into chips, each a tap from being
+ * changed, and a chip once changed stays as set. A diary stays on the day it was opened from: the days
+ * it mentions are its words, not its date. Nothing leaves the phone to sort it. The microphone listens
+ * on a tap; held, it listens while it is held and what was heard is saved when it is let go (drawn off
+ * it first, the words stay here unsaved). Saved with the arrow or the keyboard's ✓, the sheet closes
+ * only once the record is stored; if storing fails the words stay, to try again. Closed unsaved, what
+ * was typed is kept as [draft] for next time. [onSaved] is told what was stored and where its words were.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +135,7 @@ fun QuickAddSheet(
     /** Words typed and left unsaved last time, to start from when there is no [initialTitle]. */
     draft: String = "",
     onDraft: (String) -> Unit = {},
-    onSaved: (LocalDate, String) -> Unit = { _, _ -> },
+    onSaved: (QuickSaved) -> Unit = {},
 ) {
     val c = LocalAppContainer.current
     val context = LocalContext.current
@@ -147,7 +171,17 @@ fun QuickAddSheet(
     var sorts by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    // The grey line opened into its chips; once changed by hand they stay in sight.
+    var adjusting by remember { mutableStateOf(false) }
+    // Where the words are on the screen, for them to set out from, and the sheet's top.
+    var wordsAt by remember { mutableStateOf<Rect?>(null) }
+    var sheetAt by remember { mutableStateOf<Float?>(null) }
+    // A take held down: what it heard is saved when it ends, unless the finger was drawn off.
+    var heldTake by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    // The question of recording may be on the screen: nothing is being listened to until it is answered.
+    val consentAsked by c.recordingConsent.asking.collectAsState()
     val voice = rememberDictation(text = { field.text }, onText = { field = TextFieldValue(it, TextRange(caretAfter(field.text, field.selection.end, it))) })
     val canSave = text.isNotBlank() && !saving
     val where = dayTitle(date)
@@ -175,7 +209,7 @@ fun QuickAddSheet(
                 if (stored.isSuccess) {
                     if (stored.getOrNull() == false) Toast.makeText(context, R.string.reminder_not_set, Toast.LENGTH_LONG).show()
                     onDraft("")
-                    onSaved(day, name)
+                    onSaved(QuickSaved(record, text.trim(), name, wordsAt, sheetAt))
                     onDismiss()
                 } else {
                     failed = true
@@ -209,15 +243,25 @@ fun QuickAddSheet(
         )
     }
 
+    // The held take has ended and its last words are in: they are saved as if the arrow were pressed.
+    // A take the recognizer ended by itself waits for the finger.
+    LaunchedEffect(voice.listening, holding) {
+        if (!voice.listening && !holding && heldTake) {
+            heldTake = false
+            if (field.text.isNotBlank()) save()
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = ::close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
     ) {
-        Column(Modifier.fillMaxWidth().imePadding()) {
+        Column(Modifier.fillMaxWidth().imePadding().onGloballyPositioned { sheetAt = it.positionOnScreen().y }) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val hint = stringResource(R.string.quick_hint)
                 val style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+                val lineHeightPx = with(LocalDensity.current) { (style.lineHeight.takeIf { it.isSp } ?: style.fontSize).toPx() }
                 BasicTextField(
                     value = field,
                     onValueChange = { v ->
@@ -231,25 +275,50 @@ fun QuickAddSheet(
                     // A line is saved by the keyboard's ✓; a diary's return starts a new line.
                     keyboardOptions = if (diary) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
-                    modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focus)
+                        .onGloballyPositioned {
+                            val at = it.positionOnScreen()
+                            wordsAt = Rect(at.x, at.y, at.x + it.size.width, at.y + min(it.size.height.toFloat(), lineHeightPx))
+                        }
+                        .semantics { contentDescription = hint },
                     decorationBox = { inner ->
                         Box {
-                            if (text.isEmpty()) Text(if (voice.listening) stringResource(if (voice.working) R.string.voice_working else R.string.voice_listening) else hint, style = style, color = Lotus.colors.inkFaint)
+                            if (text.isEmpty()) {
+                                val said = when {
+                                    !voice.listening || consentAsked != null -> hint
+                                    voice.working -> stringResource(R.string.voice_working)
+                                    heldTake && holding -> stringResource(R.string.voice_let_go)
+                                    // Let go: the last words are on their way.
+                                    heldTake -> stringResource(R.string.voice_working)
+                                    else -> stringResource(R.string.voice_listening)
+                                }
+                                Text(said, style = style, color = Lotus.colors.inkFaint)
+                            }
                             inner()
                         }
                     },
                 )
                 // Empty, the line offers the voice; written, it offers to save, as the composer does.
-                if (voice.listening) {
-                    IconButton(onClick = voice.toggle) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(Lotus.colors.accent), contentAlignment = Alignment.Center) {
-                            Icon(LotusIcons.Microphone, stringResource(R.string.voice_stop_listening), tint = Lotus.colors.paper, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                } else if (text.isBlank()) {
-                    IconButton(onClick = voice.toggle) {
-                        Icon(LotusIcons.Microphone, stringResource(R.string.voice_input), tint = Lotus.colors.inkSoft)
-                    }
+                // One button while it listens or not, so that a finger held on it is not lost as the words come in.
+                if (voice.listening || text.isBlank()) {
+                    HoldToTalk(
+                        listening = voice.listening,
+                        level = voice.level,
+                        onTap = voice.toggle,
+                        onHold = {
+                            heldTake = true
+                            holding = true
+                            // Already listening from a tap, the take simply goes on under the finger.
+                            if (!voice.listening) voice.toggle()
+                        },
+                        onRelease = { keep ->
+                            heldTake = heldTake && keep
+                            holding = false
+                            if (voice.listening) voice.toggle()
+                        },
+                    )
                 } else {
                     IconButton(onClick = ::save, enabled = canSave) {
                         Box(
@@ -278,16 +347,46 @@ fun QuickAddSheet(
                 )
             }
 
-            // What it was taken to be, and when: each a tap from being changed.
-            Row(
+            // What it was taken to be, and when, in one plain line: what will happen is never a guess.
+            val dayWord = when (date) {
+                today -> stringResource(R.string.journal_today)
+                today.plusDays(1) -> stringResource(R.string.journal_tomorrow)
+                else -> dayTitle(date)
+            }
+            if (!adjusting) {
+                val adjustLabel = stringResource(R.string.quick_adjust)
+                val remindWord = when {
+                    remind == null || diary -> null
+                    time != null -> remindLabel(remind)
+                    else -> stringResource(R.string.quick_remind_needs_time)
+                }
+                val chosen = categories.firstOrNull { it.id == category }?.name.takeUnless { diary }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button, onClickLabel = adjustLabel) { adjusting = true }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        listOfNotNull(stringResource(kindName(kind)), dayWord, time?.takeUnless { diary }?.let(::clock), remindWord, chosen).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Lotus.colors.inkSoft,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+                }
+            }
+            if (adjusting) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box {
                     Chip(kindIcon(kind), stringResource(kindName(kind)), label = stringResource(R.string.quick_kinds), trailing = true) { kinds = true }
-                    DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = kinds, onDismissRequest = { kinds = false }) {
+                    LotusMenu(expanded = kinds, onDismissRequest = { kinds = false }) {
                         listOf(RecordType.Todo, RecordType.Event, RecordType.Diary).forEach { k ->
-                            DropdownMenuItem(
+                            LotusMenuItem(
                                 text = { Text(stringResource(kindName(k)), fontWeight = if (k == kind) FontWeight.Bold else FontWeight.Normal) },
                                 leadingIcon = { Icon(kindIcon(k), null) },
                                 onClick = { kindSet = k; kinds = false },
@@ -296,12 +395,7 @@ fun QuickAddSheet(
                     }
                 }
                 // Today and tomorrow by name, as said; other days by their date.
-                val day = when (date) {
-                    today -> stringResource(R.string.journal_today)
-                    today.plusDays(1) -> stringResource(R.string.journal_tomorrow)
-                    else -> dayTitle(date)
-                }
-                Chip(null, day, label = stringResource(R.string.item_date)) { pickDate = true }
+                Chip(null, dayWord, label = stringResource(R.string.item_date)) { pickDate = true }
                 if (!diary) {
                     // Unset, the time is only its clock; set, it shows the hour.
                     Chip(LotusIcons.Clock, time?.let(::clock), label = stringResource(R.string.quick_time)) { pickTime = true }
@@ -321,20 +415,20 @@ fun QuickAddSheet(
                             chosen?.name,
                             label = stringResource(R.string.item_category),
                         ) { sorts = true }
-                        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = sorts, onDismissRequest = { sorts = false }) {
+                        LotusMenu(expanded = sorts, onDismissRequest = { sorts = false }) {
                             categories.forEach { k ->
-                                DropdownMenuItem(
+                                LotusMenuItem(
                                     text = { Text(k.name, fontWeight = if (k.id == category) FontWeight.Bold else FontWeight.Normal) },
                                     leadingIcon = { Dot(CategoryColor.of(k.color).color) },
                                     onClick = { category = k.id; sorts = false },
                                 )
                             }
-                            DropdownMenuItem(
+                            LotusMenuItem(
                                 text = { Text(stringResource(R.string.category_none), fontWeight = if (chosen == null) FontWeight.Bold else FontWeight.Normal) },
                                 leadingIcon = { Dot(CategoryColor.Uncategorized.color) },
                                 onClick = { category = null; sorts = false },
                             )
-                            DropdownMenuItem(
+                            LotusMenuItem(
                                 text = { Text(stringResource(R.string.category_edit)) },
                                 leadingIcon = { Icon(LotusIcons.Pencil, null) },
                                 onClick = { sorts = false; close(); onOpen(Route.Categories) },
@@ -361,6 +455,89 @@ fun QuickAddSheet(
         )
     }
 }
+
+/** What was stored from the sheet, and where its words were on the screen when it was. */
+class QuickSaved(
+    val record: Record,
+    /** The words as they stood in the box, to come back to it if this is taken back. */
+    val words: String,
+    /** Its day, as said in a note. */
+    val dayName: String,
+    val wordsAt: Rect?,
+    val sheetTop: Float?,
+)
+
+/**
+ * The microphone. A tap starts or ends listening. A press held for a moment listens as long as it is held
+ * and [onRelease] says whether to keep going to save: let go over the button, yes; drawn well off it, no.
+ * TalkBack has the tap.
+ */
+@Composable
+private fun HoldToTalk(listening: Boolean, level: Float, onTap: () -> Unit, onHold: () -> Unit, onRelease: (keep: Boolean) -> Unit) {
+    val tap by rememberUpdatedState(onTap)
+    val hold by rememberUpdatedState(onHold)
+    val release by rememberUpdatedState(onRelease)
+    val haptic = LocalHapticFeedback.current
+    val label = stringResource(if (listening) R.string.voice_stop_listening else R.string.voice_input)
+    val off = with(LocalDensity.current) { 72.dp.toPx() }
+    val ring = Lotus.colors.inkFaint
+    val heard by rememberUpdatedState(level)
+    Box(
+        Modifier
+            .size(48.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    var up: PointerInputChange? = null
+                    val ended = withTimeoutOrNull(HOLD_MS) {
+                        up = waitForUpOrCancellation()
+                        true
+                    } ?: false
+                    if (ended) {
+                        up?.let { it.consume(); tap() }
+                        return@awaitEachGesture
+                    }
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    hold()
+                    var at = down.position
+                    var stillHere = true
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        at = change.position
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                    if ((at - Offset(size.width / 2f, size.height / 2f)).getDistance() > off) stillHere = false
+                    release(stillHere)
+                }
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                role = Role.Button
+                onClick { tap(); true }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                // The voice as it comes: a ring that breathes with it, still when nothing is heard.
+                .drawBehind {
+                    if (listening && heard > 0f) drawCircle(ring.copy(alpha = 0.35f), radius = size.minDimension / 2f + 9.dp.toPx() * heard.coerceIn(0f, 1f))
+                }
+                .clip(CircleShape)
+                .background(if (listening) Lotus.colors.accent else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(LotusIcons.Microphone, null, tint = if (listening) Lotus.colors.paper else Lotus.colors.inkSoft, modifier = Modifier.size(if (listening) 20.dp else 24.dp))
+        }
+    }
+}
+
+/** How long the microphone is pressed before it is a held take; a little quicker than the system's long press. */
+private const val HOLD_MS = 300L
 
 private fun kindIcon(kind: RecordType): ImageVector = when (kind) {
     RecordType.Event -> LotusIcons.CalendarEvent

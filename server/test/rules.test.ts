@@ -225,4 +225,5 @@ test("an unlock is paid once, only from what was bought, and asking again charge
   // Today's free credits are for questions: thirty of them make up nothing here.
   assert.equal(payUnlock({ ...w, paid: 449 }, 450, false), null);
   assert.ok(UNLOCKABLE.includes("lotus"));
+  assert.ok(UNLOCKABLE.includes("lotus_bibs"));
 });

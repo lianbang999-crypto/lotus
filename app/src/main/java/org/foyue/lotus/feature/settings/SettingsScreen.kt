@@ -41,8 +41,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -818,9 +820,9 @@ private fun EndpointEditor(vm: SettingsViewModel) {
             )
             Box {
                 TextButton(onClick = { picking = true }) { Text(stringResource(R.string.settings_model_pick), color = Lotus.colors.accent) }
-                DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = picking, onDismissRequest = { picking = false }) {
+                LotusMenu(expanded = picking, onDismissRequest = { picking = false }) {
                     c.models.forEach { id ->
-                        DropdownMenuItem(text = { Text(id, style = MaterialTheme.typography.bodyMedium) }, onClick = {
+                        LotusMenuItem(text = { Text(id, style = MaterialTheme.typography.bodyMedium) }, onClick = {
                             modelInput = id
                             saved = false
                             picking = false

@@ -452,6 +452,9 @@ private class FakeTools : AssistantTools {
 }
 
 internal class FakeChatDao : ChatDao {
+    override suspend fun latestOf(agent: String): ChatThread? = null
+    override fun lastWords(): kotlinx.coroutines.flow.Flow<List<org.foyue.lotus.data.ThreadLine>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun searchWords(a: String, b: String, c: String, limit: Int): List<ChatMessage> = emptyList()
     private val state = MutableStateFlow<List<ChatMessage>>(emptyList())
     val rows: List<ChatMessage> get() = state.value.sortedBy { it.createdAt }
     val threads = HashMap<String, ChatThread>()

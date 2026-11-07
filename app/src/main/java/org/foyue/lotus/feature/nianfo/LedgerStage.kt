@@ -131,6 +131,25 @@ internal class LedgerStage {
     private var petalVx = 0f
     private var petalVy = 0f
     private var nextQuiet = 5f
+    private var lastDrawn = Offset.Zero
+
+    /** A finger sideways across the page is turning it over, and holds it where it has got to. */
+    private var changeHeld = false
+
+    /** How far (0 to 1) the page has been turned by the finger from the vessel it is on. */
+    fun holdChange(by: Float) {
+        if (still) return
+        changeHeld = true
+        change = if (vessel == Vessel.Water) 1f - by else by
+        redraw()
+    }
+
+    /** The finger is off: the page goes on to whichever vessel it is then given, or back. */
+    fun letGoChange() {
+        changeHeld = false
+    }
+
+    private var drewNothingNew = false
 
     /** Ticks owed under the finger since last asked. */
     private var ticks = 0
@@ -225,16 +244,17 @@ internal class LedgerStage {
         val gone = pile.beans.filter { !fromJar(it.id) && it.id !in ids && it.id !in pending }
         gone.forEach { pile.remove(it.id) }
         flights.removeAll { !it.returning && it.id !in ids && it.id !in pending }
+        val back = ArrayList<PiledBean>()
         records.sortedBy { it.createdAt }.forEach { r ->
             if (r.id !in pile && r.id !in outgoing && flights.none { it.id == r.id } && streams.none { it.id == r.id }) {
                 pile.settle(r.id, r.white, rests[r.id])
-                if (comingBack.remove(r.id) && !still) {
-                    pile.beans.last().apply {
-                        z = 26f
-                        lively = 0.25f
-                    }
-                }
+                if (comingBack.remove(r.id) && !still) back += pile.beans.last()
             }
+        }
+        // After all have settled, as settling lays everything down.
+        back.forEach {
+            it.z = 26f
+            it.lively = 0.25f
         }
         redraw()
     }
@@ -307,6 +327,23 @@ internal class LedgerStage {
             lifted += Lifted(Offset(BowlShape.CENTER_X + bean.u, BowlShape.groundY(bean.u, bean.v)), bean.white, bean.rot, clock)
         }
         pile.remove(id)
+        // It may have gone over the lip already: it is taken out of the jar as well.
+        leaveJar(listOf(id))
+        redraw()
+    }
+
+    private fun leaveJar(ids: Collection<String>) {
+        outgoing.removeAll(ids.toSet())
+        if (jarBeans.none { it.id in ids }) return
+        jarBeans = jarBeans.filter { it.id !in ids }
+        fillJar()
+        recount()
+    }
+
+    /** The day's beans poured by hand are wanted back: they come out of the jar and fall into the bowl again. */
+    fun takeBackPour(ids: Collection<String>) {
+        leaveJar(ids)
+        comingBack += ids
         redraw()
     }
 
@@ -344,10 +381,22 @@ internal class LedgerStage {
             }
         } else if (onWater(at, 1f) && !still) {
             ripples += Ripple(at, clock, 1.5f, 58f, 0.75f)
+            lastDrawn = at
             ticks++
         }
         redraw()
         return null
+    }
+
+    /** A finger drawn through the water leaves its own small rings. */
+    fun drawThroughWater(page: Offset) {
+        val at = page - Offset(0f, bowlDrop)
+        if (still || vessel != Vessel.Water || !onWater(at, 1f)) return
+        if (hypot(at.x - lastDrawn.x, at.y - lastDrawn.y) < WATER_TRAIL_APART) return
+        lastDrawn = at
+        ripples += Ripple(at, clock, 1.1f, 34f, 0.4f)
+        if (ripples.size > 14) ripples.removeAt(0)
+        redraw()
     }
 
     fun onWater(at: Offset, within: Float): Boolean {
@@ -356,8 +405,13 @@ internal class LedgerStage {
         return x * x + y * y < within
     }
 
-    /** The phone tilted or moved, in the page's units per second squared. */
-    fun feel(forceU: Float, forceV: Float, dt: Float) {
+    /**
+     * The phone tilted or moved, in the page's units per second squared; [upright] is whether it stands all but
+     * straight up. Picking a phone up to read it is much the same movement as tipping it, so the bowl only starts
+     * to lean once the phone has been brought up to stand on its foot, leans as long as it is held there, and
+     * goes over only then. Lowered again, the bowl comes back and nothing has happened.
+     */
+    fun feel(forceU: Float, forceV: Float, dt: Float, upright: Boolean = false) {
         if (still) return
         pile.tilt(forceU, forceV, dt)
         if (viewing) {
@@ -365,15 +419,18 @@ internal class LedgerStage {
                 stir(3)
                 jarWobSpeed += forceU * 0.0004f
             }
-        } else if (forceV > TIP_FORCE && clock > 2f) {
-            // The top of the phone raised and held: the bowl goes over towards the jar at the foot.
-            tiltHeld += dt
-            if (tiltHeld > 0.35f) {
-                tiltHeld = 0f
-                handPour()
-            }
         } else {
-            tiltHeld = 0f
+            if (forceV > TIP_FORCE) tiltRose = TILT_ROSE_LASTS else tiltRose = maxOf(0f, tiltRose - dt)
+            if (upright && (tiltRose > 0f || tiltHeld > 0f) && clock > 2f && canPourByHand) {
+                tiltHeld += dt
+                if (tiltHeld >= TILT_HOLD) {
+                    tiltHeld = 0f
+                    tiltRose = 0f
+                    handPour()
+                }
+            } else {
+                tiltHeld = 0f
+            }
         }
         petalVx += forceU * dt * 0.04f
         petalVy += forceV * dt * 0.03f
@@ -386,8 +443,10 @@ internal class LedgerStage {
         swaySpeed += (-sway * 120f - swaySpeed * 7f) * dt
         sway = (sway + swaySpeed * dt).coerceIn(-0.075f, 0.075f)
 
-        val target = if (vessel == Vessel.Water) 1f else 0f
-        change += sign(target - change) * min(abs(target - change), dt / 0.3f)
+        if (!changeHeld) {
+            val target = if (vessel == Vessel.Water) 1f else 0f
+            change += sign(target - change) * min(abs(target - change), dt / 0.3f)
+        }
 
         advanceJar(dt)
         advancePetal(dt)
@@ -425,7 +484,10 @@ internal class LedgerStage {
             val at = Offset(POND_CENTER.x + (mix((clock * 700f).toInt()) - 0.5f) * 170f, POND_CENTER.y + (mix((clock * 900f).toInt()) - 0.5f) * 100f)
             ripples += Ripple(at, clock, 2.6f, 60f, 0.45f)
         }
-        redraw()
+        // At rest with no petal out there is nothing new to draw, though the clock goes on.
+        val nothingNew = calm && petalAlpha == 0f
+        if (!nothingNew || !drewNothingNew) redraw()
+        drewNothingNew = nothingNew
     }
 
     private fun land(f: Flight) {
@@ -463,13 +525,23 @@ internal class LedgerStage {
      * hop, once, which says that they can be picked up. Nothing is said, and it does not come again.
      */
     fun seedHop(white: Boolean): Float {
-        if (still || greeted) return 0f
-        val p = (clock - (if (white) HOP_AT else HOP_AT + HOP_APART)) / HOP_SECONDS
+        if (still) return 0f
+        val since = when {
+            // The jar has just come up: they say the same again, that they are what brings its beans out.
+            viewing -> if (hasLeft(white)) clock - openedAt - OPEN_HOP_AT else return 0f
+            greeted -> return 0f
+            else -> clock - HOP_AT
+        }
+        val p = (since - if (white) 0f else HOP_APART) / HOP_SECONDS
         return if (p <= 0f || p >= 1f) 0f else sin(p * Math.PI.toFloat()) * HOP_HIGH
     }
 
     /** Whether the waiting beans still have their hop to give. */
-    private val greeting: Boolean get() = !still && !greeted && clock < HOP_AT + HOP_APART + HOP_SECONDS
+    private val greeting: Boolean
+        get() = !still && (
+            (!greeted && clock < HOP_AT + HOP_APART + HOP_SECONDS) ||
+                (viewing && clock - openedAt < OPEN_HOP_AT + HOP_APART + HOP_SECONDS)
+            )
 
     // ---- The jar ----
 
@@ -537,6 +609,8 @@ internal class LedgerStage {
     private var nextEmit = 0f
     private var fromJarCount = 0
     private var tiltHeld = 0f
+    private var tiltRose = 0f
+    private var openedAt = -10f
     private var bowlFadeAt = -10f
 
     /** Set by whoever saves when the bowl was poured: the user's hand has tipped it. */
@@ -549,7 +623,7 @@ internal class LedgerStage {
 
     private val jarAtRest: Boolean
         get() = (viewT == 0f || viewT == 1f) && streams.isEmpty() && pourQueue.isEmpty() && closingAt == null && pouring == null && burst == 0 &&
-            abs(jarTilt) < 0.01f && abs(jarWob) < 0.001f && abs(jarWobSpeed) < 0.01f && bowlTip < 0.002f && handTip == 0f && jarAlpha == 1f &&
+            abs(jarTilt) < 0.01f && abs(jarWob) < 0.001f && abs(jarWobSpeed) < 0.01f && bowlTip < 0.002f && handTip == 0f && tiltHeld == 0f && jarAlpha == 1f &&
             (picked == null || clock - pickedAt > 0.6f) && clock - bowlFadeAt > 0.3f &&
             clock - whiteBorn > 0.3f && clock - blackBorn > 0.3f
 
@@ -577,7 +651,7 @@ internal class LedgerStage {
     fun setJar(beans: List<JarBean>) {
         val known = beans.mapTo(HashSet()) { it.id }
         val whole = beans + jarBeans.filter { it.id in outgoing && it.id !in known }
-        if (whole.size == jarBeans.size && whole.mapTo(HashSet()) { it.id } == jarBeans.mapTo(HashSet()) { it.id }) return
+        if (whole.size == jarBeans.size && whole.mapTo(HashSet()) { it.id to it.words } == jarBeans.mapTo(HashSet()) { it.id to it.words }) return
         jarBeans = whole
         fillJar()
         recount()
@@ -650,7 +724,8 @@ internal class LedgerStage {
         viewing = true
         closingAt = null
         recount()
-        if (still) viewT = 1f
+        openedAt = clock
+        if (still) viewT = 1f else jarWobSpeed += 0.9f
         redraw()
     }
 
@@ -779,9 +854,11 @@ internal class LedgerStage {
 
     /** The user's own hand has tipped the bowl. */
     fun handPour() {
-        if (viewing || !showJar || vessel != Vessel.Bowl || pourQueue.isNotEmpty() || flights.isNotEmpty() || pile.beans.isEmpty()) return
-        onHandPour?.invoke()
+        if (canPourByHand) onHandPour?.invoke()
     }
+
+    private val canPourByHand: Boolean
+        get() = !viewing && showJar && vessel == Vessel.Bowl && pourQueue.isEmpty() && pouredThen == null && flights.isEmpty() && pile.beans.isNotEmpty()
 
     private fun arrive(id: String) {
         if (fromJar(id)) return
@@ -859,7 +936,7 @@ internal class LedgerStage {
         }
         jarWobSpeed += (-jarWob * 90f - jarWobSpeed * 6f) * dt
         jarWob = (jarWob + jarWobSpeed * dt).coerceIn(-0.3f, 0.3f)
-        val goalTip = if (pourQueue.isNotEmpty()) 0.17f else handTip
+        val goalTip = if (pourQueue.isNotEmpty()) 0.17f else maxOf(handTip, tiltHeld / TILT_HOLD * 0.17f)
         bowlTip += (goalTip - bowlTip) * min(1f, dt * 9f)
 
         if (pourQueue.isNotEmpty() && clock >= nextOut) {
@@ -972,6 +1049,12 @@ internal class LedgerStage {
         private const val FROM_JAR = "jar:"
         private const val SHAKE = 900f
         private const val TIP_FORCE = 540f
+
+        /** How long after being brought up the phone can still start to pour, and how long it is held. */
+        private const val TILT_ROSE_LASTS = 0.8f
+        private const val TILT_HOLD = 0.7f
+        private const val WATER_TRAIL_APART = 24f
+        private const val OPEN_HOP_AT = 0.55f
         private const val VIEW_SEED_Y = 432f
 
         const val FLIGHT_SECONDS = 0.4f

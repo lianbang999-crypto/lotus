@@ -95,6 +95,7 @@ internal class BeanPile {
             it.lively = 1.1f
             it.home = home
         }
+        stillTheOldest()
     }
 
     /** A bean that has already come to rest: where it lay before, or where falling would bring it. */
@@ -102,6 +103,7 @@ internal class BeanPile {
         val seed = id.hashCode()
         val bean = PiledBean(id, white, seed)
         all += bean
+        stillTheOldest()
         if (rest != null) {
             bean.u = rest.u
             bean.v = rest.v
@@ -147,7 +149,8 @@ internal class BeanPile {
 
     /** A tap on the bowl: everything in it hops. */
     fun jolt() {
-        all.forEach {
+        for (i in firstActive() until all.size) {
+            val it = all[i]
             it.vz += 120f + mix(it.seed) * 170f
             it.vu += (mix(it.seed + 3) - 0.5f) * 70f
             it.vv += (mix(it.seed + 4) - 0.5f) * 50f
@@ -157,9 +160,12 @@ internal class BeanPile {
 
     /** A tap on one bean. */
     fun hop(id: String) {
-        all.firstOrNull { it.id == id }?.apply {
-            vz += 240f
-            lively = 0.5f
+        for (i in firstActive() until all.size) {
+            if (all[i].id == id) {
+                all[i].vz += 240f
+                all[i].lively = 0.5f
+                return
+            }
         }
     }
 
@@ -177,7 +183,14 @@ internal class BeanPile {
     }
 
     /** Whether anything is moving still. */
-    val moving: Boolean get() = all.any { it.z > 0f || it.vz != 0f || it.lively > 0f || it.squash > 0f }
+    val moving: Boolean
+        get() {
+            for (i in firstActive() until all.size) {
+                val it = all[i]
+                if (it.z > 0f || it.vz != 0f || it.lively > 0f || it.squash > 0f) return true
+            }
+            return false
+        }
 
     /** The bean nearest (x, y) on the page, within reach of a finger. */
     fun at(x: Float, y: Float, reach: Float): PiledBean? {
@@ -207,6 +220,20 @@ internal class BeanPile {
     }
 
     private fun firstActive() = max(0, all.size - ACTIVE)
+
+    /** The bean that has just fallen out of those that move lies down where it is: nothing would ever bring it to rest. */
+    private fun stillTheOldest() {
+        val i = all.size - ACTIVE - 1
+        if (i < 0) return
+        all[i].apply {
+            z = 0f
+            vz = 0f
+            vu = 0f
+            vv = 0f
+            lively = 0f
+            squash = 0f
+        }
+    }
 
     private fun hush() {
         all.forEach {

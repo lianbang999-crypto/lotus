@@ -6,7 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -137,6 +138,13 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     val months: StateFlow<List<YearMonth>> = _months
     private var pourIsFor: LocalDate? = null
 
+    /** The day's beans just poured by hand, for a little while, and how things stood before. */
+    class HandPour(val before: Long, val ids: List<String>)
+
+    private val _poured = MutableStateFlow<HandPour?>(null)
+    val poured: StateFlow<HandPour?> = _poured
+    private var pouredBefore = 0L
+
     private class Scene(
         val all: List<Record>,
         val pouredAt: Long,
@@ -147,7 +155,10 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     )
 
     init {
-        stage.onHandPour = { pour(today()) }
+        stage.onHandPour = {
+            val pour = HandPour(pouredBefore, stage.pile.beans.map { it.id }.filterNot { it.startsWith("jar:") })
+            pour(today()) { _poured.value = pour }
+        }
         val poured = combine(c.agenda.allDeeds(), c.settings.ledgerPouredAt, c.settings.ledgerSeen) { all, at, seen ->
             Triple(all, at, seen?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
         }
@@ -160,6 +171,7 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
 
     /** Everything on the page follows from the records and the two things kept in 設定. */
     private suspend fun show(s: Scene) {
+        pouredBefore = s.pouredAt
         val now = c.time.now().toInstant().toEpochMilli()
         // A clock put back must not leave new beans older than the last pouring.
         if (s.pouredAt > now) c.settings.setLedgerPoured(now, s.today.toString())
@@ -193,9 +205,24 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     }
 
     /** The day's beans go into the jar, and only when the last is in is it kept that they did. */
-    private fun pour(day: LocalDate) {
+    private fun pour(day: LocalDate, then: () -> Unit = {}) {
         val at = c.time.now().toInstant().toEpochMilli()
-        stage.pourBowl { c.appScope.launch { c.settings.setLedgerPoured(at, day.toString()) } }
+        stage.pourBowl {
+            c.appScope.launch { c.settings.setLedgerPoured(at, day.toString()) }
+            then()
+        }
+    }
+
+    /** Back into the bowl, as a tipped phone or a finger is easily mistaken. Nothing was ever changed but the one mark. */
+    fun takeBackPour() {
+        val pour = _poured.value ?: return
+        _poured.value = null
+        stage.takeBackPour(pour.ids)
+        c.appScope.launch { c.settings.setLedgerPoured(pour.before, today().toString()) }
+    }
+
+    fun forgetPour() {
+        _poured.value = null
     }
 
     fun closeJar() = stage.closeJar { chosenMonth.value = null }
@@ -212,6 +239,9 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
         stage.shutJarAtOnce()
         chosenMonth.value = null
         stage.clearDay()
+        // A pouring cut short by turning away is still owed when the page comes back to today.
+        pourIsFor = null
+        _poured.value = null
         picked.value = day
     }
 
@@ -285,6 +315,12 @@ private sealed interface Under {
     data object Nothing : Under
     data class JustPut(val id: String, val white: Boolean) : Under
     data class Touched(val id: String) : Under
+
+    /** A bean just taken back out, which can yet be put back. */
+    data class Taken(val bean: Record) : Under
+
+    /** The bowl just poured by hand, which can yet be taken back. */
+    data object Poured : Under
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -307,6 +343,7 @@ internal fun LedgerScreen(
     val hapticsOn by vm.hapticsOn.collectAsStateWithLifecycle()
     val month by vm.month.collectAsStateWithLifecycle()
     val months by vm.months.collectAsStateWithLifecycle()
+    val poured by vm.poured.collectAsStateWithLifecycle()
     var picking by rememberSaveable { mutableStateOf(false) }
     var under by remember { mutableStateOf<Under>(Under.Nothing) }
     var writingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -324,19 +361,23 @@ internal fun LedgerScreen(
     LaunchedEffect(vessel) { vessel?.let(stage::setVessel) }
     // What it offers is not pressed on anyone: it goes by itself.
     LaunchedEffect(under) {
-        if (under is Under.JustPut) {
+        if (under is Under.JustPut || under is Under.Taken || under is Under.Poured) {
             delay(7_000)
+            if (under is Under.Poured) vm.forgetPour()
             under = Under.Nothing
         }
     }
+    LaunchedEffect(poured) { if (poured != null) under = Under.Poured }
 
     fun write(bean: Record) {
+        vm.closeJar()
         writing = bean.title
         writingId = bean.id
         under = Under.Nothing
     }
 
     fun writeVow() {
+        vm.closeJar()
         writing = vow
         writingId = VOW
         under = Under.Nothing
@@ -363,55 +404,49 @@ internal fun LedgerScreen(
 
     fun remove(bean: Record) {
         vm.remove(bean)
-        under = Under.Nothing
-        scope.launch {
-            val result = snackbar.showSnackbar(
-                context.getString(if (bean.white) R.string.ledger_taken_white else R.string.ledger_taken_black),
-                context.getString(R.string.ledger_undo),
-                duration = SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) vm.restore(bean)
-        }
+        under = Under.Taken(bean)
     }
 
     BackHandler(enabled = writingId != null) { doneWriting() }
     BackHandler(enabled = writingId == null && (earlier != null || day != null || stage.viewing)) { leave() }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+        // The page does not move for the keyboard: the line being written lies over the foot, above the keys.
+        Column(Modifier.fillMaxSize()) {
             val water = vessel == Vessel.Water
+            val turnOver = { vm.turnTo(if (water) Vessel.Bowl else Vessel.Water) }
             StageBar(
                 onBack = ::leave,
+                action = StageItem(if (water) LotusIcons.Bowl else LotusIcons.Ripple, stringResource(if (water) R.string.ledger_to_bowl else R.string.ledger_to_water), onClick = turnOver),
                 items = buildList {
-                    add(
-                        StageItem(if (water) LotusIcons.Bowl else LotusIcons.Ripple, stringResource(if (water) R.string.ledger_to_bowl else R.string.ledger_to_water)) {
-                            vm.turnTo(if (water) Vessel.Bowl else Vessel.Water)
-                        },
-                    )
-                    add(
-                        StageItem(LotusIcons.ListLines, stringResource(if (earlier == null) R.string.ledger_today else R.string.ledger_that_day)) {
-                            doneWriting()
-                            listing = true
-                        },
-                    )
-                    add(
-                        StageItem(LotusIcons.Calendar, stringResource(R.string.ledger_backfill)) {
-                            doneWriting()
-                            picking = true
-                        },
-                    )
                     if (vow.isBlank()) add(StageItem(LotusIcons.Pencil, stringResource(R.string.ledger_vow_add), onClick = ::writeVow))
-                    add(StageItem(LotusIcons.Volume, stringResource(R.string.nianfo_sound), checked = soundOn) { vm.setSound(!soundOn) })
-                    add(StageItem(LotusIcons.Vibrate, stringResource(R.string.nianfo_haptics), checked = hapticsOn) { vm.setHaptics(!hapticsOn) })
+                    add(StageItem(LotusIcons.Volume, stringResource(R.string.nianfo_sound), checked = soundOn, iconOff = LotusIcons.VolumeOff) { vm.setSound(!soundOn) })
+                    add(StageItem(LotusIcons.Vibrate, stringResource(R.string.nianfo_haptics), checked = hapticsOn, iconOff = LotusIcons.VibrateOff) { vm.setHaptics(!hapticsOn) })
                 },
             ) {
-                Text(
-                    earlier?.let { stringResource(R.string.reflection_title, shortDate(it)) } ?: stringResource(R.string.journal_section_reflection),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Lotus.colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // The day's name opens the day: its beans, and from there any other day.
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = stringResource(if (earlier == null) R.string.ledger_today else R.string.ledger_that_day)) {
+                            doneWriting()
+                            vm.closeJar()
+                            listing = true
+                        }
+                        .heightIn(min = 48.dp)
+                        .padding(start = 14.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        earlier?.let { shortDate(it) } ?: stringResource(R.string.journal_section_reflection),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Lotus.colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(LotusIcons.ChevronDown, contentDescription = null, tint = Lotus.colors.inkFaint)
+                }
             }
             if (vow.isNotBlank() && writingId != VOW) {
                 Text(
@@ -447,6 +482,8 @@ internal fun LedgerScreen(
                         doneWriting()
                         under = bean?.let { Under.Touched(it.id) } ?: Under.Nothing
                     },
+                    onTurn = turnOver,
+                    onCloseJar = vm::closeJar,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     jarShown = vessel == Vessel.Bowl && earlier == null,
                     haptics = hapticsOn,
@@ -455,7 +492,6 @@ internal fun LedgerScreen(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            val writingNow = writingId
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -469,22 +505,16 @@ internal fun LedgerScreen(
                     if (pickedNow != null) {
                         PickedRow(pickedNow)
                     } else {
-                        JarRow(month, months, onMonth = vm::showMonth, onBack = { vm.closeJar() })
+                        JarRow(month, months, onMonth = vm::showMonth)
                     }
-                } else if (writingNow != null) {
-                    val isVow = writingNow == VOW
-                    WordsField(
-                        writing,
-                        { writing = it.take(if (isVow) 60 else 200) },
-                        ::doneWriting,
-                        stringResource(if (isVow) R.string.ledger_vow_hint else R.string.ledger_words_hint),
-                    )
                 } else {
                     AnimatedContent(
                         under,
                         transitionSpec = {
                             if (animate) fadeIn(tween(240)) togetherWith fadeOut(tween(160)) else fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                         },
+                        // Bean after bean of a colour, the row stays where it is under the thumb.
+                        contentKey = { if (it is Under.JustPut) it.white else it::class },
                         label = "under",
                     ) { u ->
                         when (u) {
@@ -509,9 +539,40 @@ internal fun LedgerScreen(
                             is Under.Touched -> deeds.firstOrNull { it.id == u.id }?.let { bean ->
                                 BeanRow(bean, onWords = { write(bean) }, onRemove = { remove(bean) })
                             } ?: Spacer(Modifier.fillMaxWidth().height(48.dp))
+                            is Under.Taken -> UndoRow(
+                                stringResource(if (u.bean.white) R.string.ledger_taken_white else R.string.ledger_taken_black),
+                                sayIt = !animate,
+                                animate = animate,
+                            ) {
+                                vm.restore(u.bean)
+                                under = Under.Nothing
+                            }
+                            Under.Poured -> UndoRow(stringResource(R.string.ledger_poured), sayIt = !animate, animate = animate) {
+                                vm.takeBackPour()
+                                under = Under.Nothing
+                            }
                         }
                     }
                 }
+            }
+        }
+        writingId?.let { now ->
+            val isVow = now == VOW
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Lotus.colors.paper)
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                WordsField(
+                    writing,
+                    { writing = it.take(if (isVow) 60 else 200) },
+                    ::doneWriting,
+                    stringResource(if (isVow) R.string.ledger_vow_hint else R.string.ledger_words_hint),
+                )
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp))
@@ -520,6 +581,25 @@ internal fun LedgerScreen(
     if (listing) {
         ModalBottomSheet(onDismissRequest = { listing = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            earlier?.let { shortDate(it) } ?: stringResource(R.string.journal_today),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Lotus.colors.ink,
+                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                        )
+                        TipIconButton(
+                            LotusIcons.Calendar,
+                            stringResource(R.string.ledger_backfill),
+                            onClick = {
+                                listing = false
+                                picking = true
+                            },
+                            tint = Lotus.colors.inkSoft,
+                        )
+                    }
+                }
                 if (deeds.isEmpty()) {
                     item {
                         Text(
@@ -596,42 +676,51 @@ private fun JustPutRow(white: Boolean, sayIt: Boolean, animate: Boolean, onUndo:
             Text(said, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
             Spacer(Modifier.width(8.dp))
         }
-        TextButton(onClick = onWords) { Text(stringResource(R.string.ledger_add_words), color = Lotus.colors.inkSoft) }
+        TipIconButton(LotusIcons.Pencil, stringResource(R.string.ledger_add_words), onClick = onWords, tint = Lotus.colors.inkSoft)
         if (white) {
-            TextButton(onClick = onDedicate) { Text(stringResource(R.string.ledger_dedicate), color = Lotus.colors.inkSoft) }
+            TipIconButton(LotusIcons.Lotus, stringResource(R.string.ledger_dedicate), onClick = onDedicate, tint = Lotus.colors.inkSoft)
         } else {
             // 改過 has somewhere to go, and it goes to the 佛號, with no word of blame.
-            TextButton(onClick = onRecite) { Text(stringResource(R.string.ledger_recite), color = Lotus.colors.inkSoft) }
+            TipIconButton(LotusIcons.Mala, stringResource(R.string.ledger_recite), onClick = onRecite, tint = Lotus.colors.inkSoft)
         }
     }
 }
 
-/** Under the open jar: how to use it, which month it is, and the way out. */
+/** Something just done, which for a little while can be taken back. */
 @Composable
-private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMonth) -> Unit, onBack: () -> Unit) {
+private fun UndoRow(said: String, sayIt: Boolean, animate: Boolean, onUndo: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                if (!sayIt) contentDescription = said
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StageUndo(true, stringResource(R.string.ledger_undo), animate, onUndo)
+        if (sayIt) Text(said, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+    }
+}
+
+/** Under the open jar: which month it is, and the others if there are any. */
+@Composable
+private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMonth) -> Unit) {
     val at = months.indexOf(month)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        months.getOrNull(at - 1)?.let { m ->
+            TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.ledger_prev_month), onClick = { onMonth(m) }, tint = Lotus.colors.inkSoft)
+        } ?: Spacer(Modifier.size(48.dp))
         Text(
-            stringResource(R.string.ledger_jar_hint),
-            style = MaterialTheme.typography.labelMedium,
-            color = Lotus.colors.inkFaint,
-            textAlign = TextAlign.Center,
+            stringResource(R.string.ledger_month, month.year, month.monthValue),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Lotus.colors.inkSoft,
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            months.getOrNull(at - 1)?.let { m ->
-                TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.ledger_prev_month), onClick = { onMonth(m) }, tint = Lotus.colors.inkSoft)
-            } ?: Spacer(Modifier.size(48.dp))
-            Text(
-                stringResource(R.string.ledger_month, month.year, month.monthValue),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Lotus.colors.inkSoft,
-            )
-            months.getOrNull(at + 1)?.let { m ->
-                TipIconButton(LotusIcons.ChevronRight, stringResource(R.string.ledger_next_month), onClick = { onMonth(m) }, tint = Lotus.colors.inkSoft)
-            } ?: Spacer(Modifier.size(48.dp))
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text(stringResource(R.string.ledger_pour_back), color = Lotus.colors.inkSoft) }
-        }
+        months.getOrNull(at + 1)?.let { m ->
+            TipIconButton(LotusIcons.ChevronRight, stringResource(R.string.ledger_next_month), onClick = { onMonth(m) }, tint = Lotus.colors.inkSoft)
+        } ?: Spacer(Modifier.size(48.dp))
     }
 }
 
@@ -647,14 +736,16 @@ private fun PickedRow(bean: JarBean) {
             style = MaterialTheme.typography.labelMedium,
             color = Lotus.colors.inkFaint,
         )
-        Text(
-            bean.words.ifBlank { stringResource(R.string.ledger_no_words) },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (bean.words.isBlank()) Lotus.colors.inkFaint else Lotus.colors.ink,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (bean.words.isNotBlank()) {
+            Text(
+                bean.words,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.ink,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

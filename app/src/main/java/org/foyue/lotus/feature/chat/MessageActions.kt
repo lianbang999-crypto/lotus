@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,11 +94,13 @@ fun MessageActions(
     }
     val picture = pictured?.let { words -> { scope.launch { words().let { (body, foot) -> AnswerPicture.share(context, body, foot) } }; Unit } }
 
+    val press = rememberMenuPress()
     Box(
         modifier
             .onSizeChanged { height = it.height }
             .then(
                 if (!enabled) Modifier else Modifier
+                    .menuPress(press)
                     .pointerInput(Unit) {
                         detectTapGestures(onLongPress = { p ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -116,7 +120,7 @@ fun MessageActions(
             ),
     ) {
         content()
-        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }, offset = at) {
+        LotusMenu(expanded = menu, onDismissRequest = { menu = false }, offset = at, press = press) {
             Action(replyLabel, LotusIcons.Reply) { menu = false; reply() }
             Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
             Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }
@@ -129,11 +133,7 @@ fun MessageActions(
 
 @Composable
 private fun Action(label: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, null, tint = Lotus.colors.inkSoft) },
-        onClick = onClick,
-    )
+    LotusMenuItem(label, icon, onClick)
 }
 
 /** The whole message, free to select any part of it. */

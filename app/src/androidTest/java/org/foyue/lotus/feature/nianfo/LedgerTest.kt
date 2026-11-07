@@ -42,6 +42,8 @@ class LedgerTest {
                         animate = false,
                         onPut = { w, from, to, floor -> puts += Put(w, from, to, floor) },
                         onTouched = {},
+                        onTurn = {},
+                        onCloseJar = {},
                     )
                 }
             }
@@ -52,7 +54,7 @@ class LedgerTest {
     fun theWindowSaysNothingOfTheDayAndOpensIt() {
         var opened = false
         rule.setContent { LotusTheme(dark = false) { LedgerWindow(Vessel.Bowl, onOpen = { opened = true }) } }
-        rule.onNodeWithText("一念一事，白豆記善，黑豆記過").assertIsDisplayed().assertHasClickAction().performClick()
+        rule.onNodeWithContentDescription("功過格").assertIsDisplayed().assertHasClickAction().performClick()
         assertTrue(opened)
     }
 
@@ -91,11 +93,35 @@ class LedgerTest {
     }
 
     @Test
+    fun aTapThatSlidesALittleStillPutsTheBeanDown() {
+        val puts = mutableStateListOf<Put>()
+        canvas(LedgerStage(), puts)
+        rule.onNodeWithContentDescription("放一顆白豆").performTouchInput {
+            swipe(center, center + Offset(5f * density, -12f * density), 100)
+        }
+        rule.waitForIdle()
+        assertEquals(1, puts.size)
+        assertEquals(null, puts.single().floor)
+    }
+
+    @Test
+    fun aBeanThrownUpwardGoesInFromWhereItWasLetGo() {
+        val puts = mutableStateListOf<Put>()
+        canvas(LedgerStage(), puts)
+        rule.onNodeWithContentDescription("放一顆白豆").performTouchInput {
+            swipe(center, center.copy(y = center.y - 44f * density), 40)
+        }
+        rule.waitForIdle()
+        assertEquals(1, puts.size)
+        assertTrue(puts.single().from != puts.single().to)
+    }
+
+    @Test
     fun aBeanLetGoShortOfTheBowlGoesBack() {
         val puts = mutableStateListOf<Put>()
         canvas(LedgerStage(), puts)
         rule.onNodeWithContentDescription("放一顆白豆").performTouchInput {
-            swipe(center, center.copy(y = center.y - 20f * density), 120)
+            swipe(center, center.copy(y = center.y - 40f * density), 600)
         }
         rule.waitForIdle()
         assertTrue(puts.isEmpty())

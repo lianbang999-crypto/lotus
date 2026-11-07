@@ -59,6 +59,9 @@ data class ChatMessage(
     val toolCallId: String? = null,
 )
 
+/** A conversation's last words. */
+data class ThreadLine(val threadId: String, val text: String, val at: Long)
+
 @Dao
 interface ChatDao {
     @Insert
@@ -83,6 +86,10 @@ interface ChatDao {
     @Query("SELECT * FROM chat_thread WHERE createdAt BETWEEN :from AND :to ORDER BY createdAt")
     fun startedBetween(from: Long, to: Long): Flow<List<ChatThread>>
 
+    /** The conversation last touched with this agent, if any. */
+    @Query("SELECT * FROM chat_thread WHERE agent = :agent ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun latestOf(agent: String): ChatThread?
+
     @Query("DELETE FROM chat_thread WHERE id = :id")
     suspend fun deleteThread(id: String)
 
@@ -94,6 +101,17 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_message WHERE threadId = :threadId ORDER BY createdAt")
     suspend fun messagesNow(threadId: String): List<ChatMessage>
+
+    /** The last words of each conversation, for the side panel. SQLite takes the other columns from the newest row. */
+    @Query("SELECT threadId, text, MAX(createdAt) AS at FROM chat_message WHERE toolCallId IS NULL AND text != '' GROUP BY threadId")
+    fun lastWords(): Flow<List<ThreadLine>>
+
+    /** The words of every conversation that hold any of these LIKE patterns, newest first; the user's own search, on their phone. */
+    @Query(
+        "SELECT * FROM chat_message WHERE toolCallId IS NULL AND (text LIKE :a ESCAPE '\\' OR text LIKE :b ESCAPE '\\' OR text LIKE :c ESCAPE '\\') " +
+            "ORDER BY createdAt DESC LIMIT :limit",
+    )
+    suspend fun searchWords(a: String, b: String, c: String, limit: Int): List<ChatMessage>
 
     /** The user's own messages, by id: what attached files still belong to. */
     @Query("SELECT id FROM chat_message WHERE fromUser = 1")

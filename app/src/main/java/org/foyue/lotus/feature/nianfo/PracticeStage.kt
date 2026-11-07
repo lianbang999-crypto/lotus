@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,11 +12,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,11 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.hypot
 import org.foyue.lotus.R
 import org.foyue.lotus.ui.components.FloatingCircle
 import org.foyue.lotus.ui.components.LotusIcons
@@ -48,14 +49,22 @@ import org.foyue.lotus.ui.theme.Lotus
 internal class StageItem(
     val icon: ImageVector,
     val label: String,
-    /** For something turned on or off: whether it is on. It stays on the menu's word, with a tick beside it. */
+    /** For something turned on or off: whether it is on. The menu stays up, with a tick beside the word. */
     val checked: Boolean? = null,
+    /** What it looks like when off, where that can be shown: a speaker with no waves. */
+    val iconOff: ImageVector? = null,
     val onClick: () -> Unit,
 )
 
 /** Back, the page's name in the middle, and one menu. */
 @Composable
-internal fun StageBar(onBack: () -> Unit, items: List<StageItem>, center: @Composable () -> Unit) {
+internal fun StageBar(
+    onBack: () -> Unit,
+    items: List<StageItem>,
+    /** The one thing wanted often enough to stand beside the menu rather than in it. */
+    action: StageItem? = null,
+    center: @Composable () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 12.dp),
@@ -64,30 +73,30 @@ internal fun StageBar(onBack: () -> Unit, items: List<StageItem>, center: @Compo
         FloatingCircle(onClick = onBack) {
             Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
         }
+        // As wide as the one beside the menu, so that the name stays in the middle.
+        if (action != null) Spacer(Modifier.size(48.dp))
         Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { center() }
-        Box {
+        if (action != null) {
+            FloatingCircle(onClick = action.onClick) {
+                Icon(action.icon, contentDescription = action.label, modifier = Modifier.size(22.dp))
+            }
+        }
+        val press = rememberMenuPress()
+        Box(Modifier.menuPress(press) { open = true }) {
             FloatingCircle(onClick = { open = true }) {
                 Icon(LotusIcons.DotsVertical, contentDescription = stringResource(R.string.stage_more), modifier = Modifier.size(22.dp))
             }
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = 8.dp,
-                tonalElevation = 0.dp,
-            ) {
+            LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
                 items.forEach { item ->
-                    DropdownMenuItem(
-                        text = { androidx.compose.material3.Text(item.label) },
-                        leadingIcon = { Icon(item.icon, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
-                        trailingIcon = item.checked?.let { on ->
-                            { if (on) Icon(LotusIcons.Check, stringResource(R.string.stage_on), tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp)) else Spacer(Modifier.size(18.dp)) }
-                        },
+                    LotusMenuItem(
+                        item.label,
+                        if (item.checked == false) item.iconOff ?: item.icon else item.icon,
                         onClick = {
-                            open = false
+                            // Something turned on or off leaves the menu up, for the other switch beside it.
+                            if (item.checked == null) open = false
                             item.onClick()
                         },
+                        checked = item.checked,
                     )
                 }
             }
@@ -109,24 +118,100 @@ internal fun StageUndo(visible: Boolean, label: String, animate: Boolean, onClic
     }
 }
 
+/** What a finger on the counting page turned out to mean. */
+internal enum class PageMove { None, Pulled, Left, Right }
+
 /**
- * Calls [onPulled] once when a finger has been drawn up far enough. Until then it leaves the touch alone, so that
- * a thumb that wanders during a long sitting still counts its tap; past that it takes the touch, and no tap follows.
+ * Every finger on the counting page on its own, so that two thumbs in turn count every tap and none waits for the
+ * other to lift. A thumb that wanders during a long sitting still counts: a finger only means something else once
+ * it has clearly gone up or across, half of [far]; let go there it counts nothing and nothing happens, and at
+ * [far] it has done what it meant. Plain arithmetic, so that the exactness of the count can be tested.
  */
-internal fun Modifier.pullUp(distance: Dp, onPulled: () -> Unit): Modifier = pointerInput(Unit) {
-    val far = distance.toPx()
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        var pulled = false
+internal class PageTouch(private val far: Float, private val outsideReach: Float) {
+    private class Finger(val x: Float, val y: Float) {
+        var meant = false
+        var done = false
+    }
+
+    private val fingers = HashMap<Long, Finger>()
+
+    fun down(id: Long, x: Float, y: Float) {
+        fingers[id] = Finger(x, y)
+    }
+
+    fun move(id: Long, x: Float, y: Float): PageMove {
+        val f = fingers[id] ?: return PageMove.None
+        if (f.done) return PageMove.None
+        val up = f.y - y
+        val side = x - f.x
+        if (up >= far / 2f && abs(side) < up) f.meant = true
+        if (abs(side) >= far / 2f && abs(up) < abs(side)) f.meant = true
+        return when {
+            up > far && abs(side) < up -> PageMove.Pulled
+            abs(side) > far * 1.2f && abs(up) < abs(side) / 2f -> if (side < 0f) PageMove.Left else PageMove.Right
+            else -> PageMove.None
+        }.also { if (it != PageMove.None) f.done = true }
+    }
+
+    /** How far a lone finger has drawn the page up, 0 to 1; nothing for the first quarter, which a wandering thumb may take. */
+    fun pull(id: Long, x: Float, y: Float): Float {
+        val f = fingers[id] ?: return 0f
+        if (f.done || fingers.size > 1) return 0f
+        val up = f.y - y
+        if (abs(x - f.x) >= up) return 0f
+        return ((up - far / 4f) / (far * 3f / 4f)).coerceIn(0f, 1f)
+    }
+
+    /** The finger is off the glass at (x, y). Whether that was a tap. */
+    fun up(id: Long, x: Float, y: Float, outside: Boolean): Boolean {
+        val f = fingers.remove(id) ?: return false
+        if (f.done || f.meant) return false
+        return !outside || hypot(x - f.x, y - f.y) < outsideReach
+    }
+
+    /** Android has taken the touch back, for a system gesture say: it was no tap. */
+    fun cancel() = fingers.clear()
+}
+
+/** The counting page's touch: [onPull] follows a finger being drawn up, so that one can see where it is going. */
+internal fun Modifier.countingPage(
+    pullDistance: Dp,
+    onTap: () -> Unit,
+    onPull: (Float) -> Unit,
+    onPulled: () -> Unit,
+    onAcross: (Int) -> Unit,
+): Modifier = pointerInput(Unit) {
+    val touch = PageTouch(pullDistance.toPx(), 40.dp.toPx())
+    awaitPointerEventScope {
         while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-            val up = down.position.y - change.position.y
-            if (!pulled && up > far && abs(change.position.x - down.position.x) < up) {
-                pulled = true
-                onPulled()
+            val event = awaitPointerEvent()
+            // Compose's own word for a touch taken away looks like a lift; only it comes with no real event behind it.
+            if (event.motionEvent == null) {
+                touch.cancel()
+                onPull(0f)
+                continue
             }
-            if (pulled) change.consume()
-            if (!change.pressed) break
+            for (change in event.changes) {
+                val id = change.id.value
+                val at = change.position
+                when {
+                    change.changedToDownIgnoreConsumed() -> touch.down(id, at.x, at.y)
+                    change.changedToUpIgnoreConsumed() -> {
+                        onPull(0f)
+                        val outside = at.x < 0f || at.y < 0f || at.x > size.width || at.y > size.height
+                        if (touch.up(id, at.x, at.y, outside)) onTap()
+                    }
+                    change.pressed -> {
+                        when (touch.move(id, at.x, at.y)) {
+                            PageMove.Pulled -> onPulled()
+                            PageMove.Left -> onAcross(-1)
+                            PageMove.Right -> onAcross(1)
+                            PageMove.None -> Unit
+                        }
+                        onPull(touch.pull(id, at.x, at.y))
+                    }
+                }
+            }
         }
     }
 }

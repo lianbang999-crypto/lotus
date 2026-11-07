@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,8 +68,25 @@ private const val PAGE_HEIGHT = 372f
 private const val OPEN_PAGE_HEIGHT = 470f
 private const val MAX_WIDTH_DP = 460f
 
-/** Below this a carried bean let go is going back, not going in. */
-private const val LET_GO_ABOVE = 262f
+/** How far above its place a carried bean must be let go to go in; less, and it goes back. */
+private const val LET_GO_ROOM = 56f
+
+/** A touch this short and this small is a tap, however it slid: a thumb does not come straight down. */
+private const val TAP_MS = 220L
+private const val TAP_REACH = 26f
+
+/** Thrown upward this fast (per second), a bean goes in from wherever it is let go. */
+private val FLICK = 700.dp
+
+/** How far across the page a finger turns it over from the bowl to the water; past [TURN_AT] it stays turned. */
+private const val TURN_UNITS = 190f
+private const val TURN_AT = 0.4f
+
+/** A finger drawn this far up or down the open jar sends it back. */
+private const val JAR_DOWN = 70f
+
+/** How far a touch goes before it is known which way it means. */
+private const val WHICH_WAY = 12f
 
 private const val CALM_FRAME_MS = 45L
 
@@ -84,6 +102,10 @@ internal fun LedgerCanvas(
     animate: Boolean,
     onPut: (white: Boolean, from: Offset, to: Offset?, floor: Offset?) -> Unit,
     onTouched: (PiledBean?) -> Unit,
+    /** A finger across the page has turned it over. */
+    onTurn: () -> Unit,
+    /** The open jar is to go back. */
+    onCloseJar: () -> Unit,
     modifier: Modifier = Modifier,
     /** Whether the jar is on the page: not on the water, nor on an earlier day's bowl. */
     jarShown: Boolean = true,
@@ -102,6 +124,9 @@ internal fun LedgerCanvas(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val putNow by rememberUpdatedState(onPut)
     val touchedNow by rememberUpdatedState(onTouched)
+    val turnNow by rememberUpdatedState(onTurn)
+    val closeJarNow by rememberUpdatedState(onCloseJar)
+    val jarShownNow by rememberUpdatedState(jarShown)
 
     LaunchedEffect(stage, animate) {
         stage.holdStill(!animate)
@@ -174,7 +199,8 @@ internal fun LedgerCanvas(
                         val start = toUnits(down.position)
                         if (stage.picked != null) {
                             stage.dropPick()
-                            return@awaitEachGesture
+                            // On the jar, the next one comes out with the same touch.
+                            if (!stage.overJar(start)) return@awaitEachGesture
                         }
                         val white = listOf(true, false).firstOrNull { (start - stage.seed(it)).getDistance() < 36f }
                         if (stage.viewing) {
@@ -189,35 +215,63 @@ internal fun LedgerCanvas(
                                 stage.overJar(start) -> {
                                     var last = start.x
                                     var moved = 0f
+                                    var fell = 0f
                                     follow(down.id) { at ->
-                                        val x = toUnits(at).x
-                                        stage.shakeBy(x - last)
-                                        moved += abs(x - last)
-                                        last = x
+                                        val now = toUnits(at)
+                                        stage.shakeBy(now.x - last)
+                                        moved += abs(now.x - last)
+                                        last = now.x
+                                        fell = maxOf(fell, abs(now.y - start.y))
                                     }
-                                    if (moved < 8f && stage.pickOne() != null) touchAnswer(HapticFeedbackType.SegmentTick)
+                                    when {
+                                        fell > JAR_DOWN -> closeJarNow()
+                                        moved < 8f && fell < 8f && stage.pickOne() != null -> touchAnswer(HapticFeedbackType.SegmentTick)
+                                    }
                                 }
-                                else -> stage.touch(start)
+                                stage.overBowl(start) -> stage.touch(start)
+                                // Anywhere else on the page: enough of the jar.
+                                else -> closeJarNow()
                             }
                             return@awaitEachGesture
                         }
                         if (white == null) {
-                            if (jarShown && stage.overJar(start)) {
+                            if (jarShownNow && stage.overJar(start)) {
                                 touchAnswer(HapticFeedbackType.SegmentTick)
+                                touchedNow(null)
                                 stage.openJar()
                                 return@awaitEachGesture
                             }
                             val bean = stage.touch(start)
-                            touchedNow(bean)
-                            // A finger on the bowl itself can draw it down, and over it goes into the jar.
-                            if (bean == null && jarShown && stage.overBowl(start)) {
-                                follow(down.id) { at ->
-                                    val dy = toUnits(at).y - start.y
+                            // Which way the finger then goes says what it means: down draws the bowl over into the
+                            // jar, even from on a bean, as a full bowl has nowhere else; across turns the page over.
+                            val canTip = jarShownNow && stage.overBowl(start)
+                            var across = false
+                            var along = false
+                            var past = false
+                            follow(down.id) { at ->
+                                val now = toUnits(at)
+                                val dx = now.x - start.x
+                                val dy = now.y - start.y
+                                stage.drawThroughWater(now)
+                                if (!across && !along && hypot(dx, dy) > WHICH_WAY) {
+                                    if (abs(dx) > abs(dy)) across = true else along = true
+                                }
+                                if (across) {
+                                    val by = (abs(dx) / TURN_UNITS).coerceIn(0f, 1f)
+                                    stage.holdChange(by)
+                                    if ((by > TURN_AT) != past) {
+                                        past = by > TURN_AT
+                                        touchAnswer(HapticFeedbackType.SegmentTick)
+                                    }
+                                } else if (along && canTip) {
                                     stage.handTip = (dy / 320f).coerceIn(0f, 0.2f)
                                     if (dy > 62f) stage.handPour()
                                 }
-                                stage.handTip = 0f
                             }
+                            stage.handTip = 0f
+                            stage.letGoChange()
+                            if (past) turnNow()
+                            touchedNow(if (across || along) null else bean)
                             return@awaitEachGesture
                         }
                         val bean = CarriedBean(white, stage.seed(white), stage.clock)
@@ -226,27 +280,40 @@ internal fun LedgerCanvas(
                         touchAnswer(HapticFeedbackType.SegmentTick)
                         down.consume()
                         var lifted = false
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                lifted = true
+                        var reach = 0f
+                        var heldFor = 0L
+                        val speed = VelocityTracker()
+                        speed.addPosition(down.uptimeMillis, down.position)
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                heldFor = change.uptimeMillis - down.uptimeMillis
+                                speed.addPosition(change.uptimeMillis, change.position)
+                                if (!change.pressed) {
+                                    lifted = true
+                                    change.consume()
+                                    break
+                                }
+                                val now = toUnits(change.position)
+                                bean.at = now - Offset(0f, 16f)
+                                reach = maxOf(reach, (now - start).getDistance())
+                                if (reach > 8f) bean.moved = true
                                 change.consume()
-                                break
+                                stage.redraw()
                             }
-                            val now = toUnits(change.position)
-                            bean.at = now - Offset(0f, 16f)
-                            if ((now - start).getDistance() > 8f) bean.moved = true
-                            change.consume()
-                            stage.redraw()
+                        } finally {
+                            stage.carried = null
                         }
-                        stage.carried = null
+                        val thrown = speed.calculateVelocity().y < -FLICK.toPx()
                         when {
                             !lifted -> stage.goBack(bean)
-                            !bean.moved -> putNow(white, bean.from, null, null)
-                            bean.at.y > LET_GO_ABOVE -> stage.goBack(bean)
-                            stage.vessel == Vessel.Water ->
-                                putNow(white, bean.at, bean.at.takeIf { stage.onWater(it, 0.9f) }, null)
-                            else -> putNow(white, bean.at, null, floorUnder(bean.at))
+                            !bean.moved || (heldFor < TAP_MS && reach < TAP_REACH && !thrown) -> putNow(white, bean.from, null, null)
+                            bean.at.y <= stage.seedY - LET_GO_ROOM -> when (stage.vessel) {
+                                Vessel.Water -> putNow(white, bean.at, bean.at.takeIf { stage.onWater(it, 0.9f) }, null)
+                                Vessel.Bowl -> putNow(white, bean.at, null, floorUnder(bean.at))
+                            }
+                            thrown -> putNow(white, bean.at, null, null)
+                            else -> stage.goBack(bean)
                         }
                     }
                 },
@@ -382,7 +449,7 @@ private fun FeelTheTilt(stage: LedgerStage) {
                 val keep = min(1f, dt / 1.2f)
                 baseX += (x - baseX) * keep
                 baseY += (y - baseY) * keep
-                stage.feel(-(x - baseX) * TILT_FORCE, (y - baseY) * TILT_FORCE, dt)
+                stage.feel(-(x - baseX) * TILT_FORCE, (y - baseY) * TILT_FORCE, dt, upright = y > UPRIGHT_Y && abs(e.values[2]) < UPRIGHT_Z)
             }
 
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) = Unit
@@ -393,6 +460,10 @@ private fun FeelTheTilt(stage: LedgerStage) {
 }
 
 private const val TILT_FORCE = 90f
+
+/** All but straight up, in m/s²: past the way anyone holds a phone to read it. */
+private const val UPRIGHT_Y = 9f
+private const val UPRIGHT_Z = 3.5f
 
 /** The whole page, in art pixels ([LedgerArt.scale] to the unit). */
 private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path, pond: Path) {

@@ -138,12 +138,7 @@ data class CounterSettings(
     /** A sound to each tap on a picture, off until asked for, as the page may be used in company. */
     val sound: Boolean = false,
     val soundVolume: Float = 0.6f,
-    /** Whether the service has said the lotus is unlocked here; it is asked again whenever it is reached. */
-    val lotusUnlocked: Boolean = false,
 ) {
-    /** What is on the page: the lotus only where it is unlocked, as a backup can bring the choice to a phone that has not. */
-    val shownMode: CounterMode get() = if (mode == CounterMode.Lotus && !lotusUnlocked) CounterMode.Mala else mode
-
     /**
      * What the picker offers: the three every practitioner knows, then the user's own. One
      * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
@@ -271,6 +266,14 @@ class Settings(context: Context) {
 
     suspend fun setLedgerVow(line: String) = store.edit { if (line.isEmpty()) it.remove(LEDGER_VOW) else it[LEDGER_VOW] = line }
 
+    /** What 蓮寶 wears, by the keys in `ui/lotus/LotusLook`: the lotus's and the bib's; null for the first of each. */
+    val lotusLook: Flow<Pair<String?, String?>> = store.data.map { it[LOTUS_BLOOM] to it[LOTUS_BIB] }.distinctUntilChanged()
+
+    suspend fun setLotusLook(bloom: String, bib: String) = store.edit {
+        it[LOTUS_BLOOM] = bloom
+        it[LOTUS_BIB] = bib
+    }
+
     /** Whether the journal's categories were brought to 修行 and 生活 (`DefaultCategories.tidy`). */
     val categoriesTidied: Flow<Boolean> = store.data.map { it[CATEGORIES_TIDIED] ?: false }.distinctUntilChanged()
 
@@ -350,7 +353,6 @@ class Settings(context: Context) {
             mode = CounterMode.of(p[COUNTER_MODE]),
             sound = p[COUNTER_SOUND] ?: false,
             soundVolume = p[COUNTER_SOUND_VOLUME] ?: 0.6f,
-            lotusUnlocked = p[LOTUS_UNLOCKED] ?: false,
         )
     }.distinctUntilChanged()
 
@@ -395,7 +397,6 @@ class Settings(context: Context) {
     }
 
     suspend fun setCounterMode(mode: CounterMode) = store.edit { it[COUNTER_MODE] = mode.key }
-    suspend fun setLotusUnlocked(on: Boolean) = store.edit { it[LOTUS_UNLOCKED] = on }
     suspend fun setLedgerSound(on: Boolean) = store.edit { it[LEDGER_SOUND] = on }
     suspend fun setLedgerHaptics(on: Boolean) = store.edit { it[LEDGER_HAPTICS] = on }
     suspend fun setCounterSound(on: Boolean) = store.edit { it[COUNTER_SOUND] = on }
@@ -433,7 +434,6 @@ class Settings(context: Context) {
         val CHANT = stringPreferencesKey("counter.chant")
         val COUNTER_MODE = stringPreferencesKey("counter.mode")
         val COUNTER_SOUND = booleanPreferencesKey("counter.sound")
-        val LOTUS_UNLOCKED = booleanPreferencesKey("counter.lotusUnlocked")
         val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
         val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
         val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")
@@ -455,6 +455,8 @@ class Settings(context: Context) {
         val LEDGER = booleanPreferencesKey("practice.ledger")
         val LEDGER_VESSEL = stringPreferencesKey("practice.ledger.vessel")
         val LEDGER_VOW = stringPreferencesKey("practice.ledger.vow")
+        val LOTUS_BLOOM = stringPreferencesKey("lotus.bloom")
+        val LOTUS_BIB = stringPreferencesKey("lotus.bib")
         val LEDGER_POURED = longPreferencesKey("practice.ledger.pouredAt")
         val LEDGER_SEEN = stringPreferencesKey("practice.ledger.seen")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")

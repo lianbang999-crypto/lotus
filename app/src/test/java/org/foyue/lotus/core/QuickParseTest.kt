@@ -130,4 +130,27 @@ class QuickParseTest {
         assertNull(p("八點十五分 開會").date)
         assertNull(p("十五個人吃飯").date)
     }
+
+    @Test
+    fun whatRepeatsKeepsItsWords() {
+        // It used to lose its 週三 and stand on one Wednesday as 每共修.
+        val g = p("每週三共修")
+        assertEquals("每週三共修", g.title)
+        assertNull(g.date)
+        assertEquals("每月15號繳房租", p("每月15號繳房租").title)
+        assertEquals("每月初一拜佛", p("每月初一拜佛").title)
+        // An hour is still an hour.
+        assertEquals(6 * 60, p("每天早上6點念佛").time)
+    }
+
+    @Test
+    fun howADayFeltIsADiary() {
+        assertEquals(RecordType.Diary, p("今天很開心").kind)
+        assertEquals("今天很開心", p("今天很開心").title)
+        assertEquals(RecordType.Diary, p("覺得累了").kind)
+        // Words that only look like it, or one with an hour, stay what they are.
+        assertEquals(RecordType.Todo, p("買開心果").kind)
+        assertEquals(RecordType.Todo, p("準備感恩節禮物").kind)
+        assertEquals(RecordType.Event, p("下午三點開心聚餐").kind)
+    }
 }

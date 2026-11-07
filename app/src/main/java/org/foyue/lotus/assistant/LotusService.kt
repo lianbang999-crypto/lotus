@@ -54,6 +54,8 @@ data class Quota(
     val unlocks: Set<String>? = null,
     /** The lotus on the counter, once and for good; 0 before the service said. */
     val lotusPrice: Int = 0,
+    /** The set of 蓮寶's bibs, likewise; 0 before the service said. */
+    val lotusBibsPrice: Int = 0,
 ) {
     /** [credits] in 元 at the fixed rate, as "12" or "0.4"; null before the service said the rate. */
     fun yuan(credits: Int): String? = perYuan.takeIf { it > 0 }?.let {
@@ -134,6 +136,7 @@ class LotusService(
                         perYuan = o["perYuan"]?.jsonPrimitive?.intOrNull ?: 0,
                         unlocks = (o["unlocks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet(),
                         lotusPrice = (unlockPrices?.get("lotus") as? JsonPrimitive)?.intOrNull ?: 0,
+                        lotusBibsPrice = (unlockPrices?.get("lotus_bibs") as? JsonPrimitive)?.intOrNull ?: 0,
                     )
                 }
             }.getOrNull()?.let { _quota.value = it }

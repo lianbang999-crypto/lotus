@@ -501,4 +501,111 @@ class LedgerStageTest {
         stage.run(1f)
         assertEquals(0f, stage.viewT)
     }
+
+    @Test
+    fun aBeanTakenAwayAfterThePouringLeavesTheJarToo() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a"), bean("b", at = 2)), emptyMap())
+        stage.run(1f)
+        var poured = false
+        stage.pourBowl { poured = true }
+        stage.run(3f)
+        assertTrue(poured)
+        stage.setJar(listOf(JarBean("a", true, "2026-11-06", ""), JarBean("b", true, "2026-11-06", "")))
+        stage.takeOut("a")
+        assertEquals(listOf("b"), stage.slots.map { it.bean.id })
+        stage.setJar(listOf(JarBean("b", true, "2026-11-06", "")))
+        assertEquals(listOf("b"), stage.slots.map { it.bean.id })
+    }
+
+    @Test
+    fun aLineWrittenAfterThePouringIsWhatTheJarThenSays() {
+        val stage = LedgerStage()
+        stage.setJar(listOf(JarBean("a", true, "2026-11-06", "")))
+        stage.setJar(listOf(JarBean("a", true, "2026-11-06", "讓座")))
+        assertEquals("讓座", stage.slots.single().bean.words)
+    }
+
+    @Test
+    fun aPouringTakenBackFallsIntoTheBowlAgain() {
+        val stage = LedgerStage()
+        val records = listOf(bean("a"), bean("b", at = 2))
+        stage.sync(records, emptyMap())
+        stage.run(1f)
+        stage.pourBowl()
+        stage.run(3f)
+        assertTrue(stage.pile.beans.isEmpty())
+        assertEquals(setOf("a", "b"), stage.slots.map { it.bean.id }.toSet())
+        stage.takeBackPour(listOf("a", "b"))
+        stage.sync(records, emptyMap())
+        assertTrue(stage.slots.isEmpty())
+        assertEquals(setOf("a", "b"), stage.pile.beans.map { it.id }.toSet())
+        assertTrue(stage.pile.beans.all { it.z > 0f })
+        stage.run(3f)
+        assertFalse(stage.pile.moving)
+    }
+
+    private fun LedgerStage.tilt(seconds: Float, force: Float, upright: Boolean) =
+        repeat((seconds * 60).toInt()) {
+            feel(0f, force, 1f / 60f, upright)
+            advance(1f / 60f)
+        }
+
+    @Test
+    fun pickingThePhoneUpToReadItPoursNothing() {
+        var asked = 0
+        val stage = LedgerStage()
+        stage.onHandPour = { asked++ }
+        stage.sync(listOf(bean("a")), emptyMap())
+        stage.run(3f)
+        // Brought up sharply, to where a phone is read: however long it stays.
+        stage.tilt(0.5f, 800f, upright = false)
+        stage.tilt(3f, 0f, upright = false)
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun thePhoneHeldUprightLeansTheBowlThenPoursAndLoweredInTimeNothingHappens() {
+        var asked = 0
+        val stage = LedgerStage()
+        stage.onHandPour = { asked++ }
+        stage.sync(listOf(bean("a")), emptyMap())
+        stage.run(3f)
+        stage.tilt(0.4f, 800f, upright = true)
+        assertEquals(0, asked)
+        assertTrue(stage.bowlTip > 0.02f)
+        stage.tilt(2f, 0f, upright = false)
+        assertEquals(0, asked)
+        assertTrue(stage.bowlTip < 0.01f)
+        stage.tilt(1f, 800f, upright = true)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun aFingerAcrossThePageHoldsItPartWayAndLetGoItGoesBack() {
+        val stage = LedgerStage()
+        stage.setVessel(Vessel.Bowl)
+        stage.holdChange(0.3f)
+        stage.run(0.5f)
+        assertEquals(0.3f, stage.change, 0.001f)
+        stage.letGoChange()
+        stage.run(0.5f)
+        assertEquals(0f, stage.change, 0.001f)
+    }
+
+    @Test
+    fun aFullStillPageAsksForNoNewPictures() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a")), emptyMap())
+        stage.run(2f)
+        var pictures = stage.frame
+        var quiet = false
+        // Between one petal and the next, nothing at all is drawn.
+        repeat(6000) {
+            stage.advance(1f / 60f)
+            if (stage.frame == pictures) quiet = true
+            pictures = stage.frame
+        }
+        assertTrue(quiet)
+    }
 }

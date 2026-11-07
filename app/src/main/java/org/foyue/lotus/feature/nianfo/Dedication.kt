@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,6 +34,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.ui.components.Choice
+import org.foyue.lotus.ui.lotus.LotusPalms
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
@@ -94,7 +97,7 @@ internal suspend fun vows(corpus: CorpusStore): List<Vow> {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit, palms: Boolean = false) {
     val corpus = LocalAppContainer.current.corpus
     val script = LocalScript.current
     val vows by produceState<List<Vow>?>(null) { value = runCatching { vows(corpus) }.getOrDefault(emptyList()) }
@@ -109,6 +112,8 @@ internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit) {
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
         ) {
+            // After a sitting 蓮寶 joins its palms above the words; from the 功過格 it is not here.
+            if (palms) LotusPalms(Modifier.size(width = 120.dp, height = 96.dp).align(Alignment.CenterHorizontally))
             if (list.isNullOrEmpty()) {
                 // The books are not ready, or these texts are not in them: the way a sitting ends is the user's own.
                 if (list != null) Text(stringResource(R.string.vow_missing), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)

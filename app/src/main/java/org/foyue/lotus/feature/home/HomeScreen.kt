@@ -38,11 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -80,8 +85,9 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.components.GREETING_MS
-import org.foyue.lotus.ui.components.LotusAvatar
-import org.foyue.lotus.ui.components.LotusBirth
+import org.foyue.lotus.ui.lotus.LotusArt
+import org.foyue.lotus.ui.lotus.LotusBirth
+import org.foyue.lotus.ui.lotus.LotusHero
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
@@ -133,9 +139,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
 /**
  * The 蓮寶 tab: one long conversation with 蓮寶 (Muse's main chat), opening on today's page.
- * Above the talk: 蓮寶 and a greeting, 今日一則 and today's one line; they scroll away as
- * the conversation goes on, and 蓮寶 shrinks into the bar. The first open of each day starts
- * at the top of the page, other opens at the latest words.
+ * Each day is a new page: 蓮寶 and a greeting, 今日一則 and today's one line, then today's words, with the
+ * days before folded above; they scroll away as the talk goes on, and 蓮寶 shrinks into the bar. The
+ * first open of each day starts at the top of the page, other opens at the latest words.
  */
 @Composable
 fun HomeScreen(
@@ -151,11 +157,14 @@ fun HomeScreen(
     val passage by vm.passage.collectAsStateWithLifecycle()
     val agenda by vm.agenda.collectAsStateWithLifecycle()
 
-    // The first open of all: the lotus birth (Muse's hatch). The first open of a day:
-    // palms together, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
+    // The first open of all: the lotus birth over the whole screen (Muse's hatch). The first open
+    // of a day: a small bow, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
     var opening by remember { mutableStateOf<Opening?>(null) }
     var startAtTop by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val context = LocalContext.current
     LaunchedEffect(Unit) {
+        // 蓮寶's layers first, so that the launch screen gives way to the child and not to a gap.
+        LotusArt.load(context)
         val o = vm.opening()
         if (startAtTop == null) startAtTop = o != Opening.None
         opening = o
@@ -172,7 +181,7 @@ fun HomeScreen(
     val agents = LocalAppContainer.current.agents
     val lunarOn by LocalAppContainer.current.settings.calendarLunar.collectAsStateWithLifecycle(initialValue = true)
     val lotusName = stringResource(R.string.agent_lotus)
-    val talkToLotus = stringResource(R.string.panel_open)
+    if (opening == Opening.Birth) LotusBirth { opening = Opening.None }
     ChatScreen(
         threadId = null,
         agent = Agent.Lotus,
@@ -189,31 +198,37 @@ fun HomeScreen(
         main = true,
         startAtTop = top,
         headerItems = HEADER_ITEMS,
-        header = { mood, openPanel ->
+        header = { mood, tapLotus, holdLotus ->
             item(key = "lotus") {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    when (opening) {
-                        null -> Box(Modifier.size(104.dp))
-                        Opening.Birth -> LotusBirth(Modifier.size(104.dp)) { opening = Opening.None }
-                        else -> LotusAvatar(
-                            // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
-                            if (opening == Opening.Greeting) LotusMood.Greeting else mood,
-                            Modifier
-                                .size(104.dp)
-                                .clip(CircleShape)
-                                .clickable(onClickLabel = talkToLotus, role = Role.Button, onClick = openPanel)
-                                .semantics { contentDescription = lotusName },
-                        )
-                    }
+                    // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
+                    val shown = if (opening == Opening.Greeting) LotusMood.Greeting else mood
+                    LotusHero(
+                        shown,
+                        Modifier
+                            .size(width = 220.dp, height = 176.dp)
+                            .semantics { contentDescription = lotusName },
+                        onHold = holdLotus,
+                        onOpen = tapLotus,
+                    )
                     Spacer(Modifier.height(8.dp))
-                    Text(stringResource(vm.greeting()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-                    // Today by the lunar calendar too, and its holy day, as a Buddhist almanac shows it.
-                    if (lunarOn) {
-                        lunarLine(LocalDate.parse(vm.todayKey), false)?.let {
-                            Spacer(Modifier.height(2.dp))
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-                        }
-                    }
+                    // The greeting and, as a Buddhist almanac shows it, today by the lunar calendar and its holy day: one line.
+                    val lunar = if (lunarOn) lunarLine(LocalDate.parse(vm.todayKey), false) else null
+                    val faint = Lotus.colors.inkFaint
+                    val small = MaterialTheme.typography.bodySmall.fontSize
+                    val greeting = stringResource(vm.greeting())
+                    Text(
+                        buildAnnotatedString {
+                            append(greeting)
+                            if (lunar != null) {
+                                append("  ")
+                                withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Normal, color = faint)) { append(lunar) }
+                            }
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             item(key = "daily") {

@@ -138,28 +138,41 @@ class CounterFlowTest {
             moveBy(androidx.compose.ui.geometry.Offset(0f, -viewConfiguration.touchSlop * 40))
             up()
         }
-        // The sheet's words come from the books, which a test may find still opening; that the sitting ended is said at once.
-        rule.waitUntil(10_000) { shows("本座已結束，下一聲開始新的一座") }
-        Thread.sleep(300)
+        // The sheet is up; its words come from the books, which a test may find still opening.
+        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.isDialog()).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, todayCount(first))
     }
 
     @Test
-    fun theLotusCanBeTriedThoughNothingIsKeptAndItCountsAsEver() {
-        val before = runBlocking { c.settings.counter.first() }
-        runBlocking { c.settings.setLotusUnlocked(false); c.settings.setCounterMode(org.foyue.lotus.data.CounterMode.Mala) }
+    fun twoThumbsInTurnCountEveryTap() {
         show()
         rule.waitUntil(10_000) { shows(first) }
-        rule.onNodeWithContentDescription("更多").performClick()
-        rule.onNodeWithText("計數設定").performClick()
-        rule.waitUntil(10_000) { shows("蓮花 · 450 積分") }
-        rule.onNodeWithText("蓮花 · 450 積分").performClick()
-        rule.waitUntil(10_000) { shows("試看蓮花") }
-        assertEquals(org.foyue.lotus.data.CounterMode.Mala, runBlocking { c.settings.counter.first().mode })
-        rule.onNodeWithText("450 積分解鎖", substring = true).performClick()
-        rule.waitUntil(10_000) { shows("解鎖蓮花") }
-        rule.onNodeWithText("取消").performClick()
-        runBlocking { c.settings.setCounterMode(before.mode); c.settings.setLotusUnlocked(before.lotusUnlocked) }
+        rule.onNode(hasContentDescription("輕點計數", substring = true)).performTouchInput {
+            down(0, center)
+            down(1, center + androidx.compose.ui.geometry.Offset(100f, 0f))
+            up(0)
+            down(0, center)
+            up(1)
+            up(0)
+        }
+        rule.waitUntil(10_000) { todayCount(first) == 3 }
+    }
+
+    @Test
+    fun aFingerAcrossThePageTurnsThePictureAndCountsNothing() {
+        val before = runBlocking { c.settings.counter.first() }
+        runBlocking { c.settings.setCounterMode(org.foyue.lotus.data.CounterMode.Mala) }
+        show()
+        rule.waitUntil(10_000) { shows(first) }
+        rule.onNode(hasContentDescription("輕點計數", substring = true)).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-20f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(-120f * density, 0f))
+            up()
+        }
+        rule.waitUntil(10_000) { runBlocking { c.settings.counter.first().mode } != org.foyue.lotus.data.CounterMode.Mala }
+        assertEquals(0, todayCount(first))
+        runBlocking { c.settings.setCounterMode(before.mode) }
     }
 
     @Test

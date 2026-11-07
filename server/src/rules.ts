@@ -247,7 +247,7 @@ export function spend(w: Wallet, price: number): { wallet: Wallet; fromFree: num
 }
 
 /** What can be unlocked with credits, each once and then for good. */
-export const UNLOCKABLE = ["lotus"];
+export const UNLOCKABLE = ["lotus", "lotus_bibs"];
 
 /**
  * Paying to unlock something: only from credits bought or redeemed, as the free ones are given for questions and

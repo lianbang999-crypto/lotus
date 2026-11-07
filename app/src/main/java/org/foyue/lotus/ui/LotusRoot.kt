@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import org.foyue.lotus.feature.chat.SidePanel
 import org.foyue.lotus.ui.components.LocalShell
 import org.foyue.lotus.ui.components.Shell
@@ -76,7 +77,11 @@ import androidx.compose.ui.semantics.semantics
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.assistant.AssistantDraft
 import android.widget.Toast
+import org.foyue.lotus.feature.journal.InkCanvas
+import org.foyue.lotus.feature.journal.LocalJournalInk
 import org.foyue.lotus.feature.journal.QuickAddSheet
+import org.foyue.lotus.feature.journal.QuickSaved
+import org.foyue.lotus.feature.journal.rememberInkStage
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +115,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.ui.components.LotusMood
+import org.foyue.lotus.ui.lotus.LotusPage
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
@@ -199,6 +206,10 @@ fun LotusRoot(
     val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAdd = true }
     // A day the journal should open in its drawer: one just added to, or one a link or reminder points at.
     var reveal by remember { mutableStateOf<LocalDate?>(null) }
+    // What was just stored from the sheet, for the journal to bring down onto its day.
+    var landing by remember { mutableStateOf<QuickSaved?>(null) }
+    val ink = rememberInkStage()
+    val rootView = LocalView.current
     // A day is never a page of its own: it opens in the journal's drawer.
     val open: (Route) -> Unit = { route ->
         if (route is Route.JournalDay) {
@@ -247,6 +258,8 @@ fun LotusRoot(
     }
     // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
     var lotusRequest by remember { mutableStateOf(false) }
+    // 蓮寶 itself, from any tab's bar, over whatever is there.
+    var lotusShown by remember { mutableStateOf(false) }
 
     // The side panel, as in Muse: the page slides aside to show it beneath.
     var sideOpen by rememberSaveable { mutableStateOf(false) }
@@ -260,10 +273,10 @@ fun LotusRoot(
     BackHandler(sideOpen) { settle(false) }
     var tabBarHidden by remember { mutableStateOf(false) }
     val shell = remember {
-        Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it })
+        Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it }, showLotus = { lotusShown = true })
     }
 
-    CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell, LocalTabReselected provides nav.reselected) {
+    CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell, LocalTabReselected provides nav.reselected, LocalJournalInk provides ink) {
         // Before the first recording leaves the phone: who it goes to. Any screen's microphone waits on this.
         val consent = container.recordingConsent
         val consentAsked by consent.asking.collectAsStateWithLifecycle()
@@ -274,6 +287,16 @@ fun LotusRoot(
                 text = { Text(stringResource(R.string.voice_consent_text)) },
                 confirmButton = { TextButton(onClick = { consent.answer(true) }) { Text(stringResource(R.string.voice_consent_yes)) } },
                 dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
+            )
+        }
+        if (lotusShown) {
+            LotusPage(
+                LotusMood.Idle,
+                onPanel = {
+                    lotusShown = false
+                    shell.openLotus()
+                },
+                onClose = { lotusShown = false },
             )
         }
         BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
@@ -318,6 +341,8 @@ fun LotusRoot(
                                         e, nav, open, onAdd = add,
                                         lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
                                         reveal = reveal, onRevealed = { reveal = null },
+                                        landing = landing, onLandingTaken = { landing = null },
+                                        onReopen = { day, words -> quickDraft = words; add(day, null) },
                                     )
                                 }
                             }
@@ -357,6 +382,7 @@ fun LotusRoot(
                 }
             }
         }
+        InkCanvas(ink)
         if (quickAdd) {
             QuickAddSheet(
                 onOpen = nav::push,
@@ -365,13 +391,19 @@ fun LotusRoot(
                 initialTitle = quickAddTitle,
                 draft = quickDraft,
                 onDraft = { quickDraft = it },
-                onSaved = { day, name ->
-                    // Show where it went: the journal opens that day; anywhere else a short note names the day, with a way there.
+                onSaved = { saved ->
+                    // The sheet's window goes at once; drawn here, it still goes down.
+                    saved.sheetTop?.let { top ->
+                        val at = IntArray(2).also(rootView::getLocationOnScreen)
+                        ink.sheetLeaving(top - at[1], rootView.height.toFloat())
+                    }
+                    // Show where it went: in the journal it lands on its day; anywhere else a short note names the day, with a way there.
+                    val day = LocalDate.parse(saved.record.date)
                     when (nav.current.route) {
-                        Route.Journal -> reveal = day
+                        Route.Journal -> landing = saved
                         else -> scope.launch {
                             val result = snackbar.showSnackbar(
-                                context.getString(R.string.quick_saved, name),
+                                context.getString(R.string.quick_saved, saved.dayName),
                                 context.getString(R.string.quick_saved_open),
                                 // A short word, as Lifebear's are; the day is a tap away in the journal anyway.
                                 duration = SnackbarDuration.Short,
@@ -436,6 +468,9 @@ private fun Screen(
     onLotusOpened: () -> Unit,
     reveal: LocalDate?,
     onRevealed: () -> Unit,
+    landing: QuickSaved?,
+    onLandingTaken: () -> Unit,
+    onReopen: (LocalDate, String) -> Unit,
 ) {
     when (val r = entry.route) {
         Route.Home -> HomeScreen(
@@ -479,6 +514,9 @@ private fun Screen(
             onAdd = onAdd,
             reveal = reveal,
             onRevealed = onRevealed,
+            landing = landing,
+            onLandingTaken = onLandingTaken,
+            onReopen = onReopen,
         )
         // Opened through [open], which shows the day in the journal instead.
         is Route.JournalDay -> Unit
@@ -552,12 +590,7 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                             contentAlignment = Alignment.Center,
                         ) {
                             // As Muse's: the chosen tab solid in ink, the others the same mark in a lighter grey line.
-                            Icon(
-                                if (on) look.selected else look.icon,
-                                contentDescription = null,
-                                tint = if (on) Lotus.colors.ink else Lotus.colors.iconFaint,
-                                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = give; scaleY = give },
-                            )
+                            TabIcon(tab, on, Lotus.colors.ink, Lotus.colors.iconFaint, give = { give })
                         }
                     }
                 }
@@ -571,15 +604,15 @@ private const val TAB_PRESSED = 0.86f
 /** The bar's order, and the side panel's: the conversation first, then what 蓮寶 keeps for you. */
 internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read, Tab.Listen)
 
-/** A tab's two marks, at rest and chosen, as Muse's, and its name. */
-internal class TabLook(val icon: ImageVector, val selected: ImageVector, @StringRes val label: Int)
+/** A tab's name; its mark is `TabIcon`. */
+internal class TabLook(@StringRes val label: Int)
 
 internal fun Tab.look(): TabLook = when (this) {
-    Tab.Home -> TabLook(LotusIcons.Chat, LotusIcons.ChatSelected, R.string.tab_home)
-    Tab.Read -> TabLook(LotusIcons.Book, LotusIcons.BookSelected, R.string.tab_read)
-    Tab.Nianfo -> TabLook(LotusIcons.Mala, LotusIcons.MalaSelected, R.string.tab_practice)
-    Tab.Journal -> TabLook(LotusIcons.Journal, LotusIcons.JournalSelected, R.string.tab_journal)
-    Tab.Listen -> TabLook(LotusIcons.Headphones, LotusIcons.HeadphonesSelected, R.string.tab_listen)
+    Tab.Home -> TabLook(R.string.tab_home)
+    Tab.Read -> TabLook(R.string.tab_read)
+    Tab.Nianfo -> TabLook(R.string.tab_practice)
+    Tab.Journal -> TabLook(R.string.tab_journal)
+    Tab.Listen -> TabLook(R.string.tab_listen)
 }
 
 /** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */

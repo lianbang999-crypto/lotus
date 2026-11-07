@@ -51,8 +51,10 @@ class JournalFlowTest {
         rule.onNodeWithContentDescription("記下什麼…").performTextInput(title)
         rule.onNodeWithContentDescription("保存").performClick()
 
-        // Once stored, the journal opens the day it went to: its drawer lists the to-do.
+        // Once stored it lands on its day in the month, which shows it, and nothing opens by itself.
         rule.waitUntil(5_000) { rule.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // A tap on the day opens its drawer, which lists the to-do.
+        rule.onAllNodesWithText(title, useUnmergedTree = true)[0].performClick()
 
         // The tick circle in this to-do's own row; the day may hold other to-dos.
         val tick = isToggleable() and hasParent(hasText(title, substring = true))

@@ -36,8 +36,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.MenuPress
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -440,7 +443,8 @@ internal fun ShelfItem(book: ShelfBook, modifier: Modifier, onOpen: () -> Unit, 
     val title = LocalScript.current(book.info.title)
     val state = book.state
     var menu by remember { mutableStateOf(false) }
-    Box(modifier) {
+    val press = rememberMenuPress()
+    Box(modifier.menuPress(press)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -462,7 +466,7 @@ internal fun ShelfItem(book: ShelfBook, modifier: Modifier, onOpen: () -> Unit, 
                 )
             }
         }
-        RemoveBook(book, title, menu, onDismiss = { menu = false }, onRemove = onRemove)
+        RemoveBook(book, title, menu, press, onDismiss = { menu = false }, onRemove = onRemove)
     }
 }
 
@@ -537,7 +541,8 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
     val state = book.state
     var menu by remember { mutableStateOf(false) }
     val title = script(book.info.title)
-    Box {
+    val press = rememberMenuPress()
+    Box(Modifier.menuPress(press)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -597,16 +602,16 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
                 is BookState.Here -> Unit
             }
         }
-        RemoveBook(book, title, menu, onDismiss = { menu = false }, onRemove = onRemove)
+        RemoveBook(book, title, menu, press, onDismiss = { menu = false }, onRemove = onRemove)
     }
 }
 
 /** A long-press menu with one entry: take this book off the phone. */
 @Composable
-private fun RemoveBook(book: ShelfBook, title: String, expanded: Boolean, onDismiss: () -> Unit, onRemove: () -> Unit) {
+private fun RemoveBook(book: ShelfBook, title: String, expanded: Boolean, press: MenuPress, onDismiss: () -> Unit, onRemove: () -> Unit) {
     var confirmOwn by remember { mutableStateOf(false) }
-    DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
+    LotusMenu(expanded = expanded, onDismissRequest = onDismiss, press = press) {
+        LotusMenuItem(
             text = { Text(stringResource(R.string.shelf_remove)) },
             onClick = {
                 onDismiss()

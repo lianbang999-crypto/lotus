@@ -38,12 +38,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.LocalInterfaceScript
@@ -60,8 +60,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -113,8 +115,16 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.ui.nav.OnTabReselected
 import org.foyue.lotus.ui.nav.Tab
-import org.foyue.lotus.ui.nav.glideToTop
-import org.foyue.lotus.feature.reader.BookMark
+import org.foyue.lotus.ui.nav.glideTo
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.layout.layout
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
+import org.foyue.lotus.core.dates
+import org.foyue.lotus.ui.components.LotusFigureButton
+import org.foyue.lotus.ui.lotus.LotusPage
+import org.foyue.lotus.feature.reader.BookCover
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
@@ -167,11 +177,11 @@ fun ChatScreen(
     main: Boolean = false,
     startAtTop: Boolean = false,
     headerItems: Int = 0,
-    /** For the main conversation's welcome: the bar's four pages, named and opened from it. */
-    header: (LazyListScope.(mood: LotusMood, openPanel: () -> Unit) -> Unit)? = null,
+    /** The page's own items above today's words; [tapLotus] is what a tap on 蓮寶 does, [holdLotus] its long press. */
+    header: (LazyListScope.(mood: LotusMood, tapLotus: () -> Unit, holdLotus: () -> Unit) -> Unit)? = null,
 ) {
-    // [main]: the 蓮寶 tab itself, one long conversation (Muse's main chat). [header] puts the
-    // page's own items ([headerItems] of them) above the messages; they scroll away as the talk goes on.
+    // [main]: the 蓮寶 tab itself, one long conversation (Muse's main chat). Each day is a new page: [header] puts
+    // the page's own items ([headerItems] of them) above today's words, and the days before it lie folded above that.
     val vm = lotusViewModel(key = if (main) "chat-main" else "chat-$threadId-${agent.id}-${quote?.articleId}-${quote?.paragraph}") {
         ChatViewModel(it, threadId, agent, quote, main)
     }
@@ -235,15 +245,50 @@ fun ChatScreen(
     var talking by remember { mutableStateOf(false) }
     val talk = { microphone { talking = true } }
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
+    // A tap on 蓮寶, wherever it stands: with a card waiting or an answer under way, what matters is that; otherwise 蓮寶 itself.
+    var lotusPage by remember { mutableStateOf(false) }
+    val tapLotus = { if (mood == LotusMood.Waiting || mood == LotusMood.Working) panel = true else lotusPage = true }
+
+    // The long conversations lie a day to a page: 蓮寶's main one and each book's one. A side chat is short and stays whole.
+    val time = container.time
+    val day by remember(time) { time.dates() }.collectAsStateWithLifecycle(time.now().toLocalDate())
+    var cameBack by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        cameBack += 1
+        onPauseOrDispose {}
+    }
+    val folds = main || currentAgent != Agent.Lotus
+    val pages = remember(messages, day, cameBack, folds) {
+        if (!folds) UNFOLDED
+        else talkPages(messages.map { it.at }, time.now().toInstant().toEpochMilli(), time.now().zone).let { if (main) it else it.lastDayOpen(messages.size) }
+    }
+    val openDays = remember { mutableStateListOf<LocalDate>() }
+    val offerSaying = main && pages.current >= messages.size && draft.isEmpty()
+    // Where things are in the list: the days folded above, then the page's own items, then the words in hand.
+    val foldedItems = pages.earlier.sumOf { d -> 1 + if (d.date in openDays) d.until - d.from else 0 }
+    val pageItem = foldedItems
+    val wordsItem = pageItem + (if (main) headerItems else 0) + (if (offerSaying) 1 else 0)
+    val lastItem = wordsItem + (messages.size - pages.current) - 1
+    val itemOf = { i: Int ->
+        var n = 0
+        var found = -1
+        for (d in pages.earlier) {
+            n += 1
+            val open = d.date in openDays
+            if (open && i in d.from until d.until) found = n + i - d.from
+            if (open) n += d.until - d.from
+        }
+        if (found >= 0) found else wordsItem + i - pages.current
+    }
 
     CompositionLocalProvider(LocalCategories provides categories) {
         Column(Modifier.fillMaxSize().background(Lotus.colors.ground).imePadding()) {
             val list = rememberLazyListState()
-            // Where the messages begin in the list, after the page's own items.
-            val first = if (main) headerItems else 0
             if (main) {
-                // The big 蓮寶 at the top of the page scrolls away; then a small one appears in the bar.
-                val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+                // The big 蓮寶 at the top of the day's page scrolls away, either way; then a small one appears in the bar.
+                val collapsed by remember {
+                    derivedStateOf { list.layoutInfo.let { l -> l.totalItemsCount > 0 && l.visibleItemsInfo.none { it.key == "lotus" } } }
+                }
                 TabTopBar(
                     mood = mood,
                     lotusShown = collapsed,
@@ -251,7 +296,8 @@ fun ChatScreen(
                     pending = pendingCalls,
                     // Thinking shows in the answer itself; the bar speaks only of what waits for a yes.
                     status = if (pendingCalls > 0) stringResource(R.string.panel_status_pending, pendingCalls) else null,
-                    onLotus = { panel = true },
+                    onLotus = tapLotus,
+                    onLotusHold = talk,
                     // Settings are at the foot of the side panel, the one way there.
                 )
             } else {
@@ -260,7 +306,8 @@ fun ChatScreen(
                     onBack = onBack,
                     pending = pendingCalls,
                     mood = mood,
-                    onAvatar = if (currentAgent == Agent.Lotus) ({ panel = true }) else null,
+                    onLotus = tapLotus,
+                    onLotusHold = talk,
                 )
             }
 
@@ -268,11 +315,12 @@ fun ChatScreen(
             // themself, and comes back by scrolling down to it. A card or a longer answer appearing
             // below never counts as leaving. The main page opened at its top is not at the end.
             var stick by remember { mutableStateOf(!(main && startAtTop)) }
-            // The tab tapped again: back up to the day's page; 到最新 returns to the words.
+            // The tab tapped again: back to the day's page; 到最新 returns to the words.
             if (main) {
+                val toPage by rememberUpdatedState(pageItem)
                 OnTabReselected(Tab.Home) {
                     stick = false
-                    list.glideToTop()
+                    list.glideTo(toPage)
                 }
             }
             LaunchedEffect(list) {
@@ -284,7 +332,7 @@ fun ChatScreen(
             // After the user sends, follow the answer even from the top of the page.
             LaunchedEffect(messages.size, growth) {
                 if (messages.isNotEmpty() && (follow || stick || list.layoutInfo.totalItemsCount <= 2)) {
-                    toEnd(list, first + messages.lastIndex)
+                    toEnd(list, lastItem)
                     stick = true
                     follow = false
                 }
@@ -294,8 +342,23 @@ fun ChatScreen(
             LaunchedEffect(messages.isNotEmpty()) {
                 if (main && !placed && messages.isNotEmpty()) {
                     placed = true
-                    if (!startAtTop) toEnd(list, first + messages.lastIndex)
+                    if (startAtTop) list.scrollToItem(pageItem) else toEnd(list, lastItem)
                 }
+            }
+            // A message found by the side panel's search: its day opens, and it comes to the top.
+            val sought by container.chatJump.sought.collectAsStateWithLifecycle()
+            LaunchedEffect(sought, thread, messages.isNotEmpty()) {
+                val s = sought ?: return@LaunchedEffect
+                if (s.thread != thread || messages.isEmpty()) return@LaunchedEffect
+                container.chatJump.clear()
+                val i = messages.indexOfFirst { it.id == s.message }
+                if (i < 0) return@LaunchedEffect
+                placed = true
+                stick = false
+                pages.earlier.firstOrNull { i in it.from until it.until }?.let { d -> if (d.date !in openDays) openDays += d.date }
+                val at = itemOf(i)
+                snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > at }
+                list.scrollToItem(at)
             }
             val scope = rememberCoroutineScope()
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -306,54 +369,68 @@ fun ChatScreen(
                     }
                 } else {
                     val zone = LocalAppContainer.current.time.now().zone
+                    // One message, wherever in the list it lies; what comes after it is the whole conversation's.
+                    val said: @Composable (Int, MessageUi) -> Unit = { i, m ->
+                        // What the user said next answers any choices in this message.
+                        val next = if (m.fromUser) null else messages.subList(i + 1, messages.size).firstOrNull { it.fromUser }?.text
+                        if (m.fromUser) {
+                            // After hours of quiet, or on a new day, the talk shows when it began again.
+                            Column {
+                                if (opensTalk(messages.getOrNull(i - 1)?.at, m.at, zone) && pages.earlier.none { it.from == i }) TimeLine(m.at)
+                                UserMessage(m, onReply = reply)
+                            }
+                        } else AnswerMessage(
+                            m = m,
+                            agent = currentAgent,
+                            onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
+                            onRetry = { vm.retry(m.id) },
+                            onSettings = onSettings,
+                            onRespond = vm::respond,
+                            onAcceptAll = vm::acceptAll,
+                            onOpenDay = onOpenDay,
+                            onEdit = editCall,
+                            onReply = reply,
+                            answered = next,
+                            onChoose = if (next == null && !streaming) choose else null,
+                            speaking = speaking == m.id,
+                            onReadAloud = { vm.readAloud(m) },
+                            onSaveNote = { done -> vm.saveNote(m, done) },
+                            latest = i == messages.lastIndex,
+                        )
+                    }
                     LazyColumn(
                         state = list,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
-                        header?.invoke(this, mood) { panel = true }
-                        if (main && messages.isEmpty() && draft.isEmpty()) {
+                        pages.earlier.forEach { d ->
+                            val opened = d.date in openDays
+                            item(key = "day-${d.date}") {
+                                FoldedDay(d.date, dayWords(messages.subList(d.from, d.until)), opened) {
+                                    if (opened) openDays -= d.date else openDays += d.date
+                                }
+                            }
+                            if (opened) words(messages, d.from, d.until, said)
+                        }
+                        header?.invoke(this, mood, tapLotus, talk)
+                        if (offerSaying) {
                             item(key = "suggestions") {
-                                // No introduction: a few things one might say, a tap puts one in the box.
+                                // No introduction: a few things one might say, a tap puts one in the box. A new page each day has them again.
                                 Suggestions(currentAgent, onSuggest = { draft = it })
                             }
                         }
-                        itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
-                            // What the user said next answers any choices in this message.
-                            val next = if (m.fromUser) null else messages.subList(i + 1, messages.size).firstOrNull { it.fromUser }?.text
-                            if (m.fromUser) {
-                                // After hours of quiet, or on a new day, the talk shows when it began again.
-                                Column {
-                                    if (opensTalk(messages.getOrNull(i - 1)?.at, m.at, zone)) TimeLine(m.at)
-                                    UserMessage(m, onReply = reply)
-                                }
-                            } else AnswerMessage(
-                                m = m,
-                                agent = currentAgent,
-                                onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
-                                onRetry = { vm.retry(m.id) },
-                                onSettings = onSettings,
-                                onRespond = vm::respond,
-                                onAcceptAll = vm::acceptAll,
-                                onOpenDay = onOpenDay,
-                                onEdit = editCall,
-                                onReply = reply,
-                                answered = next,
-                                onChoose = if (next == null && !streaming) choose else null,
-                                speaking = speaking == m.id,
-                                onReadAloud = { vm.readAloud(m) },
-                                onSaveNote = { done -> vm.saveNote(m, done) },
-                                latest = i == messages.lastIndex,
-                            )
-                        }
+                        words(messages, pages.current, messages.size, said)
                     }
                     // Reading back through a conversation: a way down to the newest without losing the place by accident.
+                    // With nothing said yet today and the day's page in view, there are no newer words to go down to.
                     val behind by remember { derivedStateOf { list.canScrollForward } }
-                    if (behind && !stick && messages.isNotEmpty()) {
+                    val pageInView by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == "lotus" } } }
+                    val wordsBelow = messages.size > pages.current || !pageInView
+                    if (behind && !stick && messages.isNotEmpty() && wordsBelow) {
                         // Centred above the input, as in Muse; the same white circle as the bar's, not a tinted FAB.
                         FloatingCircle(
-                            onClick = { scope.launch { stick = true; list.animateScrollToItem(first + messages.lastIndex); toEnd(list, first + messages.lastIndex) } },
+                            onClick = { scope.launch { stick = true; list.animateScrollToItem(lastItem); toEnd(list, lastItem) } },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                         ) { Icon(LotusIcons.ChevronDown, stringResource(R.string.chat_to_latest), tint = Lotus.colors.ink, modifier = Modifier.size(22.dp)) }
                     }
@@ -400,6 +477,16 @@ fun ChatScreen(
             )
         }
 
+        if (lotusPage) {
+            LotusPage(
+                mood,
+                onPanel = {
+                    lotusPage = false
+                    panel = true
+                },
+                onClose = { lotusPage = false },
+            )
+        }
         if (panel) {
             LotusPanel(
                 calls = calls,
@@ -427,8 +514,8 @@ fun ChatScreen(
 }
 
 /**
- * Floating back and history buttons around the agent's avatar, with its name
- * below. A badge counts changes waiting for the user; tapping 蓮寶 opens the panel.
+ * Floating back and history buttons round who is being talked to. 蓮寶 stands there whole and needs no name;
+ * a book agent shows its book with its name below. A badge counts changes waiting for the user.
  */
 @Composable
 private fun ChatTopBar(
@@ -436,68 +523,41 @@ private fun ChatTopBar(
     onBack: () -> Unit,
     pending: Int,
     mood: LotusMood,
-    onAvatar: (() -> Unit)?,
+    onLotus: () -> Unit,
+    onLotusHold: () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
         FloatingCircle(onClick = onBack, Modifier.align(Alignment.TopStart)) {
             Icon(LotusIcons.ArrowLeft, stringResource(R.string.back), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-            val panelLabel = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.panel_open)
             Box {
                 // Only 蓮寶 has a face; a book agent shows its book, the one that stands on the shelf.
                 if (agent == Agent.Lotus) {
-                    LotusAvatar(
-                        mood = mood,
-                        disc = true,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(3.dp, CircleShape)
-                            .clip(CircleShape)
-                            .then(
-                                if (onAvatar != null) Modifier.clickable(onClick = onAvatar).semantics { contentDescription = panelLabel } else Modifier,
-                            ),
-                    )
+                    LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.size(64.dp))
                 } else {
-                    Box(
-                        Modifier.size(48.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val collection = LocalAppContainer.current.agents.of(agent).collections.firstOrNull()
-                        if (collection != null) {
-                            BookMark(collection, Modifier.height(34.dp))
-                        } else {
-                            Icon(LotusIcons.Book, null, modifier = Modifier.size(24.dp))
-                        }
+                    val info = LocalAppContainer.current.agents.of(agent)
+                    val collection = info.collections.firstOrNull()
+                    if (collection != null) {
+                        BookCover(collection, agent.label(), Modifier.width(44.dp))
+                    } else {
+                        Icon(LotusIcons.Book, null, modifier = Modifier.size(24.dp))
                     }
                 }
-                if (pending > 0) {
-                    Text(
-                        pending.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Lotus.colors.paper,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 4.dp, y = (-2).dp)
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(Lotus.colors.accent)
-                            .wrapContentHeight(),
-                    )
-                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                agent.label(),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier
-                    .shadow(2.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .heightIn(min = 28.dp)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-            )
+            if (agent != Agent.Lotus) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    agent.label(),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .shadow(2.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .heightIn(min = 28.dp)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
             // One quiet line under the name when something waits for a yes; thinking shows in the answer.
             val status = if (pending > 0) stringResource(R.string.panel_status_pending, pending) else null
             AnimatedContent(status, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "status") { s ->
@@ -666,6 +726,39 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit) {
         }
     }
 }
+
+/** Messages `from until until` of a conversation, keyed by their ids. */
+private fun LazyListScope.words(messages: List<MessageUi>, from: Int, until: Int, one: @Composable (Int, MessageUi) -> Unit) {
+    items(until - from, key = { messages[from + it].id }) { k -> one(from + k, messages[from + k]) }
+}
+
+/** An earlier day, folded to one line: its date and the first thing said; a tap opens it where it lies. */
+@Composable
+private fun FoldedDay(date: LocalDate, words: String, open: Boolean, onToggle: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "fold")
+    Row(
+        Modifier
+            // The list's space between items is taken back, so a month of closed days is thirty lines, each still 48dp to a finger.
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                layout(p.width, (p.height - if (open) 0 else FOLD_TUCK.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
+            }
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = stringResource(if (open) R.string.home_today_fold else R.string.home_today_unfold), onClick = onToggle)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(dayTitle(date), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint)
+        Text(words, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp).rotate(turn))
+    }
+}
+
+/** The list's space between items, which closed days take back. */
+private val FOLD_TUCK = 18.dp
 
 /** A quiet centred line of when the talk began again: 今天 21:19, 昨天 08:05, 10月29日 週四 21:19. */
 @Composable
@@ -943,27 +1036,21 @@ private fun Composer(
             // Muse keeps its 「＋」 on the left of the input, for showing the assistant something.
             if (onAttach != null) {
                 var menu by remember { mutableStateOf(false) }
-                Box {
+                val press = rememberMenuPress()
+                Box(Modifier.menuPress(press) { menu = true }) {
                     IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp)) {
                         Icon(LotusIcons.Plus, stringResource(R.string.chat_attach), tint = Lotus.colors.inkSoft)
                     }
                     // Muse's small floating card by the ＋: rounded, white, on a soft shadow.
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = { menu = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shadowElevation = 8.dp,
-                        tonalElevation = 0.dp,
-                    ) {
+                    LotusMenu(expanded = menu, onDismissRequest = { menu = false }, press = press) {
                         listOf(
                             Triple(AttachFrom.Photos, LotusIcons.Photo, R.string.chat_attach_photos),
                             Triple(AttachFrom.Camera, LotusIcons.Camera, R.string.chat_attach_camera),
                             Triple(AttachFrom.Files, LotusIcons.FileText, R.string.chat_attach_files),
                         ).forEach { (from, icon, label) ->
-                            DropdownMenuItem(
+                            LotusMenuItem(
                                 text = { Text(stringResource(label)) },
-                                leadingIcon = { Icon(icon, null) },
+                                leadingIcon = { Icon(icon, null, modifier = Modifier.size(20.dp)) },
                                 onClick = { menu = false; onAttach(from) },
                             )
                         }

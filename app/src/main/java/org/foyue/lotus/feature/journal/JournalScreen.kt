@@ -1,5 +1,22 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.compose.foundation.layout.widthIn
+
+import kotlin.math.roundToInt
+import kotlin.coroutines.cancellation.CancellationException
+import android.widget.Toast
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.animateColorAsState
 import org.foyue.lotus.ui.theme.outline
 import org.foyue.lotus.ui.theme.onShade
 import androidx.activity.compose.BackHandler
@@ -124,6 +141,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.abs
@@ -134,6 +152,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -165,6 +184,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.ui.draw.clipToBounds
@@ -180,7 +200,14 @@ import org.foyue.lotus.core.LocalInterfaceScript
 private const val EARLIER_DAYS = 60L
 
 /** A change that can be taken back: what was done, said to TalkBack, and how to undo it. */
-class UndoStep(val said: String, val revert: () -> Unit)
+class UndoStep(
+    val said: String,
+    /** Words to show beside it, where nothing moved to show what happened. */
+    val shown: String? = null,
+    /** Opens what was just made, to change more than the line said. */
+    val edit: (() -> Unit)? = null,
+    val revert: () -> Unit,
+)
 
 /**
  * Lifebear's small round ↶ in the corner after a sticker is put down, moved or taken off: no bar
@@ -194,24 +221,48 @@ private fun UndoButton(step: UndoStep, onUndo: () -> Unit, onGone: () -> Unit, m
         onGone()
     }
     // Placed by the outer box: the tooltip's own box would not carry the alignment.
-    Box(modifier) {
-    Tip(label) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        step.shown?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.ink,
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(1.dp, Lotus.colors.hairline, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+        step.edit?.let { edit ->
+            val editLabel = stringResource(R.string.quick_edit)
+            Tip(editLabel) { CornerRound(LotusIcons.Pencil, editLabel, edit) }
+        }
+        Tip(label) { CornerRound(LotusIcons.Undo, "${step.said}，$label", onUndo, live = true) }
+    }
+}
+
+/** One small round button in the corner over the month: 48dp to touch, 40dp to see. */
+@Composable
+private fun CornerRound(icon: ImageVector, said: String, onClick: () -> Unit, live: Boolean = false) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .semantics {
+                if (live) liveRegion = LiveRegionMode.Polite
+                contentDescription = said
+            }
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
-            Modifier
-                .size(48.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "${step.said}，$label" }
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onUndo),
+            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).border(1.dp, Lotus.colors.hairline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).border(1.dp, Lotus.colors.hairline, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LotusIcons.Undo, null, tint = Lotus.colors.ink, modifier = Modifier.size(20.dp))
-            }
+            Icon(icon, null, tint = Lotus.colors.ink, modifier = Modifier.size(20.dp))
         }
-    }
     }
 }
 
@@ -256,6 +307,16 @@ data class GridGeometry(val bounds: Rect, val days: List<LocalDate>, val rows: I
         return Triple(day, fx.coerceIn(0.18f, 0.82f), fy.coerceIn(0.25f, 0.82f))
     }
 
+    /** [day]'s whole cell, or null when its middle is not showing. */
+    fun cell(day: LocalDate): Rect? {
+        val i = days.indexOf(day)
+        if (i < 0 || rows == 0) return null
+        val w = bounds.width / 7
+        val h = bounds.height / rows
+        val r = Rect(bounds.left + (i % 7) * w, bounds.top + (i / 7) * h, bounds.left + (i % 7 + 1) * w, bounds.top + (i / 7 + 1) * h)
+        return r.takeIf { clip.contains(it.center) }
+    }
+
     /** Where on screen [x], [y] of [day]'s cell is (as [hit] gives them), or null when that is not showing. */
     fun at(day: LocalDate, x: Float, y: Float): Offset? {
         val i = days.indexOf(day)
@@ -296,10 +357,16 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
         .flatMapLatest { days -> c.agenda.summaries(days.first(), days.last()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** The open day and the days either side, so that the next day is already there under a sideways drag. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val detail: StateFlow<DayDetail?> = _selected
-        .flatMapLatest { d -> d?.let { c.agenda.day(it) } ?: flowOf(null) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val pages: StateFlow<Map<LocalDate, DayDetail>> = _selected
+        .flatMapLatest { d ->
+            if (d == null) flowOf(emptyMap())
+            else combine(c.agenda.day(d.minusDays(1)), c.agenda.day(d), c.agenda.day(d.plusDays(1))) { before, it, after ->
+                mapOf(d.minusDays(1) to before, d to it, d.plusDays(1) to after)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
      * One-off to-dos of the last [EARLIER_DAYS] days left undone, newest first, for today's drawer.
@@ -356,6 +423,14 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setDone(o: Occurrence, done: Boolean) = c.agenda.setDone(o, done)
 
+    /** Carries a one-off item to [to]; throws if nothing was stored. */
+    suspend fun moveItem(o: Occurrence, to: LocalDate) = c.agenda.moveToDay(o.item, to, o.done)
+
+    /** Takes back what the sheet just stored, its reminder with it. */
+    fun takeBack(record: org.foyue.lotus.data.Record) {
+        c.appScope.launch { c.agenda.delete(record) }
+    }
+
     val recentStickers: StateFlow<List<String>> = c.agenda.recentStickers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -396,6 +471,11 @@ fun JournalScreen(
     /** A day to open, e.g. one something was just added to or a reminder points at. */
     reveal: LocalDate? = null,
     onRevealed: () -> Unit = {},
+    /** What the sheet just stored, to bring down onto its day. */
+    landing: QuickSaved? = null,
+    onLandingTaken: () -> Unit = {},
+    /** Opens the sheet again on a day with its words, after what it stored was taken back. */
+    onReopen: (LocalDate, String) -> Unit = { _, _ -> },
 ) {
     val vm = lotusViewModel { JournalViewModel(it) }
     val anchor by vm.anchor.collectAsStateWithLifecycle()
@@ -406,10 +486,17 @@ fun JournalScreen(
     val lunarEveryDay by vm.lunarEveryDay.collectAsStateWithLifecycle()
     val fastDays by vm.fastDays.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
-    val detail by vm.detail.collectAsStateWithLifecycle()
+    val pages by vm.pages.collectAsStateWithLifecycle()
+    // Days already read, so a day swiped to or going down keeps its page while the next read comes.
+    val known = remember { HashMap<LocalDate, DayDetail>() }
+    if (pages.isNotEmpty()) {
+        if (known.size > 12) known.keys.retainAll(pages.keys)
+        known.putAll(pages)
+    }
     val earlier by vm.earlier.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     var jump by remember { mutableStateOf(false) }
+    var framed by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
     // The panel's height in px, moved by the finger or settling; and how far it reaches half and fully open.
     var sheetPx by remember { mutableFloatStateOf(0f) }
@@ -419,7 +506,15 @@ fun JournalScreen(
     var settling by remember { mutableStateOf<Job?>(null) }
     // The day last open, kept on the panel while it goes down.
     var shownDay by remember { mutableStateOf<LocalDate?>(null) }
-    var shownDetail by remember { mutableStateOf<DayDetail?>(null) }
+    // A row lifted out of the day and carried to another; and the panel, kept down until it has landed.
+    var carry by remember { mutableStateOf<RowCarried?>(null) }
+    var keepDown by remember { mutableStateOf(false) }
+    var carriedFromPx by remember { mutableFloatStateOf(0f) }
+    // The open day's frame on the month, in days, and how far its page is dragged sideways, in px.
+    val frameDay = remember { Animatable(0f) }
+    val dayDrag = remember { Animatable(0f) }
+    val ink = LocalJournalInk.current
+    val rootView = LocalView.current
     var tray by rememberSaveable { mutableStateOf(false) }
     var drag by remember { mutableStateOf<StickerDrag?>(null) }
     var grid by remember { mutableStateOf<GridGeometry?>(null) }
@@ -508,6 +603,92 @@ fun JournalScreen(
         drag = null
     }
 
+    /** A row held until it lifts; a repeating one has its days set in its editor. */
+    fun liftRow(o: Occurrence, color: Color, finger: Offset) {
+        if (o.item.repeat != Repeat.None) {
+            Toast.makeText(context, R.string.journal_move_repeating, Toast.LENGTH_SHORT).show()
+            return
+        }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        carriedFromPx = sheetPx
+        carry = RowCarried(o, color, finger)
+    }
+
+    /** Where a line sets out from and lands in, once it is stored. */
+    fun flyTo(id: String, text: String, kind: RecordType, color: Color, day: LocalDate, from: Rect, startSp: Float, lasts: Float = FLIGHT_MS): Boolean {
+        val cell = grid?.cell(day) ?: return false
+        val to = with(density) {
+            if (kind.scheduled) Rect(cell.left + 2.dp.toPx(), cell.top + 24.dp.toPx(), cell.right - 2.dp.toPx(), cell.top + 38.dp.toPx())
+            else Rect(cell.left + 4.dp.toPx(), cell.bottom - 14.dp.toPx(), cell.left + 24.dp.toPx(), cell.bottom - 4.dp.toPx())
+        }
+        ink?.fly(InkFlight(id, text, kind, color, onShade(color), from, to, startSp, lasts))
+        return true
+    }
+
+    /** Let go: stored first; only what was kept lands, and the ↶ carries it back. Off any day, it just goes back. */
+    fun dropRow() {
+        val r = carry ?: return
+        val center = r.finger - Offset(0f, lift)
+        val to = grid?.hit(center)?.first
+        val from = r.o.day
+        if (to == null || to == from) {
+            carry = null
+            return
+        }
+        scope.launch {
+            val moved = try {
+                vm.moveItem(r.o, to)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, R.string.quick_save_failed, Toast.LENGTH_LONG).show()
+                carry = null
+                return@launch
+            }
+            keepDown = true
+            carry = null
+            val half = with(density) { Offset(56.dp.toPx(), 13.dp.toPx()) }
+            flyTo(moved.id, moved.title, r.o.item.kind ?: RecordType.Todo, r.color, to, Rect(center - half, center + half), 13f, 150f)
+            val said = context.getString(R.string.journal_item_moved, context.getString(R.string.journal_date, to.monthValue, to.dayOfMonth))
+            // Once the panel is back only its week and the next stay in sight; beyond them, it is said where it went.
+            val weeks = ChronoUnit.WEEKS.between(weekStartOf(from, vm.weekStart), weekStartOf(to, vm.weekStart))
+            undo = UndoStep(said, shown = said.takeIf { ink?.still == true || weeks !in 0L..1L }) {
+                scope.launch { runCatching { vm.moveItem(r.o.copy(item = moved, day = to), from) } }
+            }
+            // The panel comes back once the line has been seen to land.
+            delay(if (ink?.still == true) 0L else LANDED_MS)
+            keepDown = false
+        }
+    }
+
+    // What the sheet stored comes down onto its day; a day out of sight opens instead, so that it is seen.
+    val writing = Lotus.colors.inkFaint
+    LaunchedEffect(landing) {
+        val saved = landing ?: return@LaunchedEffect
+        onLandingTaken()
+        val record = saved.record
+        val day = LocalDate.parse(record.date)
+        val kind = record.kind ?: RecordType.Todo
+        val color = if (kind.scheduled) categoryColor(record, categories) else writing
+        val at = IntArray(2).also(rootView::getLocationOnScreen)
+        val from = saved.wordsAt?.translate(-at[0].toFloat(), -at[1].toFloat())
+        val words = record.title.ifBlank { record.body }.lineSequence().first().take(24)
+        val flew = from != null && flyTo(record.id, words, kind, color, day, from, if (kind == RecordType.Diary) 16f else 20f)
+        if (!flew) vm.select(day)
+        val said = context.getString(R.string.quick_landed, saved.dayName)
+        undo = UndoStep(
+            said,
+            shown = said.takeIf { ink?.still == true },
+            edit = {
+                undo = null
+                onOpen(if (kind == RecordType.Diary) Route.Diary(record.id, record.date) else Route.JournalItem(record.id, record.date))
+            },
+        ) {
+            vm.takeBack(record)
+            onReopen(day, saved.words)
+        }
+    }
+
     // The tray stands over the navigation bar the bottom bar used to hold.
     val trayHeight = TRAY_HEIGHT + (if (recent.isEmpty()) TRAY_HINT else 0.dp) +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -540,7 +721,7 @@ fun JournalScreen(
                 fullPx = totalPx
                 val targetPx = when {
                     tray -> with(density) { trayHeight.toPx() }
-                    open == null -> 0f
+                    open == null || carry != null || keepDown -> 0f
                     full -> fullPx
                     else -> halfPx
                 }
@@ -555,15 +736,12 @@ fun JournalScreen(
                     }
                 }
                 LaunchedEffect(targetPx) { if (!dragging && sheetPx != targetPx) settle(targetPx) }
-                if (open != null) {
-                    shownDay = open
-                    detail?.let { shownDetail = it }
-                }
+                if (open != null) shownDay = open
                 val drawer = with(density) { sheetPx.toDp() }
 
                 /** The finger moved the panel by [dy] px (down is positive); what it took of that. */
                 fun dragSheet(dy: Float): Float {
-                    if (open == null || tray) return 0f
+                    if (open == null || tray || carry != null) return 0f
                     val to = (sheetPx - dy).coerceIn(0f, fullPx)
                     val used = sheetPx - to
                     if (used != 0f) {
@@ -603,7 +781,8 @@ fun JournalScreen(
                 }
                 // The header follows the month that fills the screen, or the open day's month.
                 LaunchedEffect(list, rows) {
-                    snapshotFlow { selected to list.layoutInfo.visibleItemsInfo.map { it.index } }
+                    // While a row is carried, the month the finger is going through.
+                    snapshotFlow { selected.takeIf { carry == null } to list.layoutInfo.visibleItemsInfo.map { it.index } }
                         .map { (day, shown) -> day?.let(YearMonth::from) ?: monthInView(shown.map(rows::week)) }
                         .filterNotNull()
                         .distinctUntilChanged()
@@ -638,7 +817,67 @@ fun JournalScreen(
                         list.animateScrollBy(by, tween(settleMs(if (panel > 0f) panel else abs(by), totalPx), easing = SettleEasing))
                     }
                 }
-                Column(Modifier.fillMaxSize()) {
+                // The frame goes along a row to the next day chosen; elsewhere it is simply there.
+                val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                val animateFrame = ink?.still != true
+                LaunchedEffect(open) {
+                    val d = open
+                    if (d == null) {
+                        framed = false
+                        return@LaunchedEffect
+                    }
+                    val to = rows.dayIndex(d).toFloat()
+                    if (framed && animateFrame && floor(frameDay.value / 7f) == floor(to / 7f)) frameDay.animateTo(to, tween(200, easing = SettleEasing))
+                    else frameDay.snapTo(to)
+                    framed = true
+                }
+                // The day's page dragged towards another week: the month comes along with the finger.
+                LaunchedEffect(open, widthPx, rowPx) {
+                    val d = open ?: return@LaunchedEffect
+                    var moved = 0f
+                    snapshotFlow { -dayDrag.value / widthPx }.collect { f ->
+                        // The day has already changed; the new day's own scroll takes it from here.
+                        if (vm.selected.value != d) return@collect
+                        val rowsAway = rows.indexOf(d.plusDays(if (f >= 0f) 1L else -1L)) - rows.indexOf(d)
+                        val want = rowsAway * rowPx * abs(f)
+                        if (want != moved) {
+                            list.dispatchRawDelta(want - moved)
+                            moved = want
+                        }
+                    }
+                }
+                // Carrying a row: the whole month, from its first week; put down, back to the open day's week.
+                val lowered = carry != null || keepDown
+                LaunchedEffect(lowered) {
+                    val d = open ?: return@LaunchedEffect
+                    val row = if (lowered) rows.indexOf(d.withDayOfMonth(1)) else rows.indexOf(d)
+                    val by = (row - list.firstVisibleItemIndex) * rowPx - list.firstVisibleItemScrollOffset
+                    if (by != 0f) list.animateScrollBy(by, tween(settleMs(abs(by), totalPx), easing = SettleEasing))
+                }
+                // Carried to the top or the foot of the month, the month moves on under it, so that any day can be reached.
+                val edge = with(density) { 56.dp.toPx() }
+                LaunchedEffect(list, rowPx) {
+                    snapshotFlow {
+                        val finger = carry?.finger ?: return@snapshotFlow 0f
+                        val shown = grid?.clip ?: return@snapshotFlow 0f
+                        when {
+                            // The row is above the finger: at the top it is the row that arrives, at the foot the finger.
+                            finger.y - lift < shown.top + edge -> -((shown.top + edge - finger.y + lift) / edge).coerceIn(0f, 1f)
+                            finger.y > shown.bottom - edge -> ((finger.y - shown.bottom + edge) / edge).coerceIn(0f, 1f)
+                            else -> 0f
+                        }
+                    }.collectLatest { pace ->
+                        if (pace == 0f) return@collectLatest
+                        var last = withFrameNanos { it }
+                        while (true) {
+                            val now = withFrameNanos { it }
+                            list.dispatchRawDelta(pace * rowPx * 2.5f * (now - last) / 1_000_000_000f)
+                            last = now
+                        }
+                    }
+                }
+                val hovering = carry?.let { grid?.hit(it.finger - Offset(0f, lift))?.first }
+                Box(Modifier.fillMaxSize().clipToBounds()) {
                     MonthView(
                         list = list,
                         rows = rows,
@@ -652,6 +891,8 @@ fun JournalScreen(
                         summaries = if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) },
                         onDay = { d -> vm.select(if (d == open) null else d) },
                         onGeometry = { grid = it },
+                        frame = { if (selected == null) null else frameDay.value - dayDrag.value / widthPx },
+                        hover = hovering,
                         // As in Lifebear, a sticker on a day answers at any time: a tap brings its menu, a long press lifts it.
                         stickers = StickerMoves(
                             lifted = drag?.moving?.id,
@@ -675,31 +916,48 @@ fun JournalScreen(
                             onDrag = ::carry,
                             onDrop = { drop() },
                             onClose = { tray = false },
-                            modifier = Modifier.height(drawer),
+                            modifier = Modifier.align(Alignment.BottomCenter).height(drawer),
                         )
-                    } else if (shownDay != null && sheetPx > 0f) {
+                    } else if (shownDay != null && (sheetPx > 0f || carry != null)) {
                         val day = shownDay!!
+                        // While a row is carried the panel keeps its size and only goes down, so that the finger's row stays.
+                        val laid = if (carry != null) with(density) { carriedFromPx.toDp() } else drawer
                         DayDrawer(
                             day = day,
-                            lunar = if (lunar) lunarLine(day, fastDays) else null,
-                            // Going down, it keeps what it showed; a new day shows its own as soon as it is read.
-                            detail = if (open == null) shownDetail else detail,
-                            isToday = day == today,
+                            lunarOf = { d -> if (lunar) lunarLine(d, fastDays) else null },
+                            pageOf = { known[it] },
+                            today = today,
                             categories = categories,
                             full = full,
                             onFull = { full = it },
                             onDrag = ::dragSheet,
                             onRelease = ::releaseSheet,
-                            onSwipe = { step -> vm.select(day.plusDays(step.toLong())) },
+                            slide = dayDrag,
+                            width = widthPx,
+                            onSwipe = { step ->
+                                val next = day.plusDays(step.toLong())
+                                frameDay.snapTo(rows.dayIndex(next).toFloat())
+                                vm.select(next)
+                            },
                             onDone = vm::setDone,
                             onOpen = onOpen,
                             onSelectTab = onSelectTab,
-                            onAdd = { onAdd(day, null) },
-                            onNote = { onAdd(day, it) },
+                            onAdd = { onAdd(it, null) },
+                            onNote = { d, title -> onAdd(d, title) },
                             onStickers = { full = false; tray = true },
                             onRemoveSticker = ::remove,
-                            earlier = if (day == today) earlier else emptyList(),
-                            modifier = Modifier.height(drawer),
+                            earlier = earlier,
+                            rowCarry = RowCarry(
+                                lifted = carry?.o?.item?.id,
+                                onLift = ::liftRow,
+                                onMove = { f -> carry = carry?.copy(finger = f) },
+                                onDrop = ::dropRow,
+                                onCancel = { carry = null },
+                            ),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .height(laid)
+                                .graphicsLayer { translationY = (carriedFromPx - sheetPx).coerceAtLeast(0f).takeIf { carry != null } ?: 0f },
                         )
                     }
                 }
@@ -708,6 +966,10 @@ fun JournalScreen(
         drag?.let { d ->
             val center = d.finger - Offset(0f, lift)
             DraggedSticker(d.art, center - origin, valid = grid?.hit(center) != null)
+        }
+        carry?.let { r ->
+            val center = r.finger - Offset(0f, lift)
+            CarriedRow(r, center - origin, valid = grid?.hit(center) != null)
         }
         placed?.let { (st, at) ->
             val label = StickerArt.of(st.key)?.let { stringResource(it.label) }.orEmpty()
@@ -891,6 +1153,10 @@ private fun MonthView(
     summaries: Map<LocalDate, DaySummary>,
     onDay: (LocalDate) -> Unit,
     onGeometry: (GridGeometry) -> Unit,
+    /** Where the open day's frame is, in days from the first row, between two days while it moves; read only in drawing. */
+    frame: () -> Float?,
+    /** The day a carried row would land on. */
+    hover: LocalDate?,
     stickers: StickerMoves,
     modifier: Modifier,
 ) {
@@ -918,6 +1184,9 @@ private fun MonthView(
     val capacity = floor((rowHeight - 20.dp * fontScale.coerceAtLeast(1f) - 8.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
     val measurer = rememberTextMeasurer()
     val letter = LocalInterfaceScript.current
+    val frameFill = Lotus.colors.ink.copy(alpha = 0.11f)
+    val frameLine = Lotus.colors.accent
+    val whereFrame by rememberUpdatedState(frame)
     val watermark = TextStyle(
         fontSize = with(LocalDensity.current) { (rowHeight * 0.9f).toSp() },
         fontWeight = FontWeight.Bold,
@@ -959,6 +1228,23 @@ private fun MonthView(
                         val text = measurer.measure(m.monthValue.toString(), watermark)
                         drawText(text, topLeft = Offset((size.width - text.size.width) / 2, mid - text.size.height / 2))
                     }
+                    // The open day, filled grey inside its ink frame, as in Lifebear. Drawn apart from the
+                    // cells so that it can go from one to the next; at a week's end it leaves and comes in.
+                    val w = size.width / 7f
+                    val line = 2.dp.toPx()
+                    fun box(x: Float, y: Float) {
+                        drawRect(frameFill, Offset(x, y), Size(w, rowPx))
+                        drawRect(frameLine, Offset(x + line / 2, y + line / 2), Size(w - line, rowPx - line), style = Stroke(line))
+                    }
+                    fun at(index: Float) {
+                        val row = floor(index / 7f)
+                        val col = index - row * 7f
+                        val y = first.offset + (row - first.index) * rowPx
+                        box(col * w, y)
+                        if (col > 6f) box((col - 7f) * w, y + rowPx)
+                    }
+                    whereFrame()?.let(::at)
+                    hover?.let { at(rows.dayIndex(it).toFloat()) }
                 },
         ) {
             items(rows.count, key = { it }) { i ->
@@ -1022,14 +1308,12 @@ private fun DayCell(
     val spare = !dots && shown.size < room
     Box(
         modifier
-            // The open day is filled grey inside its ink frame, as in Lifebear.
-            .background(if (isSelected) Lotus.colors.hairline else if (shaded) Lotus.colors.quiet else Color.Transparent)
+            .background(if (shaded) Lotus.colors.quiet else Color.Transparent)
             .drawBehind {
                 val w = 0.5.dp.toPx()
                 drawLine(rule, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
                 if (!lastColumn) drawLine(rule, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
             }
-            .then(if (isSelected) Modifier.border(2.dp, Lotus.colors.accent) else Modifier)
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = describe; this.selected = isSelected },
     ) {
@@ -1144,8 +1428,8 @@ class StickerMoves(
 
 /**
  * A sticker on a day. A tap brings its little menu and a press held lifts it to carry to another
- * day (it hides while it is carried). One that has just landed is set down like a stamp: a touch
- * larger, then into its place.
+ * day (it hides while it is carried). One that has just landed is set down like a stamp: pressed
+ * in a little and let go, with no bounce.
  */
 @Composable
 private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: StickerMoves, modifier: Modifier) {
@@ -1155,8 +1439,9 @@ private fun PlacedSticker(st: Sticker, art: StickerArt, size: Dp, moves: Sticker
     val fresh = moves.landed == st.id
     LaunchedEffect(fresh, st.date, st.x, st.y) {
         if (!fresh) return@LaunchedEffect
-        scale.snapTo(1.3f)
-        scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+        scale.snapTo(1.08f)
+        scale.animateTo(0.95f, tween(90))
+        scale.animateTo(1f, tween(100, easing = SettleEasing))
         m.onLanded()
     }
     Image(
@@ -1205,9 +1490,27 @@ private fun MoreCorner(hidden: Int, modifier: Modifier) {
     }
 }
 
-/** One item in a month cell: an event as a solid bar, a to-do as a ring and its title. */
+/**
+ * One item in a month cell: an event as a solid bar, a to-do as a ring and its title. A line on its way
+ * here waits unseen and is uncovered as ink spreads when it lands; a to-do done fills as the day's does.
+ */
 @Composable
 private fun CellLine(o: Occurrence, color: Color, line: Dp) {
+    val ink = LocalJournalInk.current
+    val coming = ink != null && ink.pendingId == o.item.id
+    val landingLine = if (coming) {
+        Modifier
+            .onGloballyPositioned { ink.retarget(o.item.id, it.boundsInRoot()) }
+            .drawWithContent {
+                val k = ink.uncovered
+                if (k >= 1f) {
+                    drawContent()
+                } else if (k > 0f) {
+                    val circle = Path().apply { addOval(Rect(Offset(size.width * 0.16f, size.height / 2), size.width * 1.2f * k)) }
+                    clipPath(circle) { this@drawWithContent.drawContent() }
+                }
+            }
+    } else Modifier
     if (o.item.kind == RecordType.Event) {
         Text(
             o.item.title,
@@ -1221,18 +1524,31 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(line)
+                .then(landingLine)
                 .clip(RoundedCornerShape(2.dp))
                 .background(color)
                 .padding(horizontal = 3.dp)
                 .wrapContentHeight(Alignment.CenterVertically),
         )
     } else {
-        Row(Modifier.fillMaxWidth().height(line).padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        val filled by animateFloatAsState(if (o.done) 1f else 0f, tween(INK_FILL_MS, easing = SettleEasing))
+        val struck by animateFloatAsState(if (o.done) 1f else 0f, tween(INK_STRIKE_MS, easing = SettleEasing))
+        val words by animateColorAsState(if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink, tween(INK_FILL_MS))
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        var ringAt by remember { mutableStateOf(Offset.Zero) }
+        val reach = with(LocalDensity.current) { 10.dp.toPx() }
+        var was by remember { mutableStateOf(o.done) }
+        LaunchedEffect(o.done) {
+            if (o.done && !was) ink?.halo(ringAt, color, reach, 380f)
+            was = o.done
+        }
+        Row(Modifier.fillMaxWidth().height(line).then(landingLine).padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(8.dp)
+                    .onGloballyPositioned { ringAt = it.boundsInRoot().center }
                     .clip(CircleShape)
-                    .background(if (o.done) color else Color.Transparent)
+                    .drawBehind { drawCircle(color, radius = size.minDimension / 2f * filled) }
                     .border(1.4.dp, outline(color), CircleShape),
             )
             Text(
@@ -1240,12 +1556,17 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
                 fontSize = 11.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
-                textDecoration = if (o.done) TextDecoration.LineThrough else null,
+                color = words,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip,
-                modifier = Modifier.padding(start = 2.dp),
+                onTextLayout = { layout = it },
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .drawWithContent {
+                        drawContent()
+                        inkStrike(layout, struck, words, 1.dp.toPx())
+                    },
             )
         }
     }
@@ -1254,16 +1575,16 @@ private fun CellLine(o: Occurrence, color: Color, line: Dp) {
 /**
  * The selected day, rising from the bottom while the month stays in view. Drag its head up
  * for the whole day (the month keeps its selected week), down to close; a tap on the same day
- * or Back closes it too, so it has no ✕. Its head holds the day's two actions: stickers and ＋.
+ * or Back closes it too, so it has no ✕. Dragged sideways the day follows the finger with the next
+ * day beside it, and the month's frame goes along. Its head holds the day's two actions: stickers and ＋.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayDrawer(
     day: LocalDate,
     /** 農曆… under the date, or null when lunar dates are off. */
-    lunar: String?,
-    detail: DayDetail?,
-    isToday: Boolean,
+    lunarOf: @Composable (LocalDate) -> String?,
+    pageOf: (LocalDate) -> DayDetail?,
+    today: LocalDate,
     categories: Map<String, Category>,
     full: Boolean,
     onFull: (Boolean) -> Unit,
@@ -1271,24 +1592,25 @@ private fun DayDrawer(
     onDrag: (Float) -> Float,
     /** The finger let go, at this speed in px/s (down is positive). */
     onRelease: (Float) -> Unit,
+    /** How far the page is dragged sideways, in px. */
+    slide: Animatable<Float, AnimationVector1D>,
+    width: Float,
     /** Swiped sideways: the day after (1) or before (-1). */
-    onSwipe: (Int) -> Unit,
+    onSwipe: suspend (Int) -> Unit,
     onDone: (Occurrence, Boolean) -> Unit,
     onOpen: (Route) -> Unit,
     onSelectTab: (Tab) -> Unit,
-    onAdd: () -> Unit,
-    /** 記一筆 under a sticker: a new record named after it. */
-    onNote: (String) -> Unit,
+    onAdd: (LocalDate) -> Unit,
+    /** 記一筆 under a sticker: a new record on that day named after it. */
+    onNote: (LocalDate, String) -> Unit,
     onStickers: () -> Unit,
     onRemoveSticker: (Sticker) -> Unit,
     /** Earlier to-dos left undone, under today only. */
     earlier: List<Occurrence>,
+    rowCarry: RowCarry,
     modifier: Modifier,
 ) {
     var earlierOpen by rememberSaveable { mutableStateOf(false) }
-    // Swiped sideways the day follows the finger, then the next or the day before slides in.
-    val slide = remember { Animatable(0f) }
-    var width by remember { mutableFloatStateOf(1f) }
     val scope = rememberCoroutineScope()
     val swipe by rememberUpdatedState(onSwipe)
     val dayBefore = stringResource(R.string.journal_day_before)
@@ -1320,18 +1642,17 @@ private fun DayDrawer(
             }
         }
     }
-    val expand = stringResource(R.string.journal_expand_day)
-    val collapse = stringResource(R.string.journal_close_day)
     // Lifebear's: small corners and a light edge, so it reads as a sheet laid on the month.
     val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-    Column(
+    val sheetColor = if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background
+    val dragged by remember(slide) { derivedStateOf { slide.value != 0f } }
+    Box(
         modifier
             .fillMaxWidth()
             .shadow(4.dp, shape, clip = false)
             .clip(shape)
             // A shadow does not show on a dark ground; a lighter surface does.
-            .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background)
-            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .background(sheetColor)
             .draggable(
                 rememberDraggableState { dx -> scope.launch { slide.snapTo(slide.value + dx) } },
                 Orientation.Horizontal,
@@ -1341,31 +1662,81 @@ private fun DayDrawer(
                         slide.value > width / 4 || v > FLING -> -1
                         else -> 0
                     }
-                    if (go == 0) {
-                        slide.animateTo(0f, tween(settleMs(abs(slide.value), width), easing = SettleEasing))
-                    } else {
-                        slide.animateTo(-go * width, tween(120))
-                        swipe(go)
-                        slide.snapTo(go * width * 0.3f)
-                        slide.animateTo(0f, tween(settleMs(width * 0.3f, width), easing = SettleEasing))
-                    }
+                    val to = -go * width
+                    slide.animateTo(to, tween(settleMs(abs(to - slide.value), width), easing = SettleEasing))
+                    if (go != 0) swipe(go)
+                    slide.snapTo(0f)
                 },
             )
-            .graphicsLayer { translationX = slide.value; alpha = 1f - (abs(slide.value) / width).coerceIn(0f, 1f) * 0.6f }
             .semantics {
                 customActions = listOf(
-                    CustomAccessibilityAction(dayBefore) { swipe(-1); true },
-                    CustomAccessibilityAction(dayAfter) { swipe(1); true },
+                    CustomAccessibilityAction(dayBefore) { scope.launch { swipe(-1) }; true },
+                    CustomAccessibilityAction(dayAfter) { scope.launch { swipe(1) }; true },
                 )
             },
     ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = slide.value }) {
+            // Only while it is dragged are the days either side laid out, one screen off to each side.
+            if (dragged) {
+                listOf(-1, 1).forEach { step ->
+                    val other = day.plusDays(step.toLong())
+                    key(other) {
+                        Box(Modifier.fillMaxSize().offset { IntOffset(step * width.roundToInt(), 0) }.background(sheetColor)) {
+                            DayPage(other, lunarOf(other), pageOf(other), other == today, categories, full, {}, {}, onDone, onOpen, onSelectTab, {}, {}, {}, emptyList(), false, {}, null, null, null, null)
+                        }
+                    }
+                }
+            }
+            key(day) {
+                DayPage(
+                    day, lunarOf(day), pageOf(day), day == today, categories, full, onFull,
+                    { onAdd(day) }, onDone, onOpen, onSelectTab,
+                    { onNote(day, it) }, onStickers, onRemoveSticker,
+                    if (day == today) earlier else emptyList(), earlierOpen, { earlierOpen = !earlierOpen },
+                    handOver, drag, release, rowCarry,
+                )
+            }
+        }
+    }
+}
+
+/** One day's page in the drawer: its head, which drags, and what it holds. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayPage(
+    day: LocalDate,
+    lunar: String?,
+    detail: DayDetail?,
+    isToday: Boolean,
+    categories: Map<String, Category>,
+    full: Boolean,
+    onFull: (Boolean) -> Unit,
+    onAdd: () -> Unit,
+    onDone: (Occurrence, Boolean) -> Unit,
+    onOpen: (Route) -> Unit,
+    onSelectTab: (Tab) -> Unit,
+    onNote: (String) -> Unit,
+    onStickers: () -> Unit,
+    onRemoveSticker: (Sticker) -> Unit,
+    earlier: List<Occurrence>,
+    earlierOpen: Boolean,
+    onEarlier: () -> Unit,
+    /** Null on a day shown only beside the one being dragged. */
+    handOver: NestedScrollConnection?,
+    drag: ((Float) -> Float)?,
+    release: ((Float) -> Unit)?,
+    rowCarry: RowCarry?,
+) {
+    val expand = stringResource(R.string.journal_expand_day)
+    val collapse = stringResource(R.string.journal_close_day)
+    Column(Modifier.fillMaxSize()) {
         // The whole head drags, not only the handle: up for the whole day, down to go back or close.
         Column(
-            Modifier.draggable(
+            if (drag != null) Modifier.draggable(
                 rememberDraggableState { drag(it) },
                 Orientation.Vertical,
-                onDragStopped = { release(it) },
-            ),
+                onDragStopped = { release?.invoke(it) },
+            ) else Modifier,
         ) {
             Box(
                 Modifier
@@ -1392,17 +1763,67 @@ private fun DayDrawer(
         }
         Hairline()
         if (detail != null) {
-            LazyColumn(Modifier.fillMaxSize().nestedScroll(handOver), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize().then(if (handOver != null) Modifier.nestedScroll(handOver) else Modifier),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
                 dayEntries(
                     day, detail, isToday, categories, onDone, onOpen, onSelectTab,
                     onRemoveSticker = onRemoveSticker,
                     onNote = onNote,
                     earlier = earlier,
                     earlierOpen = earlierOpen,
-                    onEarlier = { earlierOpen = !earlierOpen },
+                    onEarlier = onEarlier,
+                    carry = rowCarry,
                 )
             }
         }
+    }
+}
+
+/** How long the panel stays down after a carried row is let go, so that it is seen to land. */
+private const val LANDED_MS = 460L
+
+/** A row of the day, carried: as it looks on the month, a little raised, above the finger. */
+@Composable
+private fun CarriedRow(row: RowCarried, center: Offset, valid: Boolean) {
+    val event = row.o.item.kind == RecordType.Event
+    Row(
+        Modifier
+            .offset { IntOffset(center.x.roundToInt(), center.y.roundToInt()) }
+            .graphicsLayer {
+                translationX = -size.width / 2
+                translationY = -size.height / 2
+                alpha = if (valid) 1f else 0.55f
+            }
+            .shadow(6.dp, RoundedCornerShape(4.dp))
+            .background(if (event) row.color else MaterialTheme.colorScheme.background, RoundedCornerShape(4.dp))
+            .heightIn(min = 26.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Its shape stays the shape it has on the day: a ring (filled once done), or a dot.
+        if (!event) {
+            val solid = row.o.item.kind != RecordType.Todo || row.o.done
+            Box(
+                Modifier
+                    .padding(end = 6.dp)
+                    .size(10.dp)
+                    .background(if (solid) row.color else Color.Transparent, CircleShape)
+                    .border(1.6.dp, outline(row.color), CircleShape),
+            )
+        }
+        Text(
+            row.o.item.title,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (event) onShade(row.color) else Lotus.colors.ink,
+            textDecoration = if (row.o.done) TextDecoration.LineThrough else null,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 160.dp),
+        )
     }
 }
 

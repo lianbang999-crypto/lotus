@@ -238,6 +238,24 @@ class Agenda(
         }
     }
 
+    /**
+     * Carries a one-off item to another day, all or nothing, its done mark going with it, then moves
+     * its reminder. Returns the item as it now is; if this throws, nothing changed. The record is
+     * written even if the alarm cannot be set; the alarms are set again at the next boot or update.
+     */
+    suspend fun moveToDay(item: Record, to: LocalDate, done: Boolean): Record {
+        val moved = item.copy(date = to.toString(), updatedAt = now())
+        db.withTransaction {
+            dao.save(moved)
+            if (done) {
+                dao.unmarkDone(item.id, item.date)
+                dao.markDone(RecordDone(item.id, moved.date, now()))
+            }
+        }
+        remind(moved)
+        return moved
+    }
+
     /** Marks one occurrence of a to-do done or not done. Runs to completion even if the screen goes away. */
     fun setDone(occurrence: Occurrence, done: Boolean) {
         appScope.launch { setDoneNow(occurrence.item, occurrence.day, done) }

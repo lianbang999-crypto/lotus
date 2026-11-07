@@ -50,7 +50,7 @@ class QuickAddSheetTest {
     private fun show(day: LocalDate? = null) = rule.setContent {
         LotusTheme(dark = false) {
             CompositionLocalProvider(LocalAppContainer provides c) {
-                QuickAddSheet(onOpen = {}, onDismiss = {}, initialDate = day, onSaved = { d, _ -> savedOn = d })
+                QuickAddSheet(onOpen = {}, onDismiss = {}, initialDate = day, onSaved = { savedOn = LocalDate.parse(it.record.date) })
             }
         }
     }
@@ -71,7 +71,7 @@ class QuickAddSheetTest {
     fun aReminderAskedForIsKeptAndShown() {
         show()
         write("明天早上六點提醒我做早課QAone")
-        rule.onNodeWithText("準時").assertIsDisplayed()
+        rule.onNodeWithText("準時", substring = true).assertIsDisplayed()
         val day = saveAndWait()
         assertEquals(c.time.today().plusDays(1), day)
         val item = runBlocking { c.agenda.occurrences(day, day).first().first { it.item.title == "做早課QAone" }.item }.also { made += it }
@@ -84,7 +84,17 @@ class QuickAddSheetTest {
     fun aReminderWithNoHourAsksForOne() {
         show()
         write("提醒我買香QAtwo")
-        rule.onNodeWithText("選個時間才能提醒").assertIsDisplayed()
+        rule.onNodeWithText("選個時間才能提醒", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun oneLineSaysWhatWillHappenAndOpensIntoChips() {
+        show()
+        write("明天下午三點看牙QAfive")
+        rule.onNodeWithText("15:00", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("更多").assertDoesNotExist()
+        rule.onNodeWithText("15:00", substring = true).performClick()
+        rule.onNodeWithContentDescription("更多").assertIsDisplayed()
     }
 
     @Test

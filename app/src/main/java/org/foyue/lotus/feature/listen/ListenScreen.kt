@@ -24,9 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -460,7 +462,8 @@ private fun PlayButton(state: ListenState, onClick: () -> Unit) {
 private fun SpeedChoice(speed: Float, onChoose: (Float) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.listen_speed)
-    Box {
+    val press = rememberMenuPress()
+    Box(Modifier.menuPress(press) { open = true }) {
         Row(
             Modifier
                 .heightIn(min = 48.dp)
@@ -472,9 +475,9 @@ private fun SpeedChoice(speed: Float, onChoose: (Float) -> Unit) {
         ) {
             Text(speedWords(speed), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         }
-        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
+        LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
             LISTEN_SPEEDS.forEach { s ->
-                DropdownMenuItem(
+                LotusMenuItem(
                     text = { Text(speedWords(s), fontWeight = if (s == speed) FontWeight.SemiBold else null) },
                     onClick = {
                         open = false
@@ -490,7 +493,8 @@ private fun SpeedChoice(speed: Float, onChoose: (Float) -> Unit) {
 private fun SleepChoice(minutesLeft: Int?, onChoose: (Int?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.listen_sleep)
-    Box {
+    val press = rememberMenuPress()
+    Box(Modifier.menuPress(press) { open = true }) {
         Row(
             Modifier
                 .heightIn(min = 48.dp)
@@ -506,9 +510,9 @@ private fun SleepChoice(minutesLeft: Int?, onChoose: (Int?) -> Unit) {
                 Text(stringResource(R.string.listen_sleep_left, minutesLeft), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
             }
         }
-        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
+        LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
             LISTEN_SLEEP.forEach { minutes ->
-                DropdownMenuItem(
+                LotusMenuItem(
                     text = { Text(stringResource(R.string.listen_sleep_after, minutes)) },
                     onClick = {
                         open = false
@@ -517,7 +521,7 @@ private fun SleepChoice(minutesLeft: Int?, onChoose: (Int?) -> Unit) {
                 )
             }
             if (minutesLeft != null) {
-                DropdownMenuItem(
+                LotusMenuItem(
                     text = { Text(stringResource(R.string.listen_sleep_off)) },
                     onClick = {
                         open = false

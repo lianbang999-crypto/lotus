@@ -92,7 +92,7 @@ fun LotusPanel(
                     working -> LotusMood.Working
                     else -> LotusMood.Idle
                 }
-                LotusAvatar(mood, Modifier.size(84.dp), disc = true)
+                org.foyue.lotus.ui.lotus.LotusFigure(mood, Modifier.size(104.dp))
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.agent_lotus), style = MaterialTheme.typography.titleLarge)
                 Text(

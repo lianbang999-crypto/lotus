@@ -238,6 +238,11 @@ class ChatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** A book agent is one conversation: asked from anywhere, it goes on from where it was. */
+    private val finding = if (threadId == null && !main && agent != Agent.Lotus) {
+        viewModelScope.launch { c.database.chat().latestOf(agent.id)?.let { _thread.value = it.id } }
+    } else null
+
     init {
         if (main) {
             viewModelScope.launch {
@@ -312,6 +317,7 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
+            finding?.join()
             val id = _thread.value ?: run {
                 val title = if (main) c.appContext.getString(R.string.chat_main_title)
                 else q?.let { "《${it.title}》" + question } ?: question.ifEmpty { staged.first().name }

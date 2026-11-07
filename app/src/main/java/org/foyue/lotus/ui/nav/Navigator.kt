@@ -135,9 +135,13 @@ fun OnTabReselected(tab: Tab, action: suspend () -> Unit) {
 }
 
 /** Back to the top of a list: a glide from close by, however far down it was. */
-suspend fun LazyListState.glideToTop() {
-    if (firstVisibleItemIndex > GLIDE_ITEMS) scrollToItem(GLIDE_ITEMS)
-    animateScrollToItem(0)
+suspend fun LazyListState.glideToTop() = glideTo(0)
+
+/** To item [index], however far: the last stretch moves, and whatever lies beyond it is simply skipped. */
+suspend fun LazyListState.glideTo(index: Int) {
+    if (firstVisibleItemIndex > index + GLIDE_ITEMS) scrollToItem(index + GLIDE_ITEMS)
+    else if (firstVisibleItemIndex < index - GLIDE_ITEMS) scrollToItem(index - GLIDE_ITEMS)
+    animateScrollToItem(index)
 }
 
 private const val GLIDE_ITEMS = 6

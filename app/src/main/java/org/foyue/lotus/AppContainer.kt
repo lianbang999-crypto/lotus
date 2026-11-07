@@ -71,6 +71,7 @@ class AppContainer(context: Context) {
     val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir, onAgents = { agents.listed(it) }) }
     val database: LotusDatabase by lazy { LotusDatabase.open(appContext) }
     val settings = Settings(appContext)
+    val chatJump = org.foyue.lotus.feature.chat.ChatJump()
     val recordingConsent = RecordingConsent(settings.recordingAgreed) { settings.setRecordingAgreed(true) }
     val secrets = SecretStore(appContext)
 

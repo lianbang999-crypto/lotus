@@ -269,14 +269,6 @@ class CounterStageTest {
     }
 
     @Test
-    fun theLotusShowsOnlyWhereItIsUnlocked() {
-        // A backup can bring the choice to a phone that has not unlocked it.
-        assertEquals(CounterMode.Mala, CounterSettings(mode = CounterMode.Lotus).shownMode)
-        assertEquals(CounterMode.Lotus, CounterSettings(mode = CounterMode.Lotus, lotusUnlocked = true).shownMode)
-        assertEquals(CounterMode.Fish, CounterSettings(mode = CounterMode.Fish).shownMode)
-    }
-
-    @Test
     fun aModeSavedUnderAnUnknownKeyIsTheString() {
         assertEquals(CounterMode.Mala, CounterMode.of(null))
         assertEquals(CounterMode.Mala, CounterMode.of("water"))

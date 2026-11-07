@@ -1,6 +1,16 @@
 package org.foyue.lotus.feature.chat
 
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import org.foyue.lotus.ask.AgentInfo
+import org.foyue.lotus.feature.reader.BookCover
+import org.foyue.lotus.ui.components.LotusMood
+import org.foyue.lotus.ui.lotus.LotusFigure
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import org.foyue.lotus.update.UpdateState
 import org.foyue.lotus.ui.components.Spot
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,8 +37,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,26 +96,88 @@ fun sideChats(all: List<ChatThread>, main: String, query: String): List<ChatThre
     return all.filter { it.id != main && (q.isEmpty() || it.title.contains(q, ignoreCase = true)) }
 }
 
+/** Each book agent's one conversation: the thread last touched with it, from [all], newest first. Older ones stay among the side chats. */
+internal fun bookThreads(all: List<ChatThread>, books: List<Agent>): Map<Agent, ChatThread> =
+    books.mapNotNull { agent -> all.firstOrNull { it.agent == agent.id }?.let { agent to it } }.toMap()
+
+/** One book agent as the panel lists it: like a friend, with its name and the last thing said, and nothing to say it wants attention. */
+internal data class BookRow(val info: AgentInfo, val thread: String?, val line: String?)
+
+/** A place in a conversation the search found. */
+internal data class FoundWords(val thread: String, val agent: Agent, val main: Boolean, val message: String, val words: String, val at: Long)
+
+private fun lineOf(text: String?) = text?.let { AnswerFormat.plain(it).replace('\n', ' ').trim() }?.takeIf { it.isNotEmpty() }
+
 class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
     /** A newer version waits in 設定: a dot on its button says so, nothing more. */
     val updateWaiting: StateFlow<Boolean> = c.updates.state
         .map { it !is UpdateState.None }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val threads: StateFlow<List<ChatThread>> = combine(c.database.chat().threads(), c.settings.mainThread) { all, main ->
-        sideChats(all, main, "")
+    private val lines = c.database.chat().lastWords().map { list -> list.associate { it.threadId to it.text } }
+
+    val mainThread: StateFlow<String> = c.settings.mainThread.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** What 蓮寶 last said or was told in the main conversation. */
+    val lotusLine: StateFlow<String?> = combine(c.settings.mainThread, lines) { main, l -> lineOf(l[main]) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Every book agent there is, whether or not it has been asked yet. */
+    internal val books: StateFlow<List<BookRow>> = combine(c.database.chat().threads(), c.agents.all, lines) { all, agents, l ->
+        val scripture = agents.filter { it.service != null }
+        val latest = bookThreads(all, scripture.map { it.agent })
+        scripture.map { info -> latest[info.agent].let { t -> BookRow(info, t?.id, t?.let { lineOf(l[it.id]) }) } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val threads: StateFlow<List<ChatThread>> = combine(c.database.chat().threads(), c.settings.mainThread, c.agents.all) { all, main, agents ->
+        val booksOwn = bookThreads(all, agents.filter { it.service != null }.map { it.agent }).values.map { it.id }.toSet()
+        sideChats(all, main, "").filter { it.id !in booksOwn }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Whether anything has been said anywhere, and so whether there is anything to search. */
+    val anyTalk: StateFlow<Boolean> = c.database.chat().threads().map { it.isNotEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private val _found = MutableStateFlow<List<FoundWords>>(emptyList())
+    internal val found: StateFlow<List<FoundWords>> = _found.asStateFlow()
+
+    /** Every conversation's words, on the phone, in either script. */
+    suspend fun search(query: String) {
+        if (query.isBlank()) {
+            _found.value = emptyList()
+            return
+        }
+        val terms = c.script.variants(query.trim()).filter { it.isNotBlank() }.distinct().take(3)
+        val patterns = terms.map { t -> "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
+        if (patterns.isEmpty()) return
+        val (a, b, d) = (patterns + patterns.last() + patterns.last()).take(3)
+        val dao = c.database.chat()
+        val all = dao.threads().first().associateBy { it.id }
+        val main = c.settings.mainThread.first()
+        _found.value = dao.searchWords(a, b, d, FOUND_MOST).mapNotNull { m ->
+            val t = all[m.threadId] ?: return@mapNotNull null
+            FoundWords(t.id, Agent(t.agent), t.id == main, m.id, excerptAround(AnswerFormat.plain(m.text), terms), m.createdAt)
+        }
+    }
+
+    /** The message is sought once its conversation is open. */
+    fun seek(thread: String, message: String) = c.chatJump.seek(thread, message)
 
     fun delete(id: String) {
         c.chat.stop(id)
         c.assistant.stop(id)
         viewModelScope.launch { c.database.chat().deleteThread(id) }
     }
+
+    private companion object {
+        const val FOUND_MOST = 50
+    }
 }
 
 /**
- * The side panel, as in Muse but without the tabs the bar already holds: the main conversation on top
- * (on a pale pill while in view), the side chats below, and a row at the foot with settings, a search over the side chats and a new side chat.
+ * The side panel, as in Muse but without the tabs the bar already holds: who there is to talk to on top, like a list of friends
+ * (蓮寶, then a book for each book agent, its title on its slip), the side chats below, and a row at the foot with settings,
+ * a search over all the words and a new side chat. Nobody here calls for attention: no dots, no counts, no one online.
  * [org.foyue.lotus.ui.LotusRoot] lays it under the page, which slides aside to show it.
  */
 @Composable
@@ -116,11 +190,17 @@ fun SidePanel(
 ) {
     val vm = lotusViewModel { SidePanelViewModel(it) }
     val threads by vm.threads.collectAsStateWithLifecycle()
+    val books by vm.books.collectAsStateWithLifecycle()
+    val lotusLine by vm.lotusLine.collectAsStateWithLifecycle()
+    val anyTalk by vm.anyTalk.collectAsStateWithLifecycle()
+    val found by vm.found.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
-    val shown = remember(threads, query) { sideChats(threads, "", query) }
-    // With no side chat there is nothing to name or search.
-    val any = threads.isNotEmpty()
-    LaunchedEffect(any) { if (!any) query = "" }
+    val titled = remember(threads, query) { sideChats(threads, "", query) }
+    LaunchedEffect(anyTalk) { if (!anyTalk) query = "" }
+    LaunchedEffect(query) {
+        delay(SEARCH_WAIT_MS)
+        vm.search(query)
+    }
     Column(
         modifier
             .fillMaxHeight()
@@ -128,31 +208,38 @@ fun SidePanel(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp),
     ) {
-        Text(
-            stringResource(R.string.panel_side_title),
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
-        )
-        // Only the main conversation: the other tabs are in the bar at the foot, not repeated here.
-        // A line icon in the panel's list; the stickers belong to the bar.
-        val on = current == Tab.Home
-        NavRow(
-            stringResource(R.string.panel_side_main),
-            if (on) LotusIcons.ChatSelected else LotusIcons.Chat,
-            selected = on,
-            onClick = { onTab(Tab.Home) },
-        )
-        Hairline(Modifier.padding(vertical = 10.dp))
-        if (any) SectionLabel(stringResource(R.string.chat_side_chats))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (shown.isEmpty()) {
-                Spot(
-                    if (query.isBlank()) R.drawable.spot_chats else R.drawable.spot_search,
-                    stringResource(if (query.isBlank()) R.string.panel_side_empty else R.string.panel_side_none_found),
-                )
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (query.isBlank()) {
+                item(key = "lotus") {
+                    val on = current == Tab.Home
+                    FriendRow(stringResource(R.string.agent_lotus), lotusLine, selected = on, onClick = { onTab(Tab.Home) }, top = 8.dp) {
+                        LotusFigure(LotusMood.Idle, Modifier.size(56.dp))
+                    }
+                }
+                items(books, key = { it.info.agent.id }) { b ->
+                    val name = b.info.agent.label()
+                    FriendRow(name, b.thread?.let { b.line }, selected = false, onClick = { onOpen(b.thread, b.info.agent) }) {
+                        // A book agent's face is its book, its name on the slip.
+                        BookCover(b.info.collections.firstOrNull().orEmpty(), name, Modifier.width(40.dp))
+                    }
+                }
+                item(key = "rule") { Hairline(Modifier.padding(vertical = 10.dp)) }
+                if (threads.isEmpty()) {
+                    item(key = "empty") { Spot(R.drawable.spot_chats, stringResource(R.string.panel_side_empty)) }
+                } else {
+                    item(key = "label") { SectionLabel(stringResource(R.string.chat_side_chats)) }
+                    items(threads, key = { it.id }) { t -> SideChatRow(t, onOpen = { onOpen(t.id, Agent(t.agent)) }, onDelete = { vm.delete(t.id) }) }
+                }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(shown, key = { it.id }) { t -> SideChatRow(t, onOpen = { onOpen(t.id, Agent(t.agent)) }, onDelete = { vm.delete(t.id) }) }
+                items(titled, key = { it.id }) { t -> SideChatRow(t, onOpen = { onOpen(t.id, Agent(t.agent)) }, onDelete = { vm.delete(t.id) }) }
+                items(found, key = { it.message }) { f ->
+                    FoundRow(f) {
+                        vm.seek(f.thread, f.message)
+                        if (f.main) onTab(Tab.Home) else onOpen(f.thread, f.agent)
+                    }
+                }
+                if (titled.isEmpty() && found.isEmpty()) {
+                    item(key = "none") { Spot(R.drawable.spot_search, stringResource(R.string.panel_side_none_found)) }
                 }
             }
         }
@@ -163,11 +250,13 @@ fun SidePanel(
                 RoundButton(LotusIcons.Settings, stringResource(R.string.settings_title), onSettings)
                 if (updateWaiting) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(Lotus.colors.lotus))
             }
-            if (any) SearchPill(query, onQuery = { query = it }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) else Spacer(Modifier.weight(1f))
+            if (anyTalk) SearchPill(query, onQuery = { query = it }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) else Spacer(Modifier.weight(1f))
             RoundButton(LotusIcons.Compose, stringResource(R.string.panel_side_new)) { onOpen(null, Agent.Lotus) }
         }
     }
 }
+
+private const val SEARCH_WAIT_MS = 200L
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -179,22 +268,51 @@ private fun SectionLabel(text: String) {
     )
 }
 
+/** One who can be talked to: a figure or a book, the name, and the last thing said on one quiet line. */
 @Composable
-private fun NavRow(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun FriendRow(name: String, line: String?, selected: Boolean, onClick: () -> Unit, top: Dp = 0.dp, face: @Composable () -> Unit) {
     Row(
         Modifier
+            .padding(top = top)
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, null, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+        Box(Modifier.width(56.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { face() }
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line != null) {
+                Text(line, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** A place in a conversation holding the words sought: those words, whose conversation it is and the day. */
+@Composable
+private fun FoundRow(f: FoundWords, onClick: () -> Unit) {
+    val dateFormat = remember { DateTimeFormatter.ofPattern("M月d日") }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(f.words, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            (if (f.main) stringResource(R.string.panel_side_main) else f.agent.label()) + " · " + dateFormat.format(Instant.ofEpochMilli(f.at).atZone(ZoneId.systemDefault())),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.inkFaint,
+        )
     }
 }
 
@@ -205,7 +323,8 @@ private fun SideChatRow(t: ChatThread, onOpen: () -> Unit, onDelete: () -> Unit)
     var confirm by remember { mutableStateOf(false) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("M月d日") }
     val deleteLabel = stringResource(R.string.chat_delete)
-    Box {
+    val press = rememberMenuPress()
+    Box(Modifier.menuPress(press)) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -223,8 +342,8 @@ private fun SideChatRow(t: ChatThread, onOpen: () -> Unit, onDelete: () -> Unit)
                 color = Lotus.colors.inkFaint,
             )
         }
-        DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(deleteLabel, color = Lotus.colors.fault) }, onClick = { menu = false; confirm = true })
+        LotusMenu(expanded = menu, onDismissRequest = { menu = false }, press = press) {
+            LotusMenuItem(text = { Text(deleteLabel, color = Lotus.colors.fault) }, onClick = { menu = false; confirm = true })
         }
     }
     if (confirm) {

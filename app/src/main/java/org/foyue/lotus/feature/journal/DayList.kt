@@ -1,5 +1,21 @@
 package org.foyue.lotus.feature.journal
 
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.feature.nianfo.label
@@ -106,6 +122,8 @@ fun LazyListScope.dayEntries(
     earlier: List<Occurrence> = emptyList(),
     earlierOpen: Boolean = false,
     onEarlier: () -> Unit = {},
+    /** Rows held until they lift, to carry to another day. */
+    carry: RowCarry? = null,
 ) {
     val date = day.toString()
     // The time column is there only when some item has a time (or is an all-day event); otherwise rows start at the edge.
@@ -129,7 +147,7 @@ fun LazyListScope.dayEntries(
     }
     d.occurrences.forEach { o ->
         item(key = "o-" + o.item.id) {
-            ItemRow(o, categoryColor(o.item, categories), timed, onDone) { onOpen(Route.JournalItem(o.item.id, date)) }
+            ItemRow(o, categoryColor(o.item, categories), timed, onDone, carry = carry) { onOpen(Route.JournalItem(o.item.id, date)) }
         }
     }
 
@@ -156,7 +174,7 @@ fun LazyListScope.dayEntries(
         if (earlierOpen) {
             earlier.forEach { o ->
                 item(key = "earlier-" + o.item.id + "-" + o.day) {
-                    ItemRow(o, categoryColor(o.item, categories), timed = true, onDone, label = "${o.day.monthValue}/${o.day.dayOfMonth}") {
+                    ItemRow(o, categoryColor(o.item, categories), timed = true, onDone, label = "${o.day.monthValue}/${o.day.dayOfMonth}", carry = carry) {
                         onOpen(Route.JournalItem(o.item.id, o.day.toString()))
                     }
                 }
@@ -265,15 +283,26 @@ fun ItemRow(
     onDone: (Occurrence, Boolean) -> Unit,
     /** What the left column says instead of the time, e.g. an earlier to-do's own date. */
     label: String? = null,
+    carry: RowCarry? = null,
     onClick: () -> Unit,
 ) {
     val todo = o.item.kind == RecordType.Todo
-    Column {
+    // Done, the words go grey and a stroke goes through them, following what is stored.
+    val struck by animateFloatAsState(if (o.done) 1f else 0f, tween(230, easing = LinearOutSlowInEasing))
+    val words by animateColorAsState(if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink, tween(200))
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Column(
+        Modifier
+            .onGloballyPositioned { here = it }
+            .graphicsLayer { alpha = if (carry?.lifted == o.item.id) 0.28f else 1f },
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = DAY_ROW)
                 .clickable(onClick = onClick)
+                .then(if (carry != null) Modifier.liftWhenHeld(o.item.id, { here }, { carry.onLift(o, color, it) }, carry.onMove, carry.onDrop, carry.onCancel) else Modifier)
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -296,10 +325,14 @@ fun ItemRow(
                 Text(
                     o.item.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
-                    textDecoration = if (o.done) TextDecoration.LineThrough else null,
+                    color = words,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.drawWithContent {
+                        drawContent()
+                        inkStrike(layout, struck, words, 1.5.dp.toPx())
+                    },
                 )
                 if (o.item.body.isNotBlank()) {
                     Text(o.item.body, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -316,16 +349,25 @@ fun ItemRow(
     }
 }
 
-/** A to-do's done circle: outlined in its category colour, filled with a tick when done. 48dp to tap. */
+/**
+ * A to-do's done circle: outlined in its category colour, and ink fills it with a tick when it is done,
+ * spreading a little past its edge. It follows what is stored. 48dp to tap.
+ */
 @Composable
 fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
     val state = stringResource(if (done) R.string.journal_done else R.string.journal_not_done)
     val haptic = LocalHapticFeedback.current
+    val ink = LocalJournalInk.current
+    val filled by animateFloatAsState(if (done) 1f else 0f, tween(190, easing = LinearOutSlowInEasing))
+    val tint = onShade(color)
+    val reach = with(LocalDensity.current) { 20.dp.toPx() }
+    var center by remember { mutableStateOf(Offset.Zero) }
     Box(
         Modifier
             .size(48.dp)
-            .toggleable(value = done, role = Role.Checkbox) { on ->
+            .toggleable(value = done, interactionSource = null, indication = null, role = Role.Checkbox) { on ->
                 haptic.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                if (on) ink?.halo(center, color, reach, 420f, 0.26f)
                 onToggle(on)
             }
             .semantics { stateDescription = state },
@@ -334,15 +376,78 @@ fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
         Box(
             Modifier
                 .size(22.dp)
+                .onGloballyPositioned { center = it.boundsInRoot().center }
                 .clip(CircleShape)
-                .background(if (done) color else Color.Transparent)
+                .drawBehind { drawCircle(color, radius = size.minDimension / 2f * filled) }
                 .border(1.8.dp, outline(color), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) Icon(LotusIcons.Check, null, tint = onShade(color), modifier = Modifier.size(15.dp))
+            if (filled > 0.5f) {
+                Icon(LotusIcons.Check, null, tint = tint, modifier = Modifier.size(15.dp).graphicsLayer { alpha = ((filled - 0.5f) * 2f).coerceIn(0f, 1f) })
+            }
         }
     }
 }
+
+/** A row of the day being carried, and where the finger is, in root coordinates. */
+data class RowCarried(val o: Occurrence, val color: Color, val finger: Offset)
+
+/** What a day's rows need to be lifted and carried to another day. */
+class RowCarry(
+    val lifted: String?,
+    val onLift: (Occurrence, Color, Offset) -> Unit,
+    val onMove: (Offset) -> Unit,
+    val onDrop: () -> Unit,
+    val onCancel: () -> Unit,
+)
+
+/**
+ * A press held still lifts the row; it then follows the finger until let go. It takes nothing from a tap
+ * (let go early, the row's own click answers) or a scroll (which takes the finger first, and this lets
+ * it). Once lifted it takes every move, so nothing beneath scrolls and the click never comes. The finger
+ * is read against the row's place on screen each time, since the row itself goes down with its panel.
+ */
+private fun Modifier.liftWhenHeld(
+    key: Any,
+    place: () -> LayoutCoordinates?,
+    onLift: (Offset) -> Unit,
+    onMove: (Offset) -> Unit,
+    onDrop: () -> Unit,
+    onCancel: () -> Unit,
+): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var early = false
+        withTimeoutOrNull(ROW_LIFT_MS) {
+            waitForUpOrCancellation()
+            early = true
+        }
+        if (early) return@awaitEachGesture
+        val first = place()?.takeIf { it.isAttached } ?: return@awaitEachGesture
+        onLift(first.localToRoot(down.position))
+        var finished = false
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                change.consume()
+                val row = place()?.takeIf { it.isAttached } ?: break
+                // The pointer's position is relative to this row's padded box, the same as down's.
+                onMove(row.localToRoot(change.position))
+                if (!change.pressed) {
+                    finished = true
+                    onDrop()
+                    break
+                }
+            }
+        } finally {
+            if (!finished) onCancel()
+        }
+    }
+}
+
+/** How long a row is held before it lifts, the same as a sticker. */
+private const val ROW_LIFT_MS = 300L
 
 /**
  * One flat row of the day list: an icon (its [label] for TalkBack and a long press) and a line or two.

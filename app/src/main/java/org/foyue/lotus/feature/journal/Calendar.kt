@@ -47,6 +47,9 @@ class WeekRows(private val weekStart: DayOfWeek) {
 
     fun indexOf(day: LocalDate): Int = ChronoUnit.WEEKS.between(base, weekStartOf(day, weekStart)).toInt()
 
+    /** The place of [day] counting days from the first row's first day; seven to a row. */
+    fun dayIndex(day: LocalDate): Int = ChronoUnit.DAYS.between(base, day).toInt()
+
     fun week(row: Int): List<LocalDate> {
         val first = base.plusWeeks(row.toLong())
         return List(7) { first.plusDays(it.toLong()) }

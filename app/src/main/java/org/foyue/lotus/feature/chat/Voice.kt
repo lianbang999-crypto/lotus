@@ -190,7 +190,7 @@ fun VoiceBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        LotusAvatar(if (phase == Phase.Listening) LotusMood.Idle else mood, Modifier.size(44.dp))
+        LotusAvatar(if (phase == Phase.Listening) LotusMood.Listening else mood, Modifier.size(44.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 line,

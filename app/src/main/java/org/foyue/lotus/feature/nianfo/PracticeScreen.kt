@@ -24,8 +24,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -192,7 +194,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     CounterWindow(
                         phrase = counter.phrase,
                         unit = counter.unit,
-                        mode = counter.shownMode,
+                        mode = counter.mode,
                         today = today[counter.phrase] ?: 0,
                         goal = counter.goal,
                         lifetime = lifetime[counter.phrase] ?: 0L,
@@ -307,7 +309,8 @@ private fun GoalRow(
 ) {
     var open by remember { mutableStateOf(false) }
     val stop = stringResource(R.string.practice_stop)
-    Box {
+    val press = rememberMenuPress()
+    Box(Modifier.menuPress(press)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -341,8 +344,8 @@ private fun GoalRow(
             }
         }
         if (onStop != null) {
-            DropdownMenu(shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp, tonalElevation = 0.dp, expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text(stop) }, onClick = { open = false; onStop() })
+            LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
+                LotusMenuItem(text = { Text(stop) }, onClick = { open = false; onStop() })
             }
         }
     }
