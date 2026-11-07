@@ -17,7 +17,9 @@ import org.foyue.lotus.ui.components.LotusMenu
 import org.foyue.lotus.ui.components.LotusMenuItem
 import org.foyue.lotus.ui.components.menuPress
 import org.foyue.lotus.ui.components.rememberMenuPress
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -69,8 +71,16 @@ fun MessageActions(
     onReply: (String) -> Unit,
     modifier: Modifier = Modifier,
     pictured: (() -> Pair<String, String>)? = null,
+    /** Takes the message back, after asking once; none while it is still being written. */
+    onDelete: (() -> Unit)? = null,
+    /** An answer's own: read it aloud (or stop, while [speaking]) and keep it as a reading note, for any answer, not only the newest. */
+    onReadAloud: (() -> Unit)? = null,
+    speaking: Boolean = false,
+    onSaveNote: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    var confirm by remember { mutableStateOf(false) }
+    val deleteLabel = stringResource(R.string.chat_message_delete)
     var menu by remember { mutableStateOf(false) }
     var at by remember { mutableStateOf(DpOffset.Zero) }
     var height by remember { mutableStateOf(0) }
@@ -85,6 +95,8 @@ fun MessageActions(
     val selectLabel = stringResource(R.string.chat_select)
     val shareLabel = stringResource(R.string.share)
     val pictureLabel = stringResource(R.string.chat_share_picture)
+    val readLabel = stringResource(if (speaking) R.string.chat_stop_reading else R.string.chat_read_aloud)
+    val noteLabel = stringResource(R.string.chat_save_note)
 
     val reply = { onReply(replyQuote(plain())) }
     val copy = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", plain()))) }; Unit }
@@ -113,9 +125,16 @@ fun MessageActions(
                         customActions = listOf(
                             CustomAccessibilityAction(replyLabel) { reply(); true },
                             CustomAccessibilityAction(copyLabel) { copy(); true },
+                        ) + listOfNotNull(
+                            onReadAloud?.let { r -> CustomAccessibilityAction(readLabel) { r(); true } },
+                        ) + listOf(
                             CustomAccessibilityAction(selectLabel) { selecting = true; true },
                             CustomAccessibilityAction(shareLabel) { share(); true },
-                        ) + listOfNotNull(picture?.let { p -> CustomAccessibilityAction(pictureLabel) { p(); true } })
+                        ) + listOfNotNull(
+                            picture?.let { p -> CustomAccessibilityAction(pictureLabel) { p(); true } },
+                            onSaveNote?.let { n -> CustomAccessibilityAction(noteLabel) { n(); true } },
+                            onDelete?.let { CustomAccessibilityAction(deleteLabel) { confirm = true; true } },
+                        )
                     },
             ),
     ) {
@@ -123,12 +142,25 @@ fun MessageActions(
         LotusMenu(expanded = menu, onDismissRequest = { menu = false }, offset = at, press = press) {
             Action(replyLabel, LotusIcons.Reply) { menu = false; reply() }
             Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
+            onReadAloud?.let { r -> Action(readLabel, if (speaking) LotusIcons.StopFilled else LotusIcons.Volume) { menu = false; r() } }
             Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }
             Action(shareLabel, LotusIcons.Share) { menu = false; share() }
             picture?.let { p -> Action(pictureLabel, LotusIcons.Photo) { menu = false; p() } }
+            onSaveNote?.let { n -> Action(noteLabel, LotusIcons.Bookmark) { menu = false; n() } }
+            if (onDelete != null) Action(deleteLabel, LotusIcons.Trash) { menu = false; confirm = true }
         }
     }
     if (selecting) SelectSheet(plain(), onDismiss = { selecting = false })
+    if (confirm && onDelete != null) {
+        // What was said is the user's own: it goes when they say so, and twice, as it cannot come back.
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.chat_message_delete_title)) },
+            text = { Text(stringResource(R.string.chat_message_delete_text)) },
+            confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text(stringResource(R.string.delete), color = Lotus.colors.fault) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 @Composable

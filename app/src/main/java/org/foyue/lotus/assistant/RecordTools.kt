@@ -148,6 +148,9 @@ class RecordTools(
                 "body" to string("內容或備註；日記和筆記必填"),
                 "date" to string("日期 YYYY-MM-DD"),
                 "time" to string("時間 HH:MM（24 小時制），沒有固定時間就不填"),
+                "end_time" to string("日程當天幾點結束 HH:MM；用戶說了才填，需要 time"),
+                "end_date" to string("跨好幾天的日程（佛七、連續幾天的活動）的最後一天 YYYY-MM-DD；這種日程只算整天，不填 time 和 repeat"),
+                "undated" to boolean("只用於待辦：用戶沒說哪天、也不急（「哪天要買香」「有空打給媽媽」）時填 true；它不放在哪一天，只在待辦清單裡，沒有 time、repeat、提醒；date 填今天"),
                 "repeat" to string("重複", REPEATS.keys.toList()),
                 "repeat_until" to string("重複到哪天為止 YYYY-MM-DD（含）；一直重複就不填"),
                 "remind_before_minutes" to integer("提前幾分鐘提醒，0 為準時，-1 為不提醒；不填時，有 time 的日程提前 $EVENT_REMIND_MINUTES 分鐘、待辦準時提醒"),
@@ -166,6 +169,9 @@ class RecordTools(
                 "body" to string("新內容"),
                 "date" to string("新日期 YYYY-MM-DD"),
                 "time" to string("新時間 HH:MM；空字串表示改為不定時"),
+                "end_time" to string("日程當天幾點結束 HH:MM；空字串表示不設"),
+                "end_date" to string("跨好幾天的日程的最後一天 YYYY-MM-DD；空字串表示不跨天"),
+                "undated" to boolean("只用於待辦：true 改為不定日子；給了 date 就是放回那一天"),
                 "repeat" to string("重複", REPEATS.keys.toList()),
                 "repeat_until" to string("重複到哪天為止 YYYY-MM-DD（含）；空字串表示一直重複"),
                 "remind_before_minutes" to integer("提前幾分鐘提醒；-1 表示不提醒"),
@@ -186,11 +192,12 @@ class RecordTools(
         ),
         ToolSpec(
             DELETE,
-            "刪除一條記錄。重複的項目預設刪除全部日子；填 from 就只刪那天起的，之前的保留。不能只刪其中一天。用戶會先看到確認卡片。",
+            "刪除一條記錄。重複的項目預設刪除全部日子；填 from 就只刪那天起的，之前的保留；填 only 就只跳過那一天，其餘照舊。用戶會先看到確認卡片。",
             schema(
                 listOf("id"),
                 "id" to string("記錄 id"),
                 "from" to string("只用於重複的項目：從這天起（含）都刪除，YYYY-MM-DD；不填則全部刪除"),
+                "only" to string("只用於重複的項目：只跳過這一天，YYYY-MM-DD；例如這週共修停一次"),
             ),
         ),
         ToolSpec(
@@ -240,6 +247,8 @@ class RecordTools(
             put("title", thing.title)
             put("date", thing.date.toString())
             thing.time?.let { put("time", clock(it)) }
+            thing.endTime?.let { put("end_time", clock(it)) }
+            thing.endDate?.let { put("end_date", it.toString()) }
             thing.remind?.let { put("remind_before_minutes", it) }
         }
         return ToolCall("phone-" + java.util.UUID.randomUUID(), CREATE, args.toString())
@@ -263,7 +272,7 @@ class RecordTools(
                     .copy(id = todo.id, date = day.toString())
             }
             DELETE -> readable(a.required("id")).let {
-                preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id, from = splitDay(it, a)?.toString())
+                preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id, from = splitDay(it, a)?.toString(), only = onlyDay(it, a)?.toString())
             }
             REMEMBER -> Preview(Preview.Action.Create, type = MEMORY, title = memoryText(a), aiReadable = true)
             // What would leave the phone, word for word, for the user to see first.
@@ -318,9 +327,14 @@ class RecordTools(
             }
             DELETE -> {
                 val r = readable(a.required("id"))
+                val only = onlyDay(r, a)
                 val from = splitDay(r, a)
-                if (from != null) agenda.delete(r, DeleteScope.FromDay, from) else agenda.delete(r, DeleteScope.All)
-                Outcome.done("id" to r.id, *listOfNotNull(from?.let { "kept_until" to it.minusDays(1).toString() }).toTypedArray())
+                when {
+                    only != null -> agenda.delete(r, DeleteScope.Only, only)
+                    from != null -> agenda.delete(r, DeleteScope.FromDay, from)
+                    else -> agenda.delete(r, DeleteScope.All)
+                }
+                Outcome.done("id" to r.id, *listOfNotNull(from?.let { "kept_until" to it.minusDays(1).toString() }, only?.let { "skipped" to it.toString() }).toTypedArray())
             }
             else -> Outcome.error("沒有這個工具：${call.name}")
         }
@@ -355,6 +369,8 @@ class RecordTools(
                     put("title", o.item.title)
                     put("date", o.day.toString())
                     o.item.time?.let { put("time", clock(it)) }
+                    o.item.endTime?.let { put("end_time", clock(it)) }
+                    o.item.endDate?.let { put("end_date", it) }
                     if (o.item.kind == RecordType.Todo) put("done", o.done)
                     if (o.item.repeat != Repeat.None) put("repeat", repeatId(o.item.repeat))
                     o.item.repeatUntil?.let { put("repeat_until", it) }
@@ -555,15 +571,23 @@ class RecordTools(
             else -> 0
         }
         val repeat = if (type.scheduled) a.repeat("repeat") ?: Repeat.None else Repeat.None
+        if (a.bool("undated") == true && type == RecordType.Todo) {
+            // On no day: nothing to be at, to repeat or to be reminded of.
+            return agenda.create(type, date).copy(title = title, body = body, undated = true, category = category(a)) to
+                Agenda.normalizeTags(a.strings("tags").orEmpty()).take(MAX_TAGS)
+        }
         val record = agenda.create(type, date).copy(
             title = title,
             body = body,
             time = t,
+            endTime = if (type == RecordType.Event) a.time("end_time") else null,
+            endDate = if (type == RecordType.Event) a.date("end_date")?.toString() else null,
             repeat = repeat,
             repeatUntil = until(a, repeat, date),
             remindBefore = remind,
             category = category(a),
         )
+        checkStretch(record)
         return record to Agenda.normalizeTags(a.strings("tags").orEmpty()).take(MAX_TAGS)
     }
 
@@ -575,15 +599,23 @@ class RecordTools(
         a.optional("title")?.let { r = r.copy(title = it.take(200)) }
         if (a.has("body")) r = r.copy(body = a.optional("body").orEmpty().take(5_000))
         a.date("date")?.let { d ->
-            // Moving a repeating record moves its whole rule; an end date before the new start would hide it.
-            r = r.copy(date = d.toString(), repeatUntil = r.repeatUntil?.takeIf { it >= d.toString() })
+            // Moving a repeating record moves its whole rule; an end date before the new start would hide it. A day given is a day to be on.
+            r = r.copy(date = d.toString(), repeatUntil = r.repeatUntil?.takeIf { it >= d.toString() }, undated = false)
+        }
+        if (a.bool("undated") == true) {
+            if (kind != RecordType.Todo) throw ToolArgumentException("只有待辦可以不定日子")
+            r = r.copy(undated = true, time = null, endTime = null, repeat = Repeat.None, repeatUntil = null, remindBefore = null)
         }
         if (kind.scheduled) {
             if (a.has("time")) r = r.copy(time = a.time("time"))
             a.repeat("repeat")?.let { r = r.copy(repeat = it, repeatUntil = null) }
             if (a.has("repeat_until")) r = r.copy(repeatUntil = until(a, r.repeat, LocalDate.parse(r.date)))
             a.int("remind_before_minutes")?.let { m -> r = r.copy(remindBefore = if (m < 0) null else m.coerceAtMost(10_080)) }
-            if (r.time == null) r = r.copy(remindBefore = null)
+            if (a.has("end_time")) r = r.copy(endTime = a.time("end_time"))
+            if (a.has("end_date")) r = r.copy(endDate = a.date("end_date")?.toString())
+    if (r.time == null) r = r.copy(remindBefore = null, endTime = null)
+            if (r.undated && (r.time != null || r.repeat != Repeat.None)) throw ToolArgumentException("不定日子的待辦沒有 time 和 repeat；要給它 date")
+            checkStretch(r)
         }
         if (a.has("category")) r = r.copy(category = category(a))
         if (kind.scheduled && r.title.isBlank()) throw ToolArgumentException("待辦和日程需要 title")
@@ -618,6 +650,29 @@ class RecordTools(
         if (r.repeat == Repeat.None || from <= LocalDate.parse(r.date)) return null
         if (r.schedule.nextOnOrAfter(from) == null) throw ToolArgumentException("這個項目在 $from 之後沒有安排了")
         return from
+    }
+
+    /** The one day of a repeating record to skip, or null when the whole of it goes as asked. */
+    private fun onlyDay(r: Record, a: Args): LocalDate? {
+        val only = a.date("only") ?: return null
+        if (r.repeat == Repeat.None) return null
+        if (!r.schedule.occursOn(only)) throw ToolArgumentException("這個項目在 $only 沒有安排")
+        return only
+    }
+
+    /** An end has to come after its start, and only an event of whole days runs over several, with no hour and no repeat. */
+    private fun checkStretch(r: Record) {
+        val end = r.endDate
+        if (end != null) {
+            if (r.kind != RecordType.Event) throw ToolArgumentException("只有日程可以跨天")
+            if (end <= r.date) throw ToolArgumentException("end_date 要在 date 之後")
+            if (r.time != null || r.repeat != Repeat.None) throw ToolArgumentException("跨天的日程只算整天，不能有 time 或 repeat")
+        }
+        r.endTime?.let { e ->
+            if (r.kind != RecordType.Event) throw ToolArgumentException("只有日程有結束時間")
+            val start = r.time ?: throw ToolArgumentException("要有 time 才能有 end_time")
+            if (e <= start) throw ToolArgumentException("end_time 要在 time 之後")
+        }
     }
 
     /**
@@ -704,12 +759,15 @@ class RecordTools(
         body = r.body,
         date = r.date,
         time = r.time,
+        endTime = r.endTime,
+        endDate = r.endDate,
         repeat = r.repeat,
         repeatUntil = r.repeatUntil,
         remindBefore = r.remindBefore,
         tags = tags,
         aiReadable = r.aiReadable,
         category = r.category,
+        undated = r.undated,
     )
 
     private fun Record.toJson(tags: List<String>, categoryName: String?) = buildJsonObject {
@@ -717,8 +775,11 @@ class RecordTools(
         put("type", type)
         if (title.isNotBlank()) put("title", title)
         if (body.isNotBlank()) put("body", body.take(300))
-        put("date", date)
+        // A to-do with no day: its date is only when it was written.
+        if (undated) put("undated", true) else put("date", date)
         time?.let { put("time", clock(it)) }
+        endTime?.let { put("end_time", clock(it)) }
+        endDate?.let { put("end_date", it) }
         if (repeat != Repeat.None) put("repeat", repeatId(repeat))
         repeatUntil?.let { put("repeat_until", it) }
         if (tags.isNotEmpty()) put("tags", buildJsonArray { tags.forEach { add(JsonPrimitive(it)) } })

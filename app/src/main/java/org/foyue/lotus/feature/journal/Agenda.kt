@@ -22,6 +22,8 @@ import org.foyue.lotus.data.ChatThread
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordDone
+import org.foyue.lotus.data.RecordSkip
+import org.foyue.lotus.core.lastDay
 import org.foyue.lotus.data.RecordTag
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.RecitationSession
@@ -71,6 +73,9 @@ enum class DeleteScope {
 
     /** This occurrence and those after it; earlier ones (and what was done) stay. */
     FromDay,
+
+    /** This occurrence alone; the rule goes on. */
+    Only,
 }
 
 /**
@@ -95,12 +100,33 @@ class Agenda(
     fun occurrences(from: LocalDate, to: LocalDate): Flow<List<Occurrence>> {
         val f = from.toString()
         val t = to.toString()
-        return combine(dao.scheduled(f, t), dao.doneInRange(f, t)) { items, done ->
+        return combine(dao.scheduled(f, t), dao.doneInRange(f, t), dao.skipsInRange(f, t)) { items, done, skips ->
             val doneKeys = done.mapTo(HashSet()) { it.recordId to it.day }
+            val skipped = skips.mapTo(HashSet()) { it.recordId to it.day }
             items.flatMap { item ->
-                item.schedule.occurrences(from, to).map { d -> Occurrence(item, d, (item.id to d.toString()) in doneKeys) }
+                daysOf(item, from, to).filter { (item.id to it.toString()) !in skipped }
+                    .map { d -> Occurrence(item, d, (item.id to d.toString()) in doneKeys) }
             }.sortedWith(compareBy<Occurrence>({ it.day }, { it.item.time ?: -1 }, { it.item.createdAt }))
         }
+    }
+
+    /** Every day [item] is on between [from] and [to]: each day of its stretch, or as its rule says. */
+    private fun daysOf(item: Record, from: LocalDate, to: LocalDate): List<LocalDate> {
+        val last = item.lastDay ?: return item.schedule.occurrences(from, to)
+        val first = maxOf(from, LocalDate.parse(item.date))
+        val end = minOf(to, last)
+        return if (first > end) emptyList() else first.datesUntil(end.plusDays(1)).toList()
+    }
+
+    /**
+     * One-off to-dos not yet done: what is still to come, soonest first, then those with no day, the latest
+     * written first, then what has passed, latest first.
+     */
+    fun undoneTodos(): Flow<List<Occurrence>> = dao.undoneTodos().map { list ->
+        val today = time.now().toLocalDate()
+        val (undated, dated) = list.map { Occurrence(it, LocalDate.parse(it.date), false) }.partition { it.item.undated }
+        val (coming, past) = dated.partition { it.day >= today }
+        coming + undated.sortedByDescending { it.item.createdAt } + past.sortedByDescending { it.day }
     }
 
     fun summaries(from: LocalDate, to: LocalDate): Flow<Map<LocalDate, DaySummary>> {
@@ -210,9 +236,10 @@ class Agenda(
     /**
      * A change to a repeating item from one day on: [old] ends the day before [fresh]
      * starts, and [fresh] carries the change. Both are written together, and what was
-     * marked done from that day on goes with [fresh]. Returns as [save] does.
+     * marked done from that day on goes with [fresh]. Returns the way back, which puts [old] back as it
+     * was, with what was done or skipped from that day on, and whether the reminders could be set.
      */
-    suspend fun split(old: Record, fresh: Record, tags: List<String>): Boolean {
+    suspend fun split(old: Record, fresh: Record, tags: List<String>): Pair<Boolean, suspend () -> Unit> {
         val cut = old.copy(repeatUntil = LocalDate.parse(fresh.date).minusDays(1).toString(), updatedAt = now())
         val started = fresh.copy(updatedAt = now())
         db.withTransaction {
@@ -221,39 +248,60 @@ class Agenda(
             dao.clearTags(started.id)
             dao.addTags(normalizeTags(tags).map { RecordTag(started.id, it) })
             dao.moveDone(cut.id, started.id, started.date)
+            dao.moveSkips(cut.id, started.id, started.date)
         }
         val ended = remind(cut)
-        return remind(started) && ended
-    }
-
-    suspend fun delete(record: Record, scope: DeleteScope = DeleteScope.All, day: LocalDate = LocalDate.parse(record.date)) {
-        val start = LocalDate.parse(record.date)
-        if (scope == DeleteScope.All || record.repeat == Repeat.None || day <= start) {
-            reminders.cancel(record.id)
-            dao.delete(record.id)
-        } else {
-            val cut = record.copy(repeatUntil = day.minusDays(1).toString(), updatedAt = now())
-            dao.save(cut)
-            reminders.update(cut)
+        val back: suspend () -> Unit = {
+            db.withTransaction {
+                // Before the new record goes, or its marks would go with it.
+                dao.moveDone(started.id, old.id, started.date)
+                dao.moveSkips(started.id, old.id, started.date)
+                dao.delete(started.id)
+                dao.save(old)
+            }
+            reminders.cancel(started.id)
+            remind(old)
         }
+        return (remind(started) && ended) to back
     }
 
     /**
-     * Carries a one-off item to another day, all or nothing, its done mark going with it, then moves
-     * its reminder. Returns the item as it now is; if this throws, nothing changed. The record is
-     * written even if the alarm cannot be set; the alarms are set again at the next boot or update.
+     * Deletes as far as [scope] says, all or nothing, and returns the way back: it puts all of that
+     * back, tags, done marks and reminder too. If this throws, nothing changed.
      */
-    suspend fun moveToDay(item: Record, to: LocalDate, done: Boolean): Record {
-        val moved = item.copy(date = to.toString(), updatedAt = now())
-        db.withTransaction {
-            dao.save(moved)
-            if (done) {
-                dao.unmarkDone(item.id, item.date)
-                dao.markDone(RecordDone(item.id, moved.date, now()))
+    suspend fun delete(record: Record, scope: DeleteScope = DeleteScope.All, day: LocalDate = LocalDate.parse(record.date)): suspend () -> Unit {
+        val start = LocalDate.parse(record.date)
+        if (scope == DeleteScope.Only && record.repeat != Repeat.None) {
+            dao.skip(RecordSkip(record.id, day.toString()))
+            remind(record)
+            return {
+                dao.unskip(record.id, day.toString())
+                remind(record)
             }
         }
-        remind(moved)
-        return moved
+        if (scope != DeleteScope.FromDay || record.repeat == Repeat.None || day <= start) {
+            val tags = dao.tagsOf(record.id)
+            val done = dao.doneOf(record.id)
+            val skips = dao.skipDays(record.id)
+            dao.delete(record.id)
+            reminders.cancel(record.id)
+            return {
+                db.withTransaction {
+                    dao.save(record)
+                    dao.addTags(tags.map { RecordTag(record.id, it) })
+                    done.forEach { dao.markDone(it) }
+                    skips.forEach { dao.skip(RecordSkip(record.id, it)) }
+                }
+                remind(record)
+            }
+        }
+        val cut = record.copy(repeatUntil = day.minusDays(1).toString(), updatedAt = now())
+        dao.save(cut)
+        remind(cut)
+        return {
+            dao.save(record)
+            remind(record)
+        }
     }
 
     /** Marks one occurrence of a to-do done or not done. Runs to completion even if the screen goes away. */

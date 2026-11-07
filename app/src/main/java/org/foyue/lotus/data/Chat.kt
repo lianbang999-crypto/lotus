@@ -93,6 +93,18 @@ interface ChatDao {
     @Query("DELETE FROM chat_thread WHERE id = :id")
     suspend fun deleteThread(id: String)
 
+    /** A side chat's name, as the user puts it. */
+    @Query("UPDATE chat_thread SET title = :title WHERE id = :id")
+    suspend fun rename(id: String, title: String)
+
+    /** Messages the user took back, with what their cards came to. */
+    @Query("DELETE FROM chat_message WHERE id IN (:ids) OR toolCallId IN (:calls)")
+    suspend fun deleteMessages(ids: List<String>, calls: List<String>)
+
+    /** Every message that asked for a tool or answers one: what is needed to tell which cards still wait for a yes. */
+    @Query("SELECT * FROM chat_message WHERE toolCalls IS NOT NULL OR toolCallId IS NOT NULL")
+    fun cardMessages(): Flow<List<ChatMessage>>
+
     @Upsert
     suspend fun save(message: ChatMessage)
 

@@ -208,6 +208,11 @@ class Settings(context: Context) {
 
     suspend fun greeted(day: String) = store.edit { it[GREETED] = day }
 
+    /** The newest version the user put aside on the 蓮寶 page: its line is not shown again (設定 still offers it). */
+    val updateSetAside: Flow<Int> = store.data.map { it[UPDATE_ASIDE] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setUpdateAside(versionCode: Int) = store.edit { it[UPDATE_ASIDE] = versionCode }
+
     /** 蓮寶's one long conversation (Muse's main chat), the 蓮寶 tab itself; blank until the first word. */
     val mainThread: Flow<String> = store.data.map { it[MAIN_THREAD].orEmpty() }.distinctUntilChanged()
 
@@ -323,6 +328,11 @@ class Settings(context: Context) {
         val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
         p[LISTEN] = now.copy(speed = speed).write()
     }
+
+    /** The journal's view when last left (`JournalView`); it opens there again, on today. */
+    val journalView: Flow<String> = store.data.map { it[JOURNAL_VIEW] ?: "month" }.distinctUntilChanged()
+
+    suspend fun setJournalView(view: String) = store.edit { it[JOURNAL_VIEW] = view }
 
     /** Whether the month view shows items that repeat every day (morning practice and the like). */
     val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: false }.distinctUntilChanged()
@@ -443,12 +453,14 @@ class Settings(context: Context) {
         val STEP = intPreferencesKey("counter.step")
         val SCRIPT = stringPreferencesKey("display.script")
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
+        val JOURNAL_VIEW = stringPreferencesKey("journal.view")
         val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
         val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
         val ANSWER_LENGTH = stringPreferencesKey("assistant.answerLength")
         val ANSWER_POINTS = booleanPreferencesKey("assistant.answerPoints")
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
+        val UPDATE_ASIDE = intPreferencesKey("update.set_aside")
         val BORN = booleanPreferencesKey("assistant.born")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")

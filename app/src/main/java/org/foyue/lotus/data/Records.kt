@@ -1,5 +1,6 @@
 package org.foyue.lotus.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -89,6 +90,15 @@ data class Record(
     val category: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /** When an event at [time] ends, in minutes after local midnight, on the same day; null when only its start was said. */
+    val endTime: Int? = null,
+    /** The last day (inclusive) of an event of several whole days: such an event has no [time] and no [repeat]. */
+    val endDate: String? = null,
+    /**
+     * A to-do with no day of its own ("哪天要買香"): it is on no day of the calendar, only in the list of
+     * what is not done, and has no time, repeat or reminder. [date] then holds the day it was written.
+     */
+    @ColumnInfo(defaultValue = "0") val undated: Boolean = false,
 ) {
     val kind: RecordType? get() = RecordType.of(type)
 }
@@ -109,6 +119,15 @@ data class RecordTag(val recordId: String, val tag: String)
     foreignKeys = [ForeignKey(Record::class, ["id"], ["recordId"], onDelete = ForeignKey.CASCADE)],
 )
 data class RecordDone(val recordId: String, val day: String, val doneAt: Long)
+
+/** One day a repeating item does not happen, though its rule says it does. Deleting the record deletes these. */
+@Entity(
+    tableName = "record_skip",
+    primaryKeys = ["recordId", "day"],
+    indices = [Index("day")],
+    foreignKeys = [ForeignKey(Record::class, ["id"], ["recordId"], onDelete = ForeignKey.CASCADE)],
+)
+data class RecordSkip(val recordId: String, val day: String)
 
 /** The ten wholesome deeds (十善業), in the canonical order: body three, speech four, mind three. */
 enum class Virtue { NoKilling, NoStealing, NoSexualMisconduct, NoLying, NoDivisiveSpeech, NoHarshSpeech, NoIdleTalk, NoGreed, NoAnger, NoWrongView }
@@ -137,8 +156,9 @@ interface RecordDao {
 
     /** To-dos and events that may occur between [from] and [to] (inclusive); repeating ones still need expanding. */
     @Query(
-        "SELECT * FROM record WHERE type IN ('todo', 'event') AND date <= :to AND " +
-            "(CASE WHEN repeat = 'None' THEN date >= :from ELSE (repeatUntil IS NULL OR repeatUntil >= :from) END) " +
+        "SELECT * FROM record WHERE type IN ('todo', 'event') AND undated = 0 AND date <= :to AND " +
+            "(CASE WHEN endDate IS NOT NULL THEN endDate >= :from WHEN repeat = 'None' THEN date >= :from " +
+            "ELSE (repeatUntil IS NULL OR repeatUntil >= :from) END) " +
             "ORDER BY time IS NOT NULL, time, createdAt",
     )
     fun scheduled(from: String, to: String): Flow<List<Record>>
@@ -185,6 +205,32 @@ interface RecordDao {
     )
     suspend fun search(a: String, b: String, c: String, limit: Int): List<Record>
 
+    /** One-off to-dos not yet done, whatever their day or none. A repeating one has no one day to be left undone. */
+    @Query(
+        "SELECT * FROM record WHERE type = 'todo' AND repeat = 'None' " +
+            "AND id NOT IN (SELECT recordId FROM record_done) ORDER BY date, time IS NOT NULL, time, createdAt",
+    )
+    fun undoneTodos(): Flow<List<Record>>
+
+    @Query("SELECT * FROM record_skip WHERE day BETWEEN :from AND :to")
+    fun skipsInRange(from: String, to: String): Flow<List<RecordSkip>>
+
+    @Query("SELECT day FROM record_skip WHERE recordId = :recordId")
+    suspend fun skipDays(recordId: String): List<String>
+
+    @Upsert
+    suspend fun skip(skip: RecordSkip)
+
+    @Query("DELETE FROM record_skip WHERE recordId = :recordId AND day = :day")
+    suspend fun unskip(recordId: String, day: String)
+
+    /** Days skipped from [day] on go with the record that carries a change on from that day. */
+    @Query("UPDATE record_skip SET recordId = :to WHERE recordId = :from AND day >= :day")
+    suspend fun moveSkips(from: String, to: String, day: String)
+
+    @Query("SELECT * FROM record_done WHERE recordId = :recordId")
+    suspend fun doneOf(recordId: String): List<RecordDone>
+
     @Query("SELECT * FROM record_done WHERE day BETWEEN :from AND :to")
     fun doneInRange(from: String, to: String): Flow<List<RecordDone>>
 
@@ -200,6 +246,7 @@ interface RecordDao {
 
     @Query("SELECT day FROM record_done WHERE recordId = :recordId")
     suspend fun doneDays(recordId: String): List<String>
+
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addTags(tags: List<RecordTag>)
@@ -219,7 +266,7 @@ interface RecordDao {
 
     /** Scheduled records whose reminders may still fire on or after [today]. */
     @Query(
-        "SELECT * FROM record WHERE type IN ('todo', 'event') AND remindBefore IS NOT NULL AND time IS NOT NULL AND " +
+        "SELECT * FROM record WHERE type IN ('todo', 'event') AND undated = 0 AND remindBefore IS NOT NULL AND time IS NOT NULL AND " +
             "(CASE WHEN repeat = 'None' THEN date >= :today ELSE (repeatUntil IS NULL OR repeatUntil >= :today) END)",
     )
     suspend fun withReminders(today: String): List<Record>

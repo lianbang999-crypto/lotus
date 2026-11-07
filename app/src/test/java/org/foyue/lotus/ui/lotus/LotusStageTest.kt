@@ -346,6 +346,52 @@ class LotusStageTest {
         assertTrue(s.wantsFrames)
     }
 
+    /** Frames drawn in [seconds] left alone, as the page's loop asks for them: every frame while it moves, one when something is due. */
+    private fun LotusStage.framesAlone(seconds: Float): Int {
+        var frames = 0
+        var t = 0f
+        while (t < seconds) {
+            if (wantsFrames) {
+                advance(1f / 60f)
+                t += 1f / 60f
+            } else {
+                val due = nextDue
+                skip(due)
+                t += due
+                advance(1f / 60f)
+            }
+            frames++
+        }
+        return frames
+    }
+
+    @Test
+    fun theSmallFigureIsQuietByDay() {
+        // In every bar and on the day's page: a blink now and then, its eyes at rest, and no frames in between.
+        val s = stage(frugal = true)
+        s.arriveAt(14 * 60)
+        s.show(LotusPose.Idle)
+        val frames = s.framesAlone(120f)
+        assertTrue("$frames frames in two minutes", frames < 800)
+        assertEquals("its eyes rest", 0f, s.lookX.x, 0f)
+    }
+
+    @Test
+    fun aSpringComesToRestOnceItsMotionCannotBeSeen() {
+        val sp = Spring(0f, 95f, 5f)
+        sp.t = 1f
+        var steps = 0
+        while (sp.busy && steps++ < 120 * 10) sp.step(1f / 120f, false)
+        assertFalse(sp.busy)
+        assertEquals(1f, sp.x, 0f)
+        assertTrue("a lightly damped tuft settles within a few seconds, $steps steps", steps < 120 * 4)
+    }
+
+    @Test
+    fun theChildIsHiddenInTheBudUntilItCracks() {
+        assertTrue(CRACK_AT > 0f && CRACK_AT < .3f)
+    }
+
     @Test
     fun theFlowerKeepsTheHoursAndTheSmallFigureSleepsThroughTheNight() {
         assertEquals(0f, nightCloseOf(12 * 60), 0f)

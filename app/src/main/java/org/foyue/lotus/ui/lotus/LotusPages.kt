@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -134,6 +135,15 @@ private suspend fun driveStage(stage: LotusStage, animate: Boolean, lifecycle: L
     }
 }
 
+/**
+ * The small 蓮寶 of the bars, the side panel and the day's page: one child, kept for as long as the app runs, so that
+ * changing tabs builds nothing and it is simply there, as it was. Only the main thread touches these.
+ */
+private val smallOne: LotusStage by lazy(LazyThreadSafetyMode.NONE) { LotusStage(frugal = true).also { it.arriveAt(minuteNow()) } }
+private var smallDrawer: LotusPainter? = null
+
+private fun smallPainter(art: LotusArt): LotusPainter = smallDrawer ?: LotusPainter(art).also { smallDrawer = it }
+
 /** The stage drawn: the whole flower; with [small] the child on a flower drawn in, for a bar; or with [headOnly] the face alone. */
 @Composable
 internal fun LotusCanvas(
@@ -142,6 +152,7 @@ internal fun LotusCanvas(
     headOnly: Boolean = false,
     small: Boolean = false,
     onTicks: () -> Unit = {},
+    place: ((Float, Float) -> LotusPlaced?)? = null,
 ) {
     val context = LocalContext.current
     val art by produceState(LotusArt.loaded) { value = LotusArt.load(context) }
@@ -153,13 +164,14 @@ internal fun LotusCanvas(
         driveStage(stage, animate, lifecycle, onTicks = { ticksNow() }, onFrame = { frame.longValue++ })
     }
     val loadedArt = art
-    val painter = remember(loadedArt) { loadedArt?.let { LotusPainter(it) } }
+    val painter = remember(loadedArt) { loadedArt?.let { if (stage === smallOne) smallPainter(it) else LotusPainter(it) } }
     Canvas(modifier) {
         // Read only here, so that a new frame redraws and recomposes nothing.
         frame.longValue
         val p = painter ?: return@Canvas
         drawContext.canvas.nativeCanvas.let { c ->
             when {
+                place != null -> place(size.width, size.height)?.let { at -> p.drawWhole(c, stage, at.frame, at.flower) }
                 headOnly -> p.drawHeadOnly(c, stage, size.width, size.height)
                 small -> p.drawWhole(c, stage, LotusFrame.small(size.width, size.height), SMALL_FLOWER)
                 else -> p.drawWhole(c, stage, LotusFrame.whole(size.width, size.height))
@@ -414,21 +426,23 @@ internal fun LotusPalms(modifier: Modifier = Modifier) {
     LotusCanvas(stage, modifier)
 }
 
-/** The whole figure at the top of the 蓮寶 tab. It only blinks and glances; a tap opens [LotusPage], a long press the voice talk. */
+/** The big 蓮寶's size on the day's page. */
+val LotusHeroWidth = 220.dp
+val LotusHeroHeight = 176.dp
+
+/**
+ * The place of the big 蓮寶 on the day's page: only what a finger and TalkBack reach, scrolling with the page.
+ * [LotusFlight] draws the child there. A tap opens [LotusPage], a long press the voice talk.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LotusHero(mood: LotusMood, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onOpen: () -> Unit) {
-    val vm = lotusViewModel(key = "lotus_look") { LotusLookModel(it) }
-    val stage = remember { LotusStage(frugal = true) }
-    SideEffect { stage.show(poseOf(mood)) }
-    val saved by vm.saved.collectAsState()
-    LotusDay(stage, saved)
     val state = stringResource(mood.label)
     val open = stringResource(R.string.lotus_page_open)
     val talk = stringResource(R.string.lotus_talk)
-    LotusCanvas(
-        stage,
+    Box(
         modifier
+            .size(LotusHeroWidth, LotusHeroHeight)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,
@@ -442,12 +456,68 @@ fun LotusHero(mood: LotusMood, modifier: Modifier = Modifier, onHold: (() -> Uni
     )
 }
 
-/** 蓮寶 small and whole, for a bar or a list: the child on a flower drawn in, as a whole flower so small leaves it no face. */
+/** Where the day's 蓮寶 is: the top of its place on the page, and any way it is already gone towards the bar. */
+class LotusAt(val heroTop: Float, val listTop: Float, val atLeast: Float = 0f)
+
+/** How far towards the bar: nothing until its place on the page reaches the bar, all of it before the place has gone by. */
+internal fun flightOf(heroTop: Float, listTop: Float, heroHeight: Float): Float =
+    ((listTop - heroTop) / (heroHeight * FLIGHT_OVER)).coerceIn(0f, 1f)
+
+private const val FLIGHT_OVER = .7f
+
+/** The frame between the big child on the page and the small one in the bar, with its flower drawing in on the way. */
+internal fun flightFrame(width: Float, heroWidth: Float, heroHeight: Float, heroTop: Float, barTop: Float, barSize: Float, gone: Float): LotusPlaced {
+    val hero = LotusFrame.whole(heroWidth, heroHeight)
+    val bar = LotusFrame.small(barSize, barSize)
+    val heroLeft = (width - heroWidth) / 2f + hero.left
+    val barLeft = (width - barSize) / 2f + bar.left
+    return LotusPlaced(
+        LotusFrame(
+            hero.scale + (bar.scale - hero.scale) * gone,
+            heroLeft + (barLeft - heroLeft) * gone,
+            heroTop + hero.top + (barTop + bar.top - heroTop - hero.top) * gone,
+        ),
+        1f + (SMALL_FLOWER - 1f) * gone,
+    )
+}
+
+/**
+ * The one 蓮寶 of the 蓮寶 tab, from its place on the day's page into the bar as the page scrolls, shrinking
+ * all the way and with the flower drawing in, so nothing changes hands. Only drawing reads where things are, so a
+ * scroll recomposes nothing; it takes no touch, as the page and the bar hold the buttons.
+ */
 @Composable
-fun LotusFigure(mood: LotusMood, modifier: Modifier = Modifier) {
+fun LotusFlight(
+    mood: LotusMood,
+    barTop: () -> Float,
+    barSize: Float,
+    heroWidth: Float,
+    heroHeight: Float,
+    modifier: Modifier = Modifier,
+    at: () -> LotusAt?,
+) {
     val vm = lotusViewModel(key = "lotus_look") { LotusLookModel(it) }
-    val stage = remember { LotusStage(frugal = true) }
+    val stage = smallOne
     SideEffect { stage.show(poseOf(mood)) }
+    val saved by vm.saved.collectAsState()
+    LotusDay(stage, saved)
+    LotusCanvas(stage, modifier, place = { w, _ ->
+        at()?.let { a ->
+            val gone = maxOf(flightOf(a.heroTop, a.listTop, heroHeight), a.atLeast)
+            flightFrame(w, heroWidth, heroHeight, a.heroTop, barTop(), barSize, gone)
+        }
+    })
+}
+
+/**
+ * 蓮寶 small and whole, for a bar or a list: the child on a flower drawn in, as a whole flower so small leaves it no face.
+ * [mood] is what the conversation has it doing; where nothing is known of that, null leaves it as it is.
+ */
+@Composable
+fun LotusFigure(mood: LotusMood?, modifier: Modifier = Modifier) {
+    val vm = lotusViewModel(key = "lotus_look") { LotusLookModel(it) }
+    val stage = smallOne
+    if (mood != null) SideEffect { stage.show(poseOf(mood)) }
     val saved by vm.saved.collectAsState()
     LotusDay(stage, saved)
     LotusCanvas(stage, modifier, small = true)

@@ -259,5 +259,60 @@ class MigrationTest {
             }
         }
     }
-}
 
+    @Test
+    fun v9ToV10KeepsRecordsAndGivesThemNoEndAndNoSkips() {
+        helper.createDatabase(name, 9).use { db ->
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, time, repeat, aiReadable, createdAt, updatedAt) " +
+                    "VALUES ('r1', 'event', '共修', '', '2026-11-07', 540, 'Weekly', 1, 1, 2)",
+            )
+            db.execSQL("INSERT INTO record_done (recordId, day, doneAt) VALUES ('r1', '2026-11-07', 3)")
+        }
+
+        helper.runMigrationsAndValidate(name, 10, true).use { db ->
+            db.query("SELECT title, time, repeat, endTime, endDate FROM record WHERE id = 'r1'").use {
+                it.moveToFirst()
+                assertEquals("共修", it.getString(0))
+                assertEquals(540, it.getInt(1))
+                assertEquals("Weekly", it.getString(2))
+                assertTrue(it.isNull(3))
+                assertTrue(it.isNull(4))
+            }
+            db.query("SELECT COUNT(*) FROM record_done").use {
+                it.moveToFirst()
+                assertEquals(1, it.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM record_skip").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun v10ToV11KeepsRecordsOnTheirDays() {
+        helper.createDatabase(name, 10).use { db ->
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, time, repeat, aiReadable, createdAt, updatedAt, endDate) " +
+                    "VALUES ('r1', 'event', '佛七', '', '2026-11-10', NULL, 'None', 1, 1, 2, '2026-11-16')",
+            )
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, repeat, aiReadable, createdAt, updatedAt) " +
+                    "VALUES ('r2', 'todo', '寄書', '', '2026-11-07', 'None', 1, 1, 2)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(name, 11, true).use { db ->
+            db.query("SELECT id, endDate, undated FROM record ORDER BY id").use {
+                it.moveToFirst()
+                assertEquals("r1", it.getString(0))
+                assertEquals("2026-11-16", it.getString(1))
+                assertEquals(0, it.getInt(2))
+                it.moveToNext()
+                assertEquals("r2", it.getString(0))
+                assertEquals(0, it.getInt(2))
+            }
+        }
+    }
+}

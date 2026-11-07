@@ -471,6 +471,12 @@ internal class FakeChatDao : ChatDao {
     override fun threads(): Flow<List<ChatThread>> = MutableStateFlow(emptyList())
     override fun startedBetween(from: Long, to: Long): Flow<List<ChatThread>> = MutableStateFlow(emptyList())
     override suspend fun deleteThread(id: String) = Unit
+    override suspend fun rename(id: String, title: String) = Unit
+    override suspend fun deleteMessages(ids: List<String>, calls: List<String>) {
+        state.value = state.value.filterNot { it.id in ids || it.toolCallId in calls }
+    }
+    override fun cardMessages(): kotlinx.coroutines.flow.Flow<List<ChatMessage>> =
+        state.map { list -> list.filter { it.toolCalls != null || it.toolCallId != null } }
 
     override suspend fun save(message: ChatMessage) {
         state.value = state.value.filterNot { it.id == message.id } + message

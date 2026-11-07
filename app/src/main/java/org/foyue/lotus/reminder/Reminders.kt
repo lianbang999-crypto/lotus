@@ -82,8 +82,11 @@ open class Reminders(
         schedule(item, after, done)
     }
 
-    private suspend fun doneDays(item: Record): Set<LocalDate> =
-        if (item.kind == RecordType.Todo) dao.doneDays(item.id).mapTo(HashSet(), LocalDate::parse) else emptySet()
+    /** The days an alarm has no reason to go off: a to-do done, and any item's skipped days. */
+    private suspend fun doneDays(item: Record): Set<LocalDate> {
+        val done = if (item.kind == RecordType.Todo) dao.doneDays(item.id).map(LocalDate::parse) else emptyList()
+        return (done + dao.skipDays(item.id).map(LocalDate::parse)).toSet()
+    }
 
     private suspend fun schedule(item: Record, after: ZonedDateTime, done: Set<LocalDate>? = null) {
         val skip = done ?: doneDays(item)

@@ -16,7 +16,15 @@ object OnPhone {
     const val MAX_LENGTH = 30
 
     /** [remind] is how many minutes before, when the user said ("提前一小時提醒我"); null leaves it to the card's default. */
-    data class Thing(val type: RecordType, val title: String, val date: LocalDate, val time: Int?, val remind: Int? = null)
+    data class Thing(
+        val type: RecordType,
+        val title: String,
+        val date: LocalDate,
+        val time: Int?,
+        val remind: Int? = null,
+        val endTime: Int? = null,
+        val endDate: LocalDate? = null,
+    )
 
     fun of(text: String, today: LocalDate): Thing? {
         var line = text.trim().trimEnd('。', '.', '！', '!')
@@ -33,13 +41,13 @@ object OnPhone {
         val date = g.date ?: return null
         if (date.isBefore(today)) return null
         // A day and a time say it is something to keep; a day alone needs the user's "remind me".
-        if (g.time == null && asked == null) return null
+        if (g.time == null && g.endDate == null && asked == null) return null
         if (g.kind != RecordType.Event && g.kind != RecordType.Todo) return null
         val title = g.title.trim()
         if (title.length < 2 || title == rest) return null
         // A reminder ahead of something needs its time.
         if (before != null && g.time == null) return null
-        return Thing(g.kind, title, date, g.time, before)
+        return Thing(g.kind, title, date, g.time, before, g.endTime, g.endDate)
     }
 
     /** Up to this many characters, words of greeting and thanks are small talk. */

@@ -87,6 +87,9 @@ data class Schedule(val start: LocalDate, val repeat: Repeat, val until: LocalDa
 val Record.schedule: Schedule
     get() = Schedule(LocalDate.parse(date), repeat, repeatUntil?.let(LocalDate::parse))
 
+/** The last day of an event of several whole days; null for anything else. */
+val Record.lastDay: LocalDate? get() = endDate?.let(LocalDate::parse)
+
 /** The local time of a record's occurrences, if it has one. */
 val Record.localTime: LocalTime? get() = time?.let { LocalTime.of(it / 60, it % 60) }
 

@@ -10,6 +10,7 @@ import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.Lunar
 import org.foyue.lotus.core.SolarTerms
 import org.foyue.lotus.data.Repeat
+import org.foyue.lotus.data.Record
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,15 +51,68 @@ class WeekRows(private val weekStart: DayOfWeek) {
     /** The place of [day] counting days from the first row's first day; seven to a row. */
     fun dayIndex(day: LocalDate): Int = ChronoUnit.DAYS.between(base, day).toInt()
 
+    /** The day at place [index], counting as [dayIndex] does. */
+    fun dayAt(index: Int): LocalDate = base.plusDays(index.toLong())
+
+    /** How many days there are, as [dayIndex] counts them. */
+    val days: Int get() = count * 7
+
+    /** The first day of row [row]. */
+    fun first(row: Int): LocalDate = base.plusWeeks(row.toLong())
+
     fun week(row: Int): List<LocalDate> {
-        val first = base.plusWeeks(row.toLong())
+        val first = first(row)
         return List(7) { first.plusDays(it.toLong()) }
     }
+
+    /** The day in row [row] that falls on the same weekday as [day]: where the frame stays as the weeks turn. */
+    fun sameWeekday(day: LocalDate, row: Int): LocalDate = day.plusWeeks((row - indexOf(day)).toLong())
+
+    /**
+     * Where the month should rest behind [day]'s week: where it is, [first], if the week is among
+     * the [shown] rows from there, so that going back to the month lands where it was left; otherwise
+     * at the first week of the day's own month.
+     */
+    fun restingRow(day: LocalDate, first: Int, shown: Int = MONTH_ROWS): Int =
+        if (indexOf(day) - first in 0 until shown) first else indexOf(day.withDayOfMonth(1))
 }
+
+/** What the journal shows: its month, a week of seven columns, or one day's column. */
+enum class JournalView(val key: String) {
+    Month("month"), Week("week"), Day("day");
+
+    companion object {
+        fun of(key: String): JournalView = entries.firstOrNull { it.key == key } ?: Month
+    }
+}
+
+/** How many week rows the month shows at once. */
+const val MONTH_ROWS = 6
 
 /** The month the screen is showing: the one with the most days among the [weeks] in view. */
 fun monthInView(weeks: List<List<LocalDate>>): YearMonth? =
     weeks.flatten().groupingBy { YearMonth.from(it) }.eachCount().maxWithOrNull(compareBy<Map.Entry<YearMonth, Int>> { it.value }.thenBy { it.key })?.key
+
+/**
+ * Which line each event of several days stands on, so that its bar runs straight across the days: the
+ * earliest first, each on the first line free by then.
+ */
+internal fun spanLanes(items: List<Record>): Map<String, Int> {
+    val ends = ArrayList<String>()
+    return items.filter { it.endDate != null }.distinctBy { it.id }.sortedWith(compareBy({ it.date }, { it.createdAt })).associate { r ->
+        val free = ends.indexOfFirst { it < r.date }
+        val lane = if (free >= 0) free else ends.size
+        if (free >= 0) ends[free] = r.endDate!! else ends += r.endDate!!
+        r.id to lane
+    }
+}
+
+/** A day's lines in order: its stretches each on their own line (null where another day's stands), then the rest. */
+internal fun cellLines(day: List<Occurrence>, lanes: Map<String, Int>): List<Occurrence?> {
+    val (spans, rest) = day.partition { it.item.endDate != null }
+    val last = spans.maxOfOrNull { lanes[it.item.id] ?: 0 } ?: -1
+    return (0..last).map { lane -> spans.firstOrNull { (lanes[it.item.id] ?: 0) == lane } } + rest
+}
 
 /** Months take turns on white and on grey, so where one ends and the next begins shows at a glance. */
 fun shadedMonth(day: LocalDate): Boolean = day.monthValue % 2 == 1

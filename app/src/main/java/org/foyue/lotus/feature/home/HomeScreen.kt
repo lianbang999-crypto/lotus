@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,6 +63,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import org.foyue.lotus.update.UpdateState
 import org.foyue.lotus.AppContainer
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.foyue.lotus.assistant.AssistantDraft
@@ -107,6 +110,15 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
+
+    /** A newer version, on the day's page once, until it is taken or put aside; downloading and failing are said there too. */
+    val update: StateFlow<UpdateState> = combine(c.updates.state, c.settings.updateSetAside) { s, aside ->
+        if (s is UpdateState.Available && s.release.versionCode <= aside) UpdateState.None else s
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UpdateState.None)
+
+    fun takeUpdate() = viewModelScope.launch { c.updates.update() }
+
+    fun setUpdateAside(versionCode: Int) = viewModelScope.launch { c.settings.setUpdateAside(versionCode) }
 
     private var dailyList: List<DailyRef>? = null
 
@@ -197,21 +209,26 @@ fun HomeScreen(
         onPanelOpened = onPanelOpened,
         main = true,
         startAtTop = top,
+        // The big 蓮寶 stands on the day's page at its first open; come back the same day and it waits small in the bar.
+        hero = top,
+        greeting = opening == Opening.Greeting,
         headerItems = HEADER_ITEMS,
         header = { mood, tapLotus, holdLotus ->
             item(key = "lotus") {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     // The page's 蓮寶 is the conversation's: it greets, then works and waits with it.
                     val shown = if (opening == Opening.Greeting) LotusMood.Greeting else mood
-                    LotusHero(
-                        shown,
-                        Modifier
-                            .size(width = 220.dp, height = 176.dp)
-                            .semantics { contentDescription = lotusName },
-                        onHold = holdLotus,
-                        onOpen = tapLotus,
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    if (top) {
+                        LotusHero(
+                            shown,
+                            Modifier.semantics { contentDescription = lotusName },
+                            onHold = holdLotus,
+                            onOpen = tapLotus,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    } else {
+                        Spacer(Modifier.height(16.dp))
+                    }
                     // The greeting and, as a Buddhist almanac shows it, today by the lunar calendar and its holy day: one line.
                     val lunar = if (lunarOn) lunarLine(LocalDate.parse(vm.todayKey), false) else null
                     val faint = Lotus.colors.inkFaint
@@ -243,7 +260,9 @@ fun HomeScreen(
                     )
                 }
             }
-            item(key = "today") {
+            item(key = "today") { Column {
+                val update by vm.update.collectAsStateWithLifecycle()
+                UpdateLine(update, onTake = { vm.takeUpdate() }, onAside = { vm.setUpdateAside(it) }, modifier = Modifier.padding(horizontal = 8.dp))
                 TodayLine(
                     counted = today[counter.phrase] ?: 0,
                     counter = counter,
@@ -253,9 +272,51 @@ fun HomeScreen(
                     onPractice = { onSelectTab(Tab.Nianfo) },
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
-            }
+            } }
         },
     )
+}
+
+/**
+ * A newer version of the app, said once on the day's page: 新版本 1.3 and 更新, as quiet as a line of today's. A tap takes it
+ * (the same as 設定's row), ✕ puts this version aside for good; no notice, no dot here, never asked again.
+ */
+@Composable
+private fun UpdateLine(state: UpdateState, onTake: () -> Unit, onAside: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val (release, action) = when (state) {
+        UpdateState.None -> return
+        is UpdateState.Available -> state.release to stringResource(R.string.update_action)
+        is UpdateState.Downloading -> state.release to stringResource(R.string.update_downloading, (state.progress * 100).toInt())
+        is UpdateState.Ready -> state.release to stringResource(R.string.update_install)
+        is UpdateState.Failed -> state.release to stringResource(R.string.update_retry)
+    }
+    Row(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(enabled = state !is UpdateState.Downloading, role = Role.Button, onClick = onTake)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.update_title, release.version),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                action,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (state is UpdateState.Failed) Lotus.colors.fault else Lotus.colors.ink,
+            )
+        }
+        if (state is UpdateState.Available) {
+            TipIconButton(LotusIcons.Close, stringResource(R.string.update_aside), onClick = { onAside(release.versionCode) }, tint = Lotus.colors.inkFaint)
+        }
+    }
 }
 
 /** The page's own items above the conversation: 蓮寶 and the greeting, 今日一則, today's one line. */
@@ -448,7 +509,17 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, m
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val (words, _) = p.shown()
-            Text(script(words), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, color = Lotus.colors.ink)
+            // With the type set large the passage would fill the page before a word is said: its opening lines stand
+            // here, and the whole of it is a tap away in the reader, where it is read anyway.
+            val large = LocalDensity.current.fontScale >= LARGE_TYPE
+            Text(
+                script(words),
+                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = ReadingFont,
+                color = Lotus.colors.ink,
+                maxLines = if (large) LARGE_TYPE_LINES else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
             // Where it is from, and beside it the way to ask about it, rather than a row of its own.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // One line: the book and the piece; the rest is a tap away in the reader.
@@ -467,6 +538,10 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, m
         }
     }
 }
+
+/** From this font scale on, 今日一則 shows its opening lines only. */
+private const val LARGE_TYPE = 1.15f
+private const val LARGE_TYPE_LINES = 4
 
 /** How 蓮寶 appears when the home page opens. */
 enum class Opening { Birth, Greeting, None }

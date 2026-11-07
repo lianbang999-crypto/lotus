@@ -19,13 +19,18 @@ import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.ui.theme.LotusTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
 
-/** Changing a repeating item from a later day: it says how far the change reaches, and only that far changes. */
+/**
+ * Changing a repeating item from a later day: with no question, it changes from that day on, earlier days stay as
+ * they were, and the way back puts it all as it was. Opened on its first day, all of it changes.
+ */
 @RunWith(AndroidJUnit4::class)
 class ItemEditorScopeTest {
     @get:Rule
@@ -36,6 +41,8 @@ class ItemEditorScopeTest {
     private val opened = first.plusDays(5)
     private lateinit var daily: Record
     private var done = false
+    private var back: (suspend () -> Unit)? = null
+    private var said: String? = null
 
     @Before
     fun setUp() = runBlocking {
@@ -52,11 +59,11 @@ class ItemEditorScopeTest {
 
     private fun titleOn(day: LocalDate) = runBlocking { c.agenda.occurrences(day, day).first().single { "QA早課" in it.item.title }.item.title }
 
-    private fun openAndChange() {
+    private fun openAndChange(on: LocalDate) {
         rule.setContent {
             LotusTheme(dark = false) {
                 CompositionLocalProvider(LocalAppContainer provides c) {
-                    ItemEditorScreen(daily.id, opened.toString(), onDone = { done = true })
+                    ItemEditorScreen(daily.id, on.toString(), onDone = { done = true }, onUndoable = { s, b -> said = s; back = b })
                 }
             }
         }
@@ -66,21 +73,24 @@ class ItemEditorScopeTest {
     }
 
     @Test
-    fun fromThatDayOnLeavesEarlierDaysAlone() {
-        openAndChange()
-        rule.onNodeWithText("只改3月6日及以後").performClick()
+    fun fromALaterDayItChangesFromThereAndCanBeTakenBack() {
+        openAndChange(opened)
         rule.waitUntil(10_000) { done }
         assertEquals("QA早課", titleOn(opened.minusDays(1)))
-        assertEquals(true, "改" in titleOn(opened))
-        assertEquals(true, "改" in titleOn(opened.plusDays(1)))
+        assertTrue("改" in titleOn(opened))
+        assertTrue("改" in titleOn(opened.plusDays(1)))
+        assertTrue(said!!.contains("3月6日"))
+        runBlocking { back!!() }
+        assertEquals("QA早課", titleOn(opened))
+        assertEquals("QA早課", titleOn(opened.plusDays(3)))
     }
 
     @Test
-    fun allOfItChangesEveryDay() {
-        openAndChange()
-        rule.onNodeWithText("全部都改").performClick()
+    fun onItsFirstDayAllOfItChanges() {
+        openAndChange(first)
         rule.waitUntil(10_000) { done }
-        assertEquals(true, "改" in titleOn(first))
-        assertEquals(true, "改" in titleOn(opened))
+        assertTrue("改" in titleOn(first))
+        assertTrue("改" in titleOn(opened))
+        assertNull(back)
     }
 }

@@ -36,6 +36,13 @@ data class Preview(
     val category: String? = null,
     /** For a change to a repeating record: the day it takes effect from; earlier days stay. Null for every day. */
     val from: String? = null,
+    /** When an event ends that day, and the last day of one of several days. */
+    val endTime: Int? = null,
+    val endDate: String? = null,
+    /** For a deletion: the one day of a repeating record that goes, the rule going on. */
+    val only: String? = null,
+    /** A to-do on no day, kept only in the list of what is not done. */
+    val undated: Boolean = false,
 ) {
     /** [Send]: words going out of the phone, such as a web search, held for a yes. */
     enum class Action { Create, Update, Delete, MarkDone, MarkUndone, Send }
@@ -47,6 +54,8 @@ data class Preview(
         body = r.body,
         date = r.date,
         time = r.time,
+        endTime = r.endTime,
+        endDate = r.endDate,
         repeat = r.repeat,
         repeatUntil = r.repeatUntil,
         remindBefore = r.remindBefore,
@@ -56,6 +65,7 @@ data class Preview(
         similar = emptyList(),
         category = r.category,
         from = null,
+        undated = r.undated,
     )
 }
 

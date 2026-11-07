@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.HoldToTalk
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
@@ -15,6 +16,9 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +51,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -92,6 +99,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.min
 import java.time.LocalDate
 import org.foyue.lotus.LocalAppContainer
+import androidx.compose.runtime.rememberCoroutineScope
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.today
@@ -123,6 +131,9 @@ private const val MAX_TEXT = 20_000
  * it first, the words stay here unsaved). Saved with the arrow or the keyboard's ✓, the sheet closes
  * only once the record is stored; if storing fails the words stay, to try again. Closed unsaved, what
  * was typed is kept as [draft] for next time. [onSaved] is told what was stored and where its words were.
+ * A to-do may be for no day ("哪天要買香"), and opened from the list of what is not done it starts so. Words that
+ * say more than the phone could place ("每週三", "初一十五") bring a small 蓮寶 to the end of the grey line: a tap
+ * hands the words to 蓮寶 ([onAskLotus]), who answers with cards; nothing is sent unless it is tapped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,10 +143,16 @@ fun QuickAddSheet(
     initialDate: LocalDate? = null,
     /** A title to start from, e.g. a sticker's name; it starts as an event, as Lifebear's 予定登録 does. */
     initialTitle: String? = null,
+    /** A time to start from, e.g. an empty hour tapped in the week; it starts as an event. */
+    initialTime: Int? = null,
+    /** Opened from the list of what is not done: a to-do starts on no day. */
+    initialUndated: Boolean = false,
     /** Words typed and left unsaved last time, to start from when there is no [initialTitle]. */
     draft: String = "",
     onDraft: (String) -> Unit = {},
     onSaved: (QuickSaved) -> Unit = {},
+    /** The words handed to 蓮寶 as they stand. */
+    onAskLotus: ((String) -> Unit)? = null,
 ) {
     val c = LocalAppContainer.current
     val context = LocalContext.current
@@ -147,10 +164,10 @@ fun QuickAddSheet(
     val text = field.text
     val guess = remember(text) { QuickParse.parse(text, today) }
     // What the user set by hand wins over the guess, and stays.
-    var kindSet by remember { mutableStateOf(if (initialTitle != null) RecordType.Event else null) }
+    var kindSet by remember { mutableStateOf(if (initialTitle != null || initialTime != null) RecordType.Event else null) }
     var dateSet by remember { mutableStateOf<LocalDate?>(null) }
-    var timeSet by remember { mutableStateOf<Int?>(null) }
-    var timeTouched by remember { mutableStateOf(false) }
+    var timeSet by remember { mutableStateOf(initialTime) }
+    var timeTouched by remember { mutableStateOf(initialTime != null) }
     var category by remember { mutableStateOf<String?>(null) }
     var remindSet by remember { mutableStateOf<Int?>(null) }
     var remindTouched by remember { mutableStateOf(false) }
@@ -159,6 +176,12 @@ fun QuickAddSheet(
     val diary = kind == RecordType.Diary
     val date = dateSet ?: guess.date.takeUnless { diary } ?: initialDate ?: today
     val time = if (timeTouched) timeSet else guess.time
+    // No day: said in words, or opened from the list of what is not done, until a day or an hour is given.
+    val undated = kind == RecordType.Todo && dateSet == null && time == null &&
+        (guess.undated || initialUndated && guess.date == null)
+    // A stretch said in words holds until the time or the day it belongs to is changed by hand.
+    val endTime = guess.endTime.takeIf { kind == RecordType.Event && !timeTouched }
+    val endDate = guess.endDate.takeIf { kind == RecordType.Event && dateSet == null && time == null }
     val remind = when {
         diary -> null
         remindTouched -> remindSet
@@ -173,9 +196,8 @@ fun QuickAddSheet(
     var failed by remember { mutableStateOf(false) }
     // The grey line opened into its chips; once changed by hand they stay in sight.
     var adjusting by remember { mutableStateOf(false) }
-    // Where the words are on the screen, for them to set out from, and the sheet's top.
-    var wordsAt by remember { mutableStateOf<Rect?>(null) }
-    var sheetAt by remember { mutableStateOf<Float?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val leaving = rememberCoroutineScope()
     // A take held down: what it heard is saved when it ends, unless the finger was drawn off.
     var heldTake by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
@@ -192,16 +214,41 @@ fun QuickAddSheet(
         onDismiss()
     }
 
-    fun write() {
+    // What the keyboard's return stored, with the sheet left up for the next line; the ↶ beside it takes it back.
+    var lastSaved by remember { mutableStateOf<QuickSaved?>(null) }
+    // Asked for the notification permission first: whether that write then stays for the next line.
+    var keepAfterAsking by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    // Stored and going down: its words are not kept as a draft when the keyboard goes with it.
+    var finished by remember { mutableStateOf(false) }
+
+    /** Ready for the next line: the day and category stay, the rest is as it began. */
+    fun next(saved: QuickSaved) {
+        lastSaved = saved
+        field = TextFieldValue("")
+        kindSet = null
+        timeSet = null
+        timeTouched = false
+        remindSet = null
+        remindTouched = false
+        adjusting = false
+        clipped = false
+    }
+
+    fun write(keep: Boolean = false) {
         saving = true
         failed = false
         // A diary keeps every word; anything else is the line with its day and time words taken out.
         val title = if (diary) text.trim() else guess.title.ifBlank { text.trim() }
-        val record = c.agenda.create(kind, date).let { r ->
-            if (diary) r.copy(body = title) else r.copy(title = title, time = time, category = category, remindBefore = remind.takeIf { time != null })
+        val record = c.agenda.create(kind, if (undated) today else date).let { r ->
+            when {
+                diary -> r.copy(body = title)
+                undated -> r.copy(title = title, undated = true, category = category)
+                else -> r.copy(title = title, time = time, endTime = endTime, endDate = endDate?.toString(), category = category, remindBefore = remind.takeIf { time != null })
+            }
         }
         val day = date
-        val name = where
+        val name = if (undated) context.getString(R.string.journal_todos) else where
         c.appScope.launch {
             val stored = runCatching { c.agenda.save(record, emptyList()) }
             withContext(Dispatchers.Main) {
@@ -209,8 +256,17 @@ fun QuickAddSheet(
                 if (stored.isSuccess) {
                     if (stored.getOrNull() == false) Toast.makeText(context, R.string.reminder_not_set, Toast.LENGTH_LONG).show()
                     onDraft("")
-                    onSaved(QuickSaved(record, text.trim(), name, wordsAt, sheetAt))
-                    onDismiss()
+                    val saved = QuickSaved(record, text.trim(), name)
+                    onSaved(saved)
+                    // Stored; with the return key the sheet stays for the next line, else it goes down as any sheet does.
+                    if (!keep) finished = true
+                    if (keep) next(saved) else leaving.launch {
+                        try {
+                            sheetState.hide()
+                        } finally {
+                            onDismiss()
+                        }
+                    }
                 } else {
                     failed = true
                 }
@@ -220,14 +276,22 @@ fun QuickAddSheet(
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Saved either way, as in the editor; without the permission the reminder simply cannot be shown.
-        write()
+        asking = false
+        write(keepAfterAsking)
     }
 
-    fun save() {
+    /** Saves; with [keep] (the keyboard's return) the sheet stays for the next line. */
+    fun save(keep: Boolean = false) {
         if (!canSave) return
         val needsPermission = remind != null && time != null && !c.reminders.notificationsAllowed &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else write()
+        if (needsPermission) {
+            keepAfterAsking = keep
+            asking = true
+            askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            write(keep)
+        }
     }
 
     /** The full editor (repeat, reminder, note), carrying what was typed and chosen. */
@@ -238,7 +302,7 @@ fun QuickAddSheet(
             Route.JournalItem(
                 null,
                 date.toString(),
-                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, remindBefore = remind.takeIf { time != null }, category = category),
+                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, endTime = endTime, endDate = endDate?.toString(), remindBefore = remind.takeIf { time != null }, category = category, undated = undated),
             ),
         )
     }
@@ -254,10 +318,31 @@ fun QuickAddSheet(
 
     ModalBottomSheet(
         onDismissRequest = ::close,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
-        Column(Modifier.fillMaxWidth().imePadding().onGloballyPositioned { sheetAt = it.positionOnScreen().y }) {
+        // One Back closes the sheet: Android gives the first Back to the keyboard, so the keyboard going away
+        // while nothing else was opened from here is taken as that Back. The words wait for next time.
+        @OptIn(ExperimentalLayoutApi::class)
+        val imeShown = WindowInsets.isImeVisible
+        var imeSeen by remember { mutableStateOf(false) }
+        val elsewhere by rememberUpdatedState(
+            pickDate || pickTime || pickRemind || kinds || sorts || asking || saving || finished || voice.listening || heldTake || consentAsked != null,
+        )
+        LaunchedEffect(imeShown) {
+            if (imeShown) {
+                imeSeen = true
+            } else if (imeSeen && !elsewhere) {
+                leaving.launch {
+                    try {
+                        sheetState.hide()
+                    } finally {
+                        close()
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val hint = stringResource(R.string.quick_hint)
                 val style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
@@ -272,16 +357,13 @@ fun QuickAddSheet(
                     textStyle = style.copy(color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
                     maxLines = 8,
-                    // A line is saved by the keyboard's ✓; a diary's return starts a new line.
-                    keyboardOptions = if (diary) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
+                    // The keyboard's return saves the line and leaves the sheet for the next; the arrow saves and closes.
+                    // A diary's return starts a new line.
+                    keyboardOptions = if (diary) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { save(keep = true) }),
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(focus)
-                        .onGloballyPositioned {
-                            val at = it.positionOnScreen()
-                            wordsAt = Rect(at.x, at.y, at.x + it.size.width, at.y + min(it.size.height.toFloat(), lineHeightPx))
-                        }
                         .semantics { contentDescription = hint },
                     decorationBox = { inner ->
                         Box {
@@ -330,6 +412,24 @@ fun QuickAddSheet(
                     }
                 }
             }
+            lastSaved?.let { saved ->
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.quick_saved_line, saved.record.title.ifBlank { saved.words }, saved.dayName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lotus.colors.inkFaint,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    // Taken back, it is deleted and its words come back into the box.
+                    org.foyue.lotus.ui.components.TipIconButton(LotusIcons.Undo, stringResource(R.string.sticker_undo), {
+                        lastSaved = null
+                        c.appScope.launch { runCatching { c.agenda.delete(saved.record) } }
+                        field = TextFieldValue(saved.words, TextRange(saved.words.length))
+                    }, tint = Lotus.colors.inkSoft)
+                }
+            }
             if (clipped) {
                 Text(
                     stringResource(R.string.quick_too_long),
@@ -348,10 +448,21 @@ fun QuickAddSheet(
             }
 
             // What it was taken to be, and when, in one plain line: what will happen is never a guess.
-            val dayWord = when (date) {
+            val dayWord = when {
+                undated -> stringResource(R.string.item_no_date)
+                else -> when (date) {
                 today -> stringResource(R.string.journal_today)
                 today.plusDays(1) -> stringResource(R.string.journal_tomorrow)
                 else -> dayTitle(date)
+                }
+            }
+            // More said than the phone could place: 蓮寶 can take the words as they are.
+            val askLotus = onAskLotus?.takeIf { guess.unsure && !diary && text.isNotBlank() && !saving }
+            val handOver: () -> Unit = {
+                val words = text.trim()
+                onDraft("")
+                onDismiss()
+                askLotus?.invoke(words)
             }
             if (!adjusting) {
                 val adjustLabel = stringResource(R.string.quick_adjust)
@@ -370,11 +481,12 @@ fun QuickAddSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        listOfNotNull(stringResource(kindName(kind)), dayWord, time?.takeUnless { diary }?.let(::clock), remindWord, chosen).joinToString(" · "),
+                        listOfNotNull(stringResource(kindName(kind)), dayWord, endDate?.let { stringResource(R.string.item_until, shortDate(it)) }, time?.takeUnless { diary }?.let { t -> clock(t) + (endTime?.let { "–" + clock(it) } ?: "") }, remindWord, chosen).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Lotus.colors.inkSoft,
                         modifier = Modifier.weight(1f),
                     )
+                    if (askLotus != null) AskLotus(handOver)
                     Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
                 }
             }
@@ -437,12 +549,17 @@ fun QuickAddSheet(
                     }
                     Chip(LotusIcons.Adjustments, null, label = stringResource(R.string.quick_more), onClick = ::more)
                 }
+                if (askLotus != null) AskLotus(handOver)
             }
             Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp))
         }
     }
 
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The sheet rises first and the keyboard after it, as two steps one sees, not one jump.
+    LaunchedEffect(Unit) {
+        snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+        focus.requestFocus()
+    }
     if (pickDate) DateDialog(date, onPick = { dateSet = it; pickDate = false }, onDismiss = { pickDate = false })
     if (pickTime) TimeDialog(time ?: (8 * 60), onPick = { timeSet = it; timeTouched = true; pickTime = false }, onDismiss = { pickTime = false })
     if (pickRemind) {
@@ -456,88 +573,32 @@ fun QuickAddSheet(
     }
 }
 
-/** What was stored from the sheet, and where its words were on the screen when it was. */
+/** 蓮寶 small, as in the bars: a tap gives it the words. */
+@Composable
+private fun AskLotus(onClick: () -> Unit) {
+    val label = stringResource(R.string.quick_ask_lotus)
+    Tip(label) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            org.foyue.lotus.ui.lotus.LotusFigure(null, Modifier.size(36.dp))
+        }
+    }
+}
+
+/** What was stored from the sheet. */
 class QuickSaved(
     val record: Record,
     /** The words as they stood in the box, to come back to it if this is taken back. */
     val words: String,
     /** Its day, as said in a note. */
     val dayName: String,
-    val wordsAt: Rect?,
-    val sheetTop: Float?,
 )
-
-/**
- * The microphone. A tap starts or ends listening. A press held for a moment listens as long as it is held
- * and [onRelease] says whether to keep going to save: let go over the button, yes; drawn well off it, no.
- * TalkBack has the tap.
- */
-@Composable
-private fun HoldToTalk(listening: Boolean, level: Float, onTap: () -> Unit, onHold: () -> Unit, onRelease: (keep: Boolean) -> Unit) {
-    val tap by rememberUpdatedState(onTap)
-    val hold by rememberUpdatedState(onHold)
-    val release by rememberUpdatedState(onRelease)
-    val haptic = LocalHapticFeedback.current
-    val label = stringResource(if (listening) R.string.voice_stop_listening else R.string.voice_input)
-    val off = with(LocalDensity.current) { 72.dp.toPx() }
-    val ring = Lotus.colors.inkFaint
-    val heard by rememberUpdatedState(level)
-    Box(
-        Modifier
-            .size(48.dp)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    var up: PointerInputChange? = null
-                    val ended = withTimeoutOrNull(HOLD_MS) {
-                        up = waitForUpOrCancellation()
-                        true
-                    } ?: false
-                    if (ended) {
-                        up?.let { it.consume(); tap() }
-                        return@awaitEachGesture
-                    }
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    hold()
-                    var at = down.position
-                    var stillHere = true
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        at = change.position
-                        change.consume()
-                        if (!change.pressed) break
-                    }
-                    if ((at - Offset(size.width / 2f, size.height / 2f)).getDistance() > off) stillHere = false
-                    release(stillHere)
-                }
-            }
-            .semantics(mergeDescendants = true) {
-                contentDescription = label
-                role = Role.Button
-                onClick { tap(); true }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                // The voice as it comes: a ring that breathes with it, still when nothing is heard.
-                .drawBehind {
-                    if (listening && heard > 0f) drawCircle(ring.copy(alpha = 0.35f), radius = size.minDimension / 2f + 9.dp.toPx() * heard.coerceIn(0f, 1f))
-                }
-                .clip(CircleShape)
-                .background(if (listening) Lotus.colors.accent else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(LotusIcons.Microphone, null, tint = if (listening) Lotus.colors.paper else Lotus.colors.inkSoft, modifier = Modifier.size(if (listening) 20.dp else 24.dp))
-        }
-    }
-}
-
-/** How long the microphone is pressed before it is a held take; a little quicker than the system's long press. */
-private const val HOLD_MS = 300L
 
 private fun kindIcon(kind: RecordType): ImageVector = when (kind) {
     RecordType.Event -> LotusIcons.CalendarEvent

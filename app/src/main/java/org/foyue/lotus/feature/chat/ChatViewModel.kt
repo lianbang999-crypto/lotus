@@ -99,6 +99,14 @@ private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), s
     )
 }
 
+/** How many cards wait for a yes in each conversation: a change shown on a card that nothing has answered yet. */
+internal fun waitingCards(list: List<ChatMessage>): Map<String, Int> {
+    val answered = list.mapNotNull { it.toolCallId }.toSet()
+    return list.filter { it.toolCallId == null }
+        .flatMap { m -> m.calls().filter { it.preview != null && it.call.id !in answered }.map { m.threadId } }
+        .groupingBy { it }.eachCount()
+}
+
 /**
  * A conversation with 蓮寶 as shown: tool outcomes fold into the cards of the
  * answer that asked for them, and the sources a scripture lookup returned are
@@ -246,10 +254,17 @@ class ChatViewModel(
     init {
         if (main) {
             viewModelScope.launch {
-                // A main thread the user deleted from the side chats is simply begun again.
-                val id = c.settings.mainThread.first().takeIf { it.isNotBlank() }
-                if (id != null && c.database.chat().thread(id).first() != null) _thread.value = id
+                // A main thread the user deleted from the side chats is simply begun again. Followed, not read once,
+                // so that one begun elsewhere (words handed over from the journal's quick add) shows here.
+                c.settings.mainThread.collect { id ->
+                    if (id.isNotBlank() && id != _thread.value && c.database.chat().thread(id).first() != null) _thread.value = id
+                }
             }
+        }
+        // A conversation deleted from the side panel while open here: the page starts afresh, and the next word begins a new one.
+        viewModelScope.launch {
+            _thread.flatMapLatest { id -> if (id == null) flowOf(true) else c.database.chat().thread(id).map { it != null } }
+                .collect { there -> if (!there) _thread.value = null }
         }
         // An existing thread keeps the agent it was started with.
         if (threadId != null) {
@@ -388,6 +403,14 @@ class ChatViewModel(
             }
             withContext(NonCancellable) { c.agenda.save(note) }
             onSaved()
+        }
+    }
+
+    /** One message taken back by the user, with what its cards came to; it is gone from the phone. */
+    fun delete(m: MessageUi) {
+        if (speaking.value == m.id) stopReading()
+        viewModelScope.launch {
+            withContext(NonCancellable) { c.database.chat().deleteMessages(listOf(m.id), m.calls.map { it.id }) }
         }
     }
 

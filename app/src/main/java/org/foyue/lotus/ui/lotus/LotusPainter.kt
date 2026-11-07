@@ -90,6 +90,9 @@ internal class LotusArt private constructor(
     }
 }
 
+/** A frame to draw the world in, and how far the flower is drawn in. */
+class LotusPlaced(val frame: LotusFrame, val flower: Float)
+
 /** How the world, or the head, is fitted to a canvas. */
 class LotusFrame(val scale: Float, val left: Float, val top: Float) {
     fun worldX(px: Float) = (px - left) / scale
@@ -377,7 +380,9 @@ internal class LotusPainter(private val art: LotusArt) {
         val peek = ease(clamp01((t - CRACK_AT) / .14f))
         val grown = lerp(.58f, 1f, rise)
         val drop = lerp(lerp(12f, -6f, peek), 0f, rise)
-        drawChild(c, stage, grown, drop)
+        // Before the bud cracks only its warm shape shows ([drawInside]); drawn, its brows and hairline would show as dark
+        // marks in the gaps at the tip of the closed petals.
+        if (t >= CRACK_AT) drawChild(c, stage, grown, drop)
         flowerOnly(c, flower) {
             near.forEach { paintPetal(it, c, stage, tv) }
             if (front > .85f) {

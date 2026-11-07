@@ -174,7 +174,10 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
             )
         }
         val from = p.from?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val only = p.only?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         when {
+            p.action == Preview.Action.Delete && only != null ->
+                Text(stringResource(R.string.tool_delete_only, dayTitle(only)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
             p.action == Preview.Action.Delete && from != null ->
                 Text(stringResource(R.string.tool_delete_from, dayTitle(from)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
             p.action == Preview.Action.Delete && p.repeat != Repeat.None ->
@@ -275,8 +278,10 @@ private fun SendCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit) {
 /** 10月26日 週一 15:00 · 每週 · 提前 1 小時提醒 */
 @Composable
 private fun whenLine(p: Preview): String? {
+    if (p.undated) return stringResource(R.string.item_no_date)
     val date = p.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
-    val parts = mutableListOf(dayTitle(date) + (p.time?.let { " " + clock(it) } ?: ""))
+    val parts = mutableListOf(dayTitle(date) + (p.time?.let { t -> " " + clock(t) + (p.endTime?.let { "–" + clock(it) } ?: "") } ?: ""))
+    p.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { parts += stringResource(R.string.item_until, dayTitle(it)) }
     if (p.repeat != Repeat.None) {
         parts += repeatText(p.repeat, date)
         p.repeatUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { parts += stringResource(R.string.tool_until, dayTitle(it)) }

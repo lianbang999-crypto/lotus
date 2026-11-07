@@ -114,4 +114,73 @@ class CalendarTest {
         assertEquals(LunarLabel("霜降", holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 23), FastDays.Ten, everyDay = false))
         assertEquals("寒露", lunarLabel(LocalDate.of(2026, 10, 8), FastDays.None, everyDay = false)?.text)
     }
+
+    @Test
+    fun turningTheWeekKeepsTheWeekday() {
+        val rows = WeekRows(DayOfWeek.SUNDAY)
+        val wed = LocalDate.of(2026, 11, 11)
+        val row = rows.indexOf(wed)
+        assertEquals(LocalDate.of(2026, 11, 18), rows.sameWeekday(wed, row + 1))
+        assertEquals(LocalDate.of(2026, 11, 4), rows.sameWeekday(wed, row - 1))
+        assertEquals(wed, rows.sameWeekday(wed, row))
+    }
+
+    @Test
+    fun theMonthRestsWhereItWasIfTheWeekIsInIt() {
+        val rows = WeekRows(DayOfWeek.SUNDAY)
+        val day = LocalDate.of(2026, 11, 18)
+        val row = rows.indexOf(day)
+        // In sight: the month stays where the user left it, top or foot.
+        assertEquals(row, rows.restingRow(day, row))
+        assertEquals(row - 5, rows.restingRow(day, row - 5))
+        // Out of sight, above or below: the day's own month from its first week.
+        val firstWeek = rows.indexOf(LocalDate.of(2026, 11, 1))
+        assertEquals(firstWeek, rows.restingRow(day, row - 6))
+        assertEquals(firstWeek, rows.restingRow(day, row + 1))
+    }
+
+    @Test
+    fun aDayAndItsPlaceAreTheSame() {
+        val rows = WeekRows(DayOfWeek.SUNDAY)
+        val day = LocalDate.of(2026, 11, 7)
+        assertEquals(day, rows.dayAt(rows.dayIndex(day)))
+        assertEquals(day.plusDays(1), rows.dayAt(rows.dayIndex(day) + 1))
+        assertEquals(LocalDate.of(2199, 12, 31), rows.dayAt(rows.dayIndex(LocalDate.of(2199, 12, 31))))
+        assertEquals(true, rows.dayIndex(LocalDate.of(2199, 12, 31)) < rows.days)
+    }
+
+    @Test
+    fun aViewIsKeptByItsKey() {
+        JournalView.entries.forEach { assertEquals(it, JournalView.of(it.key)) }
+        assertEquals(JournalView.Month, JournalView.of("something older"))
+    }
+
+    private fun stretch(id: String, from: String, to: String, created: Long = 0) =
+        org.foyue.lotus.data.Record(id = id, type = "event", date = from, endDate = to, aiReadable = true, createdAt = created, updatedAt = created)
+
+    @Test
+    fun stretchesKeepTheirLineAcrossTheDays() {
+        val lanes = spanLanes(
+            listOf(
+                stretch("a", "2026-11-10", "2026-11-16"),
+                stretch("b", "2026-11-12", "2026-11-13"),
+                // b is over by then: its line is free.
+                stretch("c", "2026-11-14", "2026-11-15"),
+                // a and c hold the two lines on the 15th.
+                stretch("d", "2026-11-15", "2026-11-17"),
+            ),
+        )
+        assertEquals(mapOf("a" to 0, "b" to 1, "c" to 1, "d" to 2), lanes)
+    }
+
+    @Test
+    fun aDayLeavesTheLineOfAStretchThatIsNotOnIt() {
+        val first = stretch("a", "2026-11-10", "2026-11-12")
+        val second = stretch("b", "2026-11-11", "2026-11-14")
+        val lanes = spanLanes(listOf(first, second))
+        val day = LocalDate.of(2026, 11, 13)
+        val plain = org.foyue.lotus.data.Record(id = "p", type = "todo", date = day.toString(), aiReadable = true, createdAt = 0, updatedAt = 0)
+        val lines = cellLines(listOf(Occurrence(plain, day, false), Occurrence(second, day, false)), lanes)
+        assertEquals(listOf(null, "b", "p"), lines.map { it?.item?.id })
+    }
 }

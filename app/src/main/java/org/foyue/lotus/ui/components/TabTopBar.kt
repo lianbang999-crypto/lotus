@@ -54,30 +54,26 @@ class Shell(val openSidePanel: () -> Unit, val openLotus: () -> Unit, val hideTa
 
 val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 
-/** How tall the bar's row is; with [TabTopBar]'s `overlay` the avatar hangs below it over the page. */
+/** How tall the bar's row is. */
 private val BarHeight = 64.dp
-private val AvatarSize = 64.dp
-/** The status line under 蓮寶, with room for the fade to finish below it. */
-private val StatusHeight = 48.dp
-/** How far the fade under the bar runs from solid to clear. */
-private val FadeLength = 20.dp
+
+/** 蓮寶's place in the bar: its size, and how far its top lies above the bar's foot. */
+val LotusSlotSize = 48.dp
+val LotusSlotAbove = BarHeight - 8.dp
 
 /**
  * The bar on every tab, as in Muse: ≡ for the side panel on the left, 蓮寶 whole in the middle with
- * no name (a tap opens it), and the page's one action on the right. A quiet line under it says what 蓮寶 is doing.
- *
- * With [overlay] the bar keeps only its row's height and the avatar hangs over the top of the
- * page below, which fades under it (Muse's main chat); [lotusShown] lets a page hide 蓮寶
- * while its own big one is in view.
+ * no name (a tap opens it, and a count on it says what waits for a yes), and the page's one action on the right.
+ * [lotusShown] lets a page hide 蓮寶 while its own big one is in view; with [lotusDrawn] false something
+ * else draws the child in the same place, and only the button is here.
  */
 @Composable
 fun TabTopBar(
     modifier: Modifier = Modifier,
     mood: LotusMood = LotusMood.Idle,
     lotusShown: Boolean = true,
-    overlay: Boolean = false,
+    lotusDrawn: Boolean = true,
     pending: Int = 0,
-    status: String? = null,
     onLotus: () -> Unit = LocalShell.current.showLotus,
     onLotusHold: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
@@ -88,47 +84,13 @@ fun TabTopBar(
             .fillMaxWidth()
             .zIndex(1f)
             .statusBarsPadding()
-            .then(if (overlay) Modifier.height(BarHeight) else Modifier.heightIn(min = BarHeight)),
+            .height(BarHeight),
     ) {
-        // Over the page: a fade from the ground, so the words passing under 蓮寶 and its status line
-        // stay out of their way. It reaches as far down as what hangs over the page.
-        if (overlay) {
-            val reach = BarHeight + (if (lotusShown) 24.dp else 0.dp) + (if (status != null) StatusHeight else 0.dp)
-            val height by animateDpAsState(reach, tween(200), label = "fade")
-            AnimatedVisibility(lotusShown || status != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(Alignment.Top, unbounded = true)
-                        .height(height)
-                        // Solid behind everything that hangs there, fading only over its last stretch.
-                        .background(Brush.verticalGradient(1f - FadeLength / height to Lotus.colors.ground, 1f to Lotus.colors.ground.copy(alpha = 0f))),
-                )
-            }
-        }
         FloatingCircle(onClick = shell.openSidePanel, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 8.dp)) {
             Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(22.dp))
         }
-        Column(
-            Modifier
-                .align(Alignment.TopCenter)
-                .then(if (overlay) Modifier.wrapContentHeight(Alignment.Top, unbounded = true) else Modifier)
-                .padding(top = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AnimatedVisibility(lotusShown, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
-                LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.size(AvatarSize))
-            }
-            AnimatedContent(status, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "status") { s ->
-                if (s != null) {
-                    Text(
-                        s,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Lotus.colors.inkFaint,
-                        modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-            }
+        if (lotusShown) {
+            LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(LotusSlotSize), drawn = lotusDrawn, hasMood = mood != LotusMood.Idle)
         }
         if (action != null) {
             Box(Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 8.dp)) { action() }
@@ -139,7 +101,7 @@ fun TabTopBar(
 /** 蓮寶 small and whole, with a count of what waits for a yes. A tap is [onClick], a long press [onHold]; its name is for TalkBack. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LotusFigureButton(mood: LotusMood, pending: Int, onClick: () -> Unit, onHold: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun LotusFigureButton(mood: LotusMood, pending: Int, onClick: () -> Unit, onHold: (() -> Unit)?, modifier: Modifier = Modifier, drawn: Boolean = true, hasMood: Boolean = true) {
     val label = if (pending > 0) stringResource(R.string.panel_open_pending, pending) else stringResource(R.string.lotus_page_open)
     val talk = stringResource(R.string.lotus_talk)
     Box(
@@ -152,14 +114,18 @@ internal fun LotusFigureButton(mood: LotusMood, pending: Int, onClick: () -> Uni
                 onLongClick = onHold,
                 onClick = onClick,
             )
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                // What waits for a yes is said aloud as it comes; to the eye it is only the count.
+                if (pending > 0) liveRegion = LiveRegionMode.Polite
+            },
     ) {
-        LotusFigure(mood, Modifier.fillMaxSize())
+        if (drawn) LotusFigure(mood.takeIf { hasMood }, Modifier.fillMaxSize())
         if (pending > 0) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .size(20.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
                     .background(Lotus.colors.accent),
                 contentAlignment = Alignment.Center,

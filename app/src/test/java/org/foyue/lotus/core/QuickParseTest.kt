@@ -2,6 +2,8 @@ package org.foyue.lotus.core
 
 import org.foyue.lotus.data.RecordType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
@@ -152,5 +154,66 @@ class QuickParseTest {
         assertEquals(RecordType.Todo, p("買開心果").kind)
         assertEquals(RecordType.Todo, p("準備感恩節禮物").kind)
         assertEquals(RecordType.Event, p("下午三點開心聚餐").kind)
+    }
+
+    @Test
+    fun aStretchOfHoursGivesAnEnd() {
+        val today = LocalDate.of(2026, 11, 7)
+        fun of(text: String) = QuickParse.parse(text, today)
+        assertEquals(14 * 60 to 16 * 60, of("下午兩點到四點共修").let { it.time to it.endTime })
+        assertEquals("共修", of("下午兩點到四點共修").title)
+        assertEquals(14 * 60 to 16 * 60, of("14:00-16:00開會").let { it.time to it.endTime })
+        assertEquals(9 * 60 + 30 to 11 * 60, of("上午9點半到11點讀文鈔").let { it.time to it.endTime })
+        // Past noon by itself.
+        assertEquals(11 * 60 to 13 * 60, of("上午十一點到一點聚餐").let { it.time to it.endTime })
+        assertEquals(RecordType.Event, of("明天2點到4點看牙醫").kind)
+        assertEquals(today.plusDays(1), of("明天2點到4點看牙醫").date)
+        // One hour alone has no end.
+        assertEquals(null, of("下午三點開會").endTime)
+    }
+
+    @Test
+    fun aStretchOfDaysIsWholeDays() {
+        val today = LocalDate.of(2026, 11, 7)
+        fun of(text: String) = QuickParse.parse(text, today)
+        val retreat = of("11月10日到16日佛七")
+        assertEquals(RecordType.Event, retreat.kind)
+        assertEquals(LocalDate.of(2026, 11, 10), retreat.date)
+        assertEquals(LocalDate.of(2026, 11, 16), retreat.endDate)
+        assertEquals(null, retreat.time)
+        assertEquals("佛七", retreat.title)
+        assertEquals(LocalDate.of(2026, 11, 9) to LocalDate.of(2026, 11, 13), of("下週一到週五閉關").let { it.date to it.endDate })
+        assertEquals(today.plusDays(1) to today.plusDays(2), of("明天到後天出差").let { it.date to it.endDate })
+        assertEquals(LocalDate.of(2026, 12, 3) to LocalDate.of(2026, 12, 5), of("12月3日-5日法會").let { it.date to it.endDate })
+        // What repeats names no one stretch.
+        assertEquals(null, of("每週三共修").endDate)
+    }
+
+    @Test
+    fun aToDoForNoDayIsOnNone() {
+        val g = p("哪天要買香")
+        assertEquals(RecordType.Todo, g.kind)
+        assertTrue(g.undated)
+        assertNull(g.date)
+        assertEquals("買香", g.title)
+        assertEquals("打給媽媽", p("有空打給媽媽").title)
+        assertTrue(p("整理書架 不急").undated)
+        assertEquals("整理書架", p("整理書架 不急").title)
+        // A day or an hour said wins; and a line that is only the words is left as it is.
+        assertFalse(p("明天有空打給媽媽").undated)
+        assertFalse(p("有空").undated)
+        assertFalse(p("買香").undated)
+    }
+
+    @Test
+    fun whatThePhoneCannotPlaceIsSaid() {
+        assertTrue(p("每週三共修").unsure)
+        assertTrue(p("初一十五吃素").unsure)
+        assertTrue(p("隔週六去放生").unsure)
+        assertTrue(p("月底繳房租").unsure)
+        assertFalse(p("明天下午三點開會").unsure)
+        assertFalse(p("買香").unsure)
+        assertFalse(p("幫隔壁收包裹").unsure)
+        assertFalse(p("11月10日到16日佛七").unsure)
     }
 }

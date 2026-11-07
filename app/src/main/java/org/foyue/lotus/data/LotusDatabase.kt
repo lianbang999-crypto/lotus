@@ -27,9 +27,9 @@ import kotlinx.coroutines.flow.Flow
 @Database(
     entities = [
         ReadingPosition::class, RecitationSession::class, ChatThread::class, ChatMessage::class,
-        ReadingDay::class, Record::class, RecordTag::class, RecordDone::class, Category::class, Memory::class, MemoryChange::class, Sticker::class,
+        ReadingDay::class, Record::class, RecordTag::class, RecordDone::class, RecordSkip::class, Category::class, Memory::class, MemoryChange::class, Sticker::class,
     ],
-    version = 9,
+    version = 11,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.Flow
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 10, to = 11),
     ],
 )
 abstract class LotusDatabase : RoomDatabase() {

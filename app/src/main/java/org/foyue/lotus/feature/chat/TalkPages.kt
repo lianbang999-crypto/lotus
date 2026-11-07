@@ -3,6 +3,7 @@ package org.foyue.lotus.feature.chat
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,13 +51,53 @@ internal fun talkPages(at: List<Long>, now: Long, zone: ZoneId): TalkPages {
 internal fun TalkPages.lastDayOpen(size: Int): TalkPages =
     if (current < size || earlier.isEmpty()) this else TalkPages(earlier.dropLast(1), earlier.last().from)
 
+/** A line of the time chain above today's page: a day, or a whole month of older days. */
+internal sealed interface ChainRow {
+    data class Day(val day: TalkDay) : ChainRow
+    data class Month(val month: YearMonth, val days: List<TalkDay>) : ChainRow
+}
+
+/** How many days back stand each on a line of their own; before that they are gathered by the month. */
+internal const val CHAIN_RECENT_DAYS = 7L
+
+/** The earlier days as lines: the last week a day to a line, and before it a line to a month, so that a year is a dozen lines more. */
+internal fun timeChain(earlier: List<TalkDay>, today: LocalDate): List<ChainRow> {
+    val since = today.minusDays(CHAIN_RECENT_DAYS)
+    val rows = ArrayList<ChainRow>()
+    for (d in earlier) {
+        if (!d.date.isBefore(since)) {
+            rows += ChainRow.Day(d)
+            continue
+        }
+        val month = YearMonth.from(d.date)
+        val last = rows.lastOrNull() as? ChainRow.Month
+        if (last?.month == month) rows[rows.lastIndex] = last.copy(days = last.days + d) else rows += ChainRow.Month(month, listOf(d))
+    }
+    return rows
+}
+
 /** All of a conversation that is not folded by the day. */
 internal val UNFOLDED = TalkPages(emptyList(), 0)
 
-/** The line a folded day stands for: the first thing the user said that day, or else the first thing said. */
+/**
+ * The line a folded day stands for: the first thing the user said that day, or else the first thing said. A greeting or a
+ * thanks says nothing of the day, so the first words that are more than that are taken when there are any.
+ */
 internal fun dayWords(messages: List<MessageUi>): String {
-    val first = messages.firstOrNull { it.fromUser && it.text.isNotBlank() } ?: messages.firstOrNull { it.text.isNotBlank() }
-    return first?.text?.let(::ownWords).orEmpty()
+    val said = messages.filter { it.fromUser && it.text.isNotBlank() }.map { ownWords(it.text) }
+    return said.firstOrNull { !isGreeting(it) } ?: said.firstOrNull()
+        ?: messages.firstOrNull { it.text.isNotBlank() }?.text?.let(::ownWords).orEmpty()
+}
+
+private val greetings = setOf(
+    "阿彌陀佛", "阿弥陀佛", "南無阿彌陀佛", "南无阿弥陀佛", "你好", "您好", "早安", "早上好", "午安", "晚安", "晚上好",
+    "謝謝", "谢谢", "多謝", "多谢", "感恩", "好的", "好", "嗯", "在嗎", "在吗", "哈囉", "嗨", "hi", "hello",
+)
+
+/** Words that only greet or thank, whatever stops or marks follow them. */
+internal fun isGreeting(words: String): Boolean {
+    val bare = words.trim().trimEnd('。', '！', '!', '，', ',', '～', '~', '.', ' ', '？', '?').lowercase()
+    return bare.isEmpty() || bare in greetings || bare.split(Regex("[，, 。！!～~\\s]+")).filter { it.isNotEmpty() }.all { it in greetings }
 }
 
 /**

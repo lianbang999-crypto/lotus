@@ -189,7 +189,7 @@ private fun androidx.compose.foundation.layout.RowScope.Segment(label: String, s
     Box(
         Modifier
             .weight(1f)
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .then(if (selected) Modifier.shadow(1.dp, RoundedCornerShape(18.dp)) else Modifier)
             .clip(RoundedCornerShape(18.dp))
             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)

@@ -67,6 +67,7 @@ sealed interface Route {
     data object Library : Route { override val tab = Tab.Read }
     data object Categories : Route { override val tab = Tab.Journal }
     data object JournalSearch : Route { override val tab = Tab.Journal }
+    data object JournalTodos : Route { override val tab = Tab.Journal }
 
     /** The 聽 tab's page: the series, by kind. */
     data object Listen : Route { override val tab = Tab.Listen }

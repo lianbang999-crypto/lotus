@@ -27,6 +27,16 @@ class LotusSuggestionsTest {
     }
 
     @Test
+    fun eachDayOffersADifferentThreeInTurn() {
+        val days = (20_000L until 20_005L).map { lotusSuggestions(8, it) }
+        days.forEach { assertEquals(3, it.toSet().size) }
+        assertEquals(days.size, days.toSet().size)
+        // Every one of the morning's words comes up within the week.
+        assertEquals(5, days.flatten().toSet().size)
+        assertEquals(lotusSuggestions(8, 20_000L), lotusSuggestions(8, 20_005L))
+    }
+
+    @Test
     fun todayComesFirstInThisOrder() {
         assertEquals(TodaySuggestion.Holy("阿彌陀佛聖誕"), todaySuggestion("阿彌陀佛聖誕", fastDay = true, openTodos = 2, events = 1))
         assertEquals(TodaySuggestion.Fast, todaySuggestion(null, fastDay = true, openTodos = 2, events = 1))

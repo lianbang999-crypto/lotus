@@ -35,20 +35,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,9 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -85,6 +76,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.assistant.Preview
+import org.foyue.lotus.core.lastDay
 import org.foyue.lotus.core.schedule
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
@@ -129,6 +121,11 @@ class ItemEditorViewModel(
     var note by mutableStateOf("")
     var date by mutableStateOf(day)
     var time by mutableStateOf<Int?>(null)
+    var endTime by mutableStateOf<Int?>(null)
+    var endDate by mutableStateOf<LocalDate?>(null)
+
+    /** A to-do on no day; it keeps [date] as the day it was written. */
+    var undated by mutableStateOf(false)
     var repeat by mutableStateOf(Repeat.None)
     var remindBefore by mutableStateOf<Int?>(null)
     var tags by mutableStateOf<List<String>>(emptyList())
@@ -143,16 +140,20 @@ class ItemEditorViewModel(
     val repeats: Boolean get() = original?.repeat?.let { it != Repeat.None } == true
     val canSave: Boolean get() = loaded && !saving && title.isNotBlank()
 
+    /** A to-do with no day: no time, repeat or reminder either. */
+    val noDay: Boolean get() = undated && kind == RecordType.Todo
+
     /**
-     * Whether saving must first ask how far the change reaches: a repeating item, opened on a day
-     * after its first, with something changed. A new start before that day can only be all of it.
+     * Whether saving changes the item only from the day it was opened on: a repeating item, opened on a day
+     * after its first, with something changed. Earlier days stay as they were, and the ↶ puts it all back.
+     * A new start before that day can only be all of it.
      */
-    val asksScope: Boolean get() {
+    val fromDay: Boolean get() {
         val o = original ?: return false
         if (fromAssistant || o.repeat == Repeat.None || day <= LocalDate.parse(o.date)) return false
         val moved = date.toString() != o.date
         if (moved && date < day) return false
-        return moved || kind != o.kind || title.trim() != o.title || note.trim() != o.body || time != o.time ||
+        return moved || kind != o.kind || title.trim() != o.title || note.trim() != o.body || time != o.time || endTime != o.endTime ||
             repeat != o.repeat || remindBefore.takeIf { time != null } != o.remindBefore || category != o.category || tags != originalTags
     }
 
@@ -173,6 +174,9 @@ class ItemEditorViewModel(
                     originalTags = tags
                     date = LocalDate.parse(item.date)
                     time = item.time
+                    endTime = item.endTime
+                    endDate = item.lastDay
+                    undated = item.undated
                     repeat = item.repeat
                     remindBefore = item.remindBefore
                     category = item.category
@@ -198,6 +202,9 @@ class ItemEditorViewModel(
         note = p.body
         p.date?.let { date = LocalDate.parse(it) }
         time = p.time
+        endTime = p.endTime
+        endDate = p.endDate?.let(LocalDate::parse)
+        undated = p.undated
         repeat = p.repeat
         remindBefore = p.remindBefore
         tags = p.tags
@@ -206,36 +213,67 @@ class ItemEditorViewModel(
 
     fun pickTime(minutes: Int?) {
         time = minutes
+        // An end before the new start is no end.
+        endTime = endTime?.takeIf { minutes != null && it > minutes }
         if (minutes == null) remindBefore = null
+    }
+
+    /** Several whole days have no hour and no repeat. A last day that is not after the first is no last day. */
+    fun pickEndDate(last: LocalDate?) {
+        endDate = last?.takeIf { it > date }
+        if (endDate != null) {
+            pickTime(null)
+            repeat = Repeat.None
+        }
+    }
+
+    /** No day: the date picked back, or taken away. */
+    fun pickNoDay(none: Boolean) {
+        undated = none
+        if (none) {
+            pickTime(null)
+            repeat = Repeat.None
+        }
     }
 
     /**
      * Writes the item, then calls [onSaved]. The write finishes even if the screen is closed meanwhile.
-     * With [fromDay] a repeating item changes from the day it was opened on; earlier days stay as they were.
+     * A change from the day opened on ([fromDay]) is given to [onUndoable] with its way back.
      */
-    fun save(onSaved: () -> Unit, fromDay: Boolean = false) {
+    fun save(onSaved: () -> Unit, onUndoable: (String, suspend () -> Unit) -> Unit) {
         if (!canSave) return
         saving = true
         failed = false
         val base = original
+        val split = fromDay
+        val none = noDay
         val item = (base ?: created ?: c.agenda.create(kind, date).also { created = it }).copy(
             type = kind.id,
             title = title.trim(),
             body = note.trim(),
             date = date.toString(),
-            time = time,
-            repeat = repeat,
+            undated = none,
+            time = time.takeUnless { none },
+            endTime = endTime.takeIf { kind == RecordType.Event && time != null && it != null && it > time!! },
+            endDate = endDate?.takeIf { kind == RecordType.Event && time == null && repeat == Repeat.None && it > date }?.toString(),
+            repeat = if (none) Repeat.None else repeat,
             // Changing how an item repeats starts its rule afresh; an end 蓮寶 proposed holds while the rule does.
             repeatUntil = proposedUntil?.takeIf { repeat == proposedRepeat && it >= date.toString() }
                 ?: if (base != null && base.repeat == repeat && base.date == date.toString()) base.repeatUntil else null,
-            remindBefore = remindBefore.takeIf { time != null },
+            remindBefore = remindBefore.takeIf { time != null && !none },
             category = category,
-        )
+        ).let { if (none) it.copy(repeatUntil = null) else it }
         val tagList = tags
         viewModelScope.launch {
             try {
                 val reminded = withContext(NonCancellable) {
-                    if (fromDay && base != null) c.agenda.split(base, startingOn(base, item), tagList) else c.agenda.save(item, tagList)
+                    if (split && base != null) {
+                        val (set, back) = c.agenda.split(base, startingOn(base, item), tagList)
+                        onUndoable(c.appContext.getString(R.string.journal_item_changed_from, item.title, c.appContext.getString(R.string.journal_date, day.monthValue, day.dayOfMonth)), back)
+                        set
+                    } else {
+                        c.agenda.save(item, tagList)
+                    }
                 }
                 draft?.let { c.assistant.resolveEdited(it.threadId, it.callId, item, tagList) }
                 if (!reminded) Toast.makeText(c.appContext, R.string.reminder_not_set, Toast.LENGTH_LONG).show()
@@ -263,11 +301,19 @@ class ItemEditorViewModel(
         )
     }
 
-    fun delete(scope: DeleteScope, onDeleted: () -> Unit) {
+    /** Deletes as far as [scope] says; [onDeleted] is told what was done and given the way back. */
+    fun delete(scope: DeleteScope, onDeleted: (String, suspend () -> Unit) -> Unit) {
         val item = original ?: return
         viewModelScope.launch {
-            withContext(NonCancellable) { c.agenda.delete(item, scope, day) }
-            onDeleted()
+            try {
+                val back = withContext(NonCancellable) { c.agenda.delete(item, scope, day) }
+                onDeleted(c.appContext.getString(R.string.journal_item_removed, item.title), back)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ItemEditor", "Could not delete", e)
+                failed = true
+            }
         }
     }
 
@@ -280,23 +326,32 @@ class ItemEditorViewModel(
  * Unset fields read as grey prompts; tapping a line opens a small sheet.
  */
 @Composable
-fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, preset: Preview? = null) {
+fun ItemEditorScreen(
+    itemId: String?,
+    date: String,
+    onDone: () -> Unit,
+    draft: AssistantDraft? = null,
+    preset: Preview? = null,
+    /** Something done that can be taken back, said in words, and its way back: a delete, a change from one day on. */
+    onUndoable: (String, suspend () -> Unit) -> Unit = { _, _ -> },
+) {
     val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft, preset) }
     var sheet by remember { mutableStateOf<EditorSheet?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var askScope by remember { mutableStateOf(false) }
-    var fromDay by remember { mutableStateOf(false) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Saved either way; without the permission the reminder simply cannot be shown.
-        vm.save(onDone, fromDay)
+        vm.save(onDone, onUndoable)
     }
-    val write = { onlyFromDay: Boolean ->
-        fromDay = onlyFromDay
-        val needsPermission = vm.remindBefore != null && vm.time != null && !vm.notificationsAllowed &&
+    // A repeating item opened on a later day changes from that day on, with no question: the past is as it was, and ↶ undoes it.
+    val save = {
+        val needsPermission = vm.remindBefore != null && vm.time != null && !vm.noDay && !vm.notificationsAllowed &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onDone, onlyFromDay)
+        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onDone, onUndoable)
     }
-    val save = { if (vm.asksScope) askScope = true else write(false) }
+    val deleted: (String, suspend () -> Unit) -> Unit = { said, back ->
+        onUndoable(said, back)
+        onDone()
+    }
     val color = CategoryColor.of(vm.categories.firstOrNull { it.id == vm.category }?.color).color
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -345,31 +400,73 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                 )
             }
             Hairline()
-            EditorRow(LotusIcons.Calendar, dayTitle(vm.date)) { sheet = EditorSheet.Date }
+            val event = vm.kind == RecordType.Event
+            val noDay = vm.noDay
             EditorRow(
-                LotusIcons.Clock,
-                vm.time?.let(::clock) ?: stringResource(R.string.item_no_time),
-                set = vm.time != null,
-                trailing = if (vm.time != null) ({
-                    TipIconButton(LotusIcons.Close, stringResource(R.string.item_clear_time_label), { vm.pickTime(null) }, tint = Lotus.colors.inkFaint)
+                LotusIcons.Calendar,
+                if (noDay) stringResource(R.string.item_no_date) else dayTitle(vm.date),
+                set = !noDay,
+                trailing = if (!event && !noDay && vm.repeat == Repeat.None) ({
+                    // A to-do may be for no day in particular.
+                    TipIconButton(LotusIcons.Close, stringResource(R.string.item_set_no_date), { vm.pickNoDay(true) }, tint = Lotus.colors.inkFaint)
+                }) else if (event && vm.time == null && vm.repeat == Repeat.None) ({
+                    EndChip(
+                        vm.endDate?.let { stringResource(R.string.item_until, shortDate(it)) },
+                        stringResource(R.string.item_add_end_date),
+                        onClick = { sheet = EditorSheet.EndDate },
+                        onClear = { vm.pickEndDate(null) },
+                    )
                 }) else null,
-            ) { sheet = EditorSheet.Time }
-            EditorRow(LotusIcons.Repeat, repeatText(vm.repeat, vm.date), set = vm.repeat != Repeat.None) { sheet = EditorSheet.Repeat }
-            // A reminder needs a time, so its line comes only once there is one.
-            if (vm.time != null) {
+            ) { sheet = EditorSheet.Date }
+            // Several whole days have no hour, and nor has no day.
+            if (vm.endDate == null && !noDay) {
                 EditorRow(
-                    LotusIcons.Bell,
-                    vm.remindBefore?.let { remindLabel(it) } ?: stringResource(R.string.item_remind_add),
-                    set = vm.remindBefore != null,
-                ) { sheet = EditorSheet.Remind }
-                if (vm.remindBefore != null) ReminderHints(vm)
+                    LotusIcons.Clock,
+                    vm.time?.let(::clock) ?: stringResource(R.string.item_no_time),
+                    set = vm.time != null,
+                    trailing = if (vm.time != null) ({
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (event) {
+                                EndChip(
+                                    vm.endTime?.let { stringResource(R.string.item_until, clock(it)) },
+                                    stringResource(R.string.item_add_end_time),
+                                    onClick = { sheet = EditorSheet.EndTime },
+                                    onClear = { vm.endTime = null },
+                                )
+                            }
+                            // One ✕ at a time: the end goes first, then the time.
+                            if (!event || vm.endTime == null) {
+                                TipIconButton(LotusIcons.Close, stringResource(R.string.item_clear_time_label), { vm.pickTime(null) }, tint = Lotus.colors.inkFaint)
+                            }
+                        }
+                    }) else null,
+                ) { sheet = EditorSheet.Time }
             }
-            EditorRow(
-                LotusIcons.Tag,
-                vm.categories.firstOrNull { it.id == vm.category }?.name ?: stringResource(R.string.category_none),
-                set = vm.category != null,
-                leading = { Box(Modifier.size(10.dp).clip(CircleShape).background(color)) },
-            ) { sheet = EditorSheet.Category }
+            // What is set has its line; what is not is one small mark, since most things never need it and 蓮寶 can be told.
+            if (vm.repeat != Repeat.None) {
+                EditorRow(LotusIcons.Repeat, repeatText(vm.repeat, vm.date)) { sheet = EditorSheet.Repeat }
+            }
+            if (vm.time != null && vm.remindBefore != null) {
+                EditorRow(LotusIcons.Bell, remindLabel(vm.remindBefore!!)) { sheet = EditorSheet.Remind }
+                ReminderHints(vm)
+            }
+            if (vm.category != null) {
+                EditorRow(
+                    LotusIcons.Tag,
+                    vm.categories.firstOrNull { it.id == vm.category }?.name ?: stringResource(R.string.category_none),
+                    leading = { Box(Modifier.size(10.dp).clip(CircleShape).background(color)) },
+                ) { sheet = EditorSheet.Category }
+            }
+            val noRepeat = vm.repeat == Repeat.None && vm.endDate == null && !noDay
+            val noRemind = vm.time != null && vm.remindBefore == null && !noDay
+            if (noRepeat || noRemind || vm.category == null) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp)) {
+                    if (noRepeat) TipIconButton(LotusIcons.Repeat, stringResource(R.string.item_repeat), { sheet = EditorSheet.Repeat }, tint = Lotus.colors.inkFaint)
+                    if (noRemind) TipIconButton(LotusIcons.Bell, stringResource(R.string.item_remind_add), { sheet = EditorSheet.Remind }, tint = Lotus.colors.inkFaint)
+                    if (vm.category == null) TipIconButton(LotusIcons.Tag, stringResource(R.string.item_category), { sheet = EditorSheet.Category }, tint = Lotus.colors.inkFaint)
+                }
+                Hairline(Modifier.padding(start = 52.dp))
+            }
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
                 Icon(LotusIcons.Notes, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
                 val hint = stringResource(R.string.item_note)
@@ -400,7 +497,8 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clickable(role = Role.Button) { confirmDelete = true }
+                        // Only a repeating one asks, how far; anything else goes at once, and the ↶ brings it back.
+                        .clickable(role = Role.Button) { if (vm.repeats) confirmDelete = true else vm.delete(DeleteScope.All, deleted) }
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
@@ -409,8 +507,14 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
     }
 
     when (sheet) {
-        EditorSheet.Date -> DateDialog(vm.date, onPick = { vm.date = it; sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.Date -> DateDialog(vm.date, onPick = { vm.date = it; vm.pickNoDay(false); sheet = null }, onDismiss = { sheet = null })
         EditorSheet.Time -> TimeDialog(vm.time ?: (8 * 60), onPick = { vm.pickTime(it); sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.EndDate -> DateDialog(vm.endDate ?: vm.date.plusDays(1), onPick = { vm.pickEndDate(it); sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.EndTime -> TimeDialog(
+            vm.endTime ?: ((vm.time ?: (8 * 60)) + 60).coerceAtMost(23 * 60 + 59),
+            onPick = { picked -> vm.endTime = picked.takeIf { it > (vm.time ?: 0) }; sheet = null },
+            onDismiss = { sheet = null },
+        )
         EditorSheet.Repeat -> OptionSheet(
             stringResource(R.string.item_repeat),
             Repeat.entries.map { it to repeatText(it, vm.date) },
@@ -433,24 +537,34 @@ fun ItemEditorScreen(itemId: String?, date: String, onDone: () -> Unit, draft: A
         }
         null -> Unit
     }
-    if (askScope) {
-        ChangeScopeDialog(
-            day = vm.day,
-            onChoose = { onlyFromDay -> askScope = false; write(onlyFromDay) },
-            onDismiss = { askScope = false },
-        )
-    }
     if (confirmDelete) {
         DeleteDialog(
             repeats = vm.repeats,
             day = vm.day,
-            onDelete = { scope -> confirmDelete = false; vm.delete(scope, onDone) },
+            onDelete = { scope -> confirmDelete = false; vm.delete(scope, deleted) },
             onDismiss = { confirmDelete = false },
         )
     }
 }
 
-private enum class EditorSheet { Date, Time, Repeat, Remind, Category, Tags }
+private enum class EditorSheet { Date, EndDate, Time, EndTime, Repeat, Remind, Category, Tags }
+
+/** "到 11:00" beside a start, or a faint "到…" to add one; a tap picks it, and its ✕ takes it away. */
+@Composable
+private fun EndChip(said: String?, addLabel: String, onClick: () -> Unit, onClear: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            said ?: stringResource(R.string.item_add_end),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (said != null) Lotus.colors.ink else Lotus.colors.inkFaint,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = addLabel, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+        )
+        if (said != null) TipIconButton(LotusIcons.Close, stringResource(R.string.item_clear_end), onClear, tint = Lotus.colors.inkFaint)
+    }
+}
 
 /** Why a reminder may not show, right under the reminder line. */
 @Composable
@@ -573,51 +687,6 @@ internal fun remindLabel(minutes: Int): String = when {
     else -> stringResource(R.string.remind_days, minutes / 1440)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit, latest: LocalDate? = null) {
-    // The picker works in UTC midnights.
-    val selectable = remember(latest) {
-        if (latest == null) {
-            DatePickerDefaults.AllDates
-        } else {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(latest)
-
-                override fun isSelectableYear(year: Int) = year <= latest.year
-            }
-        }
-    }
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        selectableDates = selectable,
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-            }) { Text(stringResource(R.string.confirm)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    ) {
-        DatePicker(state = state)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TimeDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = true)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text(stringResource(R.string.confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-        text = { TimePicker(state = state) },
-    )
-}
-
 @Composable
 internal fun DeleteDialog(
     repeats: Boolean,
@@ -638,6 +707,9 @@ internal fun DeleteDialog(
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 if (repeats) {
+                    TextButton(onClick = { onDelete(DeleteScope.Only) }) {
+                        Text(stringResource(R.string.item_delete_only, shortDate(day)), color = Lotus.colors.fault)
+                    }
                     TextButton(onClick = { onDelete(DeleteScope.FromDay) }) {
                         Text(stringResource(R.string.item_delete_from_day, shortDate(day)), color = Lotus.colors.fault)
                     }
@@ -645,23 +717,6 @@ internal fun DeleteDialog(
                 TextButton(onClick = { onDelete(DeleteScope.All) }) {
                     Text(stringResource(if (repeats) R.string.item_delete_all else R.string.item_delete), color = Lotus.colors.fault)
                 }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-            }
-        },
-    )
-}
-
-/** How far a change to a repeating item reaches, asked when it was opened on a later day. */
-@Composable
-private fun ChangeScopeDialog(day: LocalDate, onChoose: (fromDay: Boolean) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.item_change_title)) },
-        text = { Text(stringResource(R.string.item_change_repeating, shortDate(day))) },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = { onChoose(true) }) { Text(stringResource(R.string.item_change_from_day, shortDate(day))) }
-                TextButton(onClick = { onChoose(false) }) { Text(stringResource(R.string.item_change_all)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
         },

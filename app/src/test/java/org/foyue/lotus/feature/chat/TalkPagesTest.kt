@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.chat
 
 import org.foyue.lotus.data.MessageStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -68,6 +69,23 @@ class TalkPagesTest {
     }
 
     @Test
+    fun aGreetingIsNotWhatTheDayWasAbout() {
+        assertEquals("下週要出差，定課怎麼安排", dayWords(listOf(said("阿彌陀佛"), said("阿彌陀佛。", false), said("下週要出差，定課怎麼安排"))))
+        assertEquals("謝謝！", dayWords(listOf(said("謝謝！"), said("不客氣。", false))))
+        assertTrue(isGreeting("阿彌陀佛，晚安"))
+        assertFalse(isGreeting("晚安前想問一件事"))
+    }
+
+    @Test
+    fun aPartIsOnlyWhatIsStillThere() {
+        val l = listOf(1, 2, 3)
+        assertEquals(listOf(2, 3), l.part(1, 3))
+        // A conversation just shortened: the page of a moment ago reaches past its end.
+        assertEquals(emptyList<Int>(), l.part(5, 9))
+        assertEquals(listOf(3), l.part(2, 9))
+    }
+
+    @Test
     fun aDayWithNoWordsHasNoLine() {
         assertEquals("", dayWords(listOf(said("", true))))
     }
@@ -95,5 +113,32 @@ class BookPagesTest {
     fun wordsTodayLeaveTheDaysBeforeFolded() {
         val pages = TalkPages(listOf(TalkDay(day, 0, 2)), 2)
         org.junit.Assert.assertEquals(pages, pages.lastDayOpen(4))
+    }
+}
+
+class TimeChainTest {
+    private val today = java.time.LocalDate.of(2026, 11, 7)
+
+    private fun day(month: Int, d: Int) = TalkDay(java.time.LocalDate.of(2026, month, d), 0, 1)
+
+    @org.junit.Test
+    fun theLastWeekStandsDayByDayAndOlderDaysGatherByTheMonth() {
+        val rows = timeChain(listOf(day(9, 3), day(9, 20), day(10, 5), day(10, 31), day(11, 1), day(11, 6)), today)
+        org.junit.Assert.assertEquals(
+            listOf(
+                ChainRow.Month(java.time.YearMonth.of(2026, 9), listOf(day(9, 3), day(9, 20))),
+                ChainRow.Month(java.time.YearMonth.of(2026, 10), listOf(day(10, 5))),
+                ChainRow.Day(day(10, 31)),
+                ChainRow.Day(day(11, 1)),
+                ChainRow.Day(day(11, 6)),
+            ),
+            rows,
+        )
+    }
+
+    @org.junit.Test
+    fun aYearIsADozenLinesAndAWeek() {
+        val all = (0L until 365L).map { n -> TalkDay(today.minusDays(365 - n), n.toInt(), n.toInt() + 1) }
+        org.junit.Assert.assertTrue(timeChain(all, today).size <= 13 + 7)
     }
 }

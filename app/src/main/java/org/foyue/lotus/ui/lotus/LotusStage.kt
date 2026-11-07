@@ -18,6 +18,9 @@ enum class LotusPosture { Seated, Palms, Still, Standing }
 enum class LotusPart { Bud, Tuft, Head, Bib, HandLeft, HandRight, FootLeft, FootRight, Body, Flower, Air }
 
 /** A damped spring. Under "remove animations" it simply arrives. */
+/** Longer than anything a small figure does on its own. */
+private const val ARRIVE_STEPS = 600
+
 internal class Spring(start: Float, private val k: Float, private val c: Float) {
     var x = start
     var v = 0f
@@ -31,9 +34,19 @@ internal class Spring(start: Float, private val k: Float, private val c: Float) 
         }
         v += (k * (t - x) - c * v) * h
         x += v * h
+        // Once what is left of the motion could not be seen at any size it is drawn (a hundredth of an eye's travel, of a
+        // degree of the head), it comes to rest where it was going, and the figure asks for no more frames for it.
+        if (abs(v) < SETTLED && abs(t - x) < SETTLED) {
+            x = t
+            v = 0f
+        }
     }
 
-    val busy: Boolean get() = abs(v) > .002f || abs(t - x) > .002f
+    val busy: Boolean get() = v != 0f || x != t
+
+    private companion object {
+        const val SETTLED = .01f
+    }
 }
 
 internal class Falling(var x: Float, var y: Float, var angle: Float, val spin: Float, val toCrown: Boolean) {
@@ -166,6 +179,16 @@ class LotusStage(
         if (abs(next - nightClose) > .001f) {
             nightClose = next
             wake()
+        }
+    }
+
+    /** Comes to rest as it stands at this hour, with nothing to watch: the small figure is simply there, as it is, however it was made. */
+    fun arriveAt(minuteOfDay: Int) {
+        setClock(minuteOfDay)
+        var steps = 0
+        while (wantsFrames && steps < ARRIVE_STEPS) {
+            advance(1f / 60f)
+            steps += 1
         }
     }
 
@@ -573,8 +596,9 @@ class LotusStage(
 
         if (born && now > blinkEnd && now > nextBlink && !asleep) {
             blinkEnd = now + .13f
-            nextBlink = now + 2.4f + random.nextFloat() * 3f
-            if (random.nextFloat() < .2f) nextBlink = now + .32f
+            // Small, on a page about something else, it is quiet: a blink now and then, and no double blink.
+            nextBlink = now + if (frugal) SMALL_BLINK + random.nextFloat() * SMALL_BLINK else 2.4f + random.nextFloat() * 3f
+            if (!frugal && random.nextFloat() < .2f) nextBlink = now + .32f
         }
         if (now < blinkEnd) e = 1f
         val f = touch
@@ -600,7 +624,8 @@ class LotusStage(
             }
         } else when (pose) {
             LotusPose.Idle -> {
-                if (now > nextGlance && now > glanceEnd) {
+                // It looks about only on its own page; small, its eyes rest.
+                if (!frugal && now > nextGlance && now > glanceEnd) {
                     glanceEnd = now + .9f + random.nextFloat()
                     nextGlance = glanceEnd + 3f + random.nextFloat() * 5f
                     glanceX = (random.nextFloat() - .5f) * 1.6f
@@ -1192,7 +1217,7 @@ class LotusStage(
     val nextDue: Float
         get() {
             if (asleep || (posture == LotusPosture.Still && now - lastTouch > STILL_REST)) return 3600f
-            val glance = if (pose != LotusPose.Idle) nextBlink else if (now < glanceEnd) glanceEnd else nextGlance
+            val glance = if (pose != LotusPose.Idle || frugal) nextBlink else if (now < glanceEnd) glanceEnd else nextGlance
             return max(.05f, min(nextBlink, glance) - now)
         }
 
@@ -1216,6 +1241,9 @@ class LotusStage(
         const val TAP_REACH = 9f
         const val RUB_REACH = 170f
         const val SLEEP_AFTER = 45f
+
+        /** The small figure's blinks come between this and twice this many seconds apart. */
+        const val SMALL_BLINK = 6f
         const val STAND_HEAD = -269f
         const val STILL_AFTER = 30f
         const val STILL_REST = 90f
