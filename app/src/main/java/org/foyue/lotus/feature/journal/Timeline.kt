@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -82,7 +83,7 @@ import org.foyue.lotus.ui.theme.outline
 private val HOUR = 75.dp
 internal val RULER = 40.dp
 
-/** The band's height in a day's column: two rows, the rest scrolling. */
+/** The band's height in a day's column when it holds more than one thing: two rows, the rest scrolling; half that otherwise. */
 private val DAY_BAND = 96.dp
 
 /** However short an event, this much of it shows. */
@@ -161,7 +162,8 @@ internal fun Timeline(
     modifier: Modifier,
 ) {
     fun pageOf(day: LocalDate) = if (single) rows.dayIndex(day) else rows.indexOf(day)
-    val pager = rememberPagerState(initialPage = pageOf(weekDay)) { if (single) rows.days else rows.count }
+    // A page is a week or a day: a change of view makes a new pager, or a week's number would be read as a day's (and land in 1918).
+    val pager = key(single) { rememberPagerState(initialPage = pageOf(weekDay)) { if (single) rows.days else rows.count } }
     val current by rememberUpdatedState(weekDay)
     val turned by rememberUpdatedState(onTurn)
     LaunchedEffect(pager, rows, single) {
@@ -187,8 +189,17 @@ internal fun Timeline(
                 }
             }
             Hairline()
-            // Always the same height, so that the hours do not jump as the pages turn.
-            Row(Modifier.fillMaxWidth().height(if (single) DAY_BAND * fontScale else (look.line + 2.dp) * BAND_LINES + 8.dp)) {
+            // A week's band keeps one height, so the hours do not jump as its pages turn; a day's fits what it holds,
+            // one row for nothing or one thing, two at most (the rest scroll inside it).
+            val band = if (single) {
+                val d = week.first()
+                val things = look.summaries[d]?.occurrences.orEmpty().count { it.item.time == null } +
+                    (if (look.fastDays?.let { lunarLabel(d, it, false) }?.holy == true) 1 else 0)
+                (if (things <= 1) DAY_BAND / 2 else DAY_BAND) * fontScale
+            } else {
+                (look.line + 2.dp) * BAND_LINES + 8.dp
+            }
+            Row(Modifier.fillMaxWidth().height(band)) {
                 Box(Modifier.width(RULER).padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     Text(stringResource(R.string.journal_all_day), fontSize = 10.sp, lineHeight = 12.sp, color = Lotus.colors.inkFaint)
                 }
@@ -498,6 +509,10 @@ internal fun rememberTimelineScroll(): ScrollState {
     val time = LocalAppContainer.current.time
     return rememberScrollState(hoursOpenAt(time.now().hour, LocalDensity.current))
 }
+
+/** The scroll, in px, that has the hours stand with [minute] (after midnight) in sight, its hour's number whole. */
+internal fun hoursBefore(minute: Int, density: Density): Int =
+    with(density) { (HOUR * (minute / 60) - 12.dp).roundToPx().coerceAtLeast(0) }
 
 /** The scroll, in px, that has the hours stand a little before [hour]. */
 internal fun hoursOpenAt(hour: Int, density: Density): Int =

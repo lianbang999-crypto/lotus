@@ -183,4 +183,11 @@ class CalendarTest {
         val lines = cellLines(listOf(Occurrence(plain, day, false), Occurrence(second, day, false)), lanes)
         assertEquals(listOf(null, "b", "p"), lines.map { it?.item?.id })
     }
+
+    @Test
+    fun theCalendarIconTurnsMonthWeekDayAndRoundAgain() {
+        assertEquals(JournalView.Week, nextView(JournalView.Month))
+        assertEquals(JournalView.Day, nextView(JournalView.Week))
+        assertEquals(JournalView.Month, nextView(JournalView.Day))
+    }
 }

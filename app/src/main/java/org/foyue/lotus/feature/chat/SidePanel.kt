@@ -84,7 +84,6 @@ import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.menuPress
 import org.foyue.lotus.ui.components.rememberMenuPress
-import org.foyue.lotus.ui.lotus.LotusFigure
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
@@ -265,14 +264,12 @@ fun SidePanel(
                     val main = mainThread.takeIf { it.isNotBlank() && lotusLine != null }
                     FriendRow(
                         stringResource(R.string.agent_lotus),
-                        waitingLine(main) ?: lotusLine,
+                        waitingLine(main),
                         selected = open == Open.Lotus,
                         onClick = { onTab(Tab.Home) },
                         onDelete = main?.let { id -> { vm.delete(id) } },
                         top = 8.dp,
-                    ) {
-                        LotusFigure(null, Modifier.size(48.dp))
-                    }
+                    )
                 }
                 // The books are not listed: 蓮寶 reads them itself, and a book's own conversation opens from its page (問這部書).
                 // Only a space between 蓮寶 and the side chats, and no line or heading.
@@ -309,23 +306,18 @@ fun SidePanel(
                 }
             }
         }
-        // As in Muse: settings, search, a new side chat; and beside settings, what 蓮寶 keeps in mind of the user.
+        // As in Muse: settings, the search as a pill between, a new side chat. 關於我 is among the settings.
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val updateWaiting by vm.updateWaiting.collectAsStateWithLifecycle()
             Box {
                 RoundButton(LotusIcons.Settings, stringResource(R.string.settings_title), onSettings)
                 if (updateWaiting) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(Lotus.colors.lotus))
             }
-            if (searching) {
-                SearchPill(query, onQuery = { query = it }, onClose = endSearch, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-            } else {
-                Spacer(Modifier.width(8.dp))
-                RoundButton(LotusIcons.User, stringResource(R.string.about_me), onAboutMe)
-                Spacer(Modifier.weight(1f))
-                if (anyTalk) {
-                    RoundButton(LotusIcons.Search, stringResource(R.string.panel_side_search)) { searching = true }
-                    Spacer(Modifier.width(8.dp))
-                }
+            val between = Modifier.weight(1f).padding(horizontal = 8.dp)
+            when {
+                searching -> SearchPill(query, onQuery = { query = it }, onClose = endSearch, modifier = between)
+                anyTalk -> SearchButton(between) { searching = true }
+                else -> Spacer(between)
             }
             RoundButton(LotusIcons.Compose, stringResource(R.string.panel_side_new)) { onOpen(null, Agent.Lotus) }
         }
@@ -347,7 +339,8 @@ private fun FriendRow(
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
     top: Dp = 0.dp,
-    face: @Composable () -> Unit,
+    /** A face before the name; 蓮寶's row has none, as the bars already show it. */
+    face: (@Composable () -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -357,7 +350,7 @@ private fun FriendRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
                 .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onDelete?.let { { menu = true } })
@@ -369,7 +362,7 @@ private fun FriendRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.width(48.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { face() }
+            if (face != null) Box(Modifier.width(48.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { face() }
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (line != null) {
@@ -434,14 +427,13 @@ private fun SideChatRow(t: ChatThread, waiting: String?, selected: Boolean, onOp
     val deleteLabel = stringResource(R.string.chat_delete)
     val renameLabel = stringResource(R.string.panel_rename)
     val press = rememberMenuPress()
-    val agent = Agent(t.agent)
-    val whose = if (agent == Agent.Lotus) null else agent.label()
-    val line = waiting ?: listOfNotNull(whose, dayOf(t.updatedAt)).joinToString(" · ")
+    // As in Muse, a side chat is its name alone; only a change of the user's own still waiting says so under it.
+    val line = waiting
     Box(Modifier.menuPress(press)) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
                 .combinedClickable(onClick = onOpen, onLongClick = { menu = true })
@@ -456,7 +448,7 @@ private fun SideChatRow(t: ChatThread, waiting: String?, selected: Boolean, onOp
             verticalArrangement = Arrangement.Center,
         ) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         LotusMenu(expanded = menu, onDismissRequest = { menu = false }, press = press) {
             LotusMenuItem(renameLabel, LotusIcons.Pencil, onClick = { menu = false; renaming = true })
@@ -511,6 +503,25 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
             .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, modifier = Modifier.size(22.dp)) }
+}
+
+/** The search at rest: a quiet pill that says what it is, opening into the box on a tap (so opening the panel brings no keyboard). */
+@Composable
+private fun SearchButton(modifier: Modifier, onClick: () -> Unit) {
+    val label = stringResource(R.string.panel_side_search)
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LotusIcons.Search, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkFaint, maxLines = 1)
+    }
 }
 
 @Composable

@@ -317,7 +317,7 @@ private enum class SettingsPage(@StringRes val title: Int) {
  * addresses are never on the first page.
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}) {
     val vm = lotusViewModel { SettingsViewModel(it) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
@@ -350,7 +350,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(if (p == null) 0.dp else 14.dp),
             ) {
                 when (p) {
-                    null -> SettingsList(vm, notifications, onOpen = { page = it })
+                    null -> SettingsList(vm, notifications, onOpen = { page = it }, onAboutMe = onAboutMe)
                     SettingsPage.Display -> DisplayPage(vm)
                     SettingsPage.Reminders -> RemindersPage(notifications, exact, vm)
                     SettingsPage.Backup -> BackupSection()
@@ -363,7 +363,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: (SettingsPage) -> Unit) {
+private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: (SettingsPage) -> Unit, onAboutMe: () -> Unit) {
     val script by vm.script.collectAsStateWithLifecycle()
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
@@ -390,6 +390,9 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     Hairline()
     // How many questions are left is the card's at the top; the row only leads on.
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
+    Hairline()
+    // What 蓮寶 keeps in mind of the user, as Muse keeps its memory among its settings.
+    SettingRow(stringResource(R.string.about_me), onClick = onAboutMe)
     Hairline()
     val account by vm.account.collectAsStateWithLifecycle()
     SettingRow(stringResource(R.string.account_title), value = account?.name ?: stringResource(R.string.account_signed_out)) { onOpen(SettingsPage.Account) }

@@ -265,6 +265,7 @@
     <string name="journal_view_week">周</string>
     <string name="journal_view_month">月</string>
     <string name="journal_view_day">日</string>
+    <string name="journal_view_next">换成%1$s</string>
     <string name="journal_has_records">有日记、阅读或功过格</string>
     <string name="journal_sessions">%1$d 座</string>
     <string name="journal_cancel">取消</string>

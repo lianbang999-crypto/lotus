@@ -87,8 +87,8 @@ fun categoryColor(record: Record, categories: Map<String, Category>): Color =
     CategoryColor.of(categories[record.category]?.color).color
 
 /**
- * Everything on one day as a flat list: schedule, stickers, recitation, reading, reflection,
- * chats and the diary, shown in the month's day drawer. A day shows only what it holds; an
+ * Everything on one day as a flat list: schedule, stickers, recitation, reading, reflection
+ * and the diary (not conversations), shown in the month's day drawer. A day shows only what it holds; an
  * empty one says so in one quiet line. Nothing here adds: the drawer's ＋ is the one way to add
  * (a diary too). A 功過格 shows only on a day one was written; no day asks for one (the ten
  * wholesome deeds are 蓮寶's own rules, not a test the user is set).
@@ -110,7 +110,7 @@ fun LazyListScope.dayEntries(
     // The time column is there only when some item has a time (or is an all-day event); otherwise rows start at the edge.
     val timed = d.occurrences.any { it.item.time != null || it.item.kind == RecordType.Event }
     val empty = d.occurrences.isEmpty() && d.stickers.isEmpty() && d.sessions.isEmpty() && d.read.isEmpty() &&
-        d.notes.isEmpty() && !d.reflected && d.chats.isEmpty() && d.diaries.isEmpty()
+        d.notes.isEmpty() && !d.reflected && d.diaries.isEmpty()
     if (empty) {
         item(key = "empty") {
             // 蓮寶 waits on an empty day, small and still; the line says it, the picture only keeps it company.
@@ -187,15 +187,7 @@ fun LazyListScope.dayEntries(
         }
     }
 
-    d.chats.forEach { t ->
-        item(key = "chat-" + t.id) {
-            val agent = Agent(t.agent)
-            val at = Instant.ofEpochMilli(t.createdAt).atZone(ZoneId.systemDefault()).toLocalTime()
-            DayRow(timed, stringResource(R.string.journal_section_chats), LotusIcons.MessageCircle, t.title, agent.label() + " · " + clock(at.hour * 60 + at.minute)) {
-                onOpen(Route.Chat(t.id, agent, tab = tab))
-            }
-        }
-    }
+    // Conversations are not the day's: they live in 蓮寶's pages and the side panel, and the journal keeps to what the user put down.
 
     if (d.diaries.isNotEmpty()) {
         item(key = "diary-label") {

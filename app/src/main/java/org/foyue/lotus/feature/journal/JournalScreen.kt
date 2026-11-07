@@ -863,9 +863,23 @@ fun JournalScreen(
                     if (!still && abs(to - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(to) else list.scrollToItem(to)
                     vm.arrived()
                 }
-                // Daily routines fill every cell; the day's drawer still shows them.
-                val daySummaries = remember(summaries, showDaily) {
-                    if (showDaily) summaries else summaries.mapValues { (_, s) -> s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) }
+                // Daily routines would fill every cell of the month, so they show only in today's (enough to see they are there);
+                // the week and the day show them in their hours, as the day's drawer does.
+                val daySummaries = remember(summaries, showDaily, view, today) {
+                    if (showDaily || view != JournalView.Month) summaries
+                    else summaries.mapValues { (d, s) -> if (d == today) s else s.copy(occurrences = s.occurrences.filter { it.item.repeat != Repeat.Daily }) }
+                }
+                // An item earlier than where the hours open (an early 早課) brings them up to it, for each week or day shown;
+                // they never move down by themselves.
+                val earliest = remember(daySummaries, view, weekDay) {
+                    if (view == JournalView.Month) null
+                    else (if (view == JournalView.Day) listOf(weekDay) else rows.week(rows.indexOf(weekDay)))
+                        .flatMap { daySummaries[it]?.occurrences.orEmpty() }.mapNotNull { it.item.time }.minOrNull()
+                }
+                LaunchedEffect(view, weekDay, earliest) {
+                    val first = earliest ?: return@LaunchedEffect
+                    val to = hoursBefore(first, density)
+                    if (to < hours.value) hours.scrollTo(to)
                 }
                 val look = rememberCellLook(rowHeight, if (lunar) fastDays else null, lunarEveryDay, today, categories, daySummaries, stickers, addOn = remember(onAdd) { { d: LocalDate -> onAdd(d, null) } })
                 val tapDay: (LocalDate) -> Unit = remember(vm) { { d -> vm.select(if (d == vm.selected.value) null else d) } }
@@ -1061,8 +1075,19 @@ private fun JournalBar(anchor: LocalDate, buddhistYear: Boolean, view: JournalVi
                 row(R.string.journal_jump_to_date, LotusIcons.Calendar, false, onJump)
             }
         }
+        // One tap from month to week to day and round again: the calendar, its name the view it turns to.
+        val next = nextView(view)
+        val nextWord = stringResource(when (next) { JournalView.Month -> R.string.journal_view_month; JournalView.Week -> R.string.journal_view_week; JournalView.Day -> R.string.journal_view_day })
+        TipIconButton(LotusIcons.CalendarMonth, stringResource(R.string.journal_view_next, nextWord), { onView(next) })
         TipIconButton(LotusIcons.Plus, stringResource(R.string.quick_add), onAdd)
     }
+}
+
+/** The view the bar's icon turns to: month, week, day, and round again. */
+internal fun nextView(view: JournalView): JournalView = when (view) {
+    JournalView.Month -> JournalView.Week
+    JournalView.Week -> JournalView.Day
+    JournalView.Day -> JournalView.Month
 }
 
 /** Today, as a small calendar page with today's date on it, in the month picker. */
@@ -1396,8 +1421,8 @@ private fun DayCell(
                     },
                 )
             }
-            // A fast day is a lotus dot by the date; the lunar day or 節氣 beside it stays grey.
-            if (lunar?.fast == true) Box(Modifier.padding(start = 1.dp).size(4.dp).background(Lotus.colors.lotus, CircleShape))
+            // A fast day is a small pale lotus dot by the date, there for whoever looks and quiet beside the day's own things.
+            if (lunar?.fast == true) Box(Modifier.padding(start = 2.dp).size(3.dp).background(Lotus.colors.lotus.copy(alpha = .45f), CircleShape))
             if (lunar?.text != null && !holyLine) {
                 Text(
                     lunar.text,
