@@ -90,8 +90,11 @@ internal class LotusArt private constructor(
     }
 }
 
-/** A frame to draw the world in, and how far the flower is drawn in. */
-class LotusPlaced(val frame: LotusFrame, val flower: Float)
+/**
+ * A frame to draw the world in, how far the flower is drawn in, and, for the child small in a bar, where on the canvas
+ * it fades out below ([fadeFrom] to [fadeTo], in px; none when [fadeFrom] is past the foot).
+ */
+class LotusPlaced(val frame: LotusFrame, val flower: Float, val fadeFrom: Float = Float.MAX_VALUE, val fadeTo: Float = Float.MAX_VALUE)
 
 /** How the world, or the head, is fitted to a canvas. */
 class LotusFrame(val scale: Float, val left: Float, val top: Float) {
@@ -105,6 +108,13 @@ class LotusFrame(val scale: Float, val left: Float, val top: Float) {
             return LotusFrame(scale, w / 2f - WORLD_CX * scale, h - SMALL_FOOT * scale)
         }
 
+        /** The child from the crown to the chest, as Muse shows its own small: for a bar or a list, fading out below. */
+        fun bust(w: Float, h: Float): LotusFrame {
+            val side = min(w, h)
+            val scale = side / BUST_VIEW
+            return LotusFrame(scale, w / 2f - WORLD_CX * scale, (h - side) / 2f - BUST_TOP * scale)
+        }
+
         /** The whole flower with the child on it. */
         fun whole(w: Float, h: Float): LotusFrame {
             val scale = min(w / 344f, h / 330f)
@@ -116,6 +126,12 @@ class LotusFrame(val scale: Float, val left: Float, val top: Float) {
 /** How far the flower is drawn in round the child when both are small. */
 internal const val SMALL_FLOWER = .62f
 private const val SMALL_VIEW = 262f
+/** The bust's square: from just above the tuft, [BUST_VIEW] down. */
+private const val BUST_TOP = 184f
+private const val BUST_VIEW = 168f
+/** Where in a bust's square the fade begins and ends, as a part of its height. */
+internal const val BUST_FADE_FROM = .7f
+internal const val BUST_FADE_TO = .97f
 private const val SMALL_FOOT = 452f
 
 private const val RIG_PER_LAYER = 1.25f

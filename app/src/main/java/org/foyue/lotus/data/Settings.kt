@@ -138,7 +138,12 @@ data class CounterSettings(
     /** A sound to each tap on a picture, off until asked for, as the page may be used in company. */
     val sound: Boolean = false,
     val soundVolume: Float = 0.6f,
+    /** Whether the lotus is this phone's: exchanged for credits, or chosen while it was free. */
+    val lotusOwned: Boolean = false,
 ) {
+    /** What is on the page: the lotus only where it is owned, as a backup can bring the choice to a phone that has not. */
+    val shownMode: CounterMode get() = if (mode == CounterMode.Lotus && !lotusOwned) CounterMode.Mala else mode
+
     /**
      * What the picker offers: the three every practitioner knows, then the user's own. One
      * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
@@ -363,8 +368,23 @@ class Settings(context: Context) {
             mode = CounterMode.of(p[COUNTER_MODE]),
             sound = p[COUNTER_SOUND] ?: false,
             soundVolume = p[COUNTER_SOUND_VOLUME] ?: 0.6f,
+            lotusOwned = p[LOTUS_UNLOCKED] ?: false,
         )
     }.distinctUntilChanged()
+
+    /** The lotus is this phone's; the service is asked again whenever it is reached, so this only follows it. */
+    suspend fun setLotusOwned(on: Boolean) = store.edit { it[LOTUS_UNLOCKED] = on }
+
+    /**
+     * Once, on the first open after the lotus came to the shop: whoever had chosen it while it was free keeps it,
+     * as it was given for good then.
+     */
+    suspend fun keepLotusGivenFree() = store.edit {
+        if (it[LOTUS_KEPT] == null) {
+            if (CounterMode.of(it[COUNTER_MODE]) == CounterMode.Lotus) it[LOTUS_UNLOCKED] = true
+            it[LOTUS_KEPT] = true
+        }
+    }
 
     suspend fun setFontSize(size: Int) = store.edit {
         it[FONT] = size.coerceIn(ReaderSettings.MIN_FONT, ReaderSettings.MAX_FONT)
@@ -443,6 +463,9 @@ class Settings(context: Context) {
         val UNITS = stringPreferencesKey("counter.units")
         val CHANT = stringPreferencesKey("counter.chant")
         val COUNTER_MODE = stringPreferencesKey("counter.mode")
+        // The name from before the lotus was free for a while, so a phone that exchanged it then still has it.
+        val LOTUS_UNLOCKED = booleanPreferencesKey("counter.lotusUnlocked")
+        val LOTUS_KEPT = booleanPreferencesKey("counter.lotusKept")
         val COUNTER_SOUND = booleanPreferencesKey("counter.sound")
         val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
         val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")

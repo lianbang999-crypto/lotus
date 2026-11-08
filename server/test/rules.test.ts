@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { payUnlock, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { payUnlock, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -226,4 +226,42 @@ test("an unlock is paid once, only from what was bought, and asking again charge
   assert.equal(payUnlock({ ...w, paid: 449 }, 450, false), null);
   assert.ok(UNLOCKABLE.includes("lotus"));
   assert.ok(UNLOCKABLE.includes("lotus_bibs"));
+});
+
+test("every pack is the same rate, smallest first, nonsense left out", () => {
+  const p = shopProducts(50, " 30,10,abc,10,0,100 ");
+  assert.deepEqual(p.map((x) => [x.id, x.credits, x.amount]), [["credits-500", 500, 1000], ["credits-1500", 1500, 3000], ["credits-5000", 5000, 10000]]);
+  assert.deepEqual(shopProducts(0, "10"), []);
+});
+
+test("a checkout carries who bought what, and returns to the site", () => {
+  const f = new URLSearchParams(checkoutForm(shopProducts(50, "10")[0], "u:abc", "https://lotus.foyue.org/"));
+  assert.equal(f.get("metadata[owner]"), "u:abc");
+  assert.equal(f.get("metadata[credits]"), "500");
+  assert.equal(f.get("line_items[0][price_data][unit_amount]"), "1000");
+  assert.equal(f.get("success_url"), "https://lotus.foyue.org/paid");
+});
+
+test("only Stripe's own fresh signature is taken", async () => {
+  const secret = "whsec_test", body = '{"type":"x"}', t = 1_800_000_000;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${body}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  assert.equal(await stripeSigned(`t=${t},v1=${sig}`, body, secret, t * 1000), true);
+  assert.equal(await stripeSigned(`t=${t},v1=${sig}`, body + " ", secret, t * 1000), false);
+  assert.equal(await stripeSigned(`t=${t},v1=${sig}`, body, secret, (t + 301) * 1000), false);
+  assert.equal(await stripeSigned(null, body, secret, t * 1000), false);
+});
+
+test("a refund takes back what that part bought, once, whatever Stripe sends", () => {
+  assert.equal(refundTakes(500, 1000, 1000, 0), 500);
+  assert.equal(refundTakes(500, 1000, 400, 0), 200);
+  assert.equal(refundTakes(500, 1000, 1000, 200), 300);
+  assert.equal(refundTakes(500, 1000, 1000, 500), 0);
+  assert.equal(refundTakes(500, 1000, 5000, 0), 500);
+});
+
+test("only what can be unlocked is on sale, each once", () => {
+  assert.deepEqual(shopItems(undefined), ["lotus"]);
+  assert.deepEqual(shopItems(" lotus, nonsense ,lotus,lotus_bibs"), ["lotus", "lotus_bibs"]);
+  assert.deepEqual(shopItems(""), []);
 });

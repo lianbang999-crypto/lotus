@@ -434,3 +434,64 @@ export const LISTEN_MODEL = "FunAudioLLM/SenseVoiceSmall";
 
 /** A minute of 16 kHz mono WAV, with room to spare. */
 export const MAX_AUDIO_BYTES = 2_500_000;
+
+// The shop: credit packs bought through Stripe Checkout. Every pack is the fixed rate (CREDITS_PER_YUAN),
+// so none is "better value" than another and nothing nudges toward a bigger one.
+
+/** One credit pack: its id, the credits it adds, and its price in the smallest unit of [currency] (分). */
+export type Product = { id: string; credits: number; amount: number; currency: string };
+
+/** The packs on sale, from a list of 元 amounts ("10,30,100"); anything not a whole 1–2000 is left out. */
+export function shopProducts(perYuan: number, yuan: string | undefined): Product[] {
+  if (!(perYuan > 0)) return [];
+  const amounts = (yuan ?? "10,30,100").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000);
+  return [...new Set(amounts)].sort((a, b) => a - b).map((y) => ({ id: `credits-${y * perYuan}`, credits: y * perYuan, amount: y * 100, currency: "cny" }));
+}
+
+/** The form Stripe's Checkout Sessions API takes for one [product], bought by [owner]; [site] is where it returns. */
+export function checkoutForm(product: Product, owner: string, site: string): string {
+  const f = new URLSearchParams();
+  f.set("mode", "payment");
+  f.set("line_items[0][quantity]", "1");
+  f.set("line_items[0][price_data][currency]", product.currency);
+  f.set("line_items[0][price_data][unit_amount]", String(product.amount));
+  f.set("line_items[0][price_data][product_data][name]", `蓮寶積分 ${product.credits}`);
+  f.set("client_reference_id", owner);
+  f.set("metadata[owner]", owner);
+  f.set("metadata[product]", product.id);
+  f.set("metadata[credits]", String(product.credits));
+  f.set("success_url", `${site.replace(/\/$/, "")}/paid`);
+  f.set("cancel_url", `${site.replace(/\/$/, "")}/paid?cancelled=1`);
+  return f.toString();
+}
+
+/**
+ * Whether [header] (Stripe-Signature) signs [payload] with [secret]: an HMAC-SHA256 of "t.payload" matching one
+ * of its v1 values, made within [tolerance] seconds of [now] (ms), so an old message cannot be sent again.
+ */
+export async function stripeSigned(header: string | null, payload: string, secret: string, now: number, tolerance = 300): Promise<boolean> {
+  if (!header || !secret) return false;
+  const parts = header.split(",").map((p) => p.trim().split("="));
+  const t = Number(parts.find(([k]) => k === "t")?.[1]);
+  const sigs = parts.filter(([k]) => k === "v1").map(([, v]) => v ?? "");
+  if (!Number.isFinite(t) || sigs.length === 0 || Math.abs(now / 1000 - t) > tolerance) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${payload}`)));
+  const hex = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sigs.some((s) => s.length === hex.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ hex.charCodeAt(i)), 0) === 0);
+}
+
+/** The items on sale for credits, from a list of ids ("lotus"); only what can be unlocked, each once. */
+export function shopItems(list: string | undefined): string[] {
+  return [...new Set((list ?? "lotus").split(",").map((s) => s.trim()).filter((id) => UNLOCKABLE.includes(id)))];
+}
+
+/**
+ * How many of a pack's [credits] a refund takes back now: the share [refunded] is of what was paid ([amount]),
+ * less what earlier refunds of it [taken] already.
+ */
+export function refundTakes(credits: number, amount: number, refunded: number, taken: number): number {
+  if (!(amount > 0) || !(refunded > 0)) return 0;
+  const share = Math.floor((credits * Math.min(refunded, amount)) / amount);
+  return Math.max(0, share - taken);
+}

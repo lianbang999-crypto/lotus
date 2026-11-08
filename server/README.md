@@ -42,3 +42,12 @@ npx wrangler@4.45.0 secret put WENCHAO_KEY       # a key from the 文鈔 service
 ```
 
 Until `DEVICE_SECRET` and `MODEL_KEY` (or the older `SILICONFLOW_KEY`) are set, chat requests get 503 `not_ready`; `/v1/ask` needs `DEVICE_SECRET` and `WENCHAO_KEY`.
+
+## Shop
+
+Credit packs are sold through Stripe Checkout. Set `STRIPE_SECRET` (the secret key) and `STRIPE_WEBHOOK_SECRET`
+(the signing secret of a webhook endpoint pointed at `https://lotus-api.foyue.org/v1/stripe/webhook`, event
+`checkout.session.completed`) with `wrangler secret put`; until both are set `/v1/shop` says it is not open.
+`SHOP_YUAN` lists the packs in 元 (default `10,30,100`), each at `CREDITS_PER_YUAN`. `SITE` is where Stripe's page
+returns (`/paid` on it; default https://lotus.foyue.org). A paid session is counted once (`purchases`), however
+often Stripe sends it. Refunds are made in Stripe's dashboard; also send `charge.refunded` to the webhook, and the share of the pack refunded is taken back from what is left, once. `SHOP_ITEMS` lists what credits are exchanged for (default `lotus`, at `PRICE_LOTUS`), paid only from bought credits.

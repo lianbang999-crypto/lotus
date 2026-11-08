@@ -86,7 +86,8 @@ sealed interface Route {
         /** Text chosen or shared in another app, put in the input to ask about. */
         val shared: String? = null,
     ) : Route
-    data class Settings(override val tab: Tab = Tab.Home) : Route
+    /** Settings; [credits] opens it at 積分, as from the counter's lotus. */
+    data class Settings(override val tab: Tab = Tab.Home, val credits: Boolean = false) : Route
     data class AboutMe(override val tab: Tab = Tab.Home) : Route
 
     companion object {

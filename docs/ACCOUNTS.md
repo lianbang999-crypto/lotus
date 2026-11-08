@@ -39,5 +39,5 @@
 1. ✓ 這份計畫。
 2. 伺服器：帳號（註冊、登入、登出、綁郵箱、找回密碼、改密碼）、驗證郵件、積分跟著帳號走。
 3. ✓ App：設定裡一行「帳號」；登入／註冊一頁、綁定郵箱、找回密碼、改密碼、登出（`assistant/Accounts`，憑證存在 SecretStore，不進備份）。伺服器部署並設好 `RESEND_API_KEY` 之前，這一頁會說「帳號服務暫時不能用」。
-4. Stripe Checkout：積分包和會員月份的價目、付款頁、webhook 加積分、退款。要 Stripe 的密鑰和 webhook 密鑰。
+4. Stripe Checkout（2026-11-07 建好，未部署）：積分包 `SHOP_YUAN`（預設 10、30、100 元，都按 `CREDITS_PER_YUAN` 一樣的比率，沒有哪一包比較划算）；`GET /v1/shop`、`POST /v1/shop/checkout` 做付款頁，`POST /v1/stripe/webhook` 驗簽後加積分，同一筆只加一次（`purchases` 表）。App 在 設定 › 積分：上面是已有積分，下面每包一行、價錢在按鈕上，再下面是兌換碼。`STRIPE_SECRET` 和 `STRIPE_WEBHOOK_SECRET` 沒設之前，那一頁說「還不能購買」。會員月份暫不在商店裡賣（和積分包同一比率，先不多一樣東西）；退款在 Stripe 後台做，`charge.refunded` 會按退款比例扣回那一包的積分（只扣還剩下的，同一筆只扣一次）。兌換（`SHOP_ITEMS`，預設 lotus）只用買的積分，每天送的不能用；念佛蓮花可以先在念佛頁試用，免費期間選過蓮花的手機保留。付完回到網站的 `/paid`（site/paid.html）。
 5. iOS 上架前：IAP。

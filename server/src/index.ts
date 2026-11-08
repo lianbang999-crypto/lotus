@@ -3,7 +3,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, costMicro, type CreditRules, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
+  addMembership, checkoutForm, costMicro, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE,
 } from "./rules";
@@ -67,6 +67,15 @@ export interface Env {
   /** Sends the sign-in codes (`wrangler secret put RESEND_API_KEY`), from MAIL_FROM. */
   RESEND_API_KEY?: string;
   MAIL_FROM: string;
+  /** Stripe, for the shop (`wrangler secret put STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET`); unset, the shop says it is not open. */
+  STRIPE_SECRET?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** The packs on sale, in 元 ("10,30,100"); each adds CREDITS_PER_YUAN credits a 元. */
+  SHOP_YUAN?: string;
+  /** What credits are exchanged for in the shop ("lotus"); each must be in UNLOCKABLE. */
+  SHOP_ITEMS?: string;
+  /** Where Stripe's page returns to when paying is done (its /paid page). */
+  SITE?: string;
 }
 
 /** The project's model key, whichever name it was set under. */
@@ -165,6 +174,11 @@ export class Quota extends DurableObject<Env> {
       );
       CREATE TABLE IF NOT EXISTS mail_sent (email TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (email, day));
       CREATE TABLE IF NOT EXISTS links (device TEXT PRIMARY KEY, user TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS purchases (
+        session TEXT PRIMARY KEY, owner TEXT NOT NULL, credits INTEGER NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL,
+        intent TEXT, taken INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS purchases_intent ON purchases (intent);
     `);
   }
 
@@ -278,6 +292,43 @@ export class Quota extends DurableObject<Env> {
     // A membership that starts now pays its first month at once.
     this.wallet(owner, day, now, rules);
     return { ok: true, credits: code.credits, months: code.months };
+  }
+
+  /**
+   * A pack paid for through Stripe: its credits added once, whatever number of times Stripe says so ([session] is
+   * kept), to what was bought, which never expires. False when this session was already counted.
+   */
+  purchase(owner: string, session: string, intent: string | null, credits: number, amount: number, day: string, now: number, rules: CreditRules): boolean {
+    const seen = this.one("SELECT COUNT(*) AS n FROM purchases WHERE session = ?", session);
+    if (seen > 0) return false;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO purchases (session, owner, credits, amount, at, intent) VALUES (?, ?, ?, ?, ?, ?)", session, owner, credits, amount, now, intent,
+    );
+    const w = this.wallet(owner, day, now, rules);
+    this.store(owner, { ...w, paid: w.paid + credits });
+    this.note(owner, now, credits, "purchase");
+    return true;
+  }
+
+  /**
+   * Stripe has paid [refunded] of a pack's [intent] back: as much of its credits as that part of the price is
+   * taken back, once, from what is left; credits already used are not asked for.
+   */
+  paidBack(intent: string, refunded: number, day: string, now: number, rules: CreditRules): number {
+    const p = this.ctx.storage.sql.exec<{ session: string; owner: string; credits: number; amount: number; taken: number }>(
+      "SELECT session, owner, credits, amount, taken FROM purchases WHERE intent = ?", intent,
+    ).toArray()[0];
+    if (!p) return 0;
+    const due = refundTakes(p.credits, p.amount, refunded, p.taken);
+    if (due <= 0) return 0;
+    this.ctx.storage.sql.exec("UPDATE purchases SET taken = taken + ? WHERE session = ?", due, p.session);
+    const w = this.wallet(p.owner, day, now, rules);
+    const take = Math.min(due, w.paid);
+    if (take > 0) {
+      this.store(p.owner, { ...w, paid: w.paid - take });
+      this.note(p.owner, now, -take, "paid_back");
+    }
+    return take;
   }
 
   /** What [owner] has unlocked. */
@@ -735,6 +786,11 @@ async function quota(env: Env, device: string): Promise<Response> {
   });
 }
 
+/** What an item costs in credits. */
+function priceOf(env: Env, id: string): number {
+  return id === "lotus_bibs" ? bibsPrice(env) : lotusPrice(env);
+}
+
 function lotusPrice(env: Env): number {
   return Number(env.PRICE_LOTUS ?? "450");
 }
@@ -747,7 +803,7 @@ async function unlock(request: Request, env: Env, device: string): Promise<Respo
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   const feature = typeof body?.feature === "string" ? body.feature : "";
   if (!UNLOCKABLE.includes(feature)) return failure(400, "bad_request", "沒有這一項");
-  const r = await quotaOf(env).unlock(device, feature, feature === "lotus_bibs" ? bibsPrice(env) : lotusPrice(env), dayOf(Date.now()), Date.now(), creditRules(env));
+  const r = await quotaOf(env).unlock(device, feature, priceOf(env, feature), dayOf(Date.now()), Date.now(), creditRules(env));
   if (!r.ok) return failure(402, "not_enough", "積分不夠");
   return json({ charged: r.charged, paid: r.paid, unlocks: await quotaOf(env).unlocks(device) });
 }
@@ -776,6 +832,65 @@ async function report(request: Request, env: Env): Promise<Response> {
     return { ...r, chargedYuan: Number(charged.toFixed(2)), costYuan: Number(cost.toFixed(4)), ratio: cost > 0 ? Number((charged / cost).toFixed(2)) : null };
   });
   return json({ from, perYuan, rows });
+}
+
+function products(env: Env): Product[] {
+  return shopProducts(Number(env.CREDITS_PER_YUAN ?? "50"), env.SHOP_YUAN);
+}
+
+function shopOpen(env: Env): boolean {
+  return Boolean(env.STRIPE_SECRET && env.STRIPE_WEBHOOK_SECRET);
+}
+
+/** What the shop sells, and whether it is open (until Stripe's keys are set, it is not). */
+function shop(env: Env): Response {
+  return json({
+    open: shopOpen(env),
+    products: products(env).map(({ id, credits, amount, currency }) => ({ id, credits, amount, currency })),
+    // What credits are exchanged for, once and for good; the app shows only those it knows how to draw.
+    items: shopItems(env.SHOP_ITEMS).map((id) => ({ id, price: priceOf(env, id) })),
+  });
+}
+
+/** A Stripe Checkout page for one pack, for [owner]; the app opens its url, and Stripe tells the webhook when it is paid. */
+async function checkout(request: Request, env: Env, owner: string): Promise<Response> {
+  if (!shopOpen(env)) return failure(503, "shop_closed", "商店還沒開。");
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  const product = products(env).find((p) => p.id === body?.product);
+  if (!product) return failure(400, "bad_request", "沒有這一項。");
+  const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.STRIPE_SECRET}`, "content-type": "application/x-www-form-urlencoded" },
+    body: checkoutForm(product, owner, env.SITE ?? "https://lotus.foyue.org"),
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  const session = r && r.ok ? await r.json<{ url?: string }>().catch(() => null) : null;
+  if (!session?.url) return failure(502, "upstream", "付款頁打不開，請稍後再試。");
+  return json({ url: session.url });
+}
+
+/** Stripe's word that a pack was paid for: checked by its signature, counted once per session. */
+async function stripeWebhook(request: Request, env: Env): Promise<Response> {
+  const payload = await request.text();
+  if (!(await stripeSigned(request.headers.get("stripe-signature"), payload, env.STRIPE_WEBHOOK_SECRET ?? "", Date.now()))) {
+    return failure(400, "bad_signature", "bad signature");
+  }
+  const event = JSON.parse(payload) as { type?: string; data?: { object?: Record<string, unknown> } };
+  const o = event.data?.object;
+  if (event.type === "checkout.session.completed" && o?.payment_status === "paid") {
+    const meta = (o.metadata ?? {}) as Record<string, string>;
+    const credits = Number(meta.credits);
+    const owner = meta.owner;
+    if (typeof o.id === "string" && owner && Number.isInteger(credits) && credits > 0) {
+      const intent = typeof o.payment_intent === "string" ? o.payment_intent : null;
+      await quotaOf(env).purchase(owner, o.id, intent, credits, Number(o.amount_total ?? 0), dayOf(Date.now()), Date.now(), creditRules(env));
+    }
+  }
+  // Paid back in Stripe's dashboard: the credits that part bought go back too.
+  if (event.type === "charge.refunded" && typeof o?.payment_intent === "string") {
+    await quotaOf(env).paidBack(o.payment_intent, Number(o.amount_refunded ?? 0), dayOf(Date.now()), Date.now(), creditRules(env));
+  }
+  return json({ received: true });
 }
 
 /** Issues redeem codes, for the project only: the codes come back once and are kept only hashed. */
@@ -956,6 +1071,8 @@ export default {
     if (method === "POST" && pathname === "/v1/install") return register(request, env);
     if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
+    // Stripe calls this, not the app; its signature is its key.
+    if (method === "POST" && pathname === "/v1/stripe/webhook") return stripeWebhook(request, env);
 
     const accountPath = pathname.match(/^\/v1\/account\/([a-z/]+)$/);
     if (accountPath) {
@@ -964,7 +1081,7 @@ export default {
       return account(request, env, device, accountPath[1]);
     }
 
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/history" ||
+    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
       pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
@@ -975,6 +1092,8 @@ export default {
       if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
       if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
       if (method === "POST" && pathname === "/v1/unlock") return unlock(request, env, device);
+      if (method === "GET" && pathname === "/v1/shop") return shop(env);
+      if (method === "POST" && pathname === "/v1/shop/checkout") return checkout(request, env, device);
       if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
       if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);
       if (method === "POST" && pathname === "/v1/web/read") return readPage(request, env, device);

@@ -130,6 +130,10 @@ import kotlin.math.roundToInt
 import org.foyue.lotus.core.TapSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.foyue.lotus.data.CounterMode
+import kotlinx.coroutines.async
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.assistant.Unlocked
+import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.core.ChantPlayer
@@ -176,6 +180,29 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     fun removePhrase(p: String) = viewModelScope.launch { c.settings.removePhrase(p) }
     fun setGoal(g: Int) = viewModelScope.launch { c.settings.setGoal(settings.value.phrase, g) }
     fun setMode(mode: CounterMode) = viewModelScope.launch { c.settings.setCounterMode(mode) }
+
+    /** Credits and what is exchanged, as the service last said. */
+    val quota: StateFlow<Quota?> get() = c.service.quota
+
+    /** How exchanging the lotus went; it does not outlive the page. */
+    private val _exchanging = MutableStateFlow<ExchangeState>(ExchangeState.Asking)
+    val exchanging: StateFlow<ExchangeState> = _exchanging
+
+    fun resetExchange() {
+        _exchanging.value = ExchangeState.Asking
+        viewModelScope.launch { c.service.refreshQuota() }
+    }
+
+    /** Pays for the lotus and turns to it; it belongs to the app, so leaving the page does not lose what was paid for. */
+    fun exchangeLotus(onDone: () -> Unit) {
+        _exchanging.value = ExchangeState.Working
+        viewModelScope.launch {
+            val went = c.appScope.async { exchangeLotusNow(c) }.await()
+            _exchanging.value = went
+            if (went == ExchangeState.Done) onDone()
+        }
+    }
+
     fun setSound(on: Boolean) = viewModelScope.launch { c.settings.setCounterSound(on) }
     fun setSoundVolume(v: Float) = viewModelScope.launch { c.settings.setCounterSoundVolume(v) }
     fun setChant(chant: Chant) = viewModelScope.launch { c.settings.setChant(chant) }
@@ -191,6 +218,31 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
 
 private const val MALA = 108
 
+/** Where exchanging the lotus has got to. */
+sealed interface ExchangeState {
+    data object Asking : ExchangeState
+    data object Working : ExchangeState
+    data object Done : ExchangeState
+    data object NotEnough : ExchangeState
+    data object Failed : ExchangeState
+}
+
+/** Exchanges the lotus for credits once, from what was bought, and turns the counter to it. Shared with the 積分 page. */
+suspend fun exchangeLotusNow(c: AppContainer): ExchangeState = try {
+    if (c.service.unlock("lotus") == Unlocked.Done) {
+        c.settings.setLotusOwned(true)
+        c.settings.setCounterMode(CounterMode.Lotus)
+        ExchangeState.Done
+    } else {
+        ExchangeState.NotEnough
+    }
+} catch (e: AskFailure) {
+    ExchangeState.Failed
+}
+
+/** What the lotus costs, until the service says. */
+const val LOTUS_PRICE = 450
+
 /** The line over a picture: tall enough for 蓮寶's moment, so that it never pushes the picture about. */
 private val COUNT_LABEL_HEIGHT = 40.dp
 
@@ -202,8 +254,6 @@ private val PULL_LIFT = 28.dp
 
 /** A sound slider let go below this is off. */
 private const val SOUND_OFF_BELOW = 0.04f
-
-/** What the lotus costs, until the service says. */
 
 /** How long taking back stays at the foot after a tap. */
 private const val UNDO_SHOWS_MS = 5_000L
@@ -222,7 +272,7 @@ fun reachesGoal(before: Int, after: Int, goal: Int, byUser: Boolean): Boolean =
     byUser && goal > 0 && before < goal && after >= goal
 
 @Composable
-fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
+fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits: () -> Unit = {}) {
     val vm = lotusViewModel { NianfoViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val todayByPhrase by vm.todayByPhrase.collectAsStateWithLifecycle()
@@ -236,6 +286,9 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
     var showVow by remember { mutableStateOf(false) }
     val undoable by vm.undoable.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }
+    var askExchange by remember { mutableStateOf(false) }
+    val quota by vm.quota.collectAsStateWithLifecycle()
+    val lotusPrice = quota?.lotusPrice?.takeIf { it > 0 } ?: LOTUS_PRICE
 
     // The database is the only source of the count; a write is visible within a frame or two.
     // What shows is the chosen 功課's own: 聲 of one name are never added to 遍 of a sutra.
@@ -283,8 +336,19 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
     LaunchedEffect(settings.phrase) { stage.forget() }
     LaunchedEffect(shown, settings.phrase) { stage.setCount(shown) }
 
+    // The lotus not yet exchanged is tried for this visit, as long as one likes: nothing is kept, and it counts as ever.
+    var trying by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settings.lotusOwned) { if (settings.lotusOwned) trying = false }
+    val mode = if (trying) CounterMode.Lotus else settings.shownMode
+    val choose: (CounterMode) -> Unit = { m ->
+        if (m == CounterMode.Lotus && !settings.lotusOwned) {
+            trying = true
+        } else {
+            trying = false
+            vm.setMode(m)
+        }
+    }
     // Only while it is on and a picture is on the page, so nothing is loaded for anyone else.
-    val mode = settings.mode
     // Loaded with the settings open too, as moving the slider there answers with the sound itself.
     val soundFor = if ((settings.sound || showSettings) && unit == PracticeUnit.Sheng) mode else null
     val sound = remember(soundFor) { soundFor?.let { TapSound(context, it.soundRes()) } }
@@ -430,7 +494,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
                 val modes = CounterMode.entries
                 val next = modes[Math.floorMod(modes.indexOf(mode) + by, modes.size)]
                 if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                vm.setMode(next)
+                choose(next)
             }
         }
         var pull by remember { mutableFloatStateOf(0f) }
@@ -513,6 +577,14 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
                 )
                 .padding(horizontal = 24.dp),
         )
+        // The lotus being tried: what it costs, plainly, and the way to leave it. Nothing more is said, and it does not come back by itself.
+        if (trying) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.lotus_trying), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+                TextButton(onClick = { vm.resetExchange(); askExchange = true }) { Text(stringResource(R.string.lotus_exchange_for, lotusPrice), color = Lotus.colors.accent) }
+                TextButton(onClick = { trying = false }) { Text(stringResource(R.string.lotus_leave), color = Lotus.colors.inkSoft) }
+            }
+        }
         // The chant while it plays: how loud, and the way to stop it. The volume keys may be counting, so it has its own.
         if (chanting != null) {
             var volume by remember { mutableFloatStateOf(settings.chantVolume) }
@@ -574,11 +646,22 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit) {
             onDismiss = { showCorrect = false },
         )
     }
+    if (askExchange) {
+        val state by vm.exchanging.collectAsStateWithLifecycle()
+        ExchangeDialog(
+            state = state,
+            price = lotusPrice,
+            paid = quota?.paid,
+            onExchange = { vm.exchangeLotus { askExchange = false } },
+            onCredits = { askExchange = false; onCredits() },
+            onDismiss = { askExchange = false },
+        )
+    }
     if (showVow) VowSheet(palms = true, onOpenArticle = { showVow = false; onOpenArticle(it) }, onDismiss = { showVow = false })
     if (showSettings) {
         CounterSettingsSheet(
-            settings, vm, mode,
-            onMode = { vm.setMode(it) },
+            settings, vm, mode, lotusPrice,
+            onMode = choose,
             onSoundTried = { sound?.play(it) },
             onDismiss = { showSettings = false },
         )
@@ -818,6 +901,7 @@ private fun CounterSettingsSheet(
     settings: CounterSettings,
     vm: NianfoViewModel,
     mode: CounterMode,
+    lotusPrice: Int,
     onMode: (CounterMode) -> Unit,
     onSoundTried: (Float) -> Unit,
     onDismiss: () -> Unit,
@@ -832,7 +916,9 @@ private fun CounterSettingsSheet(
             if (settings.unit == PracticeUnit.Sheng) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CounterMode.entries.forEach { m ->
-                        Choice(stringResource(m.label()), mode == m) { onMode(m) }
+                        // Not yet exchanged, the lotus says what it costs; chosen, it is tried first.
+                        val priced = m == CounterMode.Lotus && !settings.lotusOwned
+                        Choice(if (priced) stringResource(R.string.nianfo_mode_lotus_price, lotusPrice) else stringResource(m.label()), mode == m) { onMode(m) }
                     }
                 }
             }
@@ -915,4 +1001,28 @@ private fun ToggleRow(title: String, hint: String?, checked: Boolean, onChange: 
             colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.accent),
         )
     }
+}
+
+/** What it costs, what there is, and nothing to hurry anyone. Paying needs this yes, every time. */
+@Composable
+internal fun ExchangeDialog(state: ExchangeState, price: Int, paid: Int?, onExchange: () -> Unit, onCredits: (() -> Unit)?, onDismiss: () -> Unit) {
+    // Known too little, the service decides; known too little to pay, it is said at once.
+    val short = state == ExchangeState.NotEnough || (state != ExchangeState.Failed && paid != null && paid < price)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.lotus_exchange_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.lotus_exchange_text, price))
+                if (paid != null) Text(stringResource(R.string.lotus_exchange_have, paid), color = Lotus.colors.inkSoft)
+                if (short) Text(stringResource(R.string.lotus_exchange_short), color = Lotus.colors.inkSoft)
+                if (state == ExchangeState.Failed) Text(stringResource(R.string.lotus_exchange_failed), color = Lotus.colors.fault)
+            }
+        },
+        confirmButton = {
+            if (short) { if (onCredits != null) TextButton(onClick = onCredits) { Text(stringResource(R.string.shop_title)) } }
+            else TextButton(onClick = onExchange, enabled = state != ExchangeState.Working) { Text(stringResource(R.string.lotus_exchange)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

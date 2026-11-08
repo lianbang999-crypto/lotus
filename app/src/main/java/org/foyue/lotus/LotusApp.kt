@@ -37,6 +37,12 @@ class LotusApp : Application() {
         container.appScope.launch { runCatching { container.accounts.restore() } }
         // Expand the scripture database in the background so the shelf opens instantly.
         container.appScope.launch { runCatching { container.corpus.prepare() } }
+        // Before anything can change the counter's choice: the lotus stays with whoever chose it while it was free.
+        container.appScope.launch { runCatching { container.settings.keepLotusGivenFree() } }
+        // Exchanged on another phone of the same account, or before a reinstall: the service's word brings it back.
+        container.appScope.launch {
+            container.service.quota.collect { q -> if (q?.unlocks?.contains("lotus") == true) runCatching { container.settings.setLotusOwned(true) } }
+        }
         Reminders.createChannel(this)
         Briefing.createChannel(this)
         AnswerNotice.createChannel(this)

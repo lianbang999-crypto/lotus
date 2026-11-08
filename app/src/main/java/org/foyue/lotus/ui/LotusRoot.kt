@@ -47,6 +47,9 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
@@ -158,6 +161,7 @@ import org.foyue.lotus.feature.listen.ListenSeriesScreen
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LotusRoot(
     onExit: () -> Unit,
@@ -385,7 +389,9 @@ fun LotusRoot(
                         val composer = entry.route is Route.Home || entry.route is Route.Chat
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (composer) 76.dp else 8.dp))
                     }
-                    AnimatedVisibility(
+                    // As in Muse, the keyboard comes up over the tabs and the box sits right on it: while it is up
+                    // the tabs are not there (and come back at once, not growing, as it goes).
+                    if (!WindowInsets.isImeVisible) AnimatedVisibility(
                         entry.route.showsTabBar && !tabBarHidden,
                         enter = expandVertically(tween(200), expandFrom = Alignment.Top),
                         exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Top),
@@ -556,11 +562,15 @@ private fun Screen(
             onOpenDay = { open(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
-        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) })
+        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, credits = r.credits)
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)
-        is Route.Counter -> NianfoScreen(onBack = { nav.back() }, onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) })
+        is Route.Counter -> NianfoScreen(
+            onBack = { nav.back() },
+            onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
+            onCredits = { nav.push(Route.Settings(r.tab, credits = true)) },
+        )
         Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
         Route.Journal -> JournalScreen(
             onOpen = open,

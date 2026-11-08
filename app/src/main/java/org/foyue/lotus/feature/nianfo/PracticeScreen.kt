@@ -194,7 +194,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     CounterWindow(
                         phrase = counter.phrase,
                         unit = counter.unit,
-                        mode = counter.mode,
+                        mode = counter.shownMode,
                         today = today[counter.phrase] ?: 0,
                         goal = counter.goal,
                         lifetime = lifetime[counter.phrase] ?: 0L,

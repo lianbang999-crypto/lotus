@@ -90,6 +90,64 @@ sealed interface Redeemed {
     data class Refused(val message: String) : Redeemed
 }
 
+/** One credit pack: [amount] in the smallest unit of [currency] (分 for cny). Every pack is the same rate. */
+data class Pack(val id: String, val credits: Int, val amount: Int, val currency: String) {
+    /** The price as written: "¥10" or "¥12.5". */
+    val price: String get() {
+        val whole = java.math.BigDecimal(amount).movePointLeft(2).stripTrailingZeros().toPlainString()
+        return if (currency == "cny") "¥$whole" else "$whole ${currency.uppercase()}"
+    }
+}
+
+/** Something credits are exchanged for, once and for good, by its unlock id ("lotus"). */
+data class ShopItem(val id: String, val price: Int)
+
+/** What the shop sells; [open] is false until the project has set up payment. Items are exchanged whether or not it is. */
+data class Shop(val open: Boolean, val packs: List<Pack>, val items: List<ShopItem> = emptyList())
+
+/** One line of where credits came from or went: [kind] as the service names it ("purchase", "unlock", "question"…). */
+data class CreditLine(val at: Long, val delta: Int, val kind: String)
+
+/** The kinds a question is paid with, and paid back with when it could not be answered. */
+private val ASKING = setOf("question", "scripture", "search", "chat", "refund", "vision", "memory")
+
+/**
+ * The history as it is read: anything bought, redeemed, exchanged or paid back on its own line, and the
+ * questions of one day as one line, so that a day of asking is not a page of threes. Newest first.
+ */
+fun creditLines(lines: List<CreditLine>, zone: java.time.ZoneId): List<CreditLine> {
+    val out = mutableListOf<CreditLine>()
+    lines.sortedByDescending { it.at }.forEach { l ->
+        if (l.kind !in ASKING) { out += l; return@forEach }
+        val day = java.time.Instant.ofEpochMilli(l.at).atZone(zone).toLocalDate()
+        val last = out.lastOrNull()
+        if (last != null && last.kind == "asking" && java.time.Instant.ofEpochMilli(last.at).atZone(zone).toLocalDate() == day) {
+            out[out.lastIndex] = last.copy(delta = last.delta + l.delta)
+        } else {
+            out += CreditLine(l.at, l.delta, "asking")
+        }
+    }
+    return out.filter { it.delta != 0 }
+}
+
+/** The shop as the service tells it; anything malformed is left out, never guessed. */
+fun parseShop(text: String): Shop {
+    val o = runCatching { LenientJson.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return Shop(false, emptyList())
+    val packs = (o["products"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val p = e as? JsonObject ?: return@mapNotNull null
+        val id = (p["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+        val credits = (p["credits"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+        val amount = (p["amount"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+        Pack(id, credits, amount, (p["currency"] as? JsonPrimitive)?.content ?: "cny")
+    }
+    val items = (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val p = e as? JsonObject ?: return@mapNotNull null
+        val id = (p["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+        ShopItem(id, (p["price"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null)
+    }
+    return Shop((o["open"] as? JsonPrimitive)?.booleanOrNull == true && packs.isNotEmpty(), packs, items)
+}
+
 /**
  * The project's model service (`server/`), for everyone without a key of their
  * own: the key stays on the server and each install has a daily allowance. The
@@ -173,6 +231,73 @@ class LotusService(
         }
         refreshQuota()
         return result
+    }
+
+    /** What the shop sells, and whether it is open; thrown as [AskFailure] when the service cannot be reached. */
+    suspend fun shop(): Shop {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder().url(baseUrl.trimEnd('/') + "/shop").header("Authorization", "Bearer $token").get().build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                // A service from before the shop has no such page: then it is simply not open.
+                if (r.code == 404) return@use Shop(false, emptyList())
+                if (!r.isSuccessful) throw failureFor(r)
+                parseShop(r.body.string())
+            }
+        }
+    }
+
+    /** Where credits came from and went, the service's last fifty; thrown as [AskFailure] when it cannot be read. */
+    suspend fun history(): List<CreditLine> {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder().url(baseUrl.trimEnd('/') + "/history").header("Authorization", "Bearer $token").get().build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                if (!r.isSuccessful) throw failureFor(r)
+                val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                (o?.get("items") as? JsonArray).orEmpty().mapNotNull { e ->
+                    val l = e as? JsonObject ?: return@mapNotNull null
+                    CreditLine(
+                        (l["at"] as? JsonPrimitive)?.content?.toLongOrNull() ?: return@mapNotNull null,
+                        (l["delta"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null,
+                        (l["kind"] as? JsonPrimitive)?.content ?: return@mapNotNull null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Stripe's page for paying for [product], to open in the browser; the credits come once Stripe says it is paid. */
+    suspend fun checkout(product: String): String {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/shop/checkout")
+                .header("Authorization", "Bearer $token")
+                .post(buildJsonObject { put("product", product) }.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                if (!r.isSuccessful) throw failureFor(r)
+                val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                (o?.get("url") as? JsonPrimitive)?.content?.takeIf { it.startsWith("https://") }
+                    ?: throw AskFailure(AskFailure.Kind.Network, "no checkout url")
+            }
+        }
     }
 
     /**

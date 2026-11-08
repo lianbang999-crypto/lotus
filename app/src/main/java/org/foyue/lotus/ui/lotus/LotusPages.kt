@@ -165,18 +165,53 @@ internal fun LotusCanvas(
     }
     val loadedArt = art
     val painter = remember(loadedArt) { loadedArt?.let { if (stage === smallOne) smallPainter(it) else LotusPainter(it) } }
+    val fade = remember { BustFade() }
     Canvas(modifier) {
         // Read only here, so that a new frame redraws and recomposes nothing.
         frame.longValue
         val p = painter ?: return@Canvas
         drawContext.canvas.nativeCanvas.let { c ->
             when {
-                place != null -> place(size.width, size.height)?.let { at -> p.drawWhole(c, stage, at.frame, at.flower) }
+                place != null -> place(size.width, size.height)?.let { at ->
+                    fade.draw(c, size.width, at.fadeFrom, at.fadeTo) { p.drawWhole(c, stage, at.frame, at.flower) }
+                }
                 headOnly -> p.drawHeadOnly(c, stage, size.width, size.height)
-                small -> p.drawWhole(c, stage, LotusFrame.small(size.width, size.height), SMALL_FLOWER)
+                small -> {
+                    val side = minOf(size.width, size.height)
+                    val top = (size.height - side) / 2f
+                    fade.draw(c, size.width, top + side * BUST_FADE_FROM, top + side * BUST_FADE_TO) {
+                        p.drawWhole(c, stage, LotusFrame.bust(size.width, size.height), SMALL_FLOWER)
+                    }
+                }
                 else -> p.drawWhole(c, stage, LotusFrame.whole(size.width, size.height))
             }
         }
+    }
+}
+
+/**
+ * The small child's foot fading into the page, as a bust does: drawn in a layer as far down as [to] (below it
+ * nothing), and from [from] to [to] faded out. Its paint and gradient are kept while the fade stands still.
+ */
+private class BustFade {
+    private val paint = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+    private var from = Float.NaN
+    private var to = Float.NaN
+
+    fun draw(c: android.graphics.Canvas, width: Float, from: Float, to: Float, body: () -> Unit) {
+        if (from == Float.MAX_VALUE) {
+            body()
+            return
+        }
+        val n = c.saveLayer(0f, 0f, width, to, null)
+        body()
+        if (from != this.from || to != this.to) {
+            paint.shader = android.graphics.LinearGradient(0f, from, 0f, to, android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
+            this.from = from
+            this.to = to
+        }
+        c.drawRect(0f, from, width, to, paint)
+        c.restoreToCount(n)
     }
 }
 
@@ -465,10 +500,13 @@ internal fun flightOf(heroTop: Float, listTop: Float, heroHeight: Float): Float 
 
 private const val FLIGHT_OVER = .7f
 
-/** The frame between the big child on the page and the small one in the bar, with its flower drawing in on the way. */
+/**
+ * The frame between the big child on the page and the bust in the bar, its flower drawing in and its lower half fading
+ * into the page on the way, so that what reaches the bar is the bust and nothing hangs below it.
+ */
 internal fun flightFrame(width: Float, heroWidth: Float, heroHeight: Float, heroTop: Float, barTop: Float, barSize: Float, gone: Float): LotusPlaced {
     val hero = LotusFrame.whole(heroWidth, heroHeight)
-    val bar = LotusFrame.small(barSize, barSize)
+    val bar = LotusFrame.bust(barSize, barSize)
     val heroLeft = (width - heroWidth) / 2f + hero.left
     val barLeft = (width - barSize) / 2f + bar.left
     return LotusPlaced(
@@ -478,6 +516,8 @@ internal fun flightFrame(width: Float, heroWidth: Float, heroHeight: Float, hero
             heroTop + hero.top + (barTop + bar.top - heroTop - hero.top) * gone,
         ),
         1f + (SMALL_FLOWER - 1f) * gone,
+        fadeFrom = if (gone <= 0f) Float.MAX_VALUE else heroTop + heroHeight + (barTop + barSize * BUST_FADE_FROM - heroTop - heroHeight) * gone,
+        fadeTo = if (gone <= 0f) Float.MAX_VALUE else heroTop + heroHeight + heroHeight * .2f * (1f - gone) + (barTop + barSize * BUST_FADE_TO - heroTop - heroHeight) * gone,
     )
 }
 
@@ -510,7 +550,8 @@ fun LotusFlight(
 }
 
 /**
- * 蓮寶 small and whole, for a bar or a list: the child on a flower drawn in, as a whole flower so small leaves it no face.
+ * 蓮寶 small, for a bar or a list: the child from the crown to the chest, fading out below, as Muse shows its own,
+ * so that the face reads at 48dp.
  * [mood] is what the conversation has it doing; where nothing is known of that, null leaves it as it is.
  */
 @Composable
