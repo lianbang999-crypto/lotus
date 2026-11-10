@@ -1,6 +1,8 @@
 # 蓮寶's website
 
-A static page (no build): `index.html` for the APK download. Pictures and favicons are in `assets/`
+Static pages (no build): `index.html` for the APK download, with 常見問題; `feedback.html`, a form that posts to the
+service's `/v1/feedback`; `privacy.html` and `terms.html` (Stripe asks for both, and for the refund terms in the latter);
+`paid.html`, where Stripe's page returns. Pictures and favicons are in `assets/`
 (see its README).
 
 Laid out as Kelivo's site is (bar, a picture with the title in its empty half, what it does, the

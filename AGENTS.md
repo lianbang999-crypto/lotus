@@ -144,6 +144,11 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   (`assistant/Accounts`, 設定 › 帳號; docs/ACCOUNTS.md): a phone or email and a password, so credits follow the
   person; its session is a secret (never in a backup) that `AccountSession` adds to every request to the service.
 - `feature/listen/` the 聽 tab: foyue.org's `catalog.json` (`ListenCatalog`, read once a run when the tab first opens, the last copy kept on the phone) and streaming from foyue.org/audio, with no download yet. `ListenService` (Media3 `MediaSessionService`) holds the player, so it plays on with the screen off; `ListenPlayer` is the app's one controller. A series plays on through its recordings. `ListenMemory` in `Settings` keeps only each series' place, the last series and the speed: no totals, and never counted as recitation. The small bar sits above the tabs; the whole player opens from it or the playing note. A recording over mobile data asks once a run, with its size. One voice at a time: 朗讀 or the microphone starting pauses the recording (`makeWay`), and a recording starting stops 朗讀.
+- Feedback: 設定 › 意見回饋 (`FeedbackPage`: 問題, 建議 or 其他, the words, a contact if the user likes, and plainly what goes
+  with it, the version, Android's and the phone's model) posts to the service's `/v1/feedback`, as the site's
+  feedback.html does. When the app closed by itself, `core/CrashNote` keeps the trace on the phone and the next open shows one
+  line on the 蓮寶 page (蓮寶上次意外關閉了 · 告訴我們 ✕), quiet as the update's; 告訴我們 opens 意見回饋 with the record
+  attached, seen first and switched off at will. Nothing is sent by itself.
 - `update/Updates` the APK's own updates (no store in between): release.json from the service
   (`/v1/app/release.json`, the same file the site's download button reads) is read at most every six hours
   in release builds; a newer version is one quiet row in 設定, a dot on its button in the side panel, and one line

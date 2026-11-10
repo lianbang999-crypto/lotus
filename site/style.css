@@ -203,3 +203,45 @@ footer a { text-decoration: none; }
 footer a:hover { color: var(--ink); }
 footer .items { display: flex; gap: 6px; margin-left: auto; }
 footer .items img { width: 30px; height: 30px; }
+
+/* 常見問題: each one opens in place */
+.faq { max-width: 760px; border-top: 1px solid var(--line); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; padding: 18px 36px 18px 0; position: relative; font-weight: 600; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; margin-top: -7px;
+  border-right: 1.6px solid var(--ink-3); border-bottom: 1.6px solid var(--ink-3); transform: rotate(45deg); transition: transform .15s; }
+.faq details[open] summary::after { transform: rotate(-135deg); margin-top: -2px; }
+.faq details p { color: var(--ink-2); padding: 0 0 20px; font-size: 15px; }
+.faq a { color: var(--shiqing); }
+
+/* A page of words: privacy, terms, feedback */
+.page { padding: 48px 0 72px; }
+.doc { max-width: 720px; }
+.doc h1 { font-size: clamp(28px, 5vw, 38px); line-height: 1.35; margin: 12px 0 8px; }
+.doc .updated { color: var(--ink-3); font-size: 13px; margin-bottom: 32px; }
+.doc h2 { font-size: 20px; margin: 36px 0 10px; }
+.doc p, .doc li { color: var(--ink-2); font-size: 15px; }
+.doc p + p { margin-top: 10px; }
+.doc ul { padding-left: 20px; margin: 8px 0 0; }
+.doc li + li { margin-top: 6px; }
+.doc a { color: var(--shiqing); }
+
+/* The feedback form */
+.form { display: grid; gap: 18px; max-width: 640px; margin-top: 28px; }
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
+.kinds legend { font-size: 14px; color: var(--ink-2); margin-bottom: 8px; }
+.kinds label { display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 15px; cursor: pointer; color: var(--ink-2); }
+.kinds input { position: absolute; opacity: 0; pointer-events: none; }
+.kinds label:has(input:checked) { background: var(--paper-2); border-color: var(--ink-3); color: var(--ink); }
+.kinds label:has(input:focus-visible) { outline: 2px solid var(--shiqing); outline-offset: 2px; }
+.field { display: grid; gap: 6px; font-size: 14px; color: var(--ink-2); }
+.field textarea, .field input { font: 16px/1.6 var(--sans); color: var(--ink); background: var(--paper); border: 1px solid var(--line);
+  border-radius: 14px; padding: 12px 14px; width: 100%; }
+.field textarea { min-height: 160px; resize: vertical; }
+.field textarea:focus, .field input:focus { outline: 2px solid var(--shiqing); outline-offset: 1px; border-color: transparent; }
+.field small { color: var(--ink-3); font-size: 13px; }
+.form .send { justify-self: start; }
+.form .said { font-size: 15px; color: var(--ink-2); min-height: 1.8em; }
+.form .said.bad { color: var(--zhusha); }

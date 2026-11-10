@@ -22,6 +22,7 @@ class LotusApp : Application() {
         // A restore the user confirmed goes into place before anything opens the database.
         if (!Backups.applyStaged(this)) Toast.makeText(this, R.string.backup_restore_failed, Toast.LENGTH_LONG).show()
         container = AppContainer(this)
+        container.crashes.install(BuildConfig.VERSION_NAME, "Android ${android.os.Build.VERSION.RELEASE}")
         // An answer finished while the app is away is told once.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {

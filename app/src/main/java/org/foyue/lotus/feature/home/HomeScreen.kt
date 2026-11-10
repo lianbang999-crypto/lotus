@@ -118,6 +118,10 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun takeUpdate() = viewModelScope.launch { c.updates.update() }
 
+    /** The last time the app closed by itself, until the user sends it or puts it away. */
+    val crash: StateFlow<String?> = c.crashes.last
+    fun crashAside() = c.crashes.clear()
+
     fun setUpdateAside(versionCode: Int) = viewModelScope.launch { c.settings.setUpdateAside(versionCode) }
 
     private var dailyList: List<DailyRef>? = null
@@ -263,6 +267,10 @@ fun HomeScreen(
             item(key = "today") { Column {
                 val update by vm.update.collectAsStateWithLifecycle()
                 UpdateLine(update, onTake = { vm.takeUpdate() }, onAside = { vm.setUpdateAside(it) }, modifier = Modifier.padding(horizontal = 8.dp))
+                val crash by vm.crash.collectAsStateWithLifecycle()
+                if (crash != null) {
+                    CrashLine(onTell = { onOpen(Route.Settings(Tab.Home, feedback = true)) }, onAside = vm::crashAside, modifier = Modifier.padding(horizontal = 8.dp))
+                }
                 TodayLine(
                     counted = today[counter.phrase] ?: 0,
                     counter = counter,
@@ -316,6 +324,29 @@ private fun UpdateLine(state: UpdateState, onTake: () -> Unit, onAside: (Int) ->
         if (state is UpdateState.Available) {
             TipIconButton(LotusIcons.Close, stringResource(R.string.update_aside), onClick = { onAside(release.versionCode) }, tint = Lotus.colors.inkFaint)
         }
+    }
+}
+
+/**
+ * After the app closed by itself: one line as quiet as the update's, saying so. 告訴我們 opens 意見回饋 with the record
+ * to see before anything is sent; ✕ puts it away. Nothing is sent by itself.
+ */
+@Composable
+private fun CrashLine(onTell: () -> Unit, onAside: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onTell)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.crash_line), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.crash_tell), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Lotus.colors.ink)
+        }
+        TipIconButton(LotusIcons.Close, stringResource(R.string.crash_aside), onClick = onAside, tint = Lotus.colors.inkFaint)
     }
 }
 

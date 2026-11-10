@@ -495,3 +495,46 @@ export function refundTakes(credits: number, amount: number, refunded: number, t
   const share = Math.floor((credits * Math.min(refunded, amount)) / amount);
   return Math.max(0, share - taken);
 }
+
+// Feedback: what users write to the project, from the app or the site. Kept as written, read by the project only.
+
+export const FEEDBACK_KINDS = ["bug", "idea", "other"] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export type Feedback = {
+  kind: FeedbackKind; text: string; contact: string; version: string; os: string; device: string; log: string; source: "app" | "site";
+};
+export const FEEDBACK_MAX = 4000;
+export const FEEDBACK_LOG_MAX = 16000;
+
+const clip = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** A message as it may be kept: a known kind and some words; the rest cut to size, and a log only with a problem. */
+export function feedbackOf(body: unknown, source: "app" | "site"): Feedback | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const kind = FEEDBACK_KINDS.find((k) => k === b.kind);
+  const text = clip(b.text, FEEDBACK_MAX);
+  const log = kind === "bug" ? clip(b.log, FEEDBACK_LOG_MAX) : "";
+  if (!kind || (!text && !log)) return null;
+  return { kind, text, contact: clip(b.contact, 200), version: clip(b.version, 40), os: clip(b.os, 40), device: clip(b.device, 60), log, source };
+}
+
+/** Whether [contact] can be answered by mail. */
+export function isMail(contact: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+}
+
+/** The note the project's mailbox gets for one message. */
+export function feedbackMail(f: Feedback, id: number): { subject: string; text: string } {
+  const label = { bug: "問題", idea: "建議", other: "其他" }[f.kind];
+  const head = f.text.replace(/\s+/g, " ").slice(0, 40) || "（附記錄）";
+  const lines = [
+    f.text,
+    "",
+    `#${id} · ${label} · ${f.source === "app" ? "App" : "網站"}`,
+    [f.version && `版本 ${f.version}`, f.os, f.device].filter(Boolean).join(" · "),
+    f.contact && `聯絡：${f.contact}`,
+    f.log && `\n記錄：\n${f.log}`,
+  ];
+  return { subject: `蓮寶意見 · ${label} · ${head}`, text: lines.filter((l) => l !== "").join("\n") };
+}

@@ -3,7 +3,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, checkoutForm, costMicro, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
+  addMembership, checkoutForm, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE,
 } from "./rules";
@@ -67,6 +67,10 @@ export interface Env {
   /** Sends the sign-in codes (`wrangler secret put RESEND_API_KEY`), from MAIL_FROM. */
   RESEND_API_KEY?: string;
   MAIL_FROM: string;
+  /** Where a note of each feedback message is mailed (the project's own mailbox); unset, they are only kept. */
+  FEEDBACK_TO?: string;
+  /** How many messages one address may send a day. */
+  FEEDBACK_PER_DAY?: string;
   /** Stripe, for the shop (`wrangler secret put STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET`); unset, the shop says it is not open. */
   STRIPE_SECRET?: string;
   STRIPE_WEBHOOK_SECRET?: string;
@@ -179,6 +183,12 @@ export class Quota extends DurableObject<Env> {
         intent TEXT, taken INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS purchases_intent ON purchases (intent);
+      CREATE TABLE IF NOT EXISTS feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, contact TEXT NOT NULL,
+        version TEXT NOT NULL, os TEXT NOT NULL, device TEXT NOT NULL, log TEXT NOT NULL, source TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS feedback_sent (ip TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, day));
     `);
   }
 
@@ -329,6 +339,27 @@ export class Quota extends DurableObject<Env> {
       this.note(p.owner, now, -take, "paid_back");
     }
     return take;
+  }
+
+  /** Keeps one message; null once [ip] has sent [limit] today, so a script cannot fill the box. */
+  feedback(f: Feedback, ip: string, day: string, limit: number, now: number): number | null {
+    const n = this.one("INSERT INTO feedback_sent (ip, day, n) VALUES (?, ?, 1) ON CONFLICT (ip, day) DO UPDATE SET n = n + 1 RETURNING n", ip, day);
+    if (n > limit) return null;
+    return this.one(
+      "INSERT INTO feedback (at, kind, text, contact, version, os, device, log, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS n",
+      now, f.kind, f.text, f.contact, f.version, f.os, f.device, f.log, f.source,
+    );
+  }
+
+  /** The newest messages, those not yet marked done unless [all]. */
+  feedbackList(all: boolean, limit: number): Record<string, unknown>[] {
+    return this.ctx.storage.sql.exec(
+      `SELECT * FROM feedback ${all ? "" : "WHERE done = 0"} ORDER BY id DESC LIMIT ?`, limit,
+    ).toArray() as Record<string, unknown>[];
+  }
+
+  feedbackDone(id: number, done: boolean): void {
+    this.ctx.storage.sql.exec("UPDATE feedback SET done = ? WHERE id = ?", done ? 1 : 0, id);
   }
 
   /** What [owner] has unlocked. */
@@ -893,6 +924,62 @@ async function stripeWebhook(request: Request, env: Env): Promise<Response> {
   return json({ received: true });
 }
 
+/** Where the site is served; only it may send feedback from a browser. */
+const SITE_ORIGINS = ["https://lotus.foyue.org", "http://127.0.0.1:5591", "http://localhost:5591"];
+
+function cors(request: Request): Record<string, string> {
+  const origin = request.headers.get("origin") ?? "";
+  return SITE_ORIGINS.includes(origin)
+    ? { "access-control-allow-origin": origin, "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type, authorization", vary: "origin" }
+    : {};
+}
+
+/**
+ * A problem, a wish or a thought, from the app (with its install token) or the site. Kept for the project to
+ * read; a note goes to FEEDBACK_TO when it is set. Nothing about the sender is kept beyond what they wrote.
+ */
+async function feedback(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const headers = cors(request);
+  const answer = (r: Response) => {
+    Object.entries(headers).forEach(([k, v]) => r.headers.set(k, v));
+    return r;
+  };
+  const fromApp = Boolean(await deviceOf(bearer(request), env.DEVICE_SECRET));
+  const body = await request.json<unknown>().catch(() => null);
+  const f = feedbackOf(body, fromApp ? "app" : "site");
+  if (!f) return answer(failure(400, "bad_request", "沒有收到內容。"));
+  const ip = await sha256(`${env.DEVICE_SECRET}:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+  const id = await quotaOf(env).feedback(f, ip, dayOf(Date.now()), Number(env.FEEDBACK_PER_DAY ?? "20"), Date.now());
+  if (id == null) return answer(failure(429, "too_many", "今天已經收到很多了，明天再寫給我們。"));
+  if (env.FEEDBACK_TO && env.RESEND_API_KEY) {
+    const { subject, text } = feedbackMail(f, id);
+    ctx.waitUntil(fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ from: env.MAIL_FROM, to: [env.FEEDBACK_TO], subject, text, ...(isMail(f.contact) ? { reply_to: f.contact } : {}) }),
+    }).catch(() => null));
+  }
+  return answer(json({ received: true }));
+}
+
+/** The messages, for the project only: `?all=1` includes those marked done. */
+async function feedbackRead(request: Request, env: Env): Promise<Response> {
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return failure(404, "not_found", "Not found");
+  const url = new URL(request.url);
+  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? "100")));
+  return json({ items: await quotaOf(env).feedbackList(url.searchParams.get("all") === "1", limit) });
+}
+
+/** Marks one message done (or not): `{ id, done }`. */
+async function feedbackMark(request: Request, env: Env): Promise<Response> {
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return failure(404, "not_found", "Not found");
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  const id = Number(body?.id);
+  if (!Number.isInteger(id)) return failure(400, "bad_request", "id");
+  await quotaOf(env).feedbackDone(id, body?.done !== false);
+  return json({ ok: true });
+}
+
 /** Issues redeem codes, for the project only: the codes come back once and are kept only hashed. */
 async function issue(request: Request, env: Env): Promise<Response> {
   if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return failure(404, "not_found", "Not found");
@@ -1071,6 +1158,11 @@ export default {
     if (method === "POST" && pathname === "/v1/install") return register(request, env);
     if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
+    // Feedback, from the app or the site; the site's browser asks first.
+    if (pathname === "/v1/feedback" && method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request) });
+    if (pathname === "/v1/feedback" && method === "POST") return feedback(request, env, ctx);
+    if (method === "GET" && pathname === "/v1/admin/feedback") return feedbackRead(request, env);
+    if (method === "POST" && pathname === "/v1/admin/feedback/done") return feedbackMark(request, env);
     // Stripe calls this, not the app; its signature is its key.
     if (method === "POST" && pathname === "/v1/stripe/webhook") return stripeWebhook(request, env);
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { payUnlock, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { payUnlock, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -264,4 +264,24 @@ test("only what can be unlocked is on sale, each once", () => {
   assert.deepEqual(shopItems(undefined), ["lotus"]);
   assert.deepEqual(shopItems(" lotus, nonsense ,lotus,lotus_bibs"), ["lotus", "lotus_bibs"]);
   assert.deepEqual(shopItems(""), []);
+});
+
+test("feedback keeps a known kind and some words, cut to size, a log only with a problem", () => {
+  assert.equal(feedbackOf({ kind: "praise", text: "hi" }, "app"), null);
+  assert.equal(feedbackOf({ kind: "idea", text: "   " }, "site"), null);
+  const f = feedbackOf({ kind: "idea", text: " 想要一個 ", log: "trace", contact: "a@b.co", version: "x".repeat(99) }, "site")!;
+  assert.equal(f.text, "想要一個");
+  assert.equal(f.log, "");
+  assert.equal(f.version.length, 40);
+  assert.equal(feedbackOf({ kind: "bug", text: "", log: "java.lang.X" }, "app")!.log, "java.lang.X");
+  assert.equal(feedbackOf({ kind: "bug", text: "x".repeat(9000) }, "app")!.text.length, FEEDBACK_MAX);
+});
+
+test("the mail says what kind, where from, and how to answer", () => {
+  const m = feedbackMail(feedbackOf({ kind: "bug", text: "手帳打不開", contact: "a@b.co", version: "0.9", os: "Android 15" }, "app")!, 7);
+  assert.match(m.subject, /問題 · 手帳打不開/);
+  assert.match(m.text, /#7 · 問題 · App/);
+  assert.match(m.text, /聯絡：a@b.co/);
+  assert.equal(isMail("a@b.co"), true);
+  assert.equal(isMail("line: abc"), false);
 });

@@ -90,6 +90,11 @@ sealed interface Redeemed {
     data class Refused(val message: String) : Redeemed
 }
 
+/** What goes with a feedback message, said on the page before it is sent. */
+data class FeedbackAbout(val version: String, val android: String, val device: String) {
+    val line: String get() = "$version · $android · $device"
+}
+
 /** One credit pack: [amount] in the smallest unit of [currency] (分 for cny). Every pack is the same rate. */
 data class Pack(val id: String, val credits: Int, val amount: Int, val currency: String) {
     /** The price as written: "¥10" or "¥12.5". */
@@ -249,6 +254,36 @@ class LotusService(
                 if (!r.isSuccessful) throw failureFor(r)
                 parseShop(r.body.string())
             }
+        }
+    }
+
+    /**
+     * A problem, a wish or a thought, to the project: [kind] is "bug", "idea" or "other"; [log] goes only with a problem.
+     * The app's version, Android's and the phone's model go with it, as the page says. Thrown as [AskFailure].
+     */
+    suspend fun feedback(kind: String, text: String, contact: String, log: String?, about: FeedbackAbout) {
+        val token = token()
+        withContext(io) {
+            val body = buildJsonObject {
+                put("kind", kind)
+                put("text", text.trim())
+                put("contact", contact.trim())
+                if (log != null) put("log", log)
+                put("version", about.version)
+                put("os", about.android)
+                put("device", about.device)
+            }.toString()
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/feedback")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r -> if (!r.isSuccessful) throw failureFor(r) }
         }
     }
 

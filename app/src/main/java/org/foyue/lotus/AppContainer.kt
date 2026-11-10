@@ -3,6 +3,7 @@ package org.foyue.lotus
 import org.foyue.lotus.R
 import org.foyue.lotus.core.RecordingConsent
 import org.foyue.lotus.core.Speaker
+import org.foyue.lotus.core.CrashNote
 import org.foyue.lotus.feature.reader.ReadAloud
 import android.os.SystemClock
 
@@ -93,6 +94,9 @@ class AppContainer(context: Context) {
             appScope.launch(Dispatchers.IO) { store.prune(database.chat().userMessageIds().toSet()) }
         }
     }
+
+    /** The last time the app closed by itself, offered once at the next open and sent only if the user says so. */
+    val crashes = CrashNote(java.io.File(appContext.filesDir, "last_crash.txt"))
 
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 

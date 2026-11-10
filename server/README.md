@@ -51,3 +51,16 @@ Credit packs are sold through Stripe Checkout. Set `STRIPE_SECRET` (the secret k
 `SHOP_YUAN` lists the packs in 元 (default `10,30,100`), each at `CREDITS_PER_YUAN`. `SITE` is where Stripe's page
 returns (`/paid` on it; default https://lotus.foyue.org). A paid session is counted once (`purchases`), however
 often Stripe sends it. Refunds are made in Stripe's dashboard; also send `charge.refunded` to the webhook, and the share of the pack refunded is taken back from what is left, once. `SHOP_ITEMS` lists what credits are exchanged for (default `lotus`, at `PRICE_LOTUS`), paid only from bought credits.
+
+## Feedback
+
+`POST /v1/feedback` takes `{ kind: "bug" | "idea" | "other", text, contact?, version?, os?, device?, log? }` from the
+app (with its install token) or the site (lotus.foyue.org, allowed by CORS); `FEEDBACK_PER_DAY` messages an address
+a day (default 20). Each is kept in the Quota object; set `FEEDBACK_TO` (a var or secret, the project's mailbox) and
+a note of each goes there through Resend, its reply-to the sender's email when they left one. Read and mark them:
+
+```sh
+curl -s https://lotus-api.foyue.org/v1/admin/feedback -H "authorization: Bearer $ADMIN_SECRET"          # not done
+curl -s "https://lotus-api.foyue.org/v1/admin/feedback?all=1" -H "authorization: Bearer $ADMIN_SECRET"
+curl -s -X POST https://lotus-api.foyue.org/v1/admin/feedback/done -H "authorization: Bearer $ADMIN_SECRET" -d '{"id":1}'
+```

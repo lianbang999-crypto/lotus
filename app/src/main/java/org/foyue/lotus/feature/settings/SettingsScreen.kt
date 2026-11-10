@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,6 +92,8 @@ import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.assistant.Shop
+import org.foyue.lotus.assistant.FeedbackAbout
+import org.foyue.lotus.BuildConfig
 import org.foyue.lotus.assistant.ShopItem
 import org.foyue.lotus.assistant.CreditLine
 import org.foyue.lotus.assistant.creditLines
@@ -261,6 +264,35 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** The last time the app closed by itself, if the user has not yet sent or put it away. */
+    val crash: StateFlow<String?> = c.crashes.last
+
+    /** What goes with a message, said on the page. */
+    val about = FeedbackAbout(BuildConfig.VERSION_NAME, "Android ${Build.VERSION.RELEASE}", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+
+    val feedbackSending = MutableStateFlow(false)
+    /** Whether the last message went: null before one is sent. */
+    val feedbackSent = MutableStateFlow<Boolean?>(null)
+
+    fun sendFeedback(kind: String, text: String, contact: String, withLog: Boolean, done: () -> Unit) {
+        if (feedbackSending.value) return
+        feedbackSending.value = true
+        feedbackSent.value = null
+        viewModelScope.launch {
+            val log = crash.value.takeIf { withLog && kind == "bug" }
+            feedbackSent.value = try {
+                c.service.feedback(kind, text, contact, log, about)
+                if (log != null) c.crashes.clear()
+                done()
+                true
+            } catch (e: AskFailure) {
+                false
+            } finally {
+                feedbackSending.value = false
+            }
+        }
+    }
+
     fun removeModelKey() {
         viewModelScope.launch { c.secrets.remove(SecretStore.MODEL_KEY) }
     }
@@ -381,6 +413,7 @@ private enum class SettingsPage(@StringRes val title: Int) {
     Assistant(R.string.settings_lotus),
     Account(R.string.account_title),
     Credits(R.string.shop_title),
+    Feedback(R.string.feedback_title),
 }
 
 /**
@@ -389,11 +422,12 @@ private enum class SettingsPage(@StringRes val title: Int) {
  * addresses are never on the first page.
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}, credits: Boolean = false) {
+fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}, credits: Boolean = false, feedback: Boolean = false) {
     val vm = lotusViewModel { SettingsViewModel(it) }
-    var page by rememberSaveable { mutableStateOf(if (credits) SettingsPage.Credits else null) }
-    // Opened at 積分, Back goes back to where it was opened from, not to the list.
-    BackHandler(enabled = page != null && !credits) { page = null }
+    val direct = credits || feedback
+    var page by rememberSaveable { mutableStateOf(if (credits) SettingsPage.Credits else if (feedback) SettingsPage.Feedback else null) }
+    // Opened at a page, Back goes back to where it was opened from, not to the list.
+    BackHandler(enabled = page != null && !direct) { page = null }
     // Permissions can change in system settings while we are away.
     var resumed by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -417,7 +451,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}, credits: Bool
         label = "settingsPage",
     ) { p ->
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-            TopBar(stringResource(p?.title ?: R.string.settings_title), onBack = if (p == null || credits) onBack else ({ page = null }))
+            TopBar(stringResource(p?.title ?: R.string.settings_title), onBack = if (p == null || direct) onBack else ({ page = null }))
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(if (p == null) 0.dp else 14.dp),
@@ -430,6 +464,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}, credits: Bool
                     SettingsPage.Assistant -> AssistantPage(vm)
                     SettingsPage.Account -> AccountPage(vm)
                     SettingsPage.Credits -> ShopPage(vm)
+                    SettingsPage.Feedback -> FeedbackPage(vm)
                 }
             }
         }
@@ -477,6 +512,9 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     SettingRow(stringResource(R.string.account_title), value = account?.name ?: stringResource(R.string.account_signed_out)) { onOpen(SettingsPage.Account) }
     Hairline()
     SettingRow(stringResource(R.string.backup_title)) { onOpen(SettingsPage.Backup) }
+    Hairline()
+    // A problem, a wish or a thought, to those who make 蓮寶.
+    SettingRow(stringResource(R.string.feedback_title)) { onOpen(SettingsPage.Feedback) }
 }
 
 /**
@@ -908,6 +946,73 @@ private fun kindLabel(kind: String, delta: Int): Int = when (kind) {
     "moved" -> if (delta > 0) R.string.shop_kind_moved_in else R.string.shop_kind_moved_out
     "asking" -> R.string.shop_kind_asking
     else -> R.string.shop_kind_other
+}
+
+/**
+ * 意見回饋: what kind, the words, a way to answer if the user likes, and plainly what goes with it. After a crash its
+ * record can go too, seen first; nothing is sent until 送出.
+ */
+@Composable
+private fun FeedbackPage(vm: SettingsViewModel) {
+    val crash by vm.crash.collectAsStateWithLifecycle()
+    val sending by vm.feedbackSending.collectAsStateWithLifecycle()
+    val sent by vm.feedbackSent.collectAsStateWithLifecycle()
+    var kind by rememberSaveable { mutableStateOf(if (crash != null) "bug" else "idea") }
+    var text by rememberSaveable { mutableStateOf("") }
+    var contact by rememberSaveable { mutableStateOf("") }
+    var withLog by rememberSaveable { mutableStateOf(true) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        listOf("bug" to R.string.feedback_bug, "idea" to R.string.feedback_idea, "other" to R.string.feedback_other).forEach { (k, label) ->
+            Choice(stringResource(label), kind == k) { kind = k }
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.take(4000) },
+        placeholder = {
+            Text(stringResource(when (kind) { "bug" -> R.string.feedback_bug_hint; "idea" -> R.string.feedback_idea_hint; else -> R.string.feedback_other_hint }))
+        },
+        minLines = 5,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val log = crash
+    if (kind == "bug" && log != null) {
+        SwitchRow(stringResource(R.string.feedback_with_log), stringResource(R.string.feedback_with_log_hint), withLog) { withLog = it }
+        var seeing by rememberSaveable { mutableStateOf(false) }
+        FoldRow(stringResource(R.string.feedback_see_log), seeing) { seeing = !seeing }
+        if (seeing) {
+            Text(
+                log,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+            )
+        }
+    }
+    OutlinedTextField(
+        value = contact,
+        onValueChange = { contact = it.take(200) },
+        label = { Text(stringResource(R.string.feedback_contact)) },
+        supportingText = { Text(stringResource(R.string.feedback_contact_hint)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(stringResource(R.string.feedback_goes_with, vm.about.line), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    val canSend = !sending && (text.isNotBlank() || (kind == "bug" && log != null && withLog))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        FilledTonalButton(onClick = { vm.sendFeedback(kind, text, contact, withLog) { text = "" } }, enabled = canSend) {
+            Text(stringResource(R.string.feedback_send))
+        }
+    }
+    sent?.let {
+        Text(
+            stringResource(if (it) R.string.feedback_thanks else R.string.feedback_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (it) Lotus.colors.inkSoft else Lotus.colors.fault,
+            modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        )
+    }
 }
 
 /** A row that opens what lies under it in place. */
