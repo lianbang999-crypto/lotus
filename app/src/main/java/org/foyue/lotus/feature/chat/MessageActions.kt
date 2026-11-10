@@ -1,0 +1,186 @@
+package org.foyue.lotus.feature.chat
+
+import org.foyue.lotus.ui.components.LotusIcons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.ClipData
+import android.content.Intent
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.foyue.lotus.R
+import org.foyue.lotus.ui.theme.Lotus
+
+/** How a replied-to message starts the input: its opening words, quoted, then a new line. */
+fun replyQuote(text: String, max: Int = 60): String {
+    val flat = text.replace(Regex("\\s+"), " ").trim()
+    return "「" + (if (flat.length > max) flat.take(max) + "…" else flat) + "」\n"
+}
+
+/**
+ * Long press on a message, as in Muse: reply, copy, select, share, in a small menu where the
+ * finger is. TalkBack users find the same four among the message's actions. [plain] is the
+ * message as plain text; [shared] is what goes to another app (an answer says where it came from).
+ * An answer also gives [pictured]: its words and, apart, its sources and who gave it, to share as a picture.
+ */
+@Composable
+fun MessageActions(
+    enabled: Boolean,
+    plain: () -> String,
+    shared: () -> String,
+    onReply: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    pictured: (() -> Pair<String, String>)? = null,
+    /** Takes the message back, after asking once; none while it is still being written. */
+    onDelete: (() -> Unit)? = null,
+    /** An answer's own: read it aloud (or stop, while [speaking]) and keep it as a reading note, for any answer, not only the newest. */
+    onReadAloud: (() -> Unit)? = null,
+    speaking: Boolean = false,
+    onSaveNote: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    var confirm by remember { mutableStateOf(false) }
+    val deleteLabel = stringResource(R.string.chat_message_delete)
+    var menu by remember { mutableStateOf(false) }
+    var at by remember { mutableStateOf(DpOffset.Zero) }
+    var height by remember { mutableStateOf(0) }
+    var selecting by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val replyLabel = stringResource(R.string.chat_reply)
+    val copyLabel = stringResource(R.string.copy)
+    val selectLabel = stringResource(R.string.chat_select)
+    val shareLabel = stringResource(R.string.share)
+    val pictureLabel = stringResource(R.string.chat_share_picture)
+    val readLabel = stringResource(if (speaking) R.string.chat_stop_reading else R.string.chat_read_aloud)
+    val noteLabel = stringResource(R.string.chat_save_note)
+
+    val reply = { onReply(replyQuote(plain())) }
+    val copy = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", plain()))) }; Unit }
+    val share = {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shared())
+        context.startActivity(Intent.createChooser(send, null))
+    }
+    val picture = pictured?.let { words -> { scope.launch { words().let { (body, foot) -> AnswerPicture.share(context, body, foot) } }; Unit } }
+
+    val press = rememberMenuPress()
+    Box(
+        modifier
+            .onSizeChanged { height = it.height }
+            .then(
+                if (!enabled) Modifier else Modifier
+                    .menuPress(press)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onLongPress = { p ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            // The menu hangs below the message; lift it to where the finger is.
+                            at = with(density) { DpOffset(p.x.toDp(), (p.y - height).toDp()) }
+                            menu = true
+                        })
+                    }
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction(replyLabel) { reply(); true },
+                            CustomAccessibilityAction(copyLabel) { copy(); true },
+                        ) + listOfNotNull(
+                            onReadAloud?.let { r -> CustomAccessibilityAction(readLabel) { r(); true } },
+                        ) + listOf(
+                            CustomAccessibilityAction(selectLabel) { selecting = true; true },
+                            CustomAccessibilityAction(shareLabel) { share(); true },
+                        ) + listOfNotNull(
+                            picture?.let { p -> CustomAccessibilityAction(pictureLabel) { p(); true } },
+                            onSaveNote?.let { n -> CustomAccessibilityAction(noteLabel) { n(); true } },
+                            onDelete?.let { CustomAccessibilityAction(deleteLabel) { confirm = true; true } },
+                        )
+                    },
+            ),
+    ) {
+        content()
+        LotusMenu(expanded = menu, onDismissRequest = { menu = false }, offset = at, press = press) {
+            Action(replyLabel, LotusIcons.Reply) { menu = false; reply() }
+            Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
+            onReadAloud?.let { r -> Action(readLabel, if (speaking) LotusIcons.StopFilled else LotusIcons.Volume) { menu = false; r() } }
+            Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }
+            Action(shareLabel, LotusIcons.Share) { menu = false; share() }
+            picture?.let { p -> Action(pictureLabel, LotusIcons.Photo) { menu = false; p() } }
+            onSaveNote?.let { n -> Action(noteLabel, LotusIcons.Bookmark) { menu = false; n() } }
+            if (onDelete != null) Action(deleteLabel, LotusIcons.Trash) { menu = false; confirm = true }
+        }
+    }
+    if (selecting) SelectSheet(plain(), onDismiss = { selecting = false })
+    if (confirm && onDelete != null) {
+        // What was said is the user's own: it goes when they say so, and twice, as it cannot come back.
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.chat_message_delete_title)) },
+            text = { Text(stringResource(R.string.chat_message_delete_text)) },
+            confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text(stringResource(R.string.delete), color = Lotus.colors.fault) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun Action(label: String, icon: ImageVector, onClick: () -> Unit) {
+    LotusMenuItem(label, icon, onClick)
+}
+
+/** The whole message, free to select any part of it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectSheet(text: String, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.chat_select_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            SelectionContainer {
+                Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, color = Lotus.colors.ink))
+            }
+        }
+    }
+}

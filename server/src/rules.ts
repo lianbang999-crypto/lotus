@@ -1,0 +1,540 @@
+// Pure rules of the proxy: tokens, days, turns and what a request may ask for.
+// No Cloudflare bindings here, so they run under `node --test` as well.
+
+export const DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3";
+export const MAX_TOKENS = 2048;
+
+/** The models the project pays for. Anything else is answered by the default. */
+export const MODELS = [DEFAULT_MODEL, "Qwen/Qwen3-32B"];
+
+/** The model that sees: a question that brings a picture is answered by it, whatever was asked for. */
+export const VISION_MODEL = "Qwen/Qwen3-VL-32B-Instruct";
+
+/** Pictures in one request, at most; a picture beyond them is left out. */
+export const MAX_IMAGES = 6;
+
+/** True when any message carries a picture (OpenAI-style `image_url` parts). */
+export function hasImages(messages: unknown): boolean {
+  return Array.isArray(messages) && messages.some((m) =>
+    Array.isArray((m as Message)?.content) && ((m as Message).content as { type?: unknown }[]).some((p) => p?.type === "image_url"));
+}
+
+/** The messages with the pictures past the last [MAX_IMAGES] left out, newest kept. */
+export function capImages(messages: unknown): unknown {
+  if (!Array.isArray(messages)) return messages;
+  let left = MAX_IMAGES;
+  return [...messages].reverse().map((m) => {
+    const content = (m as Message)?.content;
+    if (!Array.isArray(content)) return m;
+    const kept = [...content].reverse().filter((p) => (p as { type?: unknown })?.type !== "image_url" || left-- > 0).reverse();
+    return { ...(m as object), content: kept };
+  }).reverse();
+}
+
+/** The messages as text only, for a model that cannot see: a picture's part is dropped. */
+export function textOnly(messages: unknown): unknown {
+  if (!Array.isArray(messages)) return messages;
+  return messages.map((m) => {
+    const content = (m as Message)?.content;
+    if (!Array.isArray(content)) return m;
+    const text = content.filter((p) => (p as { type?: unknown })?.type === "text").map((p) => String((p as { text?: unknown }).text ?? "")).join("\n");
+    return { ...(m as object), content: text };
+  });
+}
+
+const encoder = new TextEncoder();
+
+function base64url(bytes: ArrayBuffer): string {
+  let s = "";
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function hmac(secret: string, text: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64url(await crypto.subtle.sign("HMAC", key, encoder.encode(text)));
+}
+
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A new install's id and the token it sends from then on: `<id>.<signature>`. */
+export async function newDevice(secret: string): Promise<{ device: string; token: string }> {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const device = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return { device, token: `${device}.${await hmac(secret, device)}` };
+}
+
+/** The install a token belongs to, or null when it was not signed here. */
+export async function deviceOf(token: string | null, secret: string): Promise<string | null> {
+  if (!token) return null;
+  const [device, sig] = token.split(".");
+  if (!device || !sig || !/^[0-9a-f]{32}$/.test(device)) return null;
+  const expected = await hmac(secret, device);
+  if (expected.length !== sig.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
+  return diff === 0 ? device : null;
+}
+
+/** The day a request counts against, in UTC+8, where most users live. */
+export function dayOf(now: number): string {
+  return new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+}
+
+type Message = { role?: unknown; content?: unknown };
+
+/**
+ * One question from the user, however many tool rounds it takes. Every round
+ * resends the conversation, so the turn is known by what the last user message
+ * says, together with the id the app gives that message (`X-Lotus-Turn`), or
+ * without one by how many user messages there are. The app sends only the recent
+ * part of a long conversation, so the count alone stops changing; and a reused id
+ * still names one question, since the words are part of it.
+ */
+export async function turnOf(messages: Message[], id: string | null = null): Promise<string | null> {
+  const users = messages.filter((m) => m?.role === "user");
+  const last = users[users.length - 1];
+  if (!last) return null;
+  const text = typeof last.content === "string" ? last.content : JSON.stringify(last.content ?? "");
+  const named = id && /^[\w-]{1,64}$/.test(id) ? `id:${id}` : `${users.length}`;
+  return (await sha256(`${named}\n${text}`)).slice(0, 32);
+}
+
+/**
+ * The request sent on to the model service: only the fields a chat needs, the
+ * model narrowed to [MODELS] and the answer's length capped.
+ */
+export function upstreamBody(body: Record<string, unknown>, deployed?: string): Record<string, unknown> {
+  // A picture goes to the model that sees. Otherwise a deployment that names its model answers
+  // with it: the app's names are SiliconFlow's.
+  const seeing = hasImages(body.messages);
+  const model = seeing ? VISION_MODEL : deployed || (typeof body.model === "string" && MODELS.includes(body.model) ? body.model : DEFAULT_MODEL);
+  const asked = typeof body.max_tokens === "number" ? body.max_tokens : MAX_TOKENS;
+  const out: Record<string, unknown> = {
+    model,
+    messages: seeing ? capImages(body.messages) : body.messages,
+    stream: body.stream === true,
+    max_tokens: Math.max(1, Math.min(asked, MAX_TOKENS)),
+  };
+  // The last streamed event carries what the answer used, for the cost record.
+  if (out.stream) out.stream_options = { include_usage: true };
+  if (typeof body.temperature === "number") out.temperature = Math.max(0, Math.min(body.temperature, 1.5));
+  if (Array.isArray(body.tools) && body.tools.length > 0) out.tools = body.tools;
+  return { ...out, ...noThinking(model) };
+}
+
+/**
+ * Answers straight away, without a thinking pass first: quicker, and the length cap goes to
+ * the answer. SiliconFlow's models that can think (DeepSeek from V3.1, Qwen3) take `enable_thinking`.
+ */
+export function noThinking(model: string): Record<string, unknown> {
+  return /deepseek-v(3\.[1-9]|[4-9])|qwen3/i.test(model) ? { enable_thinking: false } : {};
+}
+
+/** The small model that keeps 關於我 when the deployment names none: free on SiliconFlow. */
+export const MEMORY_MODEL = "Qwen/Qwen3-8B";
+export const MEMORY_MAX_TOKENS = 800;
+
+/**
+ * A request to keep 關於我 (`X-Lotus-Purpose: memory`): the conversation only, on the
+ * small model, short, with no tools and no thinking, whatever the app asked for.
+ */
+export function memoryBody(body: Record<string, unknown>, model: string = MEMORY_MODEL): Record<string, unknown> {
+  return {
+    model,
+    messages: textOnly(body.messages),
+    stream: body.stream === true,
+    max_tokens: MEMORY_MAX_TOKENS,
+    temperature: 0.2,
+    ...noThinking(model),
+    ...(body.stream === true ? { stream_options: { include_usage: true } } : {}),
+  };
+}
+
+export const SMALL_TALK_MAX_TOKENS = 300;
+
+/**
+ * A greeting or thanks (`X-Lotus-Purpose: chat`): on the small model, a few sentences,
+ * no tools, whatever the app asked for. The app hands it on to 蓮寶 proper if it is more.
+ */
+export function smallTalkBody(body: Record<string, unknown>, model: string = MEMORY_MODEL): Record<string, unknown> {
+  return {
+    model,
+    messages: textOnly(body.messages),
+    stream: body.stream === true,
+    max_tokens: SMALL_TALK_MAX_TOKENS,
+    temperature: 0.7,
+    ...noThinking(model),
+    ...(body.stream === true ? { stream_options: { include_usage: true } } : {}),
+  };
+}
+
+/** Where a scripture question goes, by agent; only these are answered through here. */
+export const SCRIPTURE: Record<string, string> = {
+  wenchao: "https://wenchao.foyue.org/api/ai",
+};
+
+/**
+ * The scripture request sent on: the last six messages as plain role and text, and the
+ * article a passage came from; null when there is no question. Nothing else is passed.
+ */
+export function scriptureBody(body: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!body || !Array.isArray(body.messages)) return null;
+  const messages = (body.messages as Message[])
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
+    .slice(-6)
+    .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 4000) }));
+  if (!messages.some((m) => m.role === "user" && m.content.trim())) return null;
+  const out: Record<string, unknown> = { messages };
+  if (typeof body.articleId === "string" && /^[\w.-]{1,120}$/.test(body.articleId)) out.articleId = body.articleId;
+  return out;
+}
+
+// Credits. One currency for everything that costs the project money: a question to 蓮寶, a
+// question to a book agent, later read-aloud and more. Today's free credits are topped up to the
+// day's amount (never added up, nothing for coming back day after day); bought credits never run out
+// by time; a membership pays a month's credits in each month. Free credits are spent first.
+
+export type Wallet = {
+  /** Today's free credits left, for [freeDay]. */
+  free: number;
+  freeDay: string;
+  /** Bought or redeemed: kept until used. */
+  paid: number;
+  /** Membership months still to pay in, and when the next one comes due (ms). */
+  memberLeft: number;
+  memberNext: number;
+};
+
+export type CreditRules = { dailyFree: number; memberMonthly: number };
+
+export type Grant = { kind: "daily" | "member"; delta: number };
+
+export const MONTH_MS = 30 * 86400_000;
+
+export function emptyWallet(): Wallet {
+  return { free: 0, freeDay: "", paid: 0, memberLeft: 0, memberNext: 0 };
+}
+
+/** The wallet as of [day] and [now]: the free credits topped up for a new day, membership months come due paid in. */
+export function settle(w: Wallet, day: string, now: number, rules: CreditRules): { wallet: Wallet; grants: Grant[] } {
+  const out = { ...w };
+  const grants: Grant[] = [];
+  if (out.freeDay !== day) {
+    grants.push({ kind: "daily", delta: rules.dailyFree });
+    out.free = rules.dailyFree;
+    out.freeDay = day;
+  }
+  while (out.memberLeft > 0 && now >= out.memberNext) {
+    out.paid += rules.memberMonthly;
+    out.memberLeft -= 1;
+    out.memberNext += MONTH_MS;
+    grants.push({ kind: "member", delta: rules.memberMonthly });
+  }
+  return { wallet: out, grants };
+}
+
+/** [price] taken, free credits first; null when there is not enough. */
+export function spend(w: Wallet, price: number): { wallet: Wallet; fromFree: number; fromPaid: number } | null {
+  if (price <= 0) return { wallet: w, fromFree: 0, fromPaid: 0 };
+  if (w.free + w.paid < price) return null;
+  const fromFree = Math.min(w.free, price);
+  const fromPaid = price - fromFree;
+  return { wallet: { ...w, free: w.free - fromFree, paid: w.paid - fromPaid }, fromFree, fromPaid };
+}
+
+/** What can be unlocked with credits, each once and then for good. */
+export const UNLOCKABLE = ["lotus", "lotus_bibs"];
+
+/**
+ * Paying to unlock something: only from credits bought or redeemed, as the free ones are given for questions and
+ * the gifts that pay for them go to nothing else. Already unlocked costs nothing, so a retry never charges twice;
+ * null when there is not enough.
+ */
+export function payUnlock(w: Wallet, price: number, already: boolean): { wallet: Wallet; charged: number } | null {
+  if (already) return { wallet: w, charged: 0 };
+  if (w.paid < price) return null;
+  return { wallet: { ...w, paid: w.paid - price }, charged: price };
+}
+
+/** A membership of [months] starts now, or follows the months already bought. */
+export function addMembership(w: Wallet, months: number, now: number): Wallet {
+  return { ...w, memberLeft: w.memberLeft + months, memberNext: w.memberLeft > 0 ? w.memberNext : now };
+}
+
+/** Redeem codes: no 0/O or 1/I to misread; written in fours. */
+const CODE_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const CODE_LENGTH = 16;
+
+export function newCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  const raw = Array.from(bytes, (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
+  return raw.match(/.{4}/g)!.join("-");
+}
+
+/** A code as typed, made comparable; null when it cannot be one. */
+export function normalizeCode(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const c = input.toUpperCase().replace(/[\s-]/g, "");
+  if (c.length !== CODE_LENGTH || [...c].some((ch) => !CODE_LETTERS.includes(ch))) return null;
+  return c;
+}
+
+// What answers really cost, so each feature's price in credits can be kept well above it.
+// Prices are 元 per million tokens, as SiliconFlow bills them; check them against the bill.
+
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "deepseek-ai/DeepSeek-V3": { input: 2, output: 8 },
+  "Qwen/Qwen3-32B": { input: 1, output: 4 },
+  "Qwen/Qwen3-8B": { input: 0, output: 0 },
+  // Not yet read off SiliconFlow's own price list: about $0.2 / $0.6 a million elsewhere. Check the bill.
+  "Qwen/Qwen3-VL-32B-Instruct": { input: 1.5, output: 4.5 },
+  // SiliconFlow, 2026-10-30, the peak of its time-of-day prices.
+  "deepseek-ai/DeepSeek-V4.1-Flash": { input: 2, output: 8 },
+};
+
+export type Usage = { prompt: number; completion: number };
+
+/** The last `usage` in an OpenAI-style answer, streamed or not; null when it gave none. */
+export function usageOf(text: string): Usage | null {
+  let found: Usage | null = null;
+  const bodies = text.includes("data:")
+    ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim())
+    : [text];
+  for (const b of bodies) {
+    if (!b.startsWith("{")) continue;
+    try {
+      const u = (JSON.parse(b) as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage;
+      if (u && typeof u.prompt_tokens === "number") found = { prompt: u.prompt_tokens, completion: u.completion_tokens ?? 0 };
+    } catch {
+      // A partial line is no usage.
+    }
+  }
+  return found;
+}
+
+/** What [usage] on [model] cost, in millionths of a 元; an unknown model costs as the default. */
+export function costMicro(model: string, usage: Usage): number {
+  const p = MODEL_PRICES[model] ?? MODEL_PRICES[DEFAULT_MODEL];
+  return Math.round(p.input * usage.prompt + p.output * usage.completion);
+}
+
+// The web: a search through Bocha, and the text of one public page.
+
+export const FRESHNESS = ["noLimit", "oneDay", "oneWeek", "oneMonth", "oneYear"];
+export const MAX_QUERY = 100;
+export const MAX_RESULTS = 8;
+
+/** What may be sent to the search service: the words, how recent, how many. Null when there is nothing to search. */
+export function searchBody(body: Record<string, unknown> | null): { query: string; freshness: string; count: number; summary: boolean } | null {
+  const query = typeof body?.query === "string" ? body.query.replace(/\s+/g, " ").trim().slice(0, MAX_QUERY) : "";
+  if (!query) return null;
+  const freshness = FRESHNESS.includes(String(body?.freshness)) ? String(body!.freshness) : "noLimit";
+  const n = Math.floor(Number(body?.count ?? 6));
+  return { query, freshness, count: Number.isFinite(n) ? Math.min(MAX_RESULTS, Math.max(1, n)) : 6, summary: true };
+}
+
+export type WebResult = { title: string; url: string; snippet: string; site: string; date: string | null };
+
+/** Bocha's answer as numbered-ready results: only http(s) pages, each snippet a few hundred characters. */
+export function bochaResults(answer: unknown): WebResult[] {
+  const pages = (answer as { data?: { webPages?: { value?: unknown[] } } })?.data?.webPages?.value;
+  if (!Array.isArray(pages)) return [];
+  return pages.flatMap((p) => {
+    const o = p as Record<string, unknown>;
+    const url = typeof o.url === "string" ? o.url : "";
+    if (!/^https?:\/\//i.test(url)) return [];
+    const text = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+    const snippet = text(o.summary) || text(o.snippet);
+    const date = text(o.datePublished) || text(o.dateLastCrawled);
+    return [{ title: text(o.name).slice(0, 120), url, snippet: snippet.slice(0, 300), site: text(o.siteName).slice(0, 40), date: date ? date.slice(0, 10) : null }];
+  });
+}
+
+/**
+ * A page that may be read: http(s) on the usual ports, no name or password in it, and not
+ * this machine, a private network, or a cloud's own addresses. Checked again on every redirect.
+ */
+export function publicUrl(raw: unknown): URL | null {
+  if (typeof raw !== "string" || raw.length > 2000) return null;
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.username || url.password || (url.port && url.port !== "80" && url.port !== "443")) return null;
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || host.startsWith("[")) return null;
+  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa)$/.test(host)) return null;
+  const ip = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])];
+    if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19))) return null;
+  } else if (/^[\d.]+$/.test(host) || /^0x/i.test(host)) {
+    return null; // A number written some other way, such as 2130706433.
+  }
+  return url;
+}
+
+/** The charset a page says it is in, from its header or its first bytes; utf-8 when it does not say. */
+export function charsetOf(contentType: string | null, head: string): string {
+  const said = contentType?.match(/charset=["']?([\w-]+)/i)?.[1] ?? head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1];
+  return (said ?? "utf-8").toLowerCase();
+}
+
+export const MAX_PAGE_TEXT = 6000;
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", hellip: "…", mdash: "—", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’" };
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/**
+ * A page's title and readable words: scripts, styles, menus, headers and footers left out,
+ * the article or main part when it has one, a line per block, at most [MAX_PAGE_TEXT] characters.
+ */
+export function pageText(html: string, max = MAX_PAGE_TEXT): { title: string; text: string; cut: boolean } {
+  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  let body = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|template|iframe|head|nav|header|footer|aside|form|button|select)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  const main = body.match(/<article\b[\s\S]*<\/article>/i)?.[0] ?? body.match(/<main\b[\s\S]*<\/main>/i)?.[0];
+  if (main && main.replace(/<[^>]+>/g, "").trim().length > 200) body = main;
+  const text = decodeEntities(
+    body
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?(p|div|section|article|main|li|ul|ol|h[1-6]|tr|table|blockquote|pre|dd|dt|figcaption)\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .split("\n")
+    .map((l) => l.replace(/[ \t\f\v 　]+/g, " ").trim())
+    .filter((l) => l.length > 0)
+    .join("\n");
+  return { title, text: text.slice(0, max), cut: text.length > max };
+}
+
+
+// Speech to words, for a phone with no recognizer of its own.
+
+/** SiliconFlow's speech recognizer: free, and good with Chinese. */
+export const LISTEN_MODEL = "FunAudioLLM/SenseVoiceSmall";
+
+/** A minute of 16 kHz mono WAV, with room to spare. */
+export const MAX_AUDIO_BYTES = 2_500_000;
+
+// The shop: credit packs bought through Stripe Checkout. Every pack is the fixed rate (CREDITS_PER_YUAN),
+// so none is "better value" than another and nothing nudges toward a bigger one.
+
+/** One credit pack: its id, the credits it adds, and its price in the smallest unit of [currency] (分). */
+export type Product = { id: string; credits: number; amount: number; currency: string };
+
+/** The packs on sale, from a list of 元 amounts ("10,30,100"); anything not a whole 1–2000 is left out. */
+export function shopProducts(perYuan: number, yuan: string | undefined): Product[] {
+  if (!(perYuan > 0)) return [];
+  const amounts = (yuan ?? "10,30,100").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000);
+  return [...new Set(amounts)].sort((a, b) => a - b).map((y) => ({ id: `credits-${y * perYuan}`, credits: y * perYuan, amount: y * 100, currency: "cny" }));
+}
+
+/** The form Stripe's Checkout Sessions API takes for one [product], bought by [owner]; [site] is where it returns. */
+export function checkoutForm(product: Product, owner: string, site: string): string {
+  const f = new URLSearchParams();
+  f.set("mode", "payment");
+  f.set("line_items[0][quantity]", "1");
+  f.set("line_items[0][price_data][currency]", product.currency);
+  f.set("line_items[0][price_data][unit_amount]", String(product.amount));
+  f.set("line_items[0][price_data][product_data][name]", `蓮寶積分 ${product.credits}`);
+  f.set("client_reference_id", owner);
+  f.set("metadata[owner]", owner);
+  f.set("metadata[product]", product.id);
+  f.set("metadata[credits]", String(product.credits));
+  f.set("success_url", `${site.replace(/\/$/, "")}/paid`);
+  f.set("cancel_url", `${site.replace(/\/$/, "")}/paid?cancelled=1`);
+  return f.toString();
+}
+
+/**
+ * Whether [header] (Stripe-Signature) signs [payload] with [secret]: an HMAC-SHA256 of "t.payload" matching one
+ * of its v1 values, made within [tolerance] seconds of [now] (ms), so an old message cannot be sent again.
+ */
+export async function stripeSigned(header: string | null, payload: string, secret: string, now: number, tolerance = 300): Promise<boolean> {
+  if (!header || !secret) return false;
+  const parts = header.split(",").map((p) => p.trim().split("="));
+  const t = Number(parts.find(([k]) => k === "t")?.[1]);
+  const sigs = parts.filter(([k]) => k === "v1").map(([, v]) => v ?? "");
+  if (!Number.isFinite(t) || sigs.length === 0 || Math.abs(now / 1000 - t) > tolerance) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${payload}`)));
+  const hex = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sigs.some((s) => s.length === hex.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ hex.charCodeAt(i)), 0) === 0);
+}
+
+/** The items on sale for credits, from a list of ids ("lotus"); only what can be unlocked, each once. */
+export function shopItems(list: string | undefined): string[] {
+  return [...new Set((list ?? "lotus").split(",").map((s) => s.trim()).filter((id) => UNLOCKABLE.includes(id)))];
+}
+
+/**
+ * How many of a pack's [credits] a refund takes back now: the share [refunded] is of what was paid ([amount]),
+ * less what earlier refunds of it [taken] already.
+ */
+export function refundTakes(credits: number, amount: number, refunded: number, taken: number): number {
+  if (!(amount > 0) || !(refunded > 0)) return 0;
+  const share = Math.floor((credits * Math.min(refunded, amount)) / amount);
+  return Math.max(0, share - taken);
+}
+
+// Feedback: what users write to the project, from the app or the site. Kept as written, read by the project only.
+
+export const FEEDBACK_KINDS = ["bug", "idea", "other"] as const;
+export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+export type Feedback = {
+  kind: FeedbackKind; text: string; contact: string; version: string; os: string; device: string; log: string; source: "app" | "site";
+};
+export const FEEDBACK_MAX = 4000;
+export const FEEDBACK_LOG_MAX = 16000;
+
+const clip = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** A message as it may be kept: a known kind and some words; the rest cut to size, and a log only with a problem. */
+export function feedbackOf(body: unknown, source: "app" | "site"): Feedback | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const kind = FEEDBACK_KINDS.find((k) => k === b.kind);
+  const text = clip(b.text, FEEDBACK_MAX);
+  const log = kind === "bug" ? clip(b.log, FEEDBACK_LOG_MAX) : "";
+  if (!kind || (!text && !log)) return null;
+  return { kind, text, contact: clip(b.contact, 200), version: clip(b.version, 40), os: clip(b.os, 40), device: clip(b.device, 60), log, source };
+}
+
+/** Whether [contact] can be answered by mail. */
+export function isMail(contact: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+}
+
+/** The note the project's mailbox gets for one message. */
+export function feedbackMail(f: Feedback, id: number): { subject: string; text: string } {
+  const label = { bug: "問題", idea: "建議", other: "其他" }[f.kind];
+  const head = f.text.replace(/\s+/g, " ").slice(0, 40) || "（附記錄）";
+  const lines = [
+    f.text,
+    "",
+    `#${id} · ${label} · ${f.source === "app" ? "App" : "網站"}`,
+    [f.version && `版本 ${f.version}`, f.os, f.device].filter(Boolean).join(" · "),
+    f.contact && `聯絡：${f.contact}`,
+    f.log && `\n記錄：\n${f.log}`,
+  ];
+  return { subject: `蓮寶意見 · ${label} · ${head}`, text: lines.filter((l) => l !== "").join("\n") };
+}

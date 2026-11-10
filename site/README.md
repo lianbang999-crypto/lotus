@@ -1,0 +1,27 @@
+# 蓮寶's website
+
+Static pages (no build): `index.html` for the APK download, with 常見問題; `feedback.html`, a form that posts to the
+service's `/v1/feedback`; `privacy.html` and `terms.html` (Stripe asks for both, and for the refund terms in the latter);
+`paid.html`, where Stripe's page returns. Pictures and favicons are in `assets/`
+(see its README).
+
+Laid out as Kelivo's site is (bar, a picture with the title in its empty half, what it does, the
+assistant at work, the books, your data, download), dressed 敦煌極簡 in Lifebear's hand: ink on warm
+paper, the murals' mineral colours (石青, 石綠, 朱砂, 土黃) only in the pictures and a few small marks.
+
+Preview: `python3 -m http.server 5591 --bind 127.0.0.1` in this folder.
+
+## Data, changed without touching the page
+
+- The download button reads `https://lotus-api.foyue.org/v1/app/release.json`, the same file the
+  app's updater reads: `{ versionCode, version, url, size (bytes), sha256, minSdk }`. The APK and
+  that file live in R2 (`lotus-v2-books`, under `app/`), served by the API worker, since a Worker's
+  static assets stop at 25 MiB. `tools/release/publish-app.sh` builds, signs and uploads both, the
+  APK first. While the file is missing the button reads 即將開放下載 and does nothing.
+
+## Not on the site (yet)
+
+- 帳目公開 (a page of income, costs and what was given, `docs/ACCOUNTS.md`) was built and then taken
+  off on 2026-10-31: it is the owner's own arrangement for later, not something to publish now.
+  Nothing on the page points to giving, and nothing should: it is not used to sell.
+

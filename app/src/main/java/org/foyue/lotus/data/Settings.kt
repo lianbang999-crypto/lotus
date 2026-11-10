@@ -1,0 +1,507 @@
+package org.foyue.lotus.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.foyue.lotus.core.FastDays
+import java.util.Locale
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
+
+enum class ReadingMode { Original, Paired, Translation }
+
+/** Where a series was left: which recording, and how far in. */
+@Serializable
+data class ListenPlace(val key: String, val at: Long = 0)
+
+/** What 聽 remembers. Only places: no totals, no time listened, nothing counted. */
+@Serializable
+data class ListenMemory(
+    val last: String? = null,
+    val speed: Float = 1f,
+    val places: Map<String, ListenPlace> = emptyMap(),
+) {
+    fun write(): String = listenJson.encodeToString(serializer(), this)
+
+    companion object {
+        /** A copy that cannot be read is no memory, not a fault: the next place starts it again. */
+        fun read(text: String): ListenMemory = runCatching { listenJson.decodeFromString(serializer(), text) }.getOrDefault(ListenMemory())
+    }
+}
+
+private val listenJson = Json { ignoreUnknownKeys = true }
+
+/** How scripture is lettered on screen. [Source] shows each text in the script it was published in. */
+enum class ScriptMode {
+    Source,
+    Traditional,
+    Simplified;
+
+    companion object {
+        /** Until the user chooses, what the interface is in: simplified on a mainland-style phone, traditional on all others. */
+        fun defaultFor(locale: Locale): ScriptMode = when {
+            // A phone in another language gets the Traditional interface, the default strings, so the scripture matches it.
+            locale.language != "zh" -> Traditional
+            locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO") -> Traditional
+            else -> Simplified
+        }
+    }
+}
+
+/** How much 蓮寶 says in an answer. */
+enum class AnswerLength { Short, Usual, Long }
+
+/** 說話方式: how long 蓮寶's answers are, and whether they come as points. Its identity never changes. */
+data class SpeakingStyle(val length: AnswerLength = AnswerLength.Usual, val points: Boolean = false)
+
+/** The reading page's ground: the app's white, or a warm paper tone for long reading. */
+enum class ReaderPaper { White, Paper }
+
+data class ReaderSettings(
+    val fontSize: Int = 19,
+    val lineSpacing: Float = 1.75f,
+    val mode: ReadingMode = ReadingMode.Paired,
+    val paper: ReaderPaper = ReaderPaper.White,
+) {
+    companion object {
+        const val MIN_FONT = 15
+        const val MAX_FONT = 30
+    }
+}
+
+/** What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations. */
+enum class PracticeUnit(val key: String) {
+    Sheng("sheng"), Bian("bian"), Bai("bai");
+
+    companion object {
+        fun of(key: String?): PracticeUnit = entries.firstOrNull { it.key == key } ?: Sheng
+
+        /** A first guess from the name, which the user can change as they add it. */
+        fun guess(name: String): PracticeUnit = when {
+            Regex("拜|禮").containsMatchIn(name) -> Bai
+            Regex("經|经|咒|懺|忏|文|偈|論|论|讚|赞|疏|鈔|钞|品").containsMatchIn(name) -> Bian
+            else -> Sheng
+        }
+    }
+}
+
+/** What a name is counted on: a string of beads, a lotus or a wooden fish. Saved under [key], which never changes. */
+enum class CounterMode(val key: String) {
+    Mala("mala"), Lotus("lotus"), Fish("fish");
+
+    companion object {
+        fun of(key: String?): CounterMode = entries.firstOrNull { it.key == key } ?: Mala
+    }
+}
+
+/** The 東林佛號 the counter can play to recite along with; never counted. */
+enum class Chant(val key: String) {
+    Standard("standard"), Together("together");
+
+    companion object {
+        fun of(key: String?): Chant? = entries.firstOrNull { it.key == key }
+    }
+}
+
+data class CounterSettings(
+    /** The 功課 being counted: a name recited, a sutra, a mantra… */
+    val phrase: String = DEFAULT_PHRASE,
+    /** The goal from before goals were kept per 功課; it belongs to the one chosen then (see [Settings.settleGoals]). */
+    val dailyGoal: Int = 1000,
+    val volumeKeys: Boolean = true,
+    val haptics: Boolean = true,
+    /** How many 聲 a tap counts, for those who tap once a string or ten: one of [STEPS]. */
+    val step: Int = 1,
+    /** 功課 the user added, in the order added. */
+    val own: List<String> = emptyList(),
+    /** Each 功課's unit, kept even after one is removed so its past counts still read right. Missing is 聲. */
+    val units: Map<String, PracticeUnit> = emptyMap(),
+    /** Each 功課's daily goal; 0 or missing is none. Null until goals were first kept per 功課. */
+    val goals: Map<String, Int>? = null,
+    /** The 東林佛號 last chosen to play along with, and how loud. */
+    val chant: Chant = Chant.Standard,
+    val chantVolume: Float = 0.6f,
+    /** What a name is counted on; a sutra or a bow keeps its plain ring. */
+    val mode: CounterMode = CounterMode.Mala,
+    /** A sound to each tap on a picture, off until asked for, as the page may be used in company. */
+    val sound: Boolean = false,
+    val soundVolume: Float = 0.6f,
+    /** Whether the lotus is this phone's: exchanged for credits, or chosen while it was free. */
+    val lotusOwned: Boolean = false,
+) {
+    /** What is on the page: the lotus only where it is owned, as a backup can bring the choice to a phone that has not. */
+    val shownMode: CounterMode get() = if (mode == CounterMode.Lotus && !lotusOwned) CounterMode.Mala else mode
+
+    /**
+     * What the picker offers: the three every practitioner knows, then the user's own. One
+     * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
+     */
+    val choices: List<String> get() = (PHRASES + own + phrase).distinct()
+
+    /** What a tap counts on the 功課 chosen: a sutra or a bow is always one. */
+    val tapCounts: Int get() = if (unit == PracticeUnit.Sheng) step else 1
+
+    /** The ones the user may remove: everything but the three. */
+    fun isOwn(p: String): Boolean = p !in PHRASES
+
+    fun unitOf(p: String): PracticeUnit = units[p] ?: PracticeUnit.Sheng
+
+    fun goalOf(p: String): Int = goals?.get(p) ?: if (goals == null && p == phrase) dailyGoal else 0
+
+    val unit: PracticeUnit get() = unitOf(phrase)
+    val goal: Int get() = goalOf(phrase)
+
+    companion object {
+        val STEPS = listOf(1, 10, 108)
+        const val DEFAULT_PHRASE = "南無阿彌陀佛"
+        val PHRASES = listOf("阿彌陀佛", "南無阿彌陀佛", "南無觀世音菩薩")
+        const val MAX_LENGTH = 24
+        const val MAX_OWN = 12
+
+        /** A name as typed, made ready to keep: one line, trimmed, not too long; null if nothing is left. */
+        fun clean(text: String): String? =
+            text.replace(Regex("\\s+"), " ").trim().take(MAX_LENGTH).takeIf { it.isNotEmpty() }
+
+        internal fun pairs(text: String?): Map<String, String> =
+            text?.split('\n')?.mapNotNull { line -> line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }?.toMap().orEmpty()
+
+        internal fun joinPairs(map: Map<String, Any>): String = map.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+    }
+}
+
+class Settings(context: Context) {
+    private val store = context.applicationContext.settingsStore
+
+    val script: Flow<ScriptMode> = store.data
+        .map { p -> p[SCRIPT]?.let { runCatching { ScriptMode.valueOf(it) }.getOrNull() } ?: ScriptMode.defaultFor(Locale.getDefault()) }
+        .distinctUntilChanged()
+
+    /** Where 蓮寶's model lives. Blank means the default (SiliconFlow and its default model). */
+    val assistantBaseUrl: Flow<String> = store.data.map { it[ASSISTANT_URL].orEmpty() }.distinctUntilChanged()
+    val assistantModel: Flow<String> = store.data.map { it[ASSISTANT_MODEL].orEmpty() }.distinctUntilChanged()
+
+    /** 說話方式, set once in 設定 › 蓮寶助手. */
+    val speaking: Flow<SpeakingStyle> = store.data.map { p ->
+        SpeakingStyle(
+            length = p[ANSWER_LENGTH]?.let { runCatching { AnswerLength.valueOf(it) }.getOrNull() } ?: AnswerLength.Usual,
+            points = p[ANSWER_POINTS] ?: false,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setAnswerLength(length: AnswerLength) = store.edit { it[ANSWER_LENGTH] = length.name }
+    suspend fun setAnswerPoints(points: Boolean) = store.edit { it[ANSWER_POINTS] = points }
+
+    /** The day (yyyy-MM-dd) the user last put away the "allowance nearly used" line in chat. */
+    val quotaNoticeDismissed: Flow<String> = store.data.map { it[QUOTA_NOTICE].orEmpty() }.distinctUntilChanged()
+
+    suspend fun dismissQuotaNotice(day: String) = store.edit { it[QUOTA_NOTICE] = day }
+
+    /** The day 蓮寶 last greeted the user, palms together; once a day is enough. */
+    val greetedOn: Flow<String> = store.data.map { it[GREETED].orEmpty() }.distinctUntilChanged()
+
+    suspend fun greeted(day: String) = store.edit { it[GREETED] = day }
+
+    /** The newest version the user put aside on the 蓮寶 page: its line is not shown again (設定 still offers it). */
+    val updateSetAside: Flow<Int> = store.data.map { it[UPDATE_ASIDE] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setUpdateAside(versionCode: Int) = store.edit { it[UPDATE_ASIDE] = versionCode }
+
+    /** 蓮寶's one long conversation (Muse's main chat), the 蓮寶 tab itself; blank until the first word. */
+    val mainThread: Flow<String> = store.data.map { it[MAIN_THREAD].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setMainThread(id: String) = store.edit { it[MAIN_THREAD] = id }
+
+    /** Whether 蓮寶 has been born on this phone: the lotus birth plays once, on the first open. */
+    val born: Flow<Boolean> = store.data.map { it[BORN] ?: false }.distinctUntilChanged()
+
+    suspend fun markBorn() = store.edit { it[BORN] = true }
+
+    /** App 鎖: opening 蓮寶 asks for the phone's own fingerprint, face or screen lock. Off unless the user turns it on. */
+
+
+    /** Whether 蓮寶 keeps 關於我 up to date from the user's own words in the background. On unless turned off. */
+    val memoryAuto: Flow<Boolean> = store.data.map { it[MEMORY_AUTO] ?: true }.distinctUntilChanged()
+
+    suspend fun setMemoryAuto(on: Boolean) = store.edit { it[MEMORY_AUTO] = on }
+
+    /** Whether a recording may go out to be made into words where the phone cannot listen itself. Asked once, at the first need; off until then. */
+    val recordingAgreed: Flow<Boolean> = store.data.map { it[RECORDING_AGREED] ?: false }.distinctUntilChanged()
+
+    suspend fun setRecordingAgreed(on: Boolean) = store.edit { it[RECORDING_AGREED] = on }
+
+    /** 功過格: the 功課 page keeps today's 白豆 and 黑豆. Off unless the user turns it on; 蓮寶 never asks. */
+    val ledger: Flow<Boolean> = store.data.map { it[LEDGER] ?: false }.distinctUntilChanged()
+
+    suspend fun setLedger(on: Boolean) = store.edit { it[LEDGER] = on }
+
+    /** What holds the 功過格's beans (`Vessel.key`): the user turns between the two on its page, and it stays. */
+    /** A sound when a bean lands, off until asked for, as the page may be used in company. */
+    val ledgerSound: Flow<Boolean> = store.data.map { it[LEDGER_SOUND] ?: false }.distinctUntilChanged()
+
+    /** Whether touching the 功過格's page answers under the finger. */
+    val ledgerHaptics: Flow<Boolean> = store.data.map { it[LEDGER_HAPTICS] ?: true }.distinctUntilChanged()
+
+    val ledgerVessel: Flow<String?> = store.data.map { it[LEDGER_VESSEL] }.distinctUntilChanged()
+
+    suspend fun setLedgerVessel(key: String) = store.edit { it[LEDGER_VESSEL] = key }
+
+    /** When today's bowl was last poured into the jar: what was put down before that lies in the jar. */
+    val ledgerPouredAt: Flow<Long> = store.data.map { it[LEDGER_POURED] ?: 0L }.distinctUntilChanged()
+
+    /** The bowl was poured at [at], on [day]. */
+    suspend fun setLedgerPoured(at: Long, day: String) = store.edit {
+        it[LEDGER_POURED] = at
+        it[LEDGER_SEEN] = day
+    }
+
+    /** The day the 功過格 was last opened on, as yyyy-MM-dd, so that a new day's first opening pours yesterday's bowl. */
+    val ledgerSeen: Flow<String?> = store.data.map { it[LEDGER_SEEN] }.distinctUntilChanged()
+
+    suspend fun setLedgerSeen(day: String) = store.edit { it[LEDGER_SEEN] = day }
+
+    /** The 功過格's one line of the user's own vow. Theirs alone: shown on that page and sent nowhere; 蓮寶 never reads it. */
+    val ledgerVow: Flow<String> = store.data.map { it[LEDGER_VOW].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setLedgerVow(line: String) = store.edit { if (line.isEmpty()) it.remove(LEDGER_VOW) else it[LEDGER_VOW] = line }
+
+    /** What 蓮寶 wears, by the keys in `ui/lotus/LotusLook`: the lotus's and the bib's; null for the first of each. */
+    val lotusLook: Flow<Pair<String?, String?>> = store.data.map { it[LOTUS_BLOOM] to it[LOTUS_BIB] }.distinctUntilChanged()
+
+    suspend fun setLotusLook(bloom: String, bib: String) = store.edit {
+        it[LOTUS_BLOOM] = bloom
+        it[LOTUS_BIB] = bib
+    }
+
+    /** Whether the journal's categories were brought to 修行 and 生活 (`DefaultCategories.tidy`). */
+    val categoriesTidied: Flow<Boolean> = store.data.map { it[CATEGORIES_TIDIED] ?: false }.distinctUntilChanged()
+
+    suspend fun setCategoriesTidied() = store.edit { it[CATEGORIES_TIDIED] = true }
+
+    /** When 蓮寶 last tidied what it kept in 關於我 (ms); 0 before the first time. */
+    val memoryTidiedAt: Flow<Long> = store.data.map { it[MEMORY_TIDIED] ?: 0L }.distinctUntilChanged()
+
+    suspend fun setMemoryTidiedAt(at: Long) = store.edit { it[MEMORY_TIDIED] = at }
+
+    /** 每日一覽: minutes past midnight for the day's quiet note, or null while it is off (the default). */
+    val briefingAt: Flow<Int?> = store.data.map { it[BRIEFING] }.distinctUntilChanged()
+
+    suspend fun setBriefingAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(BRIEFING) else it[BRIEFING] = minutes }
+
+    /** 齋日提醒: minutes past midnight the evening before a fast or holy day, or null while it is off (the default). */
+    val fastEveAt: Flow<Int?> = store.data.map { it[FAST_EVE] }.distinctUntilChanged()
+
+    suspend fun setFastEveAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(FAST_EVE) else it[FAST_EVE] = minutes }
+
+    /** Whether the calendar shows lunar dates and the buddhas' and bodhisattvas' days (on unless turned off). */
+    val calendarLunar: Flow<Boolean> = store.data.map { it[LUNAR] ?: true }.distinctUntilChanged()
+
+    suspend fun setCalendarLunar(on: Boolean) = store.edit { it[LUNAR] = on }
+
+    /** Whether every day of the month shows its lunar day, or only 初一, 十五, fast days and holy days (the default). */
+    val lunarEveryDay: Flow<Boolean> = store.data.map { it[LUNAR_DAILY] ?: false }.distinctUntilChanged()
+
+    suspend fun setLunarEveryDay(on: Boolean) = store.edit { it[LUNAR_DAILY] = on }
+
+    /** Which fast days (齋日) the calendar marks; the ten unless the user chooses otherwise. */
+    val fastDays: Flow<FastDays> =
+        store.data.map { p -> p[FAST]?.let { runCatching { FastDays.valueOf(it) }.getOrNull() } ?: FastDays.Default }.distinctUntilChanged()
+
+    suspend fun setFastDays(kind: FastDays) = store.edit { it[FAST] = kind.name }
+
+    /** 聽: where each series was left, the last one listened to, and the speed. */
+    val listenMemory: Flow<ListenMemory> =
+        store.data.map { p -> p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory() }.distinctUntilChanged()
+
+    suspend fun setListenPlace(series: String, key: String, at: Long) = store.edit { p ->
+        val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
+        p[LISTEN] = now.copy(last = series, places = now.places + (series to ListenPlace(key, at))).write()
+    }
+
+    suspend fun setListenSpeed(speed: Float) = store.edit { p ->
+        val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
+        p[LISTEN] = now.copy(speed = speed).write()
+    }
+
+    /** The journal's view when last left (`JournalView`); it opens there again, on today. */
+    val journalView: Flow<String> = store.data.map { it[JOURNAL_VIEW] ?: "month" }.distinctUntilChanged()
+
+    suspend fun setJournalView(view: String) = store.edit { it[JOURNAL_VIEW] = view }
+
+    /** Whether the month view shows items that repeat every day (morning practice and the like). */
+    val monthShowsDaily: Flow<Boolean> = store.data.map { it[MONTH_DAILY] ?: false }.distinctUntilChanged()
+
+    /** Whether the reflection page also keeps a traditional list of good deeds and faults. */
+
+    val reader: Flow<ReaderSettings> = store.data.map { p ->
+        ReaderSettings(
+            fontSize = p[FONT] ?: ReaderSettings().fontSize,
+            lineSpacing = p[SPACING] ?: ReaderSettings().lineSpacing,
+            mode = p[MODE]?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() } ?: ReaderSettings().mode,
+            paper = p[PAPER]?.let { runCatching { ReaderPaper.valueOf(it) }.getOrNull() } ?: ReaderSettings().paper,
+        )
+    }.distinctUntilChanged()
+
+    val counter: Flow<CounterSettings> = store.data.map { p ->
+        CounterSettings(
+            phrase = p[PHRASE] ?: CounterSettings.DEFAULT_PHRASE,
+            dailyGoal = p[GOAL] ?: CounterSettings().dailyGoal,
+            volumeKeys = p[VOLUME_KEYS] ?: true,
+            haptics = p[HAPTICS] ?: true,
+            step = p[STEP]?.takeIf { it in CounterSettings.STEPS } ?: 1,
+            own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
+            units = CounterSettings.pairs(p[UNITS]).mapValues { PracticeUnit.of(it.value) },
+            goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapValues { it.value.toIntOrNull() ?: 0 } },
+            chant = Chant.of(p[CHANT]) ?: Chant.Standard,
+            chantVolume = p[CHANT_VOLUME] ?: 0.6f,
+            mode = CounterMode.of(p[COUNTER_MODE]),
+            sound = p[COUNTER_SOUND] ?: false,
+            soundVolume = p[COUNTER_SOUND_VOLUME] ?: 0.6f,
+            lotusOwned = p[LOTUS_UNLOCKED] ?: false,
+        )
+    }.distinctUntilChanged()
+
+    /** The lotus is this phone's; the service is asked again whenever it is reached, so this only follows it. */
+    suspend fun setLotusOwned(on: Boolean) = store.edit { it[LOTUS_UNLOCKED] = on }
+
+    /**
+     * Once, on the first open after the lotus came to the shop: whoever had chosen it while it was free keeps it,
+     * as it was given for good then.
+     */
+    suspend fun keepLotusGivenFree() = store.edit {
+        if (it[LOTUS_KEPT] == null) {
+            if (CounterMode.of(it[COUNTER_MODE]) == CounterMode.Lotus) it[LOTUS_UNLOCKED] = true
+            it[LOTUS_KEPT] = true
+        }
+    }
+
+    suspend fun setFontSize(size: Int) = store.edit {
+        it[FONT] = size.coerceIn(ReaderSettings.MIN_FONT, ReaderSettings.MAX_FONT)
+    }
+
+    suspend fun setLineSpacing(spacing: Float) = store.edit { it[SPACING] = spacing.coerceIn(1.4f, 2.2f) }
+    suspend fun setReadingMode(mode: ReadingMode) = store.edit { it[MODE] = mode.name }
+    suspend fun setReaderPaper(paper: ReaderPaper) = store.edit { it[PAPER] = paper.name }
+    suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
+
+    /** Adds a 功課 of the user's own, counted in [unit], and chooses it; one already offered is simply chosen. */
+    suspend fun addPhrase(text: String, unit: PracticeUnit = PracticeUnit.guess(text)) {
+        val phrase = CounterSettings.clean(text) ?: return
+        store.edit {
+            val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
+            if (phrase !in CounterSettings.PHRASES && phrase !in own) {
+                it[PHRASES_OWN] = (own + phrase).takeLast(CounterSettings.MAX_OWN).joinToString("\n")
+                val units = CounterSettings.pairs(it[UNITS]) + (phrase to unit.key)
+                it[UNITS] = CounterSettings.joinPairs(units)
+            }
+            it[PHRASE] = phrase
+        }
+    }
+
+    /**
+     * Gives the goal kept before goals were per 功課 to the one chosen then, once; after that each
+     * 功課 keeps its own. Called where goals are shown, so it has happened before one is changed.
+     */
+    suspend fun settleGoals() = store.edit {
+        if (it[GOALS] == null) {
+            val phrase = it[PHRASE] ?: CounterSettings.DEFAULT_PHRASE
+            it[GOALS] = CounterSettings.joinPairs(mapOf(phrase to (it[GOAL] ?: CounterSettings().dailyGoal)))
+        }
+    }
+
+    /** The daily goal of one 功課; 0 is none. */
+    suspend fun setGoal(phrase: String, goal: Int) = store.edit {
+        val goals = CounterSettings.pairs(it[GOALS]) + (phrase to goal.coerceIn(0, 1_000_000).toString())
+        it[GOALS] = CounterSettings.joinPairs(goals.filterValues { v -> v != "0" })
+    }
+
+    suspend fun setCounterMode(mode: CounterMode) = store.edit { it[COUNTER_MODE] = mode.key }
+    suspend fun setLedgerSound(on: Boolean) = store.edit { it[LEDGER_SOUND] = on }
+    suspend fun setLedgerHaptics(on: Boolean) = store.edit { it[LEDGER_HAPTICS] = on }
+    suspend fun setCounterSound(on: Boolean) = store.edit { it[COUNTER_SOUND] = on }
+    suspend fun setCounterSoundVolume(volume: Float) = store.edit { it[COUNTER_SOUND_VOLUME] = volume.coerceIn(0f, 1f) }
+    suspend fun setChant(chant: Chant) = store.edit { it[CHANT] = chant.key }
+    suspend fun setChantVolume(volume: Float) = store.edit { it[CHANT_VOLUME] = volume.coerceIn(0f, 1f) }
+
+    /** Removes one of the user's phrases; if it was the one chosen, 南無阿彌陀佛 is chosen again. Counts made with it stay. */
+    suspend fun removePhrase(phrase: String) {
+        if (phrase in CounterSettings.PHRASES) return
+        store.edit {
+            val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
+            it[PHRASES_OWN] = (own - phrase).joinToString("\n")
+            if (it[PHRASE] == phrase) it[PHRASE] = CounterSettings.DEFAULT_PHRASE
+        }
+    }
+    suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
+    suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
+    suspend fun setStep(step: Int) = store.edit { it[STEP] = step.takeIf { s -> s in CounterSettings.STEPS } ?: 1 }
+    suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
+    suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
+    suspend fun setAssistantBaseUrl(url: String) = store.edit { it[ASSISTANT_URL] = url.trim() }
+    suspend fun setAssistantModel(model: String) = store.edit { it[ASSISTANT_MODEL] = model.trim() }
+
+    private companion object {
+        val FONT = intPreferencesKey("reader.font")
+        val SPACING = floatPreferencesKey("reader.spacing")
+        val MODE = stringPreferencesKey("reader.mode")
+        val PAPER = stringPreferencesKey("reader.paper")
+        val PHRASE = stringPreferencesKey("counter.phrase")
+        val PHRASES_OWN = stringPreferencesKey("counter.phrases")
+        val GOAL = intPreferencesKey("counter.goal")
+        val GOALS = stringPreferencesKey("counter.goals")
+        val UNITS = stringPreferencesKey("counter.units")
+        val CHANT = stringPreferencesKey("counter.chant")
+        val COUNTER_MODE = stringPreferencesKey("counter.mode")
+        // The name from before the lotus was free for a while, so a phone that exchanged it then still has it.
+        val LOTUS_UNLOCKED = booleanPreferencesKey("counter.lotusUnlocked")
+        val LOTUS_KEPT = booleanPreferencesKey("counter.lotusKept")
+        val COUNTER_SOUND = booleanPreferencesKey("counter.sound")
+        val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
+        val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
+        val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")
+        val CHANT_VOLUME = floatPreferencesKey("counter.chantVolume")
+        val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
+        val HAPTICS = booleanPreferencesKey("counter.haptics")
+        val STEP = intPreferencesKey("counter.step")
+        val SCRIPT = stringPreferencesKey("display.script")
+        val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
+        val JOURNAL_VIEW = stringPreferencesKey("journal.view")
+        val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
+        val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
+        val ANSWER_LENGTH = stringPreferencesKey("assistant.answerLength")
+        val ANSWER_POINTS = booleanPreferencesKey("assistant.answerPoints")
+        val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
+        val GREETED = stringPreferencesKey("assistant.greeted_on")
+        val UPDATE_ASIDE = intPreferencesKey("update.set_aside")
+        val BORN = booleanPreferencesKey("assistant.born")
+        val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
+        val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
+        val LEDGER = booleanPreferencesKey("practice.ledger")
+        val LEDGER_VESSEL = stringPreferencesKey("practice.ledger.vessel")
+        val LEDGER_VOW = stringPreferencesKey("practice.ledger.vow")
+        val LOTUS_BLOOM = stringPreferencesKey("lotus.bloom")
+        val LOTUS_BIB = stringPreferencesKey("lotus.bib")
+        val LEDGER_POURED = longPreferencesKey("practice.ledger.pouredAt")
+        val LEDGER_SEEN = stringPreferencesKey("practice.ledger.seen")
+        val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
+        val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
+        val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")
+        val BRIEFING = intPreferencesKey("assistant.briefing_at")
+        val LUNAR = booleanPreferencesKey("journal.lunar")
+        val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
+        val FAST = stringPreferencesKey("journal.fastDays")
+        val LISTEN = stringPreferencesKey("listen.memory")
+        val FAST_EVE = intPreferencesKey("journal.fastEveAt")
+    }
+}

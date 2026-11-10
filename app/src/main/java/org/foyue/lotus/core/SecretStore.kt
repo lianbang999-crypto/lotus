@@ -1,0 +1,90 @@
+package org.foyue.lotus.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Small secrets the user types in (service access keys), encrypted with a key that
+ * never leaves the Android Keystore. Stored outside backups; never logged.
+ */
+class SecretStore(context: Context) {
+    private val dir = File(context.noBackupFilesDir, "secrets").apply { mkdirs() }
+    private val _present = MutableStateFlow(names())
+
+    /** Names of the secrets currently stored, for UI that only needs "set / not set". */
+    val present: StateFlow<Set<String>> = _present.asStateFlow()
+
+    suspend fun get(name: String): String? = withContext(Dispatchers.IO) {
+        val f = file(name)
+        if (!f.exists()) return@withContext null
+        runCatching {
+            val bytes = f.readBytes()
+            val cipher = Cipher.getInstance(TRANSFORM)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV))
+            String(cipher.doFinal(bytes, IV, bytes.size - IV), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    suspend fun put(name: String, value: String) = withContext(Dispatchers.IO) {
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val tmp = File(dir, "$name.tmp")
+        tmp.writeBytes(sealed)
+        check(tmp.renameTo(file(name))) { "Could not store secret" }
+        _present.value = names()
+    }
+
+    suspend fun remove(name: String) = withContext(Dispatchers.IO) {
+        file(name).delete()
+        _present.value = names()
+    }
+
+    private fun file(name: String): File {
+        require(name.matches(Regex("[a-z0-9_.-]+"))) { "Bad secret name" }
+        return File(dir, "$name.bin")
+    }
+
+    private fun names(): Set<String> =
+        dir.listFiles { f -> f.name.endsWith(".bin") }.orEmpty().mapTo(HashSet()) { it.name.removeSuffix(".bin") }
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    companion object {
+        const val WENCHAO_KEY = "wenchao_api_key"
+
+        /** The user's own key for 蓮寶's model (SiliconFlow or another OpenAI-compatible service). */
+        const val MODEL_KEY = "model_api_key"
+        /** This install's token for the project's model service (assistant/LotusService). */
+        const val INSTALL_TOKEN = "lotus_install_token"
+        /** The signed-in account's session on that service (assistant/Accounts); absent while signed out. */
+        const val ACCOUNT_SESSION = "lotus_account_session"
+        private const val ALIAS = "lotus.secrets.v1"
+        private const val TRANSFORM = "AES/GCM/NoPadding"
+        private const val IV = 12
+    }
+}

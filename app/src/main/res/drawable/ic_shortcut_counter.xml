@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mala of the set (LotusIcons.Mala) on a white disc, for the app icon's long press. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FFFFFF" android:pathData="M24,0a24,24 0 1,0 0.01,0z" />
+    <group android:translateX="12" android:translateY="12">
+        <path android:fillColor="#111112" android:pathData="M7.40,15.32a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM4.98,12.90a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM4.10,9.60a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM4.98,6.30a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM7.40,3.88a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM10.70,3.00a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM14.00,3.88a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM16.42,6.30a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM17.30,9.60a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM16.42,12.90a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM14.00,15.32a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0zM10.20,16.20a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0z" />
+        <path android:strokeColor="#111112" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M12,18.3v2.7" />
+    </group>
+</vector>

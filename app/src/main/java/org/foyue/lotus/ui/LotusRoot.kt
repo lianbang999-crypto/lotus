@@ -1,0 +1,716 @@
+package org.foyue.lotus.ui
+
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import org.foyue.lotus.ui.nav.StageOrigin
+import org.foyue.lotus.ui.nav.opensFromWindow
+import androidx.compose.foundation.Image
+import kotlinx.coroutines.flow.first
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.padding
+import java.time.LocalDate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import org.foyue.lotus.feature.chat.SidePanel
+import org.foyue.lotus.ui.components.LocalShell
+import org.foyue.lotus.ui.components.Shell
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Easing
+import org.foyue.lotus.ui.nav.rises
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.assistant.AssistantDraft
+import android.widget.Toast
+import org.foyue.lotus.feature.journal.QuickAddSheet
+import org.foyue.lotus.feature.journal.TodosScreen
+import org.foyue.lotus.feature.journal.UndoButton
+import org.foyue.lotus.feature.journal.UndoStep
+import org.foyue.lotus.feature.journal.QuickSaved
+import org.foyue.lotus.ui.components.LotusIcons
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import org.foyue.lotus.ui.nav.LocalTabReselected
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import org.foyue.lotus.LocalAppContainer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import org.foyue.lotus.R
+import org.foyue.lotus.ui.components.LotusMood
+import org.foyue.lotus.ui.lotus.LotusPage
+import org.foyue.lotus.core.LocalInterfaceScript
+import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.core.ScriptDisplay
+import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.ScriptMode
+import org.foyue.lotus.feature.chat.ChatScreen
+import org.foyue.lotus.feature.home.HomeScreen
+import org.foyue.lotus.feature.journal.CategoriesScreen
+import org.foyue.lotus.feature.journal.DiaryEditorScreen
+import org.foyue.lotus.feature.journal.ItemEditorScreen
+import org.foyue.lotus.feature.journal.JournalScreen
+import org.foyue.lotus.feature.journal.JournalSearchScreen
+import org.foyue.lotus.feature.reader.LibraryScreen
+import org.foyue.lotus.feature.journal.ReflectionScreen
+import org.foyue.lotus.feature.nianfo.NianfoScreen
+import org.foyue.lotus.feature.nianfo.PracticeRecordsScreen
+import org.foyue.lotus.feature.nianfo.PracticeScreen
+import org.foyue.lotus.feature.reader.BookScreen
+import org.foyue.lotus.feature.reader.ReaderScreen
+import org.foyue.lotus.feature.reader.SearchScreen
+import org.foyue.lotus.feature.reader.ShelfScreen
+import org.foyue.lotus.feature.settings.AboutMeScreen
+import org.foyue.lotus.feature.settings.SettingsScreen
+import org.foyue.lotus.ui.nav.NavEntry
+import org.foyue.lotus.ui.nav.Navigator
+import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.feature.listen.ListenMeteredDialog
+import org.foyue.lotus.feature.listen.ListenMiniBar
+import org.foyue.lotus.feature.listen.ListenPlayerScreen
+import org.foyue.lotus.feature.listen.ListenScreen
+import org.foyue.lotus.feature.listen.ListenSeriesScreen
+import org.foyue.lotus.ui.nav.Tab
+import org.foyue.lotus.ui.theme.Lotus
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LotusRoot(
+    onExit: () -> Unit,
+    openDay: String? = null,
+    onDayOpened: () -> Unit = {},
+    openThread: Pair<String, String>? = null,
+    onThreadOpened: () -> Unit = {},
+    askText: String? = null,
+    onAskOpened: () -> Unit = {},
+    openCounter: Boolean = false,
+    onCounterOpened: () -> Unit = {},
+    openListen: Boolean = false,
+    onListenOpened: () -> Unit = {},
+) {
+    val nav: Navigator = viewModel()
+    val saveable = rememberSaveableStateHolder()
+    BackHandler { if (!nav.back()) onExit() }
+
+    // Text brought from another app opens a new conversation with 蓮寶, ready to ask about it.
+    LaunchedEffect(askText) {
+        if (askText != null) {
+            // Empty when called up as the phone's assistant: a fresh chat, the keyboard ready.
+            nav.openFresh(Route.Chat(null, Agent.Lotus, shared = askText.ifEmpty { null }))
+            onAskOpened()
+        }
+    }
+
+    // Scripture lettering (source / traditional / simplified), applied wherever corpus text is shown.
+    val container = LocalAppContainer.current
+    val scriptMode by container.settings.script.collectAsStateWithLifecycle(ScriptMode.Source)
+    val script by produceState(ScriptDisplay.Source, scriptMode) { value = container.script.display(scriptMode) }
+    // And the words held in code, lettered as the interface is.
+    val simplified = stringResource(R.string.interface_script) == "Hans"
+    val interfaceScript by produceState(ScriptDisplay.Source, simplified) { value = container.script.forInterface(simplified) }
+
+    // Forget the saved UI state of screens that have been popped for good.
+    val live = nav.liveKeys
+    val known = remember { mutableSetOf<String>() }
+    LaunchedEffect(live) {
+        (known - live).forEach(saveable::removeState)
+        known.retainAll(live)
+        known.addAll(live)
+    }
+
+    val entry = nav.current
+    var quickAdd by rememberSaveable { mutableStateOf(false) }
+    // The day the sheet starts on: the journal's open or pressed day; null for today.
+    var quickAddDay by rememberSaveable { mutableStateOf<String?>(null) }
+    // And a title to start from: a sticker's name when 「記一筆」 is chosen on it.
+    var quickAddTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    // Words typed into the sheet and left unsaved, waiting for the next time it opens.
+    var quickDraft by rememberSaveable { mutableStateOf("") }
+    // A time to start from, when an empty hour was tapped.
+    var quickAddTime by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Opened from the list of what is not done: a to-do for no day.
+    var quickAddUndated by rememberSaveable { mutableStateOf(false) }
+    val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAddTime = null; quickAddUndated = false; quickAdd = true }
+    val addAt: (LocalDate, Int) -> Unit = { day, minutes -> quickAddDay = day.toString(); quickAddTitle = null; quickAddTime = minutes; quickAddUndated = false; quickAdd = true }
+    val addUndated: () -> Unit = { quickAddDay = null; quickAddTitle = null; quickAddTime = null; quickAddUndated = true; quickAdd = true }
+    // What an editor just deleted, with its way back, over whatever page it returned to.
+    var deleted by remember { mutableStateOf<UndoStep?>(null) }
+    val appScope = LocalAppContainer.current.appScope
+    val undoable: (String, suspend () -> Unit) -> Unit = { said, back ->
+        deleted = UndoStep(said, shown = said) { appScope.launch { back() } }
+    }
+    // A day the journal should open in its drawer: one just added to, or one a link or reminder points at.
+    var reveal by remember { mutableStateOf<LocalDate?>(null) }
+    // What was just stored from the sheet, for the journal to show.
+    var landing by remember { mutableStateOf<QuickSaved?>(null) }
+    // A day is never a page of its own: it opens in the journal's drawer.
+    val open: (Route) -> Unit = { route ->
+        if (route is Route.JournalDay) {
+            nav.openFresh(Route.Journal)
+            reveal = LocalDate.parse(route.date)
+        } else {
+            nav.push(route)
+        }
+    }
+    LaunchedEffect(openDay) {
+        if (openDay != null) {
+            open(Route.JournalDay(openDay))
+            onDayOpened()
+        }
+    }
+    // The app icon's long press: the counter, on the 功課 page so Back lands there.
+    LaunchedEffect(openCounter) {
+        if (openCounter) {
+            nav.openFresh(Route.Counter())
+            onCounterOpened()
+        }
+    }
+    // The playing note tapped: the whole player, on the 聽 tab so Back lands there.
+    LaunchedEffect(openListen) {
+        if (openListen) {
+            nav.openFresh(Route.ListenPlayer)
+            onListenOpened()
+        }
+    }
+    // A tapped answer note: the main conversation is the 蓮寶 tab, any other opens as a side chat.
+    LaunchedEffect(openThread) {
+        if (openThread != null) {
+            val (thread, agent) = openThread
+            if (thread == container.settings.mainThread.first()) nav.select(Tab.Home)
+            else nav.openFresh(Route.Chat(thread, Agent(agent)))
+            onThreadOpened()
+        }
+    }
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    // Reading aloud is asked for from many places; wherever it was, say why nothing is heard.
+    LaunchedEffect(container) {
+        container.speaker.unavailable.collect {
+            Toast.makeText(context, R.string.speech_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+    // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
+    var lotusRequest by remember { mutableStateOf(false) }
+    // 蓮寶 itself, from any tab's bar, over whatever is there.
+    var lotusShown by remember { mutableStateOf(false) }
+
+    // The side panel, as in Muse: the page slides aside to show it beneath.
+    var sideOpen by rememberSaveable { mutableStateOf(false) }
+    val side = remember { Animatable(if (sideOpen) 1f else 0f) }
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val settle = { open: Boolean ->
+        // The keyboard goes with the page: no words typed into a box the panel has put out of sight.
+        if (open) {
+            keyboard?.hide()
+            focusManager.clearFocus(force = true)
+        }
+        sideOpen = open
+        scope.launch { side.animateTo(if (open) 1f else 0f, tween(if (open) 250 else PAGE_MS, easing = PageEasing)) }
+        Unit
+    }
+    BackHandler(sideOpen) { settle(false) }
+    var tabBarHidden by remember { mutableStateOf(false) }
+    val shell = remember {
+        Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it }, showLotus = { lotusShown = true })
+    }
+
+    CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell, LocalTabReselected provides nav.reselected) {
+        // Before the first recording leaves the phone: who it goes to. Any screen's microphone waits on this.
+        val consent = container.recordingConsent
+        val consentAsked by consent.asking.collectAsStateWithLifecycle()
+        if (consentAsked != null) {
+            AlertDialog(
+                onDismissRequest = { consent.answer(false) },
+                title = { Text(stringResource(R.string.voice_consent_title)) },
+                text = { Text(stringResource(R.string.voice_consent_text)) },
+                confirmButton = { TextButton(onClick = { consent.answer(true) }) { Text(stringResource(R.string.voice_consent_yes)) } },
+                dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
+            )
+        }
+        if (lotusShown) {
+            LotusPage(
+                LotusMood.Idle,
+                onPanel = {
+                    lotusShown = false
+                    shell.openLotus()
+                },
+                onClose = { lotusShown = false },
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
+            val panelWidth = (maxWidth * 0.84f).coerceAtMost(360.dp)
+            val panelPx = with(LocalDensity.current) { panelWidth.toPx() }
+            if (side.value > 0f) {
+                SidePanel(
+                    current = entry.route,
+                    onTab = { settle(false); nav.select(it) },
+                    onOpen = { id, agent -> settle(false); nav.push(Route.Chat(id, agent, tab = nav.tab)) },
+                    onSettings = { settle(false); nav.push(Route.Settings(nav.tab)) },
+                    onAboutMe = { settle(false); nav.push(Route.AboutMe(nav.tab)) },
+                    modifier = Modifier
+                        .width(panelWidth)
+                        // It comes out from a little behind the page, not from the screen's edge.
+                        .graphicsLayer { translationX = -(1f - side.value) * panelPx * 0.25f },
+                )
+            }
+            val corner = 28.dp * side.value
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = side.value * panelPx
+                        if (side.value > 0f) {
+                            shape = RoundedCornerShape(corner)
+                            clip = true
+                            shadowElevation = 8.dp.toPx() * side.value
+                        }
+                    },
+            ) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        AnimatedContent(
+                            targetState = entry,
+                            transitionSpec = { pageMotion(initialState, targetState) },
+                            contentKey = { it.key },
+                            label = "screen",
+                        ) { e ->
+                            saveable.SaveableStateProvider(e.key) {
+                                CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
+                                    Screen(
+                                        e, nav, open, onAdd = add, onAddAt = addAt, onUndoable = undoable, onAddUndated = addUndated,
+                                        adding = quickAddTime?.takeIf { quickAdd }?.let { t -> quickAddDay?.let { LocalDate.parse(it) to t } },
+                                        lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
+                                        reveal = reveal, onRevealed = { reveal = null },
+                                        landing = landing, onLandingTaken = { landing = null },
+                                        onReopen = { day, words -> quickDraft = words; add(day, null) },
+                                    )
+                                }
+                            }
+                        }
+                        deleted?.let { step ->
+                            UndoButton(
+                                step,
+                                onUndo = { step.revert(); deleted = null },
+                                onGone = { if (deleted === step) deleted = null },
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp),
+                            )
+                        }
+                        // Above the composer where a page has one, so the note never hides where one types.
+                        val composer = entry.route is Route.Home || entry.route is Route.Chat
+                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (composer) 76.dp else 8.dp))
+                    }
+                    // As in Muse, the keyboard comes up over the tabs and the box sits right on it: while it is up
+                    // the tabs are not there (and come back at once, not growing, as it goes).
+                    if (!WindowInsets.isImeVisible) AnimatedVisibility(
+                        entry.route.showsTabBar && !tabBarHidden,
+                        enter = expandVertically(tween(200), expandFrom = Alignment.Top),
+                        exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Top),
+                    ) {
+                        Column {
+                            ListenMiniBar(onOpen = { nav.push(Route.ListenPlayer) })
+                            TabBar(nav.tab, nav::tap)
+                        }
+                    }
+                }
+                ListenMeteredDialog()
+                // While the panel is out the page only takes it back: a tap, or a swipe to the left.
+                if (side.value > 0f) {
+                    val closeLabel = stringResource(R.string.panel_side_close)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.06f * side.value))
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { settle(false) }
+                            // TalkBack names what a tap here does.
+                            .semantics { contentDescription = closeLabel }
+                            .draggable(
+                                rememberDraggableState { dx -> scope.launch { side.snapTo((side.value + dx / panelPx).coerceIn(0f, 1f)) } },
+                                Orientation.Horizontal,
+                                onDragStopped = { v -> settle(v > 0f || (v == 0f && side.value > 0.6f)) },
+                            ),
+                    )
+                }
+            }
+        }
+        if (quickAdd) {
+            QuickAddSheet(
+                onOpen = nav::push,
+                onDismiss = { quickAdd = false },
+                initialDate = quickAddDay?.let(LocalDate::parse),
+                initialTitle = quickAddTitle,
+                initialTime = quickAddTime,
+                initialUndated = quickAddUndated,
+                draft = quickDraft,
+                onDraft = { quickDraft = it },
+                onAskLotus = { words ->
+                    // The words go to 蓮寶's own conversation as they stand, and the 蓮寶 tab shows the answer and its cards.
+                    container.appScope.launch {
+                        val chat = container.database.chat()
+                        val id = container.settings.mainThread.first().takeIf { it.isNotBlank() && chat.thread(it).first() != null }
+                            ?: container.chat.newThread(Agent.Lotus, context.getString(R.string.chat_main_title)).also { container.settings.setMainThread(it) }
+                        container.assistant.send(id, words)
+                    }
+                    nav.select(Tab.Home)
+                },
+                onSaved = { saved ->
+                    // Show where it went: in the journal it is on its day; anywhere else a short note names the day, with a way there.
+                    val day = LocalDate.parse(saved.record.date)
+                    when {
+                        // The list it went to is in sight.
+                        saved.record.undated && nav.current.route == Route.JournalTodos -> Unit
+                        saved.record.undated && nav.current.route != Route.Journal -> scope.launch {
+                            val result = snackbar.showSnackbar(
+                                context.getString(R.string.quick_saved, saved.dayName),
+                                context.getString(R.string.quick_saved_open),
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) open(Route.JournalTodos)
+                        }
+                        nav.current.route == Route.Journal -> landing = saved
+                        else -> scope.launch {
+                            val result = snackbar.showSnackbar(
+                                context.getString(R.string.quick_saved, saved.dayName),
+                                context.getString(R.string.quick_saved_open),
+                                // A short word, as Lifebear's are; the day is a tap away in the journal anyway.
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) open(Route.JournalDay(day.toString()))
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Lifebear's page rhythm (its navigate_* animations): everything in 200 ms on a decelerating curve.
+ * Forward, the new page slides in from the right while the old one fades; back, the top page slides
+ * out to the right over the one beneath; an editor rises from the foot and sinks again. Changing tabs
+ * is instant, as in Lifebear, and so is moving to the next article.
+ */
+private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
+    val sameTab = from.route.tab == to.route.tab
+    return when {
+        !sameTab || to.depth == from.depth -> EnterTransition.None togetherWith ExitTransition.None
+        from.route is Route.Nianfo && to.route.opensFromWindow ->
+            (scaleIn(tween(PAGE_MS + 60, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeIn(tween(PAGE_MS))) togetherWith fadeOut(tween(PAGE_MS), 0.9f)
+        to.route is Route.Nianfo && from.route.opensFromWindow ->
+            fadeIn(tween(PAGE_MS), 0.9f) togetherWith (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(PAGE_MS)))
+        to.depth > from.depth && to.route.rises ->
+            slideInVertically(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith fadeOut(tween(PAGE_MS, easing = PageEasing), 0.96f)
+        to.depth > from.depth ->
+            slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith
+                (slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { -it / 12 } + fadeOut(tween(PAGE_MS, easing = PageEasing), 0.6f))
+        from.route.rises ->
+            fadeIn(tween(PAGE_MS), 0.96f) togetherWith slideOutVertically(tween(PAGE_MS, easing = PageEasing)) { it }
+        else ->
+            (slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { -it / 12 } + fadeIn(tween(PAGE_MS), 0.6f)) togetherWith
+                slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { it }
+    }.apply { targetContentZIndex = if (to.depth >= from.depth) 1f else -1f }
+}
+
+/** How small a page is as it starts out of a window on the 功課 tab. */
+private const val WINDOW_SCALE = 0.4f
+
+/** Android's short animation time, which Lifebear uses for every page. */
+private const val PAGE_MS = 200
+
+/** Lifebear's decelerate_cubic. */
+private val PageEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
+
+private val Route.showsTabBar: Boolean
+    get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo ||
+        this is Route.Journal || this is Route.Listen || this is Route.ListenSeries
+
+@Composable
+private fun Screen(
+    entry: NavEntry,
+    nav: Navigator,
+    /** Opens a route; a day opens in the journal's drawer. */
+    open: (Route) -> Unit,
+    onAdd: (LocalDate?, String?) -> Unit,
+    onAddAt: (LocalDate, Int) -> Unit,
+    onUndoable: (String, suspend () -> Unit) -> Unit,
+    onAddUndated: () -> Unit,
+    adding: Pair<LocalDate, Int>?,
+    lotusRequest: Boolean,
+    onLotusOpened: () -> Unit,
+    reveal: LocalDate?,
+    onRevealed: () -> Unit,
+    landing: QuickSaved?,
+    onLandingTaken: () -> Unit,
+    onReopen: (LocalDate, String) -> Unit,
+) {
+    when (val r = entry.route) {
+        Route.Home -> HomeScreen(
+            onOpen = open,
+            onSelectTab = nav::select,
+            onEditDraft = { nav.push(draftRoute(it, Tab.Home)) },
+            openPanel = lotusRequest,
+            onPanelOpened = onLotusOpened,
+        )
+        Route.Shelf -> ShelfScreen(onOpen = open)
+        is Route.Book -> BookScreen(r.bookId, onOpen = open, onBack = { nav.back() })
+        is Route.Reader -> ReaderScreen(
+            articleId = r.articleId,
+            jumpTo = r.paragraph,
+            onBack = { nav.back() },
+            onOpenArticle = { nav.replace(Route.Reader(it, tab = r.tab)) },
+            onAsk = { quote, agent -> nav.push(Route.Chat(null, agent, quote, tab = r.tab)) },
+        )
+        is Route.Chat -> ChatScreen(
+            threadId = r.threadId,
+            agent = r.agent,
+            quote = r.quote,
+            shared = r.shared,
+            onBack = { nav.back() },
+            onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
+            onLibrary = { open(Route.Library) },
+            onSettings = { nav.push(Route.Settings(r.tab)) },
+            onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
+            onOpenDay = { open(Route.JournalDay(it)) },
+            onEditDraft = { nav.push(draftRoute(it, r.tab)) },
+        )
+        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, credits = r.credits, feedback = r.feedback)
+        is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
+        Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
+        Route.Nianfo -> PracticeScreen(onOpen = open)
+        is Route.Counter -> NianfoScreen(
+            onBack = { nav.back() },
+            onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
+            onCredits = { nav.push(Route.Settings(r.tab, credits = true)) },
+        )
+        Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
+        Route.Journal -> JournalScreen(
+            onOpen = open,
+            onSelectTab = nav::select,
+            onAdd = onAdd,
+            onAddAt = onAddAt,
+            reveal = reveal,
+            onRevealed = onRevealed,
+            landing = landing,
+            onLandingTaken = onLandingTaken,
+            onReopen = onReopen,
+            adding = adding,
+        )
+        // Opened through [open], which shows the day in the journal instead.
+        is Route.JournalDay -> Unit
+        Route.Listen -> ListenScreen(onOpen = open)
+        is Route.ListenSeries -> ListenSeriesScreen(r.seriesId, onBack = { nav.back() })
+        Route.ListenPlayer -> ListenPlayerScreen(onBack = { nav.back() })
+        is Route.JournalItem -> ItemEditorScreen(
+            r.itemId,
+            r.date,
+            onDone = { nav.back() },
+            draft = r.draft,
+            preset = r.preset,
+            onUndoable = onUndoable,
+        )
+        is Route.Reflection -> ReflectionScreen(
+            r.date,
+            onBack = { nav.back() },
+            onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
+            onOpenCounter = { nav.push(Route.Counter(tab = r.tab)) },
+        )
+        is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
+        Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })
+        Route.Categories -> CategoriesScreen(onBack = { nav.back() })
+        Route.JournalSearch -> JournalSearchScreen(onOpen = open, onBack = { nav.back() })
+        Route.JournalTodos -> TodosScreen(onOpen = open, onBack = { nav.back() }, onAdd = onAddUndated)
+    }
+}
+
+/**
+ * Four icons and no words, as in Muse: 蓮寶 (a speech bubble), 功課 (a mala), 手帳 (a calendar page)
+ * and 閱讀 (the open 經冊). The one in view is solid in ink, the others a grey line. Each says its name to TalkBack and shows it on a long press. Adding anything moved to
+ * the 「＋」 in the composer and the journal header.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()
+                .height(56.dp)
+                // As in Muse, the icons gather in from the edges.
+                .padding(horizontal = 32.dp)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (tab in TabOrder) {
+                val look = tab.look()
+                val on = tab == selected
+                val onNow = rememberUpdatedState(on)
+                val onSelectNow = rememberUpdatedState(onSelect)
+                val landed = remember { mutableStateOf(false) }
+                val label = stringResource(look.label)
+                val tip = rememberTooltipState()
+                val scope = rememberCoroutineScope()
+                // As Muse's: felt the moment the finger lands, the icon giving a little under it, no ripple over the bar.
+                val press = remember { MutableInteractionSource() }
+                val pressed by press.collectIsPressedAsState()
+                val give by animateFloatAsState(if (pressed) TAB_PRESSED else 1f, spring(stiffness = Spring.StiffnessMedium), label = "tabPress")
+                val haptic = LocalHapticFeedback.current
+                LaunchedEffect(pressed) { if (pressed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                        tooltip = { PlainTooltip { Text(label) } },
+                        state = tip,
+                        enableUserInput = false,
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                // Another tab opens as the finger lands, as nothing waits on its lifting. The tap that
+                                // follows is that same touch, so it does not also count as a second tap on the tab.
+                                .pointerInput(tab) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        landed.value = !onNow.value
+                                        if (landed.value) onSelectNow.value(tab)
+                                    }
+                                }
+                                .combinedClickable(
+                                    interactionSource = press,
+                                    indication = null,
+                                    role = Role.Tab,
+                                    onLongClick = {
+                                        landed.value = false
+                                        scope.launch { tip.show() }
+                                    },
+                                    onClick = {
+                                        if (landed.value) landed.value = false else onSelect(tab)
+                                    },
+                                )
+                                .semantics { contentDescription = label; this.selected = on },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // As Muse's: the chosen tab solid in ink, the others the same mark in a lighter grey line.
+                            TabIcon(tab, on, Lotus.colors.ink, Lotus.colors.iconFaint, give = { give })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val TAB_PRESSED = 0.86f
+
+/** The bar's order, and the side panel's: the conversation first, then what 蓮寶 keeps for you. */
+internal val TabOrder = listOf(Tab.Home, Tab.Nianfo, Tab.Journal, Tab.Read, Tab.Listen)
+
+/** A tab's name; its mark is `TabIcon`. */
+internal class TabLook(@StringRes val label: Int)
+
+internal fun Tab.look(): TabLook = when (this) {
+    Tab.Home -> TabLook(R.string.tab_home)
+    Tab.Read -> TabLook(R.string.tab_read)
+    Tab.Nianfo -> TabLook(R.string.tab_practice)
+    Tab.Journal -> TabLook(R.string.tab_journal)
+    Tab.Listen -> TabLook(R.string.tab_listen)
+}
+
+/** Where a change 蓮寶 proposed is opened to be adjusted: the diary or note editor, or the item editor. */
+private fun draftRoute(d: AssistantDraft, tab: Tab): Route {
+    val date = d.preview.date ?: java.time.LocalDate.now().toString()
+    return when (RecordType.of(d.preview.type.orEmpty())) {
+        RecordType.Diary, RecordType.Note -> Route.Diary(d.preview.id, date, d, note = d.preview.type == RecordType.Note.id, tab = tab)
+        else -> Route.JournalItem(d.preview.id, date, d, tab = tab)
+    }
+}

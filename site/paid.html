@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓮寶</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+  .paid { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 16px; padding: 48px 16px; }
+  .paid p { margin: 0; color: var(--ink); opacity: .7; }
+</style>
+</head>
+<body>
+<main class="paid">
+  <h1 id="title">付款完成</h1>
+  <p id="words">回到蓮寶，積分一會兒就到。</p>
+</main>
+<script>
+  // Stripe sends the reader here either way; a cancelled payment is only said, nothing more.
+  if (new URLSearchParams(location.search).has("cancelled")) {
+    document.getElementById("title").textContent = "沒有付款";
+    document.getElementById("words").textContent = "什麼都沒有扣。回到蓮寶就好。";
+  }
+</script>
+</body>
+</html>

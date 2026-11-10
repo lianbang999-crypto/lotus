@@ -1,0 +1,489 @@
+package org.foyue.lotus.assistant
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.assistant.AssistantEngine.Companion.calls
+import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.data.ChatDao
+import org.foyue.lotus.data.ChatMessage
+import org.foyue.lotus.data.ChatThread
+import org.foyue.lotus.data.MessageStatus
+import org.foyue.lotus.data.Record
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** The agent loop with a scripted model and fake tools: what runs at once, what waits for the user. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AssistantEngineTest {
+    private val dao = FakeChatDao()
+    private val tools = FakeTools()
+    private val time = TimeSource { ZonedDateTime.of(2026, 10, 25, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")) }
+    private val thread = "t"
+
+    private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null, small: ChatModel? = null): Pair<AssistantEngine, ScriptedModel> {
+        val model = ScriptedModel(turns.toList(), fail)
+        return AssistantEngine(dao, model, tools, { _ -> "規則" }, backgroundScope, time, small = small) to model
+    }
+
+    private fun read(id: String) = ToolCall(id, "read", "{}")
+    private fun write(id: String, args: String = """{"title":"早課"}""") = ToolCall(id, "write", args)
+
+    private fun outcomes() = dao.rows.filter { it.toolCallId != null }.associate { it.toolCallId to Outcome.statusOf(it.text) }
+
+    @Test
+    fun readingToolsRunAtOnceAndTheModelSeesTheirResult() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(read("r1"))), LlmMessage.Assistant("你這週有兩項安排"))
+        e.send(thread, "這週有什麼安排？")
+        advanceUntilIdle()
+
+        assertEquals(listOf("r1"), tools.executed)
+        assertEquals(2, model.seen.size)
+        assertTrue(model.seen[1].any { it is LlmMessage.Tool && it.callId == "r1" && it.result == "R" })
+        assertEquals("你這週有兩項安排", dao.rows.last().text)
+    }
+
+    @Test
+    fun aChangeWaitsForTheUserThenGoesOn() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("我幫你記下", listOf(write("w1"))), LlmMessage.Assistant("記好了"))
+        e.send(thread, "明天早課提醒我")
+        advanceUntilIdle()
+
+        // Proposed and shown, but nothing written and the model not asked again.
+        assertTrue(tools.executed.isEmpty())
+        assertEquals(1, model.seen.size)
+        assertEquals("早課", dao.rows.flatMap { it.calls() }.single().preview!!.title)
+        assertTrue("w1" !in outcomes())
+
+        e.respond(thread, "w1", accept = true)
+        advanceUntilIdle()
+        assertEquals(listOf("w1"), tools.executed)
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        // The model is told in words that the card is confirmed, so it does not ask for the tap again.
+        assertTrue(dao.rows.single { it.toolCallId == "w1" }.text.contains(Outcome.CONFIRMED))
+        assertEquals(2, model.seen.size)
+        assertEquals("記好了", dao.rows.last().text)
+    }
+
+    @Test
+    fun aSearchRunsAtOnceUntilTheQuestionReadTheJournal() = runTest(UnconfinedTestDispatcher()) {
+        val search = { id: String -> ToolCall(id, "search", """{"query":"法會"}""") }
+        val (e, model) = engine(
+            LlmMessage.Assistant("", listOf(search("s1"))),
+            LlmMessage.Assistant("找到了"),
+            LlmMessage.Assistant("", listOf(read("r1"))),
+            LlmMessage.Assistant("", listOf(search("s2"))),
+            LlmMessage.Assistant("那天有法會"),
+        )
+        e.send(thread, "這週末有法會嗎？")
+        advanceUntilIdle()
+        // Nothing private read yet: it simply runs, no card.
+        assertEquals(listOf("s1"), tools.executed)
+        assertEquals(null, dao.rows.flatMap { it.calls() }.single { it.call.id == "s1" }.preview)
+
+        e.send(thread, "我那天有空嗎？有的話也查查附近的法會")
+        advanceUntilIdle()
+        // The journal was read in this question: the search waits, its words on a card.
+        assertEquals(listOf("s1", "r1"), tools.executed)
+        assertEquals(Preview.Action.Send, dao.rows.flatMap { it.calls() }.single { it.call.id == "s2" }.preview!!.action)
+        assertEquals(4, model.seen.size)
+
+        e.respond(thread, "s2", accept = true)
+        advanceUntilIdle()
+        assertEquals(listOf("s1", "r1", "s2"), tools.executed)
+        assertEquals("那天有法會", dao.rows.last().text)
+    }
+
+    @Test
+    fun aHeldSearchLeftUnansweredIsDeclinedNotSent() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(
+            LlmMessage.Assistant("", listOf(read("r1"))),
+            LlmMessage.Assistant("", listOf(ToolCall("s1", "search", "{}"))),
+            LlmMessage.Assistant("好"),
+        )
+        e.send(thread, "查一下")
+        advanceUntilIdle()
+        e.send(thread, "算了")
+        advanceUntilIdle()
+        assertEquals(listOf("r1"), tools.executed)
+        assertEquals(Outcome.DECLINED, outcomes()["s1"])
+    }
+
+    @Test
+    fun aPlainSentenceIsCardedOnThePhoneWithNoModel() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("下一題"))
+        e.send(thread, "後天七點早課")
+        advanceUntilIdle()
+        assertEquals(0, model.seen.size)
+        assertTrue(dao.rows.flatMap { it.calls() }.single().onPhone)
+
+        e.respond(thread, "p1", accept = true)
+        advanceUntilIdle()
+        assertEquals(listOf("p1"), tools.executed)
+        // Finished on the phone too: a few words, and still no model.
+        assertEquals(0, model.seen.size)
+        assertEquals("記好了。", dao.rows.last().text)
+
+        // The next question goes to the model, which sees the card and its outcome.
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals(1, model.seen.size)
+        assertTrue(model.seen[0].any { it is LlmMessage.Tool && it.callId == "p1" })
+    }
+
+    @Test
+    fun thanksAreAnsweredByTheSmallModelAndAnythingMoreIsHandedOn() = runTest(UnconfinedTestDispatcher()) {
+        val small = ScriptedModel(listOf(LlmMessage.Assistant("不客氣，阿彌陀佛。"), LlmMessage.Assistant("〔轉〕")), null)
+        val (e, model) = engine(LlmMessage.Assistant("好，我來查"), small = small)
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals("不客氣，阿彌陀佛。", dao.rows.last().text)
+        assertEquals(0, model.seen.size)
+        assertEquals(listOf(0), small.offered)
+
+        // The small model hands it on: nothing of its own is shown, and 蓮寶 proper answers.
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals(1, model.seen.size)
+        assertEquals("好，我來查", dao.rows.last().text)
+        assertTrue(dao.rows.none { "〔轉〕" in it.text })
+    }
+
+    @Test
+    fun aDeclinedChangeIsNeverMade() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("好的，不記"))
+        e.send(thread, "記一下")
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = false)
+        advanceUntilIdle()
+
+        assertTrue(tools.executed.isEmpty())
+        assertEquals(Outcome.DECLINED, outcomes()["w1"])
+        assertTrue(model.seen[1].any { it is LlmMessage.Tool && it.callId == "w1" && it.result.contains("declined") })
+    }
+
+    @Test
+    fun acceptingAllMakesEachChangeInOrderThenGoesOnOnce() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            LlmMessage.Assistant("", listOf(write("w1"), write("w2", """{"title":"早課（第二天）"}"""))),
+            LlmMessage.Assistant("兩項都記好了"),
+        )
+        e.send(thread, "早晚課都提醒我")
+        advanceUntilIdle()
+        assertTrue(tools.executed.isEmpty())
+
+        e.acceptAll(thread)
+        advanceUntilIdle()
+        assertEquals(listOf("w1", "w2"), tools.executed)
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        assertEquals(Outcome.DONE, outcomes()["w2"])
+        assertEquals(2, model.seen.size)
+        assertEquals("兩項都記好了", dao.rows.last().text)
+
+        // Nothing is left to accept a second time.
+        e.acceptAll(thread)
+        advanceUntilIdle()
+        assertEquals(listOf("w1", "w2"), tools.executed)
+    }
+
+    @Test
+    fun answeringTwiceDoesNotWriteTwice() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("記好了"))
+        e.send(thread, "記一下")
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = true)
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = true)
+        advanceUntilIdle()
+        assertEquals(listOf("w1"), tools.executed)
+    }
+
+    @Test
+    fun savingAnAdjustedCardInTheEditorAnswersIt() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("好，改成四點了"))
+        e.send(thread, "明天三點看醫生")
+        advanceUntilIdle()
+        // The user moved it to 16:00 in the editor and saved there.
+        val saved = Record(id = "r9", type = "event", title = "看醫生", date = "2026-10-26", time = 16 * 60, remindBefore = 30, createdAt = 1, updatedAt = 1)
+        e.resolveEdited(thread, "w1", saved, listOf("家人"))
+        advanceUntilIdle()
+
+        // The tool itself never ran: the editor already wrote the record.
+        assertTrue(tools.executed.isEmpty())
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        assertTrue(model.seen[1].any { it is LlmMessage.Tool && it.result.contains("16:00") && it.result.contains("r9") })
+        // The card now shows what was saved, while the model's record of its own call is unchanged.
+        val card = dao.rows.flatMap { it.calls() }.single()
+        assertEquals(16 * 60, card.preview!!.time)
+        assertEquals(30, card.preview!!.remindBefore)
+        assertEquals(listOf("家人"), card.preview!!.tags)
+        assertEquals(write("w1"), card.call)
+        assertEquals("好，改成四點了", dao.rows.last().text)
+    }
+
+    @Test
+    fun aNewMessageDeclinesTheOpenCard() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("那說別的"))
+        e.send(thread, "記一下")
+        advanceUntilIdle()
+        e.send(thread, "算了，問別的")
+        advanceUntilIdle()
+
+        assertTrue(tools.executed.isEmpty())
+        assertEquals(Outcome.DECLINED, outcomes()["w1"])
+        // The model's history stays valid: the call is answered before the new question.
+        val roles = model.seen[1].drop(1).map { it::class.simpleName }
+        assertEquals(listOf("User", "Assistant", "Tool", "User"), roles)
+    }
+
+    @Test
+    fun argumentsThatCannotWorkGoBackToTheModel() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            LlmMessage.Assistant("", listOf(write("w1", """{"title":""}"""))),
+            LlmMessage.Assistant("請問標題是什麼？"),
+        )
+        e.send(thread, "記一下")
+        advanceUntilIdle()
+
+        assertEquals(Outcome.ERROR, outcomes()["w1"])
+        assertEquals(2, model.seen.size)
+        assertTrue(model.seen[1].any { it is LlmMessage.Tool && it.result.contains("需要 title") })
+        assertTrue(tools.executed.isEmpty())
+    }
+
+    @Test
+    fun aMissingKeyIsShownOnTheAnswer() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(fail = AskFailure(AskFailure.Kind.NeedsKey))
+        e.send(thread, "你好")
+        advanceUntilIdle()
+        val answer = dao.rows.last()
+        assertEquals(MessageStatus.Failed, answer.status)
+        assertEquals("NeedsKey", answer.error)
+    }
+
+    @Test
+    fun offeredChoicesWaitForTheUsersTap() = runTest(UnconfinedTestDispatcher()) {
+        val choose = ToolCall("c1", "choose", """{"options":["早上七點","不用提醒"]}""")
+        val (e, model) = engine(LlmMessage.Assistant("要提醒你嗎？", listOf(choose)), LlmMessage.Assistant("好，早上七點提醒你"))
+        e.send(thread, "明天早課")
+        advanceUntilIdle()
+        // Shown and answered for the model, but 蓮寶 does not go on by itself.
+        assertEquals(1, model.seen.size)
+        assertEquals(Outcome.DONE, outcomes()["c1"])
+
+        // The tap is the user's next message, and the talk goes on from it.
+        e.send(thread, "早上七點")
+        advanceUntilIdle()
+        assertEquals(2, model.seen.size)
+        assertTrue(model.seen[1].any { it is LlmMessage.User && it.text == "早上七點" })
+    }
+
+    @Test
+    fun unusableChoicesGoBackToTheModel() = runTest(UnconfinedTestDispatcher()) {
+        val bad = ToolCall("c1", "choose", "{}")
+        val (e, model) = engine(LlmMessage.Assistant("", listOf(bad)), LlmMessage.Assistant("你想幾點提醒？"))
+        e.send(thread, "明天早課")
+        advanceUntilIdle()
+        assertEquals(2, model.seen.size)
+        assertEquals(Outcome.ERROR, outcomes()["c1"])
+    }
+
+    private fun remember(id: String) = ToolCall(id, "remember", """{"text":"早上六點做早課"}""")
+
+    @Test
+    fun anUnaskedOfferComesOneAtATimeAndNotAgainAfterANo() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            // Two offers in one answer: only the first is shown.
+            LlmMessage.Assistant("", listOf(remember("m1"), remember("m2"))),
+            LlmMessage.Assistant("好的"),
+            // After the no, another offer is held back.
+            LlmMessage.Assistant("", listOf(remember("m3"))),
+            LlmMessage.Assistant("明白"),
+            // Until the user asks for it in their own words.
+            LlmMessage.Assistant("", listOf(remember("m4"))),
+        )
+        e.send(thread, "我每天早上六點做早課")
+        advanceUntilIdle()
+        val shown = dao.rows.flatMap { it.calls() }
+        assertTrue(shown.first { it.call.id == "m1" }.preview != null)
+        assertEquals(Outcome.ERROR, outcomes()["m2"])
+
+        e.respond(thread, "m1", accept = false)
+        advanceUntilIdle()
+        e.send(thread, "我晚上也念佛")
+        advanceUntilIdle()
+        assertEquals(Outcome.ERROR, outcomes()["m3"])
+        assertTrue(model.seen[3].any { it is LlmMessage.Tool && it.callId == "m3" && it.result.contains("婉拒") })
+
+        e.send(thread, "請記住我晚上念佛")
+        advanceUntilIdle()
+        assertTrue(dao.rows.flatMap { it.calls() }.first { it.call.id == "m4" }.preview != null)
+        assertTrue("m4" !in outcomes())
+        assertTrue(tools.executed.isEmpty())
+    }
+
+    @Test
+    fun aRunawayLoopStops() = runTest(UnconfinedTestDispatcher()) {
+        val turns = List(20) { LlmMessage.Assistant("", listOf(read("r$it"))) }
+        val (e, model) = engine(*turns.toTypedArray())
+        e.send(thread, "查")
+        advanceUntilIdle()
+        assertEquals(AssistantEngine.MAX_ROUNDS, model.seen.size)
+        // The last round offers no tools and is told to answer with what it has.
+        assertEquals(0, model.offered.last())
+        assertTrue((model.seen.last().first() as LlmMessage.System).text.contains("上限"))
+        assertEquals(AssistantEngine.MAX_ROUNDS - 1, tools.executed.size)
+    }
+
+    @Test
+    fun roundsAfterACardCountTowardTheSameQuestion() = runTest(UnconfinedTestDispatcher()) {
+        val turns = listOf(LlmMessage.Assistant("", listOf(write("w1")))) + List(20) { LlmMessage.Assistant("", listOf(read("r$it"))) }
+        val (e, model) = engine(*turns.toTypedArray())
+        e.send(thread, "明天早課提醒我")
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = true)
+        advanceUntilIdle()
+        assertEquals(AssistantEngine.MAX_ROUNDS, model.seen.size)
+        // Every round names the same question.
+        val asked = dao.rows.first { it.fromUser }.id
+        assertTrue(model.turnIds.all { it == asked })
+    }
+
+    @Test
+    fun aSecondTapWhileTheFirstRunsIsNotLost() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(LlmMessage.Assistant("", listOf(write("w1"), write("w2"))), LlmMessage.Assistant("都記好了"))
+        e.send(thread, "早課和晚課")
+        advanceUntilIdle()
+        e.respond(thread, "w1", accept = true)
+        e.respond(thread, "w2", accept = true)
+        advanceUntilIdle()
+        assertEquals(Outcome.DONE, outcomes()["w1"])
+        assertEquals(Outcome.DONE, outcomes()["w2"])
+        assertEquals("都記好了", dao.rows.last().text)
+    }
+
+    @Test
+    fun theModelSeesOnlyRecentQuestionsAndOldResultsShortened() {
+        var at = 0L
+        fun m(user: Boolean, text: String, call: String? = null) = ChatMessage("${at}", "t", user, text, createdAt = at++, toolCallId = call)
+        val long = "很".repeat(2_000)
+        val rows = (0 until 20).flatMap { i -> listOf(m(true, "問$i"), m(false, long, call = "c$i"), m(false, "答$i")) }
+        val sent = with(AssistantEngine) { rows.window() }
+        assertTrue(sent.first().fromUser)
+        assertTrue(sent.count { it.fromUser } <= AssistantEngine.WINDOW_TURNS)
+        assertEquals("問19", sent.last { it.fromUser }.text)
+        // The current question's result is whole; earlier ones are cut.
+        assertEquals(long, sent.last { it.toolCallId != null }.text)
+        assertTrue(sent.filter { it.toolCallId != null }.dropLast(1).all { it.text.length < 100 })
+    }
+}
+
+/** Replays [turns] in order; records every conversation it was shown. */
+private class ScriptedModel(private val turns: List<LlmMessage.Assistant>, private val fail: AskFailure?) : ChatModel {
+    val seen = mutableListOf<List<LlmMessage>>()
+    val offered = mutableListOf<Int>()
+    val turnIds = mutableListOf<String?>()
+
+    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent> = flow {
+        fail?.let { throw it }
+        val reply = turns[seen.size]
+        seen += messages
+        offered += tools.size
+        turnIds += turn
+        val turn = reply
+        if (turn.text.isNotEmpty()) emit(LlmEvent.Text(turn.text))
+        emit(LlmEvent.Done(turn))
+    }
+}
+
+/** "read" answers "R" at once; "write" needs a title and confirmation. */
+private class FakeTools : AssistantTools {
+    val executed = mutableListOf<String>()
+
+    override val specs = listOf(
+        ToolSpec("read", "", buildJsonObject {}),
+        ToolSpec("write", "", buildJsonObject {}),
+    )
+
+    override fun needsConfirmation(name: String) = name == "write" || name == "remember"
+
+    override fun endsTurn(name: String) = name == "choose"
+
+    override fun restrained(name: String) = name == "remember"
+
+    override fun asksFor(name: String, userText: String) = userText.contains("記住")
+
+    override fun smallTalk(text: String) = text == "謝謝"
+
+    override fun sendsOut(name: String) = name == "search"
+
+    override fun readsPrivate(name: String) = name == "read"
+
+    override fun onPhone(text: String) = if (text == "後天七點早課") write("p1", """{"title":"早課"}""") else null
+
+    private fun write(id: String, args: String) = ToolCall(id, "write", args)
+
+    override suspend fun propose(call: ToolCall): Preview {
+        if (call.name == "search") return Preview(Preview.Action.Send, type = "search", title = "法會")
+        if (call.name == "remember") return Preview(Preview.Action.Create, type = "memory", title = "早上六點做早課")
+        if (!call.arguments.contains("早課")) throw ToolArgumentException("需要 title")
+        return Preview(Preview.Action.Create, type = "todo", title = "早課", date = "2026-10-26")
+    }
+
+    override suspend fun execute(call: ToolCall): String {
+        executed += call.id
+        return when {
+            call.name == "read" -> "R"
+            call.name == "choose" && !call.arguments.contains("options") -> Outcome.error("options 需要 2–4 個")
+            else -> Outcome.done("id" to "new")
+        }
+    }
+}
+
+internal class FakeChatDao : ChatDao {
+    override suspend fun latestOf(agent: String): ChatThread? = null
+    override fun lastWords(): kotlinx.coroutines.flow.Flow<List<org.foyue.lotus.data.ThreadLine>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun searchWords(a: String, b: String, c: String, limit: Int): List<ChatMessage> = emptyList()
+    private val state = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val rows: List<ChatMessage> get() = state.value.sortedBy { it.createdAt }
+    val threads = HashMap<String, ChatThread>()
+
+    override suspend fun insertThread(thread: ChatThread) {
+        threads[thread.id] = thread
+    }
+    override suspend fun touch(id: String, at: Long) = Unit
+    override fun thread(id: String): Flow<ChatThread?> = MutableStateFlow(threads[id])
+    override suspend fun threadNow(id: String): ChatThread? = threads[id]
+    override suspend fun setMemoryUntil(id: String, at: Long) {
+        threads[id]?.let { threads[id] = it.copy(memoryUntil = at) }
+    }
+    override fun threads(): Flow<List<ChatThread>> = MutableStateFlow(emptyList())
+    override fun startedBetween(from: Long, to: Long): Flow<List<ChatThread>> = MutableStateFlow(emptyList())
+    override suspend fun deleteThread(id: String) = Unit
+    override suspend fun rename(id: String, title: String) = Unit
+    override suspend fun deleteMessages(ids: List<String>, calls: List<String>) {
+        state.value = state.value.filterNot { it.id in ids || it.toolCallId in calls }
+    }
+    override fun cardMessages(): kotlinx.coroutines.flow.Flow<List<ChatMessage>> =
+        state.map { list -> list.filter { it.toolCalls != null || it.toolCallId != null } }
+
+    override suspend fun save(message: ChatMessage) {
+        state.value = state.value.filterNot { it.id == message.id } + message
+    }
+
+    override fun messages(threadId: String): Flow<List<ChatMessage>> = state.map { l -> l.filter { it.threadId == threadId }.sortedBy { it.createdAt } }
+    override suspend fun messagesNow(threadId: String) = rows.filter { it.threadId == threadId }
+    override suspend fun settleInterrupted() = Unit
+    override suspend fun userMessageIds(): List<String> = rows.filter { it.fromUser }.map { it.id }
+}

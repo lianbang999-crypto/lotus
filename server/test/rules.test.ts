@@ -1,0 +1,287 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { payUnlock, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+
+test("a token signed here names its install; any other does not", async () => {
+  const { device, token } = await newDevice("secret");
+  assert.equal(await deviceOf(token, "secret"), device);
+  assert.equal(await deviceOf(token, "another secret"), null);
+  assert.equal(await deviceOf(`${device}.forged`, "secret"), null);
+  assert.equal(await deviceOf("not-a-token", "secret"), null);
+  assert.equal(await deviceOf(null, "secret"), null);
+});
+
+test("the day turns over at midnight in UTC+8", () => {
+  assert.equal(dayOf(Date.parse("2026-10-25T15:59:00Z")), "2026-10-25");
+  assert.equal(dayOf(Date.parse("2026-10-25T16:00:00Z")), "2026-10-26");
+});
+
+test("tool rounds of one question share its turn; the next question has its own", async () => {
+  const asked = [{ role: "system", content: "…" }, { role: "user", content: "明天三點提醒我" }];
+  const round2 = [...asked, { role: "assistant", content: "" }, { role: "tool", content: "{}" }];
+  const next = [...round2, { role: "assistant", content: "好" }, { role: "user", content: "明天三點提醒我" }];
+  assert.equal(await turnOf(asked), await turnOf(round2));
+  assert.notEqual(await turnOf(asked), await turnOf(next));
+  assert.equal(await turnOf([{ role: "system", content: "…" }]), null);
+});
+
+test("with the app's id, a repeated word in a trimmed conversation is a new question", async () => {
+  const window = [{ role: "user", content: "好" }, { role: "assistant", content: "…" }, { role: "user", content: "好" }];
+  assert.notEqual(await turnOf(window, "m1"), await turnOf(window, "m2"));
+  assert.equal(await turnOf(window, "m2"), await turnOf([...window, { role: "assistant", content: "" }], "m2"));
+  // A reused id with other words is another question, not a free round.
+  assert.notEqual(await turnOf(window, "m2"), await turnOf([{ role: "user", content: "另一題" }], "m2"));
+  assert.equal(await turnOf(window, "bad id!"), await turnOf(window));
+});
+
+test("only a chat's fields go on, with the model narrowed and the length capped", () => {
+  const out = upstreamBody({ model: "someone/expensive", messages: [], stream: true, max_tokens: 99999, n: 5, temperature: 9 });
+  assert.equal(out.model, DEFAULT_MODEL);
+  assert.equal(out.max_tokens, MAX_TOKENS);
+  assert.equal(out.temperature, 1.5);
+  assert.equal(out.stream, true);
+  assert.equal("n" in out, false);
+  assert.equal("tools" in out, false);
+});
+
+test("a scripture question goes on as its messages and article only", () => {
+  const out = scriptureBody({
+    messages: [{ role: "system", content: "x" }, { role: "user", content: "念佛如何攝心？" }, { role: "tool", content: "{}" }],
+    articleId: "wc-1-2",
+    model: "someone/expensive",
+  });
+  assert.deepEqual(out, { messages: [{ role: "user", content: "念佛如何攝心？" }], articleId: "wc-1-2" });
+  assert.equal(scriptureBody({ messages: [{ role: "assistant", content: "…" }] }), null);
+  assert.equal(scriptureBody(null), null);
+  // An article id that is not one is dropped, the question kept.
+  assert.equal("articleId" in scriptureBody({ messages: [{ role: "user", content: "問" }], articleId: "../x?y" })!, false);
+  assert.equal(SCRIPTURE.wenchao, "https://wenchao.foyue.org/api/ai");
+  assert.equal(SCRIPTURE.daan, undefined);
+});
+
+test("keeping 關於我 goes on the small model, short, without tools or thinking", () => {
+  const out = memoryBody({ model: "deepseek-ai/DeepSeek-V3", messages: [{ role: "user", content: "x" }], tools: [{}], max_tokens: 9999, stream: true });
+  assert.equal(out.model, MEMORY_MODEL);
+  assert.equal(out.max_tokens, MEMORY_MAX_TOKENS);
+  assert.equal(out.enable_thinking, false);
+  assert.equal("tools" in out, false);
+  assert.equal(memoryBody({ messages: [] }, "THUDM/GLM-4-9B-0414").model, "THUDM/GLM-4-9B-0414");
+});
+
+const rules = { dailyFree: 10, memberMonthly: 600 };
+
+test("free credits are topped up each day, not added up", () => {
+  let { wallet, grants } = settle(emptyWallet(), "2026-10-30", 0, rules);
+  assert.equal(wallet.free, 10);
+  assert.deepEqual(grants, [{ kind: "daily", delta: 10 }]);
+  wallet = spend(wallet, 4)!.wallet;
+  assert.equal(settle(wallet, "2026-10-30", 0, rules).wallet.free, 6);
+  // A new day brings the day's amount back, whatever was left; days away earn nothing extra.
+  assert.equal(settle(wallet, "2026-11-05", 0, rules).wallet.free, 10);
+});
+
+test("free credits go first, bought ones after, and not enough is not spent", () => {
+  const w = { ...emptyWallet(), free: 1, freeDay: "d", paid: 5 };
+  const s = spend(w, 2)!;
+  assert.deepEqual([s.fromFree, s.fromPaid, s.wallet.free, s.wallet.paid], [1, 1, 0, 4]);
+  assert.equal(spend({ ...w, paid: 0 }, 2), null);
+});
+
+test("a membership pays a month's credits now and each month after, then stops", () => {
+  let w = addMembership({ ...emptyWallet(), freeDay: "d" }, 2, 1000);
+  w = settle(w, "d", 1000, rules).wallet;
+  assert.deepEqual([w.paid, w.memberLeft], [600, 1]);
+  assert.equal(settle(w, "d", 1000 + MONTH_MS - 1, rules).wallet.paid, 600);
+  w = settle(w, "d", 1000 + 5 * MONTH_MS, rules).wallet;
+  assert.deepEqual([w.paid, w.memberLeft], [1200, 0]);
+  // More months bought while one runs follow it, not restart it.
+  const more = addMembership({ ...emptyWallet(), memberLeft: 1, memberNext: 9 }, 3, 5);
+  assert.deepEqual([more.memberLeft, more.memberNext], [4, 9]);
+});
+
+test("a redeem code reads the same however it is typed", () => {
+  const c = newCode();
+  assert.match(c, /^[2-9A-HJ-NP-Z]{4}(-[2-9A-HJ-NP-Z]{4}){3}$/);
+  assert.equal(normalizeCode(c.toLowerCase().replace(/-/g, " "))!.length, CODE_LENGTH);
+  assert.equal(normalizeCode(c), normalizeCode(c.toLowerCase()));
+  assert.equal(normalizeCode("ABCD-EFGH-IJKL-MNOP"), null); // I and O are never in a code
+  assert.equal(normalizeCode(42), null);
+});
+
+test("an answer's real cost is read from its last usage, streamed or not", () => {
+  const stream = [
+    'data: {"choices":[{"delta":{"content":"好"}}]}',
+    'data: {"choices":[],"usage":{"prompt_tokens":15000,"completion_tokens":500}}',
+    "data: [DONE]",
+  ].join("\n");
+  assert.deepEqual(usageOf(stream), { prompt: 15000, completion: 500 });
+  assert.deepEqual(usageOf('{"usage":{"prompt_tokens":10,"completion_tokens":2}}'), { prompt: 10, completion: 2 });
+  assert.equal(usageOf("data: {broken"), null);
+  // 15,000 in at 2 元/M and 500 out at 8 元/M: 0.034 元.
+  assert.equal(costMicro("deepseek-ai/DeepSeek-V3", { prompt: 15000, completion: 500 }), 34000);
+  assert.equal(costMicro("Qwen/Qwen3-8B", { prompt: 15000, completion: 500 }), 0);
+});
+
+test("a streamed question asks for its usage; a plain one does not", () => {
+  assert.deepEqual(upstreamBody({ messages: [], stream: true }).stream_options, { include_usage: true });
+  assert.equal("stream_options" in upstreamBody({ messages: [] }), false);
+});
+
+
+test("a search sends only the words, a known freshness and a few results", () => {
+  assert.deepEqual(searchBody({ query: "  印光大師   生平 ", freshness: "oneWeek", count: 50, extra: "x" }), { query: "印光大師 生平", freshness: "oneWeek", count: MAX_RESULTS, summary: true });
+  assert.equal(searchBody({ query: "a", freshness: "always" })!.freshness, "noLimit");
+  assert.equal(searchBody({ query: "   " }), null);
+  assert.equal(searchBody(null), null);
+});
+
+test("Bocha's pages become results; anything not http(s) is dropped", () => {
+  const r = bochaResults({ data: { webPages: { value: [
+    { name: "淨土宗", url: "https://example.org/a", summary: "摘要  一", siteName: "例", datePublished: "2026-10-01T08:00:00+08:00" },
+    { name: "壞的", url: "javascript:alert(1)", snippet: "x" },
+    { name: "只有摘錄", url: "http://example.org/b", snippet: "摘錄" },
+  ] } } });
+  assert.deepEqual(r.map((x) => [x.title, x.snippet, x.date]), [["淨土宗", "摘要 一", "2026-10-01"], ["只有摘錄", "摘錄", null]]);
+  assert.deepEqual(bochaResults({ code: 403 }), []);
+});
+
+test("only public pages may be read", () => {
+  assert.ok(publicUrl("https://www.foyue.org/a?b=1"));
+  assert.ok(publicUrl("http://8.8.8.8/"));
+  for (const bad of [
+    "file:///etc/passwd", "ftp://example.org/", "http://localhost/", "http://127.0.0.1/", "http://10.0.0.5/", "http://192.168.1.1/",
+    "http://172.20.0.1/", "http://169.254.169.254/latest/meta-data", "http://100.64.0.1/", "http://[::1]/", "http://2130706433/",
+    "http://0x7f.0.0.1/", "http://router.lan/", "http://box.internal/", "http://user:pw@example.org/", "http://example.org:8080/", "not a url", 42,
+  ]) assert.equal(publicUrl(bad), null, String(bad));
+});
+
+test("a page's charset comes from its header, else its meta, else utf-8", () => {
+  assert.equal(charsetOf("text/html; charset=GBK", ""), "gbk");
+  assert.equal(charsetOf("text/html", '<meta charset="gb2312">'), "gb2312");
+  assert.equal(charsetOf(null, ""), "utf-8");
+});
+
+test("a page's words leave out scripts and menus and keep the article", () => {
+  const html = `<html><head><title>念佛 &amp; 往生</title><script>var x = "<p>no</p>";</script></head><body>
+    <nav><a>首頁</a></nav><header>網站名</header>
+    <article><h1>標題</h1><p>第一段，${"字".repeat(200)}</p><p>第二段&nbsp;有&#x5B57;</p></article>
+    <footer>版權</footer></body></html>`;
+  const p = pageText(html);
+  assert.equal(p.title, "念佛 & 往生");
+  assert.ok(p.text.startsWith("標題\n第一段"));
+  assert.ok(p.text.endsWith("第二段 有字"));
+  for (const gone of ["首頁", "網站名", "版權", "var x", "no"]) assert.ok(!p.text.includes(gone), gone);
+  assert.equal(pageText(`<p>${"a".repeat(50)}</p>`, 10).cut, true);
+});
+
+test("a deployment's own model answers, straight away, without thinking first", () => {
+  const sent = upstreamBody({ model: "deepseek-ai/DeepSeek-V3", messages: [] }, "deepseek-ai/DeepSeek-V4.1-Flash");
+  assert.equal(sent.model, "deepseek-ai/DeepSeek-V4.1-Flash");
+  assert.equal(sent.enable_thinking, false);
+  assert.equal(upstreamBody({ model: "deepseek-ai/DeepSeek-V3", messages: [] }).model, "deepseek-ai/DeepSeek-V3");
+  assert.deepEqual(noThinking("deepseek-ai/DeepSeek-V3"), {});
+  assert.equal(memoryBody({ messages: [] }).enable_thinking, false);
+});
+
+test("small talk goes to the small model, short, without tools or thinking", () => {
+  const sent = smallTalkBody({ model: "deepseek-ai/DeepSeek-V3", messages: [{ role: "user", content: "謝謝" }], tools: [{}], stream: true }, "Qwen/Qwen3-8B");
+  assert.equal(sent.model, "Qwen/Qwen3-8B");
+  assert.equal(sent.tools, undefined);
+  assert.equal(sent.enable_thinking, false);
+  assert.ok((sent.max_tokens as number) <= 300);
+  assert.deepEqual(sent.stream_options, { include_usage: true });
+});
+
+test("a picture goes to the model that sees, even on a deployment that names its own", () => {
+  const picture = { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } };
+  const messages = [{ role: "user", content: [{ type: "text", text: "這是什麼字？" }, picture] }];
+  assert.equal(upstreamBody({ messages }, "deepseek-ai/DeepSeek-V4.1-Flash").model, VISION_MODEL);
+  assert.equal(upstreamBody({ messages: [{ role: "user", content: "你好" }] }).model, DEFAULT_MODEL);
+});
+
+test("only the newest pictures are sent on", () => {
+  const picture = (n: number) => ({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${n}` } });
+  const old = { role: "user", content: [{ type: "text", text: "舊" }, picture(0), picture(1)] };
+  const now = { role: "user", content: [{ type: "text", text: "新" }, ...Array.from({ length: MAX_IMAGES }, (_, i) => picture(i + 2))] };
+  const sent = upstreamBody({ messages: [old, { role: "assistant", content: "好" }, now] }).messages as { content: unknown }[];
+  assert.deepEqual(sent[0].content, [{ type: "text", text: "舊" }]);
+  assert.equal((sent[2].content as unknown[]).length, MAX_IMAGES + 1);
+});
+
+test("the small model reads the words, not the pictures", () => {
+  const messages = [{ role: "user", content: [{ type: "text", text: "謝謝" }, { type: "image_url", image_url: { url: "x" } }] }];
+  assert.deepEqual(smallTalkBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
+  assert.deepEqual(memoryBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
+});
+
+test("an unlock is paid once, only from what was bought, and asking again charges nothing", () => {
+  const w = { free: 30, freeDay: "2026-11-06", paid: 500, memberLeft: 0, memberNext: 0 };
+  const first = payUnlock(w, 450, false)!;
+  assert.equal(first.charged, 450);
+  assert.deepEqual(first.wallet, { ...w, paid: 50 });
+  const again = payUnlock(first.wallet, 450, true)!;
+  assert.equal(again.charged, 0);
+  assert.deepEqual(again.wallet, first.wallet);
+  // Today's free credits are for questions: thirty of them make up nothing here.
+  assert.equal(payUnlock({ ...w, paid: 449 }, 450, false), null);
+  assert.ok(UNLOCKABLE.includes("lotus"));
+  assert.ok(UNLOCKABLE.includes("lotus_bibs"));
+});
+
+test("every pack is the same rate, smallest first, nonsense left out", () => {
+  const p = shopProducts(50, " 30,10,abc,10,0,100 ");
+  assert.deepEqual(p.map((x) => [x.id, x.credits, x.amount]), [["credits-500", 500, 1000], ["credits-1500", 1500, 3000], ["credits-5000", 5000, 10000]]);
+  assert.deepEqual(shopProducts(0, "10"), []);
+});
+
+test("a checkout carries who bought what, and returns to the site", () => {
+  const f = new URLSearchParams(checkoutForm(shopProducts(50, "10")[0], "u:abc", "https://lotus.foyue.org/"));
+  assert.equal(f.get("metadata[owner]"), "u:abc");
+  assert.equal(f.get("metadata[credits]"), "500");
+  assert.equal(f.get("line_items[0][price_data][unit_amount]"), "1000");
+  assert.equal(f.get("success_url"), "https://lotus.foyue.org/paid");
+});
+
+test("only Stripe's own fresh signature is taken", async () => {
+  const secret = "whsec_test", body = '{"type":"x"}', t = 1_800_000_000;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${body}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  assert.equal(await stripeSigned(`t=${t},v1=${sig}`, body, secret, t * 1000), true);
+  assert.equal(await stripeSigned(`t=${t},v1=${sig}`, body + " ", secret, t * 1000), false);
+  assert.equal(await stripeSigned(`t=${t},v1=${sig}`, body, secret, (t + 301) * 1000), false);
+  assert.equal(await stripeSigned(null, body, secret, t * 1000), false);
+});
+
+test("a refund takes back what that part bought, once, whatever Stripe sends", () => {
+  assert.equal(refundTakes(500, 1000, 1000, 0), 500);
+  assert.equal(refundTakes(500, 1000, 400, 0), 200);
+  assert.equal(refundTakes(500, 1000, 1000, 200), 300);
+  assert.equal(refundTakes(500, 1000, 1000, 500), 0);
+  assert.equal(refundTakes(500, 1000, 5000, 0), 500);
+});
+
+test("only what can be unlocked is on sale, each once", () => {
+  assert.deepEqual(shopItems(undefined), ["lotus"]);
+  assert.deepEqual(shopItems(" lotus, nonsense ,lotus,lotus_bibs"), ["lotus", "lotus_bibs"]);
+  assert.deepEqual(shopItems(""), []);
+});
+
+test("feedback keeps a known kind and some words, cut to size, a log only with a problem", () => {
+  assert.equal(feedbackOf({ kind: "praise", text: "hi" }, "app"), null);
+  assert.equal(feedbackOf({ kind: "idea", text: "   " }, "site"), null);
+  const f = feedbackOf({ kind: "idea", text: " 想要一個 ", log: "trace", contact: "a@b.co", version: "x".repeat(99) }, "site")!;
+  assert.equal(f.text, "想要一個");
+  assert.equal(f.log, "");
+  assert.equal(f.version.length, 40);
+  assert.equal(feedbackOf({ kind: "bug", text: "", log: "java.lang.X" }, "app")!.log, "java.lang.X");
+  assert.equal(feedbackOf({ kind: "bug", text: "x".repeat(9000) }, "app")!.text.length, FEEDBACK_MAX);
+});
+
+test("the mail says what kind, where from, and how to answer", () => {
+  const m = feedbackMail(feedbackOf({ kind: "bug", text: "手帳打不開", contact: "a@b.co", version: "0.9", os: "Android 15" }, "app")!, 7);
+  assert.match(m.subject, /問題 · 手帳打不開/);
+  assert.match(m.text, /#7 · 問題 · App/);
+  assert.match(m.text, /聯絡：a@b.co/);
+  assert.equal(isMail("a@b.co"), true);
+  assert.equal(isMail("line: abc"), false);
+});

@@ -1,0 +1,70 @@
+# 蓮寶's model proxy. Secrets (never in this file or the APK):
+#   npx wrangler secret put MODEL_KEY        # the project's SiliconFlow key
+#   npx wrangler secret put SEARCH_KEY       # the project's Bocha web search key
+#   npx wrangler secret put DEVICE_SECRET
+#   npx wrangler secret put WENCHAO_KEY      # a key from the 文鈔 service's API_KEYS
+#   npx wrangler secret put ADMIN_SECRET     # issues redeem codes and reads the cost report
+#   npx wrangler secret put RESEND_API_KEY   # sends sign-in codes, from MAIL_FROM
+name = "lotus-v2-api"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[vars]
+# The project's model service, OpenAI-compatible, and the models it answers with there.
+UPSTREAM = "https://api.siliconflow.cn/v1"
+MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
+# What users pay: 1 元 = this many credits. Fixed for good; to change what something costs,
+# change its price below (each kept at about twice its real cost; see GET /v1/admin/report).
+CREDITS_PER_YUAN = "50"
+# The only email the service sends: sign-in and reset codes.
+MAIL_FROM = "蓮寶 <noreply@foyue.org>"
+# Credits: free ones each day (topped up, not added up), what a membership pays in each month,
+# and what a question costs. Tool rounds within one question are free up to MAX_ROUNDS.
+DAILY_FREE_CREDITS = "30"
+MEMBER_MONTHLY_CREDITS = "900"
+PRICE_QUESTION = "3"
+PRICE_SCRIPTURE = "2"
+# A web search: Bocha charges about 0.036 元 a search after its free 1,000 (check the console), so 4 credits ≈ 0.08 元.
+PRICE_SEARCH = "4"
+PRICE_LOTUS = "450"
+# 蓮寶's one set of embroidered bibs, once and for good; the nine lotuses and the plain bibs are free.
+PRICE_LOTUS_BIBS = "450"
+SEARCH_COST_MICRO = "36000"
+# Pages read for 蓮寶 per install per day; free, only this Worker's own time.
+DAILY_READS = "40"
+# Before credits, the daily questions; kept for an older app's display only.
+DAILY_QUESTIONS = "10"
+MAX_ROUNDS = "8"
+# All installs together, per day: the ceiling on what the project pays.
+GLOBAL_DAILY_QUESTIONS = "3000"
+INSTALLS_PER_IP = "10"
+# Looks through a conversation for 關於我 (蓮寶's own work), per install per day; not the user's questions.
+DAILY_MEMORY = "6"
+MEMORY_MODEL = "Qwen/Qwen3-8B"
+# Greetings and thanks, answered by that small model, per install per day; free.
+DAILY_SMALL_TALK = "40"
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
+
+[triggers]
+crons = ["17 19 * * *"]
+
+[[routes]]
+pattern = "lotus-api.foyue.org"
+custom_domain = true
+
+# The 文鈔 Worker, called directly: a fetch to wenchao.foyue.org from this zone would miss its route.
+[[services]]
+binding = "WENCHAO"
+service = "wenchao-ai"
+
+[[r2_buckets]]
+binding = "BOOKS"
+bucket_name = "lotus-v2-books"

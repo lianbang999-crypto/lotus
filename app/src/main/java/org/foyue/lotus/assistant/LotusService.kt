@@ -1,0 +1,471 @@
+package org.foyue.lotus.assistant
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.ask.LenientJson
+import org.foyue.lotus.ask.failureFor
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * The install's credits on the project's service: today's free ones ([used] of [limit],
+ * topped up at midnight), those bought or redeemed ([paid], kept until used), and
+ * membership months still to pay in. A question costs [price].
+ */
+data class Quota(
+    val used: Int,
+    val limit: Int,
+    val paid: Int = 0,
+    val memberLeft: Int = 0,
+    val price: Int = 1,
+    /** A question to a book agent. */
+    val scripturePrice: Int = 1,
+    /** A web search 蓮寶 makes; 0 before the service said. */
+    val searchPrice: Int = 0,
+    /** 1 元 buys this many credits; fixed. */
+    val perYuan: Int = 0,
+    /** What this install or account has unlocked; null from a service that does not say. */
+    val unlocks: Set<String>? = null,
+    /** The lotus on the counter, once and for good; 0 before the service said. */
+    val lotusPrice: Int = 0,
+    /** The set of 蓮寶's bibs, likewise; 0 before the service said. */
+    val lotusBibsPrice: Int = 0,
+) {
+    /** [credits] in 元 at the fixed rate, as "12" or "0.4"; null before the service said the rate. */
+    fun yuan(credits: Int): String? = perYuan.takeIf { it > 0 }?.let {
+        java.math.BigDecimal(credits).divide(java.math.BigDecimal(it), 2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    }
+
+    /** Today's free credits left. */
+    val freeLeft: Int get() = (limit - used).coerceAtLeast(0)
+
+    /** Questions that can still be asked, free and bought together. */
+    val left: Int get() = (freeLeft + paid) / price.coerceAtLeast(1)
+
+    /** Four fifths of today's free credits gone and nothing bought: time to say so, once. */
+    val nearlyUsed: Boolean get() = paid < price && limit > 0 && used * 5 >= limit * 4
+
+    val usedUp: Boolean get() = left == 0
+}
+
+/** How an unlock went. */
+sealed interface Unlocked {
+    data object Done : Unlocked
+
+    /** Not enough bought credits; nothing was taken. */
+    data object NotEnough : Unlocked
+}
+
+/** How a redeem code went. */
+sealed interface Redeemed {
+    data class Done(val credits: Int, val months: Int) : Redeemed
+
+    /** The service's own words: wrong code, used already, too many tries. */
+    data class Refused(val message: String) : Redeemed
+}
+
+/** What goes with a feedback message, said on the page before it is sent. */
+data class FeedbackAbout(val version: String, val android: String, val device: String) {
+    val line: String get() = "$version · $android · $device"
+}
+
+/** One credit pack: [amount] in the smallest unit of [currency] (分 for cny). Every pack is the same rate. */
+data class Pack(val id: String, val credits: Int, val amount: Int, val currency: String) {
+    /** The price as written: "¥10" or "¥12.5". */
+    val price: String get() {
+        val whole = java.math.BigDecimal(amount).movePointLeft(2).stripTrailingZeros().toPlainString()
+        return if (currency == "cny") "¥$whole" else "$whole ${currency.uppercase()}"
+    }
+}
+
+/** Something credits are exchanged for, once and for good, by its unlock id ("lotus"). */
+data class ShopItem(val id: String, val price: Int)
+
+/** What the shop sells; [open] is false until the project has set up payment. Items are exchanged whether or not it is. */
+data class Shop(val open: Boolean, val packs: List<Pack>, val items: List<ShopItem> = emptyList())
+
+/** One line of where credits came from or went: [kind] as the service names it ("purchase", "unlock", "question"…). */
+data class CreditLine(val at: Long, val delta: Int, val kind: String)
+
+/** The kinds a question is paid with, and paid back with when it could not be answered. */
+private val ASKING = setOf("question", "scripture", "search", "chat", "refund", "vision", "memory")
+
+/**
+ * The history as it is read: anything bought, redeemed, exchanged or paid back on its own line, and the
+ * questions of one day as one line, so that a day of asking is not a page of threes. Newest first.
+ */
+fun creditLines(lines: List<CreditLine>, zone: java.time.ZoneId): List<CreditLine> {
+    val out = mutableListOf<CreditLine>()
+    lines.sortedByDescending { it.at }.forEach { l ->
+        if (l.kind !in ASKING) { out += l; return@forEach }
+        val day = java.time.Instant.ofEpochMilli(l.at).atZone(zone).toLocalDate()
+        val last = out.lastOrNull()
+        if (last != null && last.kind == "asking" && java.time.Instant.ofEpochMilli(last.at).atZone(zone).toLocalDate() == day) {
+            out[out.lastIndex] = last.copy(delta = last.delta + l.delta)
+        } else {
+            out += CreditLine(l.at, l.delta, "asking")
+        }
+    }
+    return out.filter { it.delta != 0 }
+}
+
+/** The shop as the service tells it; anything malformed is left out, never guessed. */
+fun parseShop(text: String): Shop {
+    val o = runCatching { LenientJson.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return Shop(false, emptyList())
+    val packs = (o["products"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val p = e as? JsonObject ?: return@mapNotNull null
+        val id = (p["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+        val credits = (p["credits"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+        val amount = (p["amount"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+        Pack(id, credits, amount, (p["currency"] as? JsonPrimitive)?.content ?: "cny")
+    }
+    val items = (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val p = e as? JsonObject ?: return@mapNotNull null
+        val id = (p["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+        ShopItem(id, (p["price"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null)
+    }
+    return Shop((o["open"] as? JsonPrimitive)?.booleanOrNull == true && packs.isNotEmpty(), packs, items)
+}
+
+/**
+ * The project's model service (`server/`), for everyone without a key of their
+ * own: the key stays on the server and each install has a daily allowance. The
+ * install is known by a token the service signs on first use; it is kept with
+ * the app's other secrets, through [load] and [save].
+ */
+class LotusService(
+    private val http: OkHttpClient,
+    private val load: suspend () -> String?,
+    private val save: suspend (String) -> Unit,
+    val baseUrl: String = BASE_URL,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : Web {
+    private val lock = Mutex()
+    private val _quota = MutableStateFlow<Quota?>(null)
+
+    /** Today's allowance as last seen; null until asked, or before this install has asked anything. */
+    val quota: StateFlow<Quota?> = _quota.asStateFlow()
+
+    /**
+     * Asks the service how much of today's allowance is left. Never registers an
+     * install just to ask, and a failure leaves the last answer in place.
+     */
+    suspend fun refreshQuota() {
+        val token = load()?.takeIf { it.isNotBlank() } ?: return
+        withContext(io) {
+            runCatching {
+                val request = Request.Builder().url(baseUrl.trimEnd('/') + "/quota").header("Authorization", "Bearer $token").build()
+                http.newCall(request).execute().use { r ->
+                    if (!r.isSuccessful) return@use null
+                    val o = LenientJson.parseToJsonElement(r.body.string()) as? JsonObject ?: return@use null
+                    val used = o["used"]?.jsonPrimitive?.intOrNull ?: return@use null
+                    val limit = o["limit"]?.jsonPrimitive?.intOrNull ?: return@use null
+                    val prices = o["prices"] as? JsonObject
+                    val unlockPrices = o["unlockPrices"] as? JsonObject
+                    Quota(
+                        used,
+                        limit,
+                        paid = o["paid"]?.jsonPrimitive?.intOrNull ?: 0,
+                        memberLeft = o["memberLeft"]?.jsonPrimitive?.intOrNull ?: 0,
+                        price = (prices?.get("question") as? JsonPrimitive)?.intOrNull ?: 1,
+                        scripturePrice = (prices?.get("scripture") as? JsonPrimitive)?.intOrNull ?: 1,
+                        searchPrice = (prices?.get("search") as? JsonPrimitive)?.intOrNull ?: 0,
+                        perYuan = o["perYuan"]?.jsonPrimitive?.intOrNull ?: 0,
+                        unlocks = (o["unlocks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet(),
+                        lotusPrice = (unlockPrices?.get("lotus") as? JsonPrimitive)?.intOrNull ?: 0,
+                        lotusBibsPrice = (unlockPrices?.get("lotus_bibs") as? JsonPrimitive)?.intOrNull ?: 0,
+                    )
+                }
+            }.getOrNull()?.let { _quota.value = it }
+        }
+    }
+
+    /**
+     * Adds a redeem code's credits (or membership) to this install, then refreshes the
+     * balance. A network failure is thrown as [AskFailure]; a refused code is a [Redeemed.Refused].
+     */
+    suspend fun redeem(code: String): Redeemed {
+        val token = token()
+        val result = withContext(io) {
+            val body = buildJsonObject { put("code", code.trim()) }.toString()
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/redeem")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                if (r.isSuccessful) {
+                    Redeemed.Done(o?.get("credits")?.jsonPrimitive?.intOrNull ?: 0, o?.get("months")?.jsonPrimitive?.intOrNull ?: 0)
+                } else {
+                    val message = ((o?.get("error") as? JsonObject)?.get("message") as? JsonPrimitive)?.content
+                    if (r.code == 400 || r.code == 429) Redeemed.Refused(message.orEmpty()) else throw failureFor(r)
+                }
+            }
+        }
+        refreshQuota()
+        return result
+    }
+
+    /** What the shop sells, and whether it is open; thrown as [AskFailure] when the service cannot be reached. */
+    suspend fun shop(): Shop {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder().url(baseUrl.trimEnd('/') + "/shop").header("Authorization", "Bearer $token").get().build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                // A service from before the shop has no such page: then it is simply not open.
+                if (r.code == 404) return@use Shop(false, emptyList())
+                if (!r.isSuccessful) throw failureFor(r)
+                parseShop(r.body.string())
+            }
+        }
+    }
+
+    /**
+     * A problem, a wish or a thought, to the project: [kind] is "bug", "idea" or "other"; [log] goes only with a problem.
+     * The app's version, Android's and the phone's model go with it, as the page says. Thrown as [AskFailure].
+     */
+    suspend fun feedback(kind: String, text: String, contact: String, log: String?, about: FeedbackAbout) {
+        val token = token()
+        withContext(io) {
+            val body = buildJsonObject {
+                put("kind", kind)
+                put("text", text.trim())
+                put("contact", contact.trim())
+                if (log != null) put("log", log)
+                put("version", about.version)
+                put("os", about.android)
+                put("device", about.device)
+            }.toString()
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/feedback")
+                .header("Authorization", "Bearer $token")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r -> if (!r.isSuccessful) throw failureFor(r) }
+        }
+    }
+
+    /** Where credits came from and went, the service's last fifty; thrown as [AskFailure] when it cannot be read. */
+    suspend fun history(): List<CreditLine> {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder().url(baseUrl.trimEnd('/') + "/history").header("Authorization", "Bearer $token").get().build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                if (!r.isSuccessful) throw failureFor(r)
+                val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                (o?.get("items") as? JsonArray).orEmpty().mapNotNull { e ->
+                    val l = e as? JsonObject ?: return@mapNotNull null
+                    CreditLine(
+                        (l["at"] as? JsonPrimitive)?.content?.toLongOrNull() ?: return@mapNotNull null,
+                        (l["delta"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null,
+                        (l["kind"] as? JsonPrimitive)?.content ?: return@mapNotNull null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Stripe's page for paying for [product], to open in the browser; the credits come once Stripe says it is paid. */
+    suspend fun checkout(product: String): String {
+        val token = token()
+        return withContext(io) {
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/shop/checkout")
+                .header("Authorization", "Bearer $token")
+                .post(buildJsonObject { put("product", product) }.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                if (!r.isSuccessful) throw failureFor(r)
+                val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
+                (o?.get("url") as? JsonPrimitive)?.content?.takeIf { it.startsWith("https://") }
+                    ?: throw AskFailure(AskFailure.Kind.Network, "no checkout url")
+            }
+        }
+    }
+
+    /**
+     * Unlocks [feature] for this install or account, paid once from what was bought; asking again charges nothing.
+     * A network failure or a service that cannot do it is thrown as [AskFailure]; then the balance is read again.
+     */
+    suspend fun unlock(feature: String): Unlocked {
+        val token = token()
+        val result = withContext(io) {
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/unlock")
+                .header("Authorization", "Bearer $token")
+                .post(buildJsonObject { put("feature", feature) }.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                when {
+                    r.isSuccessful -> Unlocked.Done
+                    r.code == 402 -> Unlocked.NotEnough
+                    else -> throw failureFor(r)
+                }
+            }
+        }
+        refreshQuota()
+        return result
+    }
+
+    override suspend fun search(query: String, freshness: String?): List<WebResult> {
+        val o = post("/web/search", buildJsonObject {
+            put("query", query)
+            freshness?.let { put("freshness", it) }
+        })
+        refreshQuota()
+        return (o["results"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val r = e as? JsonObject ?: return@mapNotNull null
+            fun text(k: String) = (r[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            WebResult(text("title"), text("url").ifBlank { return@mapNotNull null }, text("snippet"), text("site"), text("date").ifBlank { null })
+        }
+    }
+
+    override suspend fun read(url: String): WebPage {
+        val o = post("/web/read", buildJsonObject { put("url", url) })
+        fun text(k: String) = (o[k] as? JsonPrimitive)?.content.orEmpty()
+        return WebPage(text("url").ifBlank { url }, text("title"), text("text"), (o["cut"] as? JsonPrimitive)?.booleanOrNull == true)
+    }
+
+    /**
+     * The words in a recording ([wav], 16 kHz mono), for a phone with no recognizer of its own:
+     * through the service, or straight to SiliconFlow with the user's own key there. Only the
+     * words come back; nothing is kept.
+     */
+    suspend fun transcribe(wav: ByteArray, ownKey: String? = null): String {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("model", LISTEN_MODEL)
+            .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
+            .build()
+        val o = if (ownKey != null) send(OpenAiCompatModel.SILICONFLOW + "/audio/transcriptions", ownKey, form)
+        else post("/audio/transcriptions", form)
+        return (o["text"] as? JsonPrimitive)?.content?.trim().orEmpty()
+    }
+
+    /** A POST to the service as this install; a refusal is thrown in the service's own words. */
+    private suspend fun post(path: String, body: JsonObject): JsonObject =
+        post(path, body.toString().toRequestBody("application/json".toMediaType()))
+
+    private suspend fun post(path: String, body: RequestBody): JsonObject = send(baseUrl.trimEnd('/') + path, token(), body)
+
+    private suspend fun send(url: String, token: String, body: RequestBody): JsonObject {
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .post(body)
+            .build()
+        // Given up on, the request goes too, up to the reply's last byte: a take the user left is not still being sent.
+        return suspendCancellableCoroutine { waiting ->
+            val call = http.newCall(request)
+            waiting.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    waiting.resumeWithException(AskFailure(AskFailure.Kind.Network, e.message, e))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        waiting.resume(reply(response))
+                    } catch (e: IOException) {
+                        waiting.resumeWithException(AskFailure(AskFailure.Kind.Network, e.message, e))
+                    } catch (e: AskFailure) {
+                        waiting.resumeWithException(e)
+                    }
+                }
+            })
+        }
+    }
+
+    private fun reply(response: Response): JsonObject = response.use { r ->
+        if (!r.isSuccessful) throw failureFor(r)
+        val body = r.body.string()
+        runCatching { LenientJson.parseToJsonElement(body) as? JsonObject }.getOrNull()
+            ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed reply")
+    }
+
+    /** This install's token, asking the service for one the first time. */
+    suspend fun token(): String = lock.withLock {
+        load()?.takeIf { it.isNotBlank() } ?: register().also { save(it) }
+    }
+
+    private suspend fun register(): String = withContext(io) {
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + "/install")
+            .post("{}".toRequestBody("application/json".toMediaType()))
+            .build()
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            throw AskFailure(AskFailure.Kind.Network, e.message, e)
+        }
+        response.use {
+            if (!it.isSuccessful) throw failureFor(it)
+            val o = runCatching { LenientJson.parseToJsonElement(it.body.string()) as JsonObject }.getOrNull()
+            o?.get("token")?.jsonPrimitive?.content?.takeIf { t -> t.isNotBlank() }
+                ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed install reply")
+        }
+    }
+
+    companion object {
+        /** Not a secret: the address of the proxy, which holds the key. */
+        const val BASE_URL = "https://lotus-api.foyue.org/v1"
+
+        /** SiliconFlow's speech recognizer, as `server/` names it. */
+        const val LISTEN_MODEL = "FunAudioLLM/SenseVoiceSmall"
+    }
+}

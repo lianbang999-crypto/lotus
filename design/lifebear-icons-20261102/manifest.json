@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "title": "蓮寶 · Lifebear 極簡圖示設計",
+  "pixelSize": 192,
+  "sets": [
+    { "id": "tabs", "name": "底部導航", "columns": 4, "rows": 2, "count": 8 },
+    { "id": "reader", "name": "閱讀器與書架", "columns": 5, "rows": 4, "count": 20 }
+  ],
+  "icons": [
+    { "name": "蓮寶 · 未選中", "filename": "tab_home_off.png", "set": "tabs", "row": 1, "col": 1, "state": "off", "role": "navigation_home", "sourceSymbol": "R.drawable.tab_home_off" },
+    { "name": "功課 · 未選中", "filename": "tab_practice_off.png", "set": "tabs", "row": 1, "col": 2, "state": "off", "role": "navigation_practice", "sourceSymbol": "R.drawable.tab_practice_off" },
+    { "name": "手帳 · 未選中", "filename": "tab_journal_off.png", "set": "tabs", "row": 1, "col": 3, "state": "off", "role": "navigation_journal", "sourceSymbol": "R.drawable.tab_journal_off" },
+    { "name": "閱讀 · 未選中", "filename": "tab_read_off.png", "set": "tabs", "row": 1, "col": 4, "state": "off", "role": "navigation_read", "sourceSymbol": "R.drawable.tab_read_off" },
+    { "name": "蓮寶 · 選中", "filename": "tab_home_on.png", "set": "tabs", "row": 2, "col": 1, "state": "on", "role": "navigation_home", "sourceSymbol": "R.drawable.tab_home_on" },
+    { "name": "功課 · 選中", "filename": "tab_practice_on.png", "set": "tabs", "row": 2, "col": 2, "state": "on", "role": "navigation_practice", "sourceSymbol": "R.drawable.tab_practice_on" },
+    { "name": "手帳 · 選中", "filename": "tab_journal_on.png", "set": "tabs", "row": 2, "col": 3, "state": "on", "role": "navigation_journal", "sourceSymbol": "R.drawable.tab_journal_on" },
+    { "name": "閱讀 · 選中", "filename": "tab_read_on.png", "set": "tabs", "row": 2, "col": 4, "state": "on", "role": "navigation_read", "sourceSymbol": "R.drawable.tab_read_on" },
+    { "name": "返回", "filename": "reader_back.png", "set": "reader", "row": 1, "col": 1, "state": "normal", "role": "back", "sourceSymbol": "LotusIcons.ArrowLeft" },
+    { "name": "閱讀設定", "filename": "reader_settings.png", "set": "reader", "row": 1, "col": 2, "state": "normal", "role": "reading_settings", "sourceSymbol": "LotusIcons.Typography" },
+    { "name": "劃線", "filename": "reader_highlight.png", "set": "reader", "row": 1, "col": 3, "state": "normal", "role": "highlight_passage", "sourceSymbol": "LotusIcons.Highlight" },
+    { "name": "寫筆記", "filename": "reader_note.png", "set": "reader", "row": 1, "col": 4, "state": "normal", "role": "write_note", "sourceSymbol": "LotusIcons.FilePencil" },
+    { "name": "問這一段", "filename": "reader_ask.png", "set": "reader", "row": 1, "col": 5, "state": "normal", "role": "ask_passage", "sourceSymbol": "LotusIcons.Messages" },
+    { "name": "朗讀", "filename": "reader_read_aloud.png", "set": "reader", "row": 2, "col": 1, "state": "normal", "role": "read_aloud", "sourceSymbol": "LotusIcons.Volume" },
+    { "name": "停止朗讀", "filename": "reader_stop.png", "set": "reader", "row": 2, "col": 2, "state": "normal", "role": "stop_reading", "sourceSymbol": "LotusIcons.StopFilled" },
+    { "name": "複製", "filename": "reader_copy.png", "set": "reader", "row": 2, "col": 3, "state": "normal", "role": "copy", "sourceSymbol": "LotusIcons.Copy" },
+    { "name": "分享", "filename": "reader_share.png", "set": "reader", "row": 2, "col": 4, "state": "normal", "role": "share", "sourceSymbol": "LotusIcons.Share" },
+    { "name": "定時停止", "filename": "reader_sleep.png", "set": "reader", "row": 2, "col": 5, "state": "normal", "role": "sleep_timer", "sourceSymbol": "LotusIcons.Clock" },
+    { "name": "搜尋", "filename": "reader_search.png", "set": "reader", "row": 3, "col": 1, "state": "normal", "role": "search", "sourceSymbol": "LotusIcons.Search" },
+    { "name": "下載經書", "filename": "reader_book_download.png", "set": "reader", "row": 3, "col": 2, "state": "normal", "role": "download_book", "sourceSymbol": "LotusIcons.BookDownload" },
+    { "name": "匯入自己的書", "filename": "reader_book_import.png", "set": "reader", "row": 3, "col": 3, "state": "normal", "role": "import_own_book", "sourceSymbol": "LotusIcons.BookUpload" },
+    { "name": "上一篇", "filename": "reader_previous.png", "set": "reader", "row": 3, "col": 4, "state": "normal", "role": "previous_article", "sourceSymbol": "LotusIcons.ChevronLeft" },
+    { "name": "下一篇", "filename": "reader_next.png", "set": "reader", "row": 3, "col": 5, "state": "normal", "role": "next_article", "sourceSymbol": "LotusIcons.ChevronRight" },
+    { "name": "關閉", "filename": "reader_close.png", "set": "reader", "row": 4, "col": 1, "state": "normal", "role": "close", "sourceSymbol": "LotusIcons.Close" },
+    { "name": "編輯筆記", "filename": "reader_edit_note.png", "set": "reader", "row": 4, "col": 2, "state": "normal", "role": "edit_note", "sourceSymbol": "LotusIcons.Pencil" },
+    { "name": "刪除", "filename": "reader_delete.png", "set": "reader", "row": 4, "col": 3, "state": "normal", "role": "delete", "sourceSymbol": "LotusIcons.Trash" },
+    { "name": "字體縮小", "filename": "reader_font_smaller.png", "set": "reader", "row": 4, "col": 4, "state": "normal", "role": "decrease_font_size", "sourceSymbol": "LotusIcons.Minus" },
+    { "name": "字體放大", "filename": "reader_font_larger.png", "set": "reader", "row": 4, "col": 5, "state": "normal", "role": "increase_font_size", "sourceSymbol": "LotusIcons.Plus" }
+  ]
+}

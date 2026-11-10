@@ -1,0 +1,295 @@
+package org.foyue.lotus
+
+import org.foyue.lotus.R
+import org.foyue.lotus.core.RecordingConsent
+import org.foyue.lotus.core.Speaker
+import org.foyue.lotus.core.CrashNote
+import org.foyue.lotus.feature.reader.ReadAloud
+import android.os.SystemClock
+
+import org.foyue.lotus.ask.AskFailure
+
+import android.content.Context
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.feature.listen.ListenCatalog
+import org.foyue.lotus.feature.listen.ListenPlayer
+import org.foyue.lotus.ask.AgentRegistry
+import org.foyue.lotus.ask.AskClient
+import org.foyue.lotus.ask.CitationResolver
+import org.foyue.lotus.ask.FoyueAskClient
+import org.foyue.lotus.ask.ServiceKind
+import org.foyue.lotus.ask.WenchaoAskClient
+import org.foyue.lotus.assistant.AccountSession
+import org.foyue.lotus.assistant.Accounts
+import org.foyue.lotus.assistant.AnswerNotice
+import org.foyue.lotus.assistant.AssistantEngine
+import org.foyue.lotus.assistant.AttachmentStore
+import org.foyue.lotus.assistant.LotusService
+import org.foyue.lotus.assistant.MemoryOrganizer
+import org.foyue.lotus.assistant.ModelEndpoint
+import org.foyue.lotus.assistant.OpenAiCompatModel
+import org.foyue.lotus.assistant.Prompt
+import org.foyue.lotus.assistant.RecordTools
+import org.foyue.lotus.core.ChineseScript
+import org.foyue.lotus.core.SecretStore
+import org.foyue.lotus.core.TimeSource
+import org.foyue.lotus.corpus.BookPacks
+import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.data.AboutMe
+import org.foyue.lotus.data.Backups
+import org.foyue.lotus.data.LotusDatabase
+import org.foyue.lotus.data.Settings
+import org.foyue.lotus.feature.chat.ChatEngine
+import org.foyue.lotus.feature.journal.Agenda
+import org.foyue.lotus.feature.nianfo.RecitationCounter
+import org.foyue.lotus.reminder.Briefing
+import org.foyue.lotus.reminder.Reminders
+import org.foyue.lotus.update.Updates
+import org.foyue.lotus.update.installApk
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/** Manual dependency graph. One instance per process, owned by [LotusApp]. */
+class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
+    val time: TimeSource = TimeSource.System
+
+    /** For work that must finish even if the screen that started it goes away. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val corpus = CorpusStore(appContext)
+
+    /** Books to download beyond those in the APK. */
+    val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir, onAgents = { agents.listed(it) }) }
+    val database: LotusDatabase by lazy { LotusDatabase.open(appContext) }
+    val settings = Settings(appContext)
+    val chatJump = org.foyue.lotus.feature.chat.ChatJump()
+    val recordingConsent = RecordingConsent(settings.recordingAgreed) { settings.setRecordingAgreed(true) }
+    val secrets = SecretStore(appContext)
+
+    val counter: RecitationCounter by lazy { RecitationCounter(database.recitation(), appScope, time) }
+
+    /** Simplified/traditional tables for display and search; loaded on first use. */
+    val script = ChineseScript(open = { appContext.assets.open(it) })
+
+    /** Words held in code, lettered as the interface is (simplified on a phone that reads values-b+zh+Hans). */
+    suspend fun interfaceScript() = script.forInterface(appContext.getString(R.string.interface_script) == "Hans")
+
+    val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
+    val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
+    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time, ::interfaceScript) }
+    val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
+    /** Files attached in chats, on the phone only. */
+    val attachments: AttachmentStore by lazy {
+        AttachmentStore(appContext).also { store ->
+            appScope.launch(Dispatchers.IO) { store.prune(database.chat().userMessageIds().toSet()) }
+        }
+    }
+
+    /** The last time the app closed by itself, offered once at the next open and sent only if the user says so. */
+    val crashes = CrashNote(java.io.File(appContext.filesDir, "last_crash.txt"))
+
+    val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
+
+    /** The signed-in account's session, added to every request to the project's service. */
+    private val accountSession = AccountSession(LotusService.BASE_URL.toHttpUrl().host)
+
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor(accountSession.interceptor)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            // Answers stream; a quiet minute means the service has stalled.
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 聽: what can be listened to, from foyue.org. */
+    val listenCatalog: ListenCatalog by lazy { ListenCatalog(http, File(appContext.filesDir, "listen/catalog.json")) }
+
+    /** The one player of the 聽 tab. */
+    val listenPlayer: ListenPlayer by lazy {
+        ListenPlayer(appContext, settings, script = { script.display(settings.script.first()) }, onPlaying = { speaker.stop() })
+    }
+
+    /** New versions from the project's site, in the release build only. */
+    val updates: Updates by lazy {
+        Updates(
+            http,
+            BuildConfig.VERSION_CODE,
+            enabled = !BuildConfig.DEBUG,
+            dir = File(appContext.cacheDir, "updates"),
+            install = { installApk(appContext, it) },
+        )
+    }
+
+    /** Every agent: the ones the app ships with, and those the book index lists. */
+    val agents: AgentRegistry by lazy { AgentRegistry() }
+
+    private val clients = ConcurrentHashMap<Agent, AskClient>()
+
+    /** The service behind a scripture agent, for its own chats and for 蓮寶 to consult; null for 蓮寶 or an agent no longer listed. */
+    private fun scripture(agent: Agent): AskClient? {
+        val info = agents.of(agent)
+        val kind = info.service ?: return null
+        return clients.getOrPut(agent) {
+            when (kind) {
+                // 文鈔 needs a key: the user's own if they set one, else the proxy asks with the project's.
+                ServiceKind.Wenchao -> WenchaoAskClient(http, endpoint = {
+                    val own = secrets.get(SecretStore.WENCHAO_KEY)?.takeIf { it.isNotBlank() }
+                    when {
+                        own != null -> "${info.baseUrl}/api/ai" to own
+                        agent == Agent.Wenchao -> "${service.baseUrl}/ask/${agent.id}" to service.token()
+                        else -> throw AskFailure(AskFailure.Kind.NeedsKey)
+                    }
+                })
+                ServiceKind.Foyue -> FoyueAskClient(http, baseUrl = info.baseUrl)
+            }
+        }
+    }
+
+    /** Reads answers aloud with the phone's own voice. */
+    val speaker: Speaker by lazy { Speaker(appContext) { listenPlayer.makeWay() } }
+
+    /** Reading a whole article aloud in the reader, carried on into the next one. */
+    val readAloud: ReadAloud by lazy { ReadAloud(speaker, appScope) { corpus.article(it) } }
+
+    /** An optional account on the project's service, so credits follow the person, not the phone. */
+    val accounts: Accounts by lazy {
+        Accounts(
+            http, service, accountSession,
+            load = { secrets.get(SecretStore.ACCOUNT_SESSION) },
+            save = { t -> if (t == null) secrets.remove(SecretStore.ACCOUNT_SESSION) else secrets.put(SecretStore.ACCOUNT_SESSION, t) },
+            offline = appContext.getString(R.string.account_offline),
+            unavailable = appContext.getString(R.string.account_unavailable),
+        )
+    }
+
+    /** A note when an answer is ready while the app is off the screen; `LotusApp` tells it which. */
+    val answerNotice: AnswerNotice by lazy { AnswerNotice(appContext, database.chat(), agents, appScope) }
+
+    val chat: ChatEngine by lazy {
+        ChatEngine(
+            dao = database.chat(),
+            clients = ::scripture,
+            resolver = CitationResolver(corpus),
+            scope = appScope,
+            time = time,
+            onDone = { answerNotice.settled(it) },
+        )
+    }
+
+    /** The project's model service, with a daily allowance per install. */
+    val service: LotusService by lazy {
+        LotusService(
+            http,
+            load = { secrets.get(SecretStore.INSTALL_TOKEN) },
+            save = { secrets.put(SecretStore.INSTALL_TOKEN, it) },
+        )
+    }
+
+    /**
+     * A recording made into words, for [org.foyue.lotus.core.Ear]: through the project's service
+     * (SiliconFlow's SenseVoice, its own free allowance, nothing kept), or straight to SiliconFlow
+     * when the user's own key is for it.
+     */
+    suspend fun transcribe(wav: ByteArray): String {
+        val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+            ?.takeIf { settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trimEnd('/') == OpenAiCompatModel.SILICONFLOW }
+        return service.transcribe(wav, own)
+    }
+
+    /**
+     * 蓮寶's model: the project's service by default; with a key of the user's
+     * own, straight to their service (SiliconFlow unless they named another), with no limit.
+     */
+    val model: OpenAiCompatModel by lazy {
+        OpenAiCompatModel(
+            http,
+            endpoint = {
+                val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                if (own != null) {
+                    ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
+                } else {
+                    ModelEndpoint(service.baseUrl, model, service.token())
+                }
+            },
+        )
+    }
+
+    val assistant: AssistantEngine by lazy {
+        AssistantEngine(
+            dao = database.chat(),
+            model = model,
+            tools = RecordTools(
+                agenda, database, agents, ::scripture, CitationResolver(corpus), time,
+                searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2, withOwn = false) },
+                // Through the project's service, whoever's model answers: the search key is the project's.
+                web = service,
+                counter = settings.counter,
+            ),
+            systemPrompt = { latest ->
+                val traditional = script.toTraditional()
+                val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
+                Prompt.system(
+                    time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first(),
+                    simplified = appContext.getString(R.string.interface_script) == "Hans",
+                )
+            },
+            scope = appScope,
+            time = time,
+            onAnswered = memoryOrganizer::afterAnswer,
+            // Greetings and thanks, on the service's small model and its own free allowance.
+            small = OpenAiCompatModel(
+                http,
+                endpoint = {
+                    val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                    val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                    if (own != null) ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
+                    else ModelEndpoint(service.baseUrl, model, service.token())
+                },
+                headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "chat"),
+            ),
+            attachments = attachments,
+            onSettled = { thread, waiting -> answerNotice.settled(thread, waiting) },
+        )
+    }
+
+    /**
+     * Keeps 關於我 from the user's own words. Through the project's service it is counted
+     * apart from the user's questions, on a small free model the service picks; with the
+     * user's own key it uses their model.
+     */
+    val memoryOrganizer: MemoryOrganizer by lazy {
+        MemoryOrganizer(
+            chats = database.chat(),
+            aboutMe = aboutMe,
+            model = OpenAiCompatModel(
+                http,
+                endpoint = {
+                    val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+                    val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+                    if (own != null) ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
+                    else ModelEndpoint(service.baseUrl, model, service.token())
+                },
+                headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "memory"),
+            ),
+            enabled = { settings.memoryAuto.first() },
+            scope = appScope,
+            lastTidy = { settings.memoryTidiedAt.first() },
+            markTidy = { settings.setMemoryTidiedAt(it) },
+            now = { time.now().toInstant().toEpochMilli() },
+        )
+    }
+}
+
+val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("AppContainer not provided") }

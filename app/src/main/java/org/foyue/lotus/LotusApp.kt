@@ -1,0 +1,67 @@
+package org.foyue.lotus
+
+import org.foyue.lotus.assistant.AnswerNotice
+import android.app.Application
+import android.widget.Toast
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.foyue.lotus.data.Backups
+import org.foyue.lotus.data.DefaultCategories
+import org.foyue.lotus.reminder.Briefing
+import org.foyue.lotus.reminder.Reminders
+
+class LotusApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        // A restore the user confirmed goes into place before anything opens the database.
+        if (!Backups.applyStaged(this)) Toast.makeText(this, R.string.backup_restore_failed, Toast.LENGTH_LONG).show()
+        container = AppContainer(this)
+        container.crashes.install(BuildConfig.VERSION_NAME, "Android ${android.os.Build.VERSION.RELEASE}")
+        // An answer finished while the app is away is told once.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                container.answerNotice.onShown()
+                // Whether the site has a newer version: a quiet look, at most every few hours.
+                container.appScope.launch { container.updates.check() }
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                container.answerNotice.onHidden()
+            }
+        })
+        // The account kept from last time, if any, so credits are spent as it.
+        container.appScope.launch { runCatching { container.accounts.restore() } }
+        // Expand the scripture database in the background so the shelf opens instantly.
+        container.appScope.launch { runCatching { container.corpus.prepare() } }
+        // Before anything can change the counter's choice: the lotus stays with whoever chose it while it was free.
+        container.appScope.launch { runCatching { container.settings.keepLotusGivenFree() } }
+        // Exchanged on another phone of the same account, or before a reinstall: the service's word brings it back.
+        container.appScope.launch {
+            container.service.quota.collect { q -> if (q?.unlocks?.contains("lotus") == true) runCatching { container.settings.setLotusOwned(true) } }
+        }
+        Reminders.createChannel(this)
+        Briefing.createChannel(this)
+        AnswerNotice.createChannel(this)
+        // Cheap, and repairs alarms the system dropped (e.g. after a force stop).
+        container.appScope.launch { runCatching { container.reminders.rescheduleAll() } }
+        container.appScope.launch { runCatching { container.briefing.reschedule() } }
+        // The scripture agents the last book list named, before anyone asks for them.
+        container.appScope.launch { runCatching { container.books.loadAgents() } }
+        // Today's snapshot of the user's data, kept on the phone.
+        container.appScope.launch { runCatching { container.backups.snapshotIfDue() } }
+        // Once: the journal's categories become 修行 and 生活, an earlier default kept if anything is filed under it.
+        container.appScope.launch {
+            runCatching {
+                if (!container.settings.categoriesTidied.first()) {
+                    DefaultCategories.tidy(container.database.categories())
+                    container.settings.setCategoriesTidied()
+                }
+            }
+        }
+    }
+}

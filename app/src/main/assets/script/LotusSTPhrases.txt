@@ -1,0 +1,17 @@
+# Corrections to OpenCC's simplified→traditional phrases for classical Buddhist text.
+# Same format as OpenCC: simplified<TAB>traditional. Entries here override OpenCC's.
+# 云 "says" before punctuation is handled in code (ChineseScript.S2T_KEEP).
+云者	云者
+云耳	云耳
+# The canon writes 布施 and 流布, not 佈施 / 流佈.
+布施	布施
+流布	流布
+# 印光大師 and 大安法師 write 回向, not OpenCC's 迴向.
+回向	回向
+回归	回歸
+# 卷上、卷下 are volumes in these texts, not 捲上 "to roll up".
+卷上	卷上
+卷下	卷下
+# 咸 is "all" in these texts (舉世咸知、咸皆、咸得); OpenCC's longer phrases still give 鹹 for salt (咸水、咸淡、咸味).
+咸	咸
+咸苦	鹹苦
