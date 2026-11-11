@@ -239,7 +239,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                 if (practices.isEmpty()) {
                     item {
                         // The bar's ＋ adds one; the picture and line only say there is none yet.
-                        Spot(R.drawable.spot_practice, stringResource(R.string.practice_empty))
+                        Spot(still = true, text = stringResource(R.string.practice_empty))
                     }
                 }
                 items(practices, key = { it.item.id }) { o ->

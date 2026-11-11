@@ -1183,7 +1183,9 @@ class LotusStage(
             step(STEP)
             return
         }
-        acc += min(dt, .05f)
+        // A slow frame is made up in steps, so that a phone drawing ten frames a second still sees eight seconds
+        // as eight; only a longer gap (the page was away) is let go, not caught up in a rush.
+        acc += min(dt, MAX_FRAME)
         while (acc >= STEP) {
             step(STEP)
             acc -= STEP
@@ -1250,6 +1252,8 @@ class LotusStage(
         const val IN_LAP_SECONDS = 8f
         const val LAP_MARGIN = 9f
         const val PALMS_SECONDS = 4f
+        /** The longest frame whose time is made up. */
+        const val MAX_FRAME = .1f
         const val GREETING_SECONDS = 1.7f
         const val POSTURE_SECONDS = .24f
         const val RISE_SECONDS = .42f

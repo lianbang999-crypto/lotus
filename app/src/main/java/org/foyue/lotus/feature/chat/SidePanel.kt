@@ -354,7 +354,7 @@ fun SidePanel(
                     }
                 }
                 if (titled.isEmpty() && found.isEmpty()) {
-                    item(key = "none") { Spot(R.drawable.spot_search, stringResource(R.string.panel_side_none_found)) }
+                    item(key = "none") { Spot(stringResource(R.string.panel_side_none_found)) }
                 }
             }
         }

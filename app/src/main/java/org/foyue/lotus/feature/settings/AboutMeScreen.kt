@@ -155,7 +155,7 @@ fun AboutMeScreen(onBack: () -> Unit, onOpenThread: (String) -> Unit = {}) {
                 item(key = "recent-end") { Hairline(Modifier.padding(top = 8.dp)) }
             }
             if (memories.isEmpty()) {
-                item(key = "empty") { Spot(R.drawable.spot_memory, stringResource(R.string.about_me_empty)) }
+                item(key = "empty") { Spot(stringResource(R.string.about_me_empty)) }
             }
             // The kinds in order, then those kept before kinds or written without one.
             val groups = memories.groupBy { it.kind?.takeIf { k -> k in Memory.KINDS } }

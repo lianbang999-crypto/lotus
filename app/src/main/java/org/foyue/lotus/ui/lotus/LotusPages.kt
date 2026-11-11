@@ -461,6 +461,25 @@ internal fun LotusPalms(modifier: Modifier = Modifier) {
     LotusCanvas(stage, modifier)
 }
 
+/**
+ * 蓮寶 whole on its flower, small and at rest, for a page with nothing on it yet: the one child, as it is at this hour
+ * (asleep in the half-shut flower at night), wearing what it wears. With [still] its legs are crossed, as on the 功課 page.
+ * It only blinks, and asks for no frame between.
+ */
+@Composable
+fun LotusAtRest(modifier: Modifier = Modifier, still: Boolean = false) {
+    val vm = lotusViewModel(key = "lotus_look") { LotusLookModel(it) }
+    val stage = remember(still) {
+        LotusStage(frugal = true).also {
+            if (still) it.crossLegs()
+            it.arriveAt(minuteNow())
+        }
+    }
+    val saved by vm.saved.collectAsState()
+    LaunchedEffect(stage, saved) { saved?.let { stage.wear(it, null) } }
+    LotusCanvas(stage, modifier)
+}
+
 /** The big 蓮寶's size on the day's page. */
 val LotusHeroWidth = 220.dp
 val LotusHeroHeight = 176.dp

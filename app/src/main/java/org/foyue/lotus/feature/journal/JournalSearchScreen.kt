@@ -177,7 +177,7 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         val r = results
         when {
             r == null -> Unit
-            r.records.isEmpty() -> Spot(R.drawable.spot_search, stringResource(R.string.journal_search_none, query.trim()))
+            r.records.isEmpty() -> Spot(stringResource(R.string.journal_search_none, query.trim()))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(r.records, key = { it.id }) { record ->
                     ResultRow(record, r.terms, categories) { onOpen(routeFor(record)) }

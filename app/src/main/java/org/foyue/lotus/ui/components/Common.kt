@@ -1,5 +1,7 @@
 package org.foyue.lotus.ui.components
 
+import org.foyue.lotus.ui.lotus.LotusAtRest
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
@@ -159,17 +161,17 @@ fun Loading(modifier: Modifier = Modifier) {
 }
 
 /**
- * An empty page or list: one of the spot pictures over a line saying what is not there yet.
- * The pictures are small and drawn as Lifebear's stickers are: a thin outline, a flat fill or two,
- * white all round (one sheet in ChatGPT, cut by tools/art/Cells.java and Cutout.java). The words carry the meaning; the picture is silent.
+ * An empty page or list: 蓮寶 at rest on its flower over a line saying what is not there yet. It is the one child of the
+ * bars and of its own page, not a picture of another hand; with [still] it sits with its legs crossed. The words carry
+ * the meaning; the child is silent.
  */
 @Composable
-fun Spot(@DrawableRes art: Int, text: String, modifier: Modifier = Modifier) {
+fun Spot(text: String, modifier: Modifier = Modifier, still: Boolean = false) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(art), contentDescription = null, modifier = Modifier.size(88.dp))
+        LotusAtRest(Modifier.size(width = 112.dp, height = 104.dp).clearAndSetSemantics {}, still = still)
         Spacer(Modifier.height(12.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
     }

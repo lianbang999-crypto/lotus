@@ -135,7 +135,7 @@ fun LibraryScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         when {
             offline -> Notice(stringResource(R.string.library_offline), onRetry = vm::retry)
             list == null -> Loading()
-            list.isEmpty() -> Spot(R.drawable.spot_books, stringResource(R.string.library_empty))
+            list.isEmpty() -> Spot(stringResource(R.string.library_empty))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Text(

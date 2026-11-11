@@ -172,7 +172,7 @@ fun SearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         val r = results
         when {
             r == null -> Unit
-            r.hits.isEmpty() && !searching -> Spot(R.drawable.spot_search, stringResource(R.string.search_empty))
+            r.hits.isEmpty() && !searching -> Spot(stringResource(R.string.search_empty))
             else -> {
                 val titles = r.hits.filter { it.paragraph == null }
                 val passages = r.hits.filter { it.paragraph != null }
