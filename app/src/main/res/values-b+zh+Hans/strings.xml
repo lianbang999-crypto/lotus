@@ -265,7 +265,6 @@
     <string name="journal_view_week">周</string>
     <string name="journal_view_month">月</string>
     <string name="journal_view_day">日</string>
-    <string name="journal_view_next">换成%1$s</string>
     <string name="journal_has_records">有日记、阅读或功过格</string>
     <string name="journal_sessions">%1$d 座</string>
     <string name="journal_cancel">取消</string>
@@ -347,6 +346,8 @@
     <string name="journal_item_changed_from">「%1$s」%2$s起已改</string>
     <string name="journal_todos">待办</string>
     <string name="journal_todos_none">没有未完成的待办</string>
+    <string name="journal_todos_done">已完成</string>
+    <string name="journal_todos_done_none">还没有完成的待办</string>
     <string name="reminder_not_set">已存好，但提醒没有设成功。可以打开这项再存一次。</string>
     <string name="voice_input">用说的</string>
     <string name="voice_prompt">请说…</string>

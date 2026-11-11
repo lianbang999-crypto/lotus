@@ -574,11 +574,13 @@ fun JournalScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
     // The tab tapped again: back to today, in the view the user is in, and the hours back to now.
-    OnTabReselected(Tab.Journal) {
+    val backToday = {
         vm.goToday()
         val to = hoursOpenAt(clock.now().hour, density)
         scope.launch { if (still) hours.scrollTo(to) else hours.animateScrollTo(to) }
+        Unit
     }
+    OnTabReselected(Tab.Journal) { backToday() }
     val haptic = LocalHapticFeedback.current
     // The lifted sticker floats this far above the finger (as in Lifebear), and lands where it is drawn.
     val lift = with(density) { 56.dp.toPx() }
@@ -728,6 +730,9 @@ fun JournalScreen(
                 JournalBar(
                     anchor, buddhistYear = lunar,
                     view = view,
+                    today = today,
+                    awayFromToday = awayFromToday(view, anchor, weekDay, selected, today, vm.weekStart),
+                    onToday = backToday,
                     onView = vm::showView,
                     onTodos = { onOpen(Route.JournalTodos) },
                     onSearch = { onOpen(Route.JournalSearch) },
@@ -1008,10 +1013,24 @@ fun JournalScreen(
 
 /**
  * The journal's one bar, leaner than Lifebear's: ≡, then the year small over the month, which opens the one menu
- * (月, 週, 日, 待辦, 搜尋, another month), and ＋ alone on the right.
+ * (月, 週, 日, 待辦, 搜尋, another month), so that a view is chosen in one place only. On the right, as Lifebear's
+ * 今日, a small page with today's date comes back to today whenever the page has gone elsewhere, and goes again once
+ * it is there (its place kept, so ＋ never moves); then ＋.
  */
 @Composable
-private fun JournalBar(anchor: LocalDate, buddhistYear: Boolean, view: JournalView, onView: (JournalView) -> Unit, onTodos: () -> Unit, onSearch: () -> Unit, onAdd: () -> Unit, onJump: () -> Unit) {
+private fun JournalBar(
+    anchor: LocalDate,
+    buddhistYear: Boolean,
+    view: JournalView,
+    today: LocalDate,
+    awayFromToday: Boolean,
+    onToday: () -> Unit,
+    onView: (JournalView) -> Unit,
+    onTodos: () -> Unit,
+    onSearch: () -> Unit,
+    onAdd: () -> Unit,
+    onJump: () -> Unit,
+) {
     val shell = LocalShell.current
     var open by remember { mutableStateOf(false) }
     val press = rememberMenuPress()
@@ -1075,22 +1094,33 @@ private fun JournalBar(anchor: LocalDate, buddhistYear: Boolean, view: JournalVi
                 row(R.string.journal_jump_to_date, LotusIcons.Calendar, false, onJump)
             }
         }
-        // One tap from month to week to day and round again: the calendar, its name the view it turns to.
-        val next = nextView(view)
-        val nextWord = stringResource(when (next) { JournalView.Month -> R.string.journal_view_month; JournalView.Week -> R.string.journal_view_week; JournalView.Day -> R.string.journal_view_day })
-        TipIconButton(LotusIcons.CalendarMonth, stringResource(R.string.journal_view_next, nextWord), { onView(next) })
+        val still = rememberAnimationsOff()
+        val shown by animateFloatAsState(
+            if (awayFromToday) 1f else 0f,
+            if (still) snap() else tween(if (awayFromToday) 150 else 120),
+            label = "today",
+        )
+        Box(Modifier.graphicsLayer { alpha = shown; scaleX = 0.85f + 0.15f * shown; scaleY = 0.85f + 0.15f * shown }) {
+            if (awayFromToday) TodayButton(today, onToday) else Spacer(Modifier.size(48.dp))
+        }
         TipIconButton(LotusIcons.Plus, stringResource(R.string.quick_add), onAdd)
     }
 }
 
-/** The view the bar's icon turns to: month, week, day, and round again. */
-internal fun nextView(view: JournalView): JournalView = when (view) {
-    JournalView.Month -> JournalView.Week
-    JournalView.Week -> JournalView.Day
-    JournalView.Day -> JournalView.Month
+/**
+ * Whether the page has gone from today: another month on show, another week or day, or another day opened.
+ * Then the bar offers the way back.
+ */
+internal fun awayFromToday(view: JournalView, anchor: LocalDate, weekDay: LocalDate, selected: LocalDate?, today: LocalDate, weekStart: DayOfWeek): Boolean {
+    if (selected != null && selected != today) return true
+    return when (view) {
+        JournalView.Month -> YearMonth.from(anchor) != YearMonth.from(today)
+        JournalView.Week -> weekStartOf(weekDay, weekStart) != weekStartOf(today, weekStart)
+        JournalView.Day -> weekDay != today
+    }
 }
 
-/** Today, as a small calendar page with today's date on it, in the month picker. */
+/** Today, as a small calendar page with today's date on it, in the bar and the month picker. */
 @Composable
 private fun TodayButton(today: LocalDate, onClick: () -> Unit) {
     val label = stringResource(R.string.journal_today)

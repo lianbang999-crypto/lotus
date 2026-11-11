@@ -73,6 +73,8 @@ fun TopBar(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** An editor that rose from the foot closes with ✕, as Lifebear's do; a page that came in from the side goes back. */
+    close: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     // As in Muse: no bar, a floating circle to go back and the title beside it.
@@ -86,7 +88,8 @@ fun TopBar(
     ) {
         if (onBack != null) {
             FloatingCircle(onClick = onBack) {
-                Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
+                if (close) Icon(LotusIcons.Close, contentDescription = stringResource(R.string.close), modifier = Modifier.size(22.dp))
+                else Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
         } else {

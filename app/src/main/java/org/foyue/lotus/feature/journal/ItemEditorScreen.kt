@@ -397,7 +397,7 @@ fun ItemEditorScreen(
     val color = CategoryColor.of(vm.categories.firstOrNull { it.id == vm.category }?.color).color
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = leave) {
+        TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = leave, close = true) {
             SavePill(enabled = vm.canSave, onClick = save)
         }
         if (vm.missing) {

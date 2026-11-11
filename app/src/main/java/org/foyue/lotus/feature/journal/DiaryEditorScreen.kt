@@ -197,7 +197,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
 
     Column(Modifier.fillMaxSize().imePadding()) {
         val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
-        TopBar(stringResource(heading, shortDate(vm.day)), onBack = leave) {
+        TopBar(stringResource(heading, shortDate(vm.day)), onBack = leave, close = true) {
             SavePill(enabled = vm.canSave, onClick = { vm.save(onDone) })
         }
         if (vm.missing) {

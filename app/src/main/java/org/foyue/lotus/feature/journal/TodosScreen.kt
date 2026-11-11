@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +47,10 @@ class TodosViewModel(private val c: AppContainer) : ViewModel() {
         .map<List<Occurrence>, List<Occurrence>?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val done: StateFlow<List<Occurrence>?> = c.agenda.doneTodos()
+        .map<List<Occurrence>, List<Occurrence>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val categories: StateFlow<Map<String, Category>> = c.agenda.categories()
         .map { list -> list.associateBy { it.id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -60,7 +66,12 @@ class TodosViewModel(private val c: AppContainer) : ViewModel() {
 @Composable
 fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit = {}) {
     val vm = lotusViewModel { TodosViewModel(it) }
-    val todos by vm.todos.collectAsStateWithLifecycle()
+    // As Lifebear's ToDo keeps 完了タスク: one icon turns the list to what is done, where a tick is taken back.
+    var showDone by rememberSaveable { mutableStateOf(false) }
+    val undone by vm.todos.collectAsStateWithLifecycle()
+    val doneList by vm.done.collectAsStateWithLifecycle()
+    val todos = if (showDone) doneList else undone
+    BackHandler(enabled = showDone) { showDone = false }
     val categories by vm.categories.collectAsStateWithLifecycle()
     var undo by remember { mutableStateOf<UndoStep?>(null) }
     // A to-do just ticked stays a moment where it was, ticked, so that the tick is seen; then it leaves the list.
@@ -71,13 +82,16 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // ＋ here adds a to-do for no day, which is what this list holds that the calendar does not.
-            TopBar(stringResource(R.string.journal_todos), onBack = onBack) {
-                TipIconButton(LotusIcons.Plus, stringResource(R.string.quick_add), onAdd)
+            TopBar(stringResource(if (showDone) R.string.journal_todos_done else R.string.journal_todos), onBack = { if (showDone) showDone = false else onBack() }) {
+                if (!showDone) {
+                    TipIconButton(LotusIcons.CircleCheck, stringResource(R.string.journal_todos_done), { held = emptyMap(); undo = null; showDone = true })
+                    TipIconButton(LotusIcons.Plus, stringResource(R.string.quick_add), onAdd)
+                }
             }
             val list = todos
             if (list != null && list.isEmpty()) {
                 // As every empty page: 蓮寶 at rest over the one line.
-                Spot(stringResource(R.string.journal_todos_none), Modifier.padding(top = 48.dp))
+                Spot(stringResource(if (showDone) R.string.journal_todos_done_none else R.string.journal_todos_none), Modifier.padding(top = 48.dp))
             } else if (list != null) {
                 val rows = remember(list, held) {
                     val live = list.filterNot { it.item.id in held }.toMutableList()
@@ -92,19 +106,20 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
                             timed = true,
                             onDone = { row, done ->
                                 vm.setDone(row, done)
-                                if (done) {
+                                // Either list: what is changed stays a moment as it now is, then goes to the other, with ↶.
+                                if (done != showDone) {
                                     val id = row.item.id
-                                    held = held + (id to (rows.indexOf(row) to row.copy(done = true)))
+                                    held = held + (id to (rows.indexOf(row) to row.copy(done = done)))
                                     scope.launch {
                                         delay(TICK_SEEN_MS)
                                         held = held - id
                                     }
-                                    undo = UndoStep(context.getString(R.string.journal_done)) {
+                                    undo = UndoStep(context.getString(if (done) R.string.journal_done else R.string.journal_not_done)) {
                                         held = held - id
-                                        vm.setDone(row, false)
+                                        vm.setDone(row, !done)
                                     }
                                 } else {
-                                    // Unticked in its moment: it simply stays.
+                                    // Changed back in its moment: it simply stays.
                                     held = held - row.item.id
                                 }
                             },

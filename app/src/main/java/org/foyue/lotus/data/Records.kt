@@ -212,6 +212,13 @@ interface RecordDao {
     )
     fun undoneTodos(): Flow<List<Record>>
 
+    /** One-off to-dos done, the latest ticked first, as Lifebear's 完了タスク: where a tick can be taken back later. */
+    @Query(
+        "SELECT record.* FROM record JOIN record_done ON record_done.recordId = record.id " +
+            "WHERE record.type = 'todo' AND record.repeat = 'None' ORDER BY record_done.doneAt DESC LIMIT 300",
+    )
+    fun doneTodos(): Flow<List<Record>>
+
     @Query("SELECT * FROM record_skip WHERE day BETWEEN :from AND :to")
     fun skipsInRange(from: String, to: String): Flow<List<RecordSkip>>
 

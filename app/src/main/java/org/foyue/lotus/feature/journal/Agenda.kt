@@ -129,6 +129,11 @@ class Agenda(
         coming + undated.sortedByDescending { it.item.createdAt } + past.sortedByDescending { it.day }
     }
 
+    /** To-dos done, the latest first, each on its own day (or written day, for one on no day). */
+    fun doneTodos(): Flow<List<Occurrence>> = dao.doneTodos().map { list ->
+        list.distinctBy { it.id }.map { Occurrence(it, LocalDate.parse(it.date), true) }
+    }
+
     fun summaries(from: LocalDate, to: LocalDate): Flow<Map<LocalDate, DaySummary>> {
         val f = from.toString()
         val t = to.toString()

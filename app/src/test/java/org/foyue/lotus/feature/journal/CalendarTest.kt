@@ -185,9 +185,15 @@ class CalendarTest {
     }
 
     @Test
-    fun theCalendarIconTurnsMonthWeekDayAndRoundAgain() {
-        assertEquals(JournalView.Week, nextView(JournalView.Month))
-        assertEquals(JournalView.Day, nextView(JournalView.Week))
-        assertEquals(JournalView.Month, nextView(JournalView.Day))
+    fun theWayBackToTodayShowsOnlyAwayFromIt() {
+        val today = LocalDate.of(2026, 11, 11)
+        val mon = java.time.DayOfWeek.MONDAY
+        assertEquals(false, awayFromToday(JournalView.Month, LocalDate.of(2026, 11, 1), today, null, today, mon))
+        assertEquals(true, awayFromToday(JournalView.Month, LocalDate.of(2026, 12, 1), today, null, today, mon))
+        assertEquals(true, awayFromToday(JournalView.Month, LocalDate.of(2026, 11, 1), today, LocalDate.of(2026, 11, 20), today, mon))
+        assertEquals(false, awayFromToday(JournalView.Week, today, LocalDate.of(2026, 11, 15), null, today, mon))
+        assertEquals(true, awayFromToday(JournalView.Week, today, LocalDate.of(2026, 11, 16), null, today, mon))
+        assertEquals(true, awayFromToday(JournalView.Day, today, LocalDate.of(2026, 11, 12), null, today, mon))
+        assertEquals(false, awayFromToday(JournalView.Day, today, today, today, today, mon))
     }
 }
