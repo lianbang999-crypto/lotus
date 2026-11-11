@@ -204,20 +204,25 @@ fun LazyListScope.dayEntries(
         item(key = "diary-" + r.id) {
             // When it was first written, small and grey over its words, so two pages of one day are told apart.
             val written = remember(r.createdAt) { Instant.ofEpochMilli(r.createdAt).atZone(ZoneId.systemDefault()).toLocalTime().let { clock(it.hour * 60 + it.minute) } }
-            Column(
+            // Its first photo, if it has any, beside its words, as Lifebear's diary list shows one.
+            Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable { onOpen(Route.Diary(r.id, date)) }
                     .semantics(mergeDescendants = true) { role = Role.Button }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Text(written, style = MaterialTheme.typography.labelSmall, color = Lotus.colors.inkFaint)
-                Text(
-                    listOf(r.title, r.body).filter { it.isNotBlank() }.joinToString("\n"),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(written, style = MaterialTheme.typography.labelSmall, color = Lotus.colors.inkFaint)
+                    val words = listOf(r.title, r.body).filter { it.isNotBlank() }.joinToString("\n")
+                    if (words.isNotEmpty()) Text(
+                        words,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FirstPhoto(r.id, 56.dp, Modifier.padding(start = 12.dp, top = 4.dp))
             }
         }
     }

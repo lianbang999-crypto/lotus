@@ -151,6 +151,10 @@ interface RecordDao {
     @Query("SELECT * FROM record WHERE id = :id")
     suspend fun get(id: String): Record?
 
+    /** Every record's id: the pages whose photos stay on the phone ([DiaryPhotos.prune]). */
+    @Query("SELECT id FROM record")
+    suspend fun ids(): List<String>
+
     @Query("DELETE FROM record WHERE id = :id")
     suspend fun delete(id: String)
 

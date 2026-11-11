@@ -321,7 +321,7 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
                         ShelfContent(
                             it, recent, library, importing, onOpen,
                             onRemove = vm::remove,
-                            onImport = { pick.launch(arrayOf("text/plain", "application/epub+zip", "application/octet-stream")) },
+                            onImport = { pick.launch(arrayOf("text/plain", "application/epub+zip", org.foyue.lotus.corpus.Docx.MIME, "application/octet-stream")) },
                         )
                     },
                     onFailure = { Message(stringResource(R.string.not_found)) },

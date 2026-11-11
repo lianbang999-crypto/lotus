@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.foyue.lotus.core.FastDays
 import java.util.Locale
@@ -69,17 +71,40 @@ data class SpeakingStyle(val length: AnswerLength = AnswerLength.Usual, val poin
 /** The reading page's ground: the app's white, or a warm paper tone for long reading. */
 enum class ReaderPaper { White, Paper }
 
+/** The page's side margin: narrow for a small phone or large type, wide for a calm page. */
+enum class ReaderMargin(val dp: Int) { Narrow(16), Usual(26), Wide(40) }
+
 data class ReaderSettings(
     val fontSize: Int = 19,
     val lineSpacing: Float = 1.75f,
     val mode: ReadingMode = ReadingMode.Paired,
     val paper: ReaderPaper = ReaderPaper.White,
+    val margin: ReaderMargin = ReaderMargin.Usual,
 ) {
     companion object {
         const val MIN_FONT = 15
         const val MAX_FONT = 30
     }
 }
+
+/**
+ * A place the reader asked to keep in a book: an article and the paragraph at the top of the page,
+ * with its title and opening words to know it by. Kept in settings, so it goes with a backup and
+ * is never a record in the journal.
+ */
+@Serializable
+data class Bookmark(val articleId: String, val paragraph: Int, val title: String, val words: String, val at: Long)
+
+internal val bookmarkJson = Json { ignoreUnknownKeys = true }
+
+/** Bookmarks as kept: a JSON list, the newest first; anything unreadable is taken as none. */
+internal fun readBookmarks(text: String?): List<Bookmark> =
+    text?.let { runCatching { bookmarkJson.decodeFromString<List<Bookmark>>(it) }.getOrNull() }.orEmpty()
+
+/** [list] with a bookmark at [b]'s place taken away if there was one there, or [b] added first if not. */
+fun toggled(list: List<Bookmark>, b: Bookmark): List<Bookmark> =
+    if (list.any { it.articleId == b.articleId && it.paragraph == b.paragraph }) list.filterNot { it.articleId == b.articleId && it.paragraph == b.paragraph }
+    else listOf(b) + list
 
 /** What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations. */
 enum class PracticeUnit(val key: String) {
@@ -350,8 +375,21 @@ class Settings(context: Context) {
             lineSpacing = p[SPACING] ?: ReaderSettings().lineSpacing,
             mode = p[MODE]?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() } ?: ReaderSettings().mode,
             paper = p[PAPER]?.let { runCatching { ReaderPaper.valueOf(it) }.getOrNull() } ?: ReaderSettings().paper,
+            margin = p[MARGIN]?.let { runCatching { ReaderMargin.valueOf(it) }.getOrNull() } ?: ReaderSettings().margin,
         )
     }.distinctUntilChanged()
+
+    /** The reader's bookmarks in every book, the newest first. */
+    val bookmarks: Flow<List<Bookmark>> = store.data.map { readBookmarks(it[BOOKMARKS]) }.distinctUntilChanged()
+
+    /** Puts a bookmark at [b]'s place, or takes away the one already there. */
+    suspend fun toggleBookmark(b: Bookmark) = store.edit { p ->
+        p[BOOKMARKS] = bookmarkJson.encodeToString(toggled(readBookmarks(p[BOOKMARKS]), b))
+    }
+
+    suspend fun removeBookmark(b: Bookmark) = store.edit { p ->
+        p[BOOKMARKS] = bookmarkJson.encodeToString(readBookmarks(p[BOOKMARKS]).filterNot { it.articleId == b.articleId && it.paragraph == b.paragraph })
+    }
 
     val counter: Flow<CounterSettings> = store.data.map { p ->
         CounterSettings(
@@ -393,6 +431,7 @@ class Settings(context: Context) {
     suspend fun setLineSpacing(spacing: Float) = store.edit { it[SPACING] = spacing.coerceIn(1.4f, 2.2f) }
     suspend fun setReadingMode(mode: ReadingMode) = store.edit { it[MODE] = mode.name }
     suspend fun setReaderPaper(paper: ReaderPaper) = store.edit { it[PAPER] = paper.name }
+    suspend fun setReaderMargin(margin: ReaderMargin) = store.edit { it[MARGIN] = margin.name }
     suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
 
     /** Adds a 功課 of the user's own, counted in [unit], and chooses it; one already offered is simply chosen. */
@@ -456,6 +495,8 @@ class Settings(context: Context) {
         val SPACING = floatPreferencesKey("reader.spacing")
         val MODE = stringPreferencesKey("reader.mode")
         val PAPER = stringPreferencesKey("reader.paper")
+        val MARGIN = stringPreferencesKey("reader.margin")
+        val BOOKMARKS = stringPreferencesKey("reader.bookmarks")
         val PHRASE = stringPreferencesKey("counter.phrase")
         val PHRASES_OWN = stringPreferencesKey("counter.phrases")
         val GOAL = intPreferencesKey("counter.goal")

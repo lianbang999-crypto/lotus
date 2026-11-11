@@ -14,6 +14,9 @@ import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.core.today
 import org.foyue.lotus.corpus.Article
+import org.foyue.lotus.data.Bookmark
+import org.foyue.lotus.data.PracticeUnit
+import org.foyue.lotus.data.ReaderMargin
 import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
 import org.foyue.lotus.data.ReadingMode
@@ -58,6 +61,21 @@ class ReaderViewModel(
         .map { list -> list.groupBy { it.refParagraph ?: 0 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** The paragraphs of this article that carry a bookmark. */
+    val bookmarks: StateFlow<Set<Int>> = c.settings.bookmarks
+        .map { list -> list.filter { it.articleId == articleId }.map { it.paragraph }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val _recited = MutableStateFlow<String?>(null)
+
+    /** In 讀誦: the user's own 功課 this article finishes, for its end to offer 記一遍; null for none. */
+    val recited: StateFlow<String?> = _recited.asStateFlow()
+
+    private val _counted = MutableStateFlow(false)
+
+    /** Whether 記一遍 was tapped on this page, so it is not offered twice. */
+    val counted: StateFlow<Boolean> = _counted.asStateFlow()
+
     init {
         viewModelScope.launch {
             val article = c.corpus.article(articleId)
@@ -82,6 +100,38 @@ class ReaderViewModel(
                 }
             }
         }
+    }
+
+    /** Looks up, once the article is open, which 功課 of the user's own its reading finishes. */
+    fun findRecited() {
+        val ready = _state.value as? ReaderState.Ready ?: return
+        viewModelScope.launch {
+            val next = ready.article.nextId?.let { c.corpus.titles(listOf(it))[it]?.first }
+            val toS = c.script.toSimplified()
+            c.settings.counter.collect { s ->
+                val own = s.own.filter { s.unitOf(it) == PracticeUnit.Bian }
+                _recited.value = recitedPractice(ready.article.title, next, own) { toS.convert(it) }
+            }
+        }
+    }
+
+    /** 記一遍: one 遍 of [phrase], through the counter like any other. */
+    fun countOnce(phrase: String) {
+        if (_counted.value) return
+        _counted.value = true
+        c.counter.recite(phrase, 1)
+    }
+
+    /** A bookmark at [paragraph], or taken away if there is one. */
+    fun toggleBookmark(paragraph: Int) {
+        val ready = _state.value as? ReaderState.Ready ?: return
+        val words = ready.article.paragraphs.getOrNull(paragraph)?.orig.orEmpty().take(BOOKMARK_WORDS)
+        val mark = Bookmark(articleId, paragraph, ready.article.title, words, System.currentTimeMillis())
+        c.appScope.launch { c.settings.toggleBookmark(mark) }
+    }
+
+    fun setMargin(margin: ReaderMargin) {
+        viewModelScope.launch { c.settings.setReaderMargin(margin) }
     }
 
     /** Saved in the app scope so the last position survives leaving the screen. */
@@ -159,5 +209,6 @@ class ReaderViewModel(
 
     private companion object {
         const val EXCERPT_CHARS = 500
+        const val BOOKMARK_WORDS = 40
     }
 }

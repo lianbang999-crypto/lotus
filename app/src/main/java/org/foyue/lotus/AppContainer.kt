@@ -96,6 +96,14 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** The photos of diaries and notes, on the phone only. */
+    val photos: org.foyue.lotus.data.DiaryPhotos by lazy {
+        org.foyue.lotus.data.DiaryPhotos(appContext).also { store ->
+            // As with attachments: a page a kept snapshot would bring back keeps its photos.
+            appScope.launch(Dispatchers.IO) { store.prune(database.records().ids().toSet() + backups.photosKept()) }
+        }
+    }
+
     /** The last time the app closed by itself, offered once at the next open and sent only if the user says so. */
     val crashes = CrashNote(java.io.File(appContext.filesDir, "last_crash.txt"))
 

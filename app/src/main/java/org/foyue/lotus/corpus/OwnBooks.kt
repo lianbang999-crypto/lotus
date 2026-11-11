@@ -19,7 +19,7 @@ class OwnBookError(val kind: Kind) : Exception(kind.name) {
 
 /**
  * Reads a book the user chose from their phone: plain text (.txt, in UTF-8, GB18030
- * or Big5) or EPUB. It stays on the phone; nothing here is sent anywhere.
+ * or Big5), EPUB, or a Word document (.docx). It stays on the phone; nothing here is sent anywhere.
  */
 object OwnBookParser {
     /** Chapters longer than this, or a text with no chapter headings, are cut into parts about this long. */
@@ -32,6 +32,7 @@ object OwnBookParser {
         val name = fileName.substringBeforeLast('.').trim().ifEmpty { fileName }
         val ext = fileName.substringAfterLast('.', "").lowercase()
         val book = when {
+            ext == "docx" || Docx.isDocx(bytes) -> docx(name, bytes)
             ext == "epub" || isZip(bytes) -> epub(name, bytes)
             ext == "txt" || ext == "text" || ext == "" -> text(name, decode(bytes))
             else -> throw OwnBookError(OwnBookError.Kind.Unsupported)
@@ -136,6 +137,29 @@ object OwnBookParser {
             OwnChapter(title, ps)
         }
     }.mapIndexed { i, ch -> if (ch.title.isEmpty()) ch.copy(title = "${i + 1}") else ch }
+
+    /**
+     * A Word document: chapters at the paragraphs styled as headings; with none, read as
+     * plain text is, so a 第一章 typed as an ordinary line still starts a chapter.
+     */
+    fun docx(name: String, bytes: ByteArray): OwnBook {
+        val paragraphs = Docx.paragraphs(bytes) ?: throw OwnBookError(OwnBookError.Kind.Unreadable)
+        if (paragraphs.none { it.heading }) return text(name, paragraphs.joinToString("\n") { it.text })
+        val chapters = mutableListOf<OwnChapter>()
+        var title = ""
+        var body = mutableListOf<String>()
+        for (p in paragraphs) {
+            if (p.heading && p.text.length <= 60) {
+                if (body.isNotEmpty()) chapters += OwnChapter(title.ifEmpty { OPENING }, body)
+                title = p.text
+                body = mutableListOf()
+            } else {
+                body += p.text
+            }
+        }
+        if (body.isNotEmpty()) chapters += OwnChapter(title.ifEmpty { OPENING }, body)
+        return OwnBook(name, cut(chapters))
+    }
 
     /** EPUB: the reading order from its package file, each document's headings and paragraphs. */
     fun epub(name: String, bytes: ByteArray): OwnBook {

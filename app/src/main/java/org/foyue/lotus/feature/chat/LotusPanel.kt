@@ -1,6 +1,22 @@
 package org.foyue.lotus.feature.chat
 
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
+import org.foyue.lotus.ui.components.FloatingCircle
+import org.foyue.lotus.ui.components.LotusFigureButton
+import org.foyue.lotus.ui.components.LotusSlotBelow
+import org.foyue.lotus.ui.components.TabBarHeight
+import org.foyue.lotus.ui.components.TabBarSide
+import org.foyue.lotus.ui.components.TabBarTop
+import org.foyue.lotus.ui.components.Tip
+import org.foyue.lotus.ui.components.lotusSlot
+import org.foyue.lotus.ui.lotus.LotusWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,12 +39,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,9 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +62,6 @@ import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.feature.journal.shortDate
 import org.foyue.lotus.ui.components.Hairline
-import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.theme.Lotus
@@ -59,10 +69,10 @@ import org.foyue.lotus.ui.theme.Lotus
 private enum class PanelTab { Pending, Upcoming, Recent }
 
 /**
- * What 蓮寶 is doing for you, apart from the conversation: changes waiting for
- * your yes, what is coming up, and what was already done here. Opened from the avatar.
+ * 蓮寶's own page, as Muse's profile: opened by a tap on 蓮寶 in any bar, it stands where it stood, with its name and
+ * what it is doing under it, then one row of icons (waiting for your yes, coming up, done here, 關於我) over what that
+ * holds. A tap on 蓮寶 here opens its page to play with and dress, as Muse's pencil does its look.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LotusPanel(
     calls: List<CallUi>,
@@ -74,110 +84,126 @@ fun LotusPanel(
     onEdit: (CallUi) -> Unit,
     onOpenDay: (String) -> Unit,
     onAboutMe: () -> Unit,
+    onLotusPage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val pending = calls.filter { it.state == CallState.Pending }
     val done = calls.filter { it.state == CallState.Done && it.preview != null && it.preview.action != Preview.Action.Send }.reversed()
     var tab by rememberSaveable { mutableStateOf(if (pending.isNotEmpty()) PanelTab.Pending else PanelTab.Upcoming) }
+    val mood = when {
+        pending.isNotEmpty() -> LotusMood.Waiting
+        working -> LotusMood.Working
+        else -> LotusMood.Idle
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                val mood = when {
-                    pending.isNotEmpty() -> LotusMood.Waiting
-                    working -> LotusMood.Working
-                    else -> LotusMood.Idle
+    LotusWindow(onDismiss = onDismiss) {
+        BackHandler(onBack = onDismiss)
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            // The bar as it was: ✕ where ≡ stood, 蓮寶 in its own place, so nothing seems to move.
+            Box(Modifier.fillMaxWidth().height(TabBarHeight).zIndex(1f)) {
+                FloatingCircle(onClick = onDismiss, Modifier.align(Alignment.TopStart).padding(start = TabBarSide, top = TabBarTop)) {
+                    Icon(LotusIcons.Close, stringResource(R.string.close), modifier = Modifier.size(24.dp))
                 }
-                org.foyue.lotus.ui.lotus.LotusFigure(mood, Modifier.size(104.dp))
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.agent_lotus), style = MaterialTheme.typography.titleLarge)
-                Text(
-                    when {
-                        pending.isNotEmpty() -> stringResource(R.string.panel_status_pending, pending.size)
-                        working -> stringResource(R.string.panel_status_working)
-                        else -> stringResource(R.string.panel_status_idle)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Lotus.colors.inkFaint,
+                LotusFigureButton(
+                    mood, 0, onLotusPage, null,
+                    Modifier.align(Alignment.TopCenter).lotusSlot(),
+                    label = stringResource(R.string.lotus_page_open),
                 )
-                // What is running can be stopped from here, as from the input.
-                if (working) {
-                    FilledTonalButton(onClick = onStop, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
-                        Icon(LotusIcons.StopFilled, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.chat_stop))
-                    }
-                }
             }
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Lotus.colors.accentSoft)
-                    .padding(4.dp)
-                    .selectableGroup(),
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp),
             ) {
-                Segment(stringResource(R.string.panel_pending) + if (pending.isNotEmpty()) " ${pending.size}" else "", tab == PanelTab.Pending) { tab = PanelTab.Pending }
-                Segment(stringResource(R.string.panel_upcoming), tab == PanelTab.Upcoming) { tab = PanelTab.Upcoming }
-                Segment(stringResource(R.string.panel_recent), tab == PanelTab.Recent) { tab = PanelTab.Recent }
-            }
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when (tab) {
-                    PanelTab.Pending -> if (pending.isEmpty()) {
-                        Empty(stringResource(R.string.panel_nothing_pending))
-                    } else {
-                        // Every card stays in view above the one yes; each can still be changed or declined on its own.
-                        if (pending.size > 1) {
-                            Button(
-                                onClick = onAcceptAll,
-                                colors = ButtonDefaults.buttonColors(containerColor = Lotus.colors.accent, contentColor = Lotus.colors.paper),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) { Text(stringResource(R.string.panel_accept_all, pending.size)) }
-                        }
-                        pending.forEach { call ->
-                            ToolCard(call, onRespond = { onRespond(call.id, it) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
-                        }
-                    }
-                    PanelTab.Upcoming -> if (upcoming.isEmpty()) {
-                        Empty(stringResource(R.string.panel_nothing_upcoming))
-                    } else {
-                        Column {
-                            upcoming.take(10).forEach { o ->
-                                PanelRow(
-                                    icon = { Icon(LotusIcons.Bell, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
-                                    title = o.item.title,
-                                    subtitle = shortDate(o.day) + " " + (o.item.time?.let(::clock) ?: ""),
-                                ) { onOpenDay(o.day.toString()) }
-                            }
-                        }
-                    }
-                    PanelTab.Recent -> if (done.isEmpty()) {
-                        Empty(stringResource(R.string.panel_nothing_recent))
-                    } else {
-                        Column {
-                            done.take(10).forEach { call ->
-                                val p = call.preview!!
-                                PanelRow(
-                                    icon = { Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
-                                    title = p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() },
-                                    subtitle = stringResource(doneLabel(p.action)) + (p.date?.let { " · " + shortDate(java.time.LocalDate.parse(it)) } ?: ""),
-                                ) { p.date?.let(onOpenDay) }
-                            }
+                Column(Modifier.fillMaxWidth().padding(top = LotusSlotBelow + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.agent_lotus), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+                    Text(
+                        when {
+                            pending.isNotEmpty() -> stringResource(R.string.panel_status_pending, pending.size)
+                            working -> stringResource(R.string.panel_status_working)
+                            else -> stringResource(R.string.panel_status_idle)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Lotus.colors.inkFaint,
+                    )
+                    // What is running can be stopped from here, as from the input.
+                    if (working) {
+                        FilledTonalButton(onClick = onStop, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
+                            Icon(LotusIcons.StopFilled, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(stringResource(R.string.chat_stop))
                         }
                     }
                 }
+                // One row of icons, as Muse's; each names itself to TalkBack and on a long press.
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onAboutMe),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .border(1.dp, Lotus.colors.hairline, RoundedCornerShape(28.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .padding(4.dp)
+                        .selectableGroup(),
                 ) {
-                    Icon(LotusIcons.User, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp))
-                    Text(stringResource(R.string.about_me), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                    Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint)
+                    Segment(LotusIcons.ClipboardList, stringResource(R.string.panel_pending), pending.size, tab == PanelTab.Pending) { tab = PanelTab.Pending }
+                    Segment(LotusIcons.Bell, stringResource(R.string.panel_upcoming), 0, tab == PanelTab.Upcoming) { tab = PanelTab.Upcoming }
+                    Segment(LotusIcons.History, stringResource(R.string.panel_recent), 0, tab == PanelTab.Recent) { tab = PanelTab.Recent }
+                    Segment(LotusIcons.User, stringResource(R.string.about_me), 0, false, onAboutMe)
+                }
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(
+                            when (tab) {
+                                PanelTab.Pending -> R.string.panel_pending
+                                PanelTab.Upcoming -> R.string.panel_upcoming
+                                PanelTab.Recent -> R.string.panel_recent
+                            },
+                        ),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    when (tab) {
+                        PanelTab.Pending -> if (pending.isEmpty()) {
+                            Empty(stringResource(R.string.panel_nothing_pending))
+                        } else {
+                            // Every card stays in view above the one yes; each can still be changed or declined on its own.
+                            if (pending.size > 1) {
+                                Button(
+                                    onClick = onAcceptAll,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Lotus.colors.accent, contentColor = Lotus.colors.paper),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) { Text(stringResource(R.string.panel_accept_all, pending.size)) }
+                            }
+                            pending.forEach { call ->
+                                ToolCard(call, onRespond = { onRespond(call.id, it) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
+                            }
+                        }
+                        PanelTab.Upcoming -> if (upcoming.isEmpty()) {
+                            Empty(stringResource(R.string.panel_nothing_upcoming))
+                        } else {
+                            Column {
+                                upcoming.take(10).forEach { o ->
+                                    PanelRow(
+                                        icon = { Icon(LotusIcons.Bell, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
+                                        title = o.item.title,
+                                        subtitle = shortDate(o.day) + " " + (o.item.time?.let(::clock) ?: ""),
+                                    ) { onOpenDay(o.day.toString()) }
+                                }
+                            }
+                        }
+                        PanelTab.Recent -> if (done.isEmpty()) {
+                            Empty(stringResource(R.string.panel_nothing_recent))
+                        } else {
+                            Column {
+                                done.take(10).forEach { call ->
+                                    val p = call.preview!!
+                                    PanelRow(
+                                        icon = { Icon(LotusIcons.CircleCheck, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(20.dp)) },
+                                        title = p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() },
+                                        subtitle = stringResource(doneLabel(p.action)) + (p.date?.let { " · " + shortDate(java.time.LocalDate.parse(it)) } ?: ""),
+                                    ) { p.date?.let(onOpenDay) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -185,22 +211,34 @@ fun LotusPanel(
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Segment(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .weight(1f)
-            .heightIn(min = 48.dp)
-            .then(if (selected) Modifier.shadow(1.dp, RoundedCornerShape(18.dp)) else Modifier)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-            color = if (selected) Lotus.colors.ink else Lotus.colors.inkSoft,
-        )
+private fun androidx.compose.foundation.layout.RowScope.Segment(icon: ImageVector, label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val said = if (count > 0) "$label $count" else label
+    Box(Modifier.weight(1f)) {
+        Tip(said) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
+                    .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                    .semantics { contentDescription = said },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = if (selected) Lotus.colors.ink else Lotus.colors.inkSoft, modifier = Modifier.size(22.dp))
+                    // How many wait for a yes, beside its icon; nothing when none.
+                    if (count > 0) {
+                        Text(
+                            count.toString(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Lotus.colors.ink,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

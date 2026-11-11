@@ -138,6 +138,8 @@ OWN = {
     "Mala": dict(lines=[TASSEL], solid=bead_circles(1.3, 1.8)),
     "Bowl": dict(lines=[("M3.5 9.5h17a8.5 8.5 0 0 1 -17 0z", 1, (20.5, 9.5)), "M9.5 20.5h5"]),
     "Book": dict(lines=[(COVER, 1, DOWN_RIGHT), (SPINE, .85), (SLIP, .72)]),
+    # A bookmark kept: the same ribbon, filled in.
+    "BookmarkFilled": dict(lines=["M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4z"], solid=["M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4z"]),
     "BookDownload": dict(lines=[(COVER, 1, DOWN_RIGHT), (SPINE, .85), ("M14.2 7.2v8.2", .9), ("M11.6 12.9l2.6 2.6l2.6 -2.6", .9)]),
     "BookUpload": dict(lines=[(COVER, 1, DOWN_RIGHT), (SPINE, .85), ("M14.2 15.5v-8.2", .9), ("M11.6 10l2.6 -2.6l2.6 2.6", .9)]),
     "ViewWeek": dict(lines=[("M3 8.5h18v7h-18z", 1, DOWN_RIGHT), ("M9 8.5v7", .86), ("M15 8.5v7", .86)]),

@@ -125,8 +125,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.rememberUpdatedState
 import org.foyue.lotus.R
-import org.foyue.lotus.ui.components.LotusMood
-import org.foyue.lotus.ui.lotus.LotusPage
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
@@ -279,8 +277,6 @@ fun LotusRoot(
     }
     // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
     var lotusRequest by remember { mutableStateOf(false) }
-    // 蓮寶 itself, from any tab's bar, over whatever is there.
-    var lotusShown by remember { mutableStateOf(false) }
 
     // The side panel, as in Muse: the page slides aside to show it beneath.
     var sideOpen by rememberSaveable { mutableStateOf(false) }
@@ -301,7 +297,7 @@ fun LotusRoot(
     BackHandler(sideOpen) { settle(false) }
     var tabBarHidden by remember { mutableStateOf(false) }
     val shell = remember {
-        Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it }, showLotus = { lotusShown = true })
+        Shell(openSidePanel = { settle(true) }, openLotus = { nav.openFresh(Route.Home); lotusRequest = true }, hideTabBar = { tabBarHidden = it })
     }
 
     CompositionLocalProvider(LocalScript provides script, LocalInterfaceScript provides interfaceScript, LocalShell provides shell, LocalTabReselected provides nav.reselected) {
@@ -315,16 +311,6 @@ fun LotusRoot(
                 text = { Text(stringResource(R.string.voice_consent_text)) },
                 confirmButton = { TextButton(onClick = { consent.answer(true) }) { Text(stringResource(R.string.voice_consent_yes)) } },
                 dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
-            )
-        }
-        if (lotusShown) {
-            LotusPage(
-                LotusMood.Idle,
-                onPanel = {
-                    lotusShown = false
-                    shell.openLotus()
-                },
-                onClose = { lotusShown = false },
             )
         }
         BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
@@ -487,16 +473,16 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
             (scaleIn(tween(PAGE_MS + 60, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeIn(tween(PAGE_MS))) togetherWith fadeOut(tween(PAGE_MS), 0.9f)
         to.route is Route.Nianfo && from.route.opensFromWindow ->
             fadeIn(tween(PAGE_MS), 0.9f) togetherWith (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(PAGE_MS)))
+        // As Lifebear's (its navigate_* animations): an editor rises over a page that stays as it is; a page comes in
+        // from the right while the one under it only fades, out quickly going in and back slowly coming out.
         to.depth > from.depth && to.route.rises ->
-            slideInVertically(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith fadeOut(tween(PAGE_MS, easing = PageEasing), 0.96f)
+            slideInVertically(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith fadeOut(tween(PAGE_MS), targetAlpha = 1f)
         to.depth > from.depth ->
-            slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith
-                (slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { -it / 12 } + fadeOut(tween(PAGE_MS, easing = PageEasing), 0.6f))
+            slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { it } togetherWith fadeOut(tween(PAGE_MS, easing = FadeAway))
         from.route.rises ->
-            fadeIn(tween(PAGE_MS), 0.96f) togetherWith slideOutVertically(tween(PAGE_MS, easing = PageEasing)) { it }
+            EnterTransition.None togetherWith slideOutVertically(tween(PAGE_MS, easing = PageEasing)) { it }
         else ->
-            (slideInHorizontally(tween(PAGE_MS, easing = PageEasing)) { -it / 12 } + fadeIn(tween(PAGE_MS), 0.6f)) togetherWith
-                slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { it }
+            fadeIn(tween(PAGE_MS, easing = FadeBack)) togetherWith slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { it }
     }.apply { targetContentZIndex = if (to.depth >= from.depth) 1f else -1f }
 }
 
@@ -508,6 +494,10 @@ private const val PAGE_MS = 200
 
 /** Lifebear's decelerate_cubic. */
 private val PageEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
+
+/** Lifebear's decelerate and accelerate interpolators, with which the page under another fades out and back. */
+private val FadeAway = Easing { t -> 1f - (1f - t) * (1f - t) }
+private val FadeBack = Easing { t -> t * t }
 
 private val Route.showsTabBar: Boolean
     get() = this is Route.Home || this is Route.Shelf || this is Route.Book || this is Route.Nianfo ||
@@ -545,8 +535,10 @@ private fun Screen(
         is Route.Reader -> ReaderScreen(
             articleId = r.articleId,
             jumpTo = r.paragraph,
+            recite = r.recite,
             onBack = { nav.back() },
             onOpenArticle = { nav.replace(Route.Reader(it, tab = r.tab)) },
+            onRecite = { id, on -> nav.replace(Route.Reader(id, tab = r.tab, recite = on)) },
             onAsk = { quote, agent -> nav.push(Route.Chat(null, agent, quote, tab = r.tab)) },
         )
         is Route.Chat -> ChatScreen(
@@ -603,7 +595,7 @@ private fun Screen(
             onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
             onOpenCounter = { nav.push(Route.Counter(tab = r.tab)) },
         )
-        is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note)
+        is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note, text = r.text)
         Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })
         Route.Categories -> CategoriesScreen(onBack = { nav.back() })
         Route.JournalSearch -> JournalSearchScreen(onOpen = open, onBack = { nav.back() })

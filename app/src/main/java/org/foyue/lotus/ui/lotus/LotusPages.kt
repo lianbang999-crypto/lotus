@@ -217,7 +217,7 @@ private class BustFade {
 
 /** A window of its own over the whole app, on the page's own ground. */
 @Composable
-private fun LotusWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun LotusWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val dark = Lotus.colors.paper.luminance() < .5f
     Dialog(
         onDismissRequest = onDismiss,

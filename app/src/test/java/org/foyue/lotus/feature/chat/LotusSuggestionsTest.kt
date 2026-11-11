@@ -44,4 +44,16 @@ class LotusSuggestionsTest {
         assertEquals(TodaySuggestion.Events, todaySuggestion(null, fastDay = false, openTodos = 0, events = 1))
         assertEquals(null, todaySuggestion(null, fastDay = false, openTodos = 0, events = 0))
     }
+
+    @Test
+    fun eachBookOffersItsOwnQuestionsADifferentThreeEachDay() {
+        val wenchao = bookSuggestions(org.foyue.lotus.ask.Agent.Wenchao, 0)
+        val daan = bookSuggestions(org.foyue.lotus.ask.Agent.Daan, 0)
+        org.junit.Assert.assertEquals(3, wenchao.toSet().size)
+        org.junit.Assert.assertTrue("the two books ask their own", wenchao.intersect(daan.toSet()).isEmpty())
+        org.junit.Assert.assertNotEquals(wenchao, bookSuggestions(org.foyue.lotus.ask.Agent.Wenchao, 1))
+        // In turn: over a week every one of the book's questions comes.
+        val week = (0L until 7L).flatMap { bookSuggestions(org.foyue.lotus.ask.Agent.Daan, it) }.toSet()
+        org.junit.Assert.assertEquals(7, week.size)
+    }
 }

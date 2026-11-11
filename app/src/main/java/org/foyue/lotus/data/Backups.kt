@@ -38,6 +38,8 @@ data class BackupManifest(
      * it finds them. Older backups name none.
      */
     val attachments: List<String> = emptyList(),
+    /** The pages whose photos were on the phone, kept as [attachments] are. Older backups name none. */
+    val photos: List<String> = emptyList(),
 )
 
 /** A backup kept on this phone, taken by itself. */
@@ -54,7 +56,7 @@ class BackupException(val reason: Reason, cause: Throwable? = null) : IOExceptio
  * scripture (it comes with the app and the packs).
  *
  * A backup is a zip of `manifest.json`, `lotus.db` (with its `-wal` when there
- * is one), `settings.preferences_pb`, `books/mine-*.db` and `attachments/<message>/<file>`. The phone also keeps
+ * is one), `settings.preferences_pb`, `books/mine-*.db`, `attachments/<message>/<file>` and `photos/<record>/<file>`. The phone also keeps
  * snapshots of its own, one a day, and one more right before anything is restored,
  * so a restore can always be undone. A snapshot leaves the books and the attached
  * files out: it stays on this phone, where they are already; restoring never takes
@@ -81,6 +83,8 @@ class Backups(
         val corpus: File = CorpusStore.dirOf(context),
         /** The files attached in conversations, a folder to a message (the attachment store's own). */
         val attachments: File = File(context.filesDir, ATTACHMENTS),
+        /** The photos of diaries and notes, a folder to a record ([DiaryPhotos]). */
+        val photos: File = File(context.filesDir, PHOTOS),
     )
 
     private val lock = Mutex()
@@ -114,6 +118,9 @@ class Backups(
      * messages back, so their files stay until that snapshot is let go.
      */
     suspend fun attachmentsKept(): Set<String> = snapshots().flatMapTo(HashSet()) { it.manifest.attachments }
+
+    /** The pages whose photos a snapshot still on this phone names, kept for the same reason. */
+    suspend fun photosKept(): Set<String> = snapshots().flatMapTo(HashSet()) { it.manifest.photos }
 
     /** Takes today's snapshot unless there is a recent one, then lets old ones go. */
     suspend fun snapshotIfDue() {
@@ -192,6 +199,7 @@ class Backups(
         val settings = places.settings
         val books = if (ownBooks) ownBookFiles(places) else emptyList()
         val attached = attachedFiles(places.attachments)
+        val pictured = photoFiles(places.photos)
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             db.beginTransaction()
             val manifest = try {
@@ -205,6 +213,7 @@ class Backups(
                     chats = db.count("chat_thread"),
                     books = books.size,
                     attachments = attached.map { it.first }.distinct(),
+                    photos = pictured.map { it.first }.distinct(),
                 )
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
@@ -220,6 +229,8 @@ class Backups(
             books.forEach { zip.add("$BOOKS/${it.name}", it) }
             // So are the attached files; a snapshot only names them, as they are on this phone already.
             if (ownBooks) attached.forEach { (message, file) -> if (file.exists()) zip.add("$ATTACHMENTS/$message/${file.name}", file) }
+            // And the pages' photos, as they were picked.
+            if (ownBooks) pictured.forEach { (record, file) -> if (file.exists()) zip.add("$PHOTOS/$record/${file.name}", file) }
             return manifest
         }
     }
@@ -234,6 +245,10 @@ class Backups(
         private const val RESTORE = "restore"
         private const val BOOKS = CorpusStore.BOOKS
         private const val ATTACHMENTS = "attachments"
+        private const val PHOTOS = DiaryPhotos.FOLDER
+
+        /** A page's photo, by exact form of name: a record's folder and a photo in it, nothing deeper. */
+        private val PHOTO_FILE = Regex("$PHOTOS/([0-9A-Za-z-]{1,64})/(${DiaryPhotos.NAME.pattern})")
 
         /** An attached file, by exact form of name: a message's folder and a picture or words in it, nothing deeper. */
         private val ATTACHED_FILE = Regex("$ATTACHMENTS/([0-9A-Za-z-]{1,64})/([^/\\\\]{1,120}\\.(?:jpg|txt))")
@@ -286,6 +301,7 @@ class Backups(
                 bringBooks = {
                     bringBooks(File(ready, BOOKS), places.corpus)
                     bringAttachments(File(ready, ATTACHMENTS), places.attachments)
+                    bringAttachments(File(ready, PHOTOS), places.photos, ::photoFiles)
                 },
             ).run()
         }
@@ -310,8 +326,8 @@ class Backups(
          * Puts the attached files of a restored backup back under their messages. Files already here stay as
          * they are: a restore never takes one away, and never writes over one.
          */
-        private fun bringAttachments(from: File, to: File) {
-            attachedFiles(from).forEach { (message, file) ->
+        private fun bringAttachments(from: File, to: File, files: (File) -> List<Pair<String, File>> = ::attachedFiles) {
+            files(from).forEach { (message, file) ->
                 val target = File(File(to, message).apply { mkdirs() }, file.name)
                 if (target.exists()) return@forEach
                 val part = File(target.path + ".part")
@@ -324,6 +340,12 @@ class Backups(
         private fun attachedFiles(root: File): List<Pair<String, File>> =
             root.listFiles().orEmpty().filter { it.isDirectory && it.name != STAGED }.sortedBy { it.name }.flatMap { dir ->
                 dir.listFiles().orEmpty().filter { ATTACHED_FILE.matches("$ATTACHMENTS/${dir.name}/${it.name}") }.sortedBy { it.name }.map { dir.name to it }
+            }
+
+        /** Every page's photo under [root], with the record it belongs to; none still staged. */
+        private fun photoFiles(root: File): List<Pair<String, File>> =
+            root.listFiles().orEmpty().filter { it.isDirectory && it.name != DiaryPhotos.STAGED }.sortedBy { it.name }.flatMap { dir ->
+                dir.listFiles().orEmpty().filter { PHOTO_FILE.matches("$PHOTOS/${dir.name}/${it.name}") }.sortedBy { it.name }.map { dir.name to it }
             }
 
         private fun ownBookFiles(places: Places): List<File> =
@@ -344,7 +366,8 @@ class Backups(
                 generateSequence { zip.nextEntry }.forEach { e ->
                     val book = e.name.startsWith("$BOOKS/") && OWN_BOOK_FILE.matches(e.name.removePrefix("$BOOKS/"))
                     val attached = ATTACHED_FILE.matches(e.name) && !e.name.startsWith("$ATTACHMENTS/$STAGED/")
-                    if (e.isDirectory || (e.name !in ENTRIES && !book && !attached)) return@forEach
+                    val photo = PHOTO_FILE.matches(e.name) && !e.name.startsWith("$PHOTOS/${DiaryPhotos.STAGED}/")
+                    if (e.isDirectory || (e.name !in ENTRIES && !book && !attached && !photo)) return@forEach
                     val file = File(dir, e.name).also { it.parentFile?.mkdirs() }
                     file.outputStream().use { out ->
                         val buffer = ByteArray(1 shl 16)

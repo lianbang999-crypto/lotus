@@ -40,4 +40,14 @@ class DiaryDraftTest {
         drafts.write(DiaryDraft("r1", "t", "  "))
         assertNull(drafts.read("r1"))
     }
+
+    @Test
+    fun aDraftOfPhotosAloneIsKeptAndAnOlderDraftHasNone() {
+        val file = dir.root.resolve("d.json")
+        val drafts = DiaryDrafts(file)
+        drafts.write(DiaryDraft("r1", "", "", listOf("1762800000000-0a1b2c3d.jpg")))
+        assertEquals(listOf("1762800000000-0a1b2c3d.jpg"), drafts.read("r1")?.photos)
+        file.writeText("""{"key":"r1","title":"","body":"words"}""")
+        assertEquals(emptyList<String>(), drafts.read("r1")?.photos)
+    }
 }

@@ -65,7 +65,21 @@ import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
+import org.foyue.lotus.data.DiaryPhotos
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.Tip
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import org.foyue.lotus.data.Record
+import android.net.Uri
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
@@ -83,6 +97,8 @@ class DiaryEditorViewModel(
     val day: LocalDate,
     private val draft: AssistantDraft? = null,
     note: Boolean = false,
+    /** Words to start a new page with (from quick add). */
+    private val text: String? = null,
 ) : ViewModel() {
     /** A diary entry, or a free reading note: the same editor serves both. */
     val type: RecordType = if (note || draft?.preview?.type == RecordType.Note.id) RecordType.Note else RecordType.Diary
@@ -102,6 +118,14 @@ class DiaryEditorViewModel(
 
     var title by mutableStateOf("")
     var body by mutableStateOf("")
+
+    /** The page's photos in order: its own, and those picked here and not yet saved ([DiaryPhotos]). */
+    var photos by mutableStateOf<List<File>>(emptyList())
+        private set
+
+    /** A photo could not be read, or the page holds as many as it can; said under the photos until the next pick. */
+    var photoNote by mutableStateOf<Int?>(null)
+        private set
     var tags by mutableStateOf<List<String>>(emptyList())
     var suggestions by mutableStateOf<List<String>>(emptyList())
 
@@ -110,19 +134,22 @@ class DiaryEditorViewModel(
 
     val isNew: Boolean get() = recordId == null
     val fromAssistant: Boolean get() = draft != null
-    val canSave: Boolean get() = loaded && !saving && body.isNotBlank()
+    /** A page of words, or of photos alone. */
+    private val hasContent: Boolean get() = body.isNotBlank() || photos.isNotEmpty()
+    val canSave: Boolean get() = loaded && !saving && hasContent
 
     private var opened: List<Any?>? = null
-    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, aiReadable)
+    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, aiReadable, photos.map { it.name })
 
     /** Written and not saved: leaving asks first, as a page of one's own words is not lost to a Back. */
-    val dirty: Boolean get() = loaded && !saving && body.isNotBlank() && opened?.let { it != snapshot() } == true
+    val dirty: Boolean get() = loaded && !saving && hasContent && opened?.let { it != snapshot() } == true
 
     /** The page's words as they are written, kept on the phone until saved or let go ([DiaryDrafts]); not for 蓮寶's cards. */
     private val drafts = DiaryDrafts(File(c.appContext.filesDir, "diary-draft.json"))
     private val draftKey = DiaryDraft.keyOf(recordId, day.toString(), type.id)
     private var startTitle = ""
     private var startBody = ""
+    private var startPhotos = emptyList<File>()
 
     /** Saved, deleted or let go: no draft is kept after that, though a pause in typing was still being waited out. */
     @Volatile private var settled = false
@@ -134,10 +161,13 @@ class DiaryEditorViewModel(
     private fun bringBack() {
         startTitle = title
         startBody = body
+        startPhotos = photos
         if (draft != null) return
-        drafts.read(draftKey)?.takeIf { it.title != title || it.body != body }?.let {
+        drafts.read(draftKey)?.takeIf { it.title != title || it.body != body || it.photos != photos.map(File::getName) }?.let {
             title = it.title
             body = it.body
+            // A photo the page had, or one picked last time and still waiting; any gone since is simply not there.
+            photos = it.photos.mapNotNull { name -> startPhotos.firstOrNull { f -> f.name == name } ?: c.photos.staged(name) }
             restored = true
         }
     }
@@ -146,6 +176,7 @@ class DiaryEditorViewModel(
     fun dropRestored() {
         title = startTitle
         body = startBody
+        photos = startPhotos
         restored = false
         drafts.clear(draftKey)
     }
@@ -154,22 +185,62 @@ class DiaryEditorViewModel(
     private fun keepDrafts() {
         if (draft != null) return
         viewModelScope.launch {
-            snapshotFlow { title to body }
+            snapshotFlow { Triple(title, body, photos) }
                 .drop(1)
                 .debounce(DRAFT_PAUSE_MS)
-                .collect { (t, b) ->
+                .collect { (t, b, p) ->
                     if (settled) return@collect
                     withContext(Dispatchers.IO) {
-                        if (b.isBlank() || (t == startTitle && b == startBody)) drafts.clear(draftKey) else drafts.write(DiaryDraft(draftKey, t, b))
+                        val empty = b.isBlank() && p.isEmpty()
+                        if (empty || (t == startTitle && b == startBody && p == startPhotos)) drafts.clear(draftKey)
+                        else drafts.write(DiaryDraft(draftKey, t, b, p.map(File::getName)))
                     }
                 }
         }
     }
 
-    /** Let go without saving: the draft goes too. */
+    /** Let go without saving: the draft goes too, and the photos picked here with it. */
     fun discard() {
         settled = true
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) { drafts.clear(draftKey) }
+        val picked = photos.filter(::isStaged)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            drafts.clear(draftKey)
+            picked.forEach(File::delete)
+        }
+    }
+
+    private fun isStaged(f: File) = f.parentFile?.name == DiaryPhotos.STAGED
+
+    /** Copies what was picked, as it is, onto the page after the photos it has. */
+    fun addPhotos(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        photoNote = null
+        viewModelScope.launch {
+            val room = DiaryPhotos.MAX_PER_PAGE - photos.size
+            val taken = withContext(Dispatchers.IO) { uris.take(room.coerceAtLeast(0)).mapNotNull { c.photos.stage(c.appContext, it) } }
+            photos = photos + taken
+            photoNote = when {
+                uris.size > room -> R.string.diary_photo_full
+                taken.size < uris.size -> R.string.diary_photo_unreadable
+                else -> null
+            }
+        }
+    }
+
+    /** The camera's photo, written at [shot]. */
+    fun addShot(shot: File) {
+        if (photos.size >= DiaryPhotos.MAX_PER_PAGE) { photoNote = R.string.diary_photo_full; return }
+        viewModelScope.launch {
+            val f = withContext(Dispatchers.IO) { c.photos.stageShot(shot) }
+            if (f != null) photos = photos + f
+        }
+    }
+
+    /** Takes [photo] off the page; a page's own goes from the phone only when the page is saved without it. */
+    fun removePhoto(photo: File) {
+        photos = photos - photo
+        photoNote = null
+        if (isStaged(photo) && photo !in startPhotos) viewModelScope.launch(Dispatchers.IO) { photo.delete() }
     }
 
     init {
@@ -185,6 +256,7 @@ class DiaryEditorViewModel(
                     body = r.body
                     aiReadable = r.aiReadable
                     tags = c.agenda.tags(r.id)
+                    photos = withContext(Dispatchers.IO) { c.photos.of(r.id) }
                 }
                 draft?.let(::apply)
                 opened = snapshot()
@@ -196,6 +268,11 @@ class DiaryEditorViewModel(
             draft?.let(::apply)
             opened = snapshot()
             bringBack()
+            // Words brought from quick add, unless last time's unsaved page is already here; kept as a draft at once.
+            if (!restored && draft == null && !text.isNullOrBlank()) {
+                body = text
+                viewModelScope.launch(Dispatchers.IO) { drafts.write(DiaryDraft(draftKey, title, text)) }
+            }
             keepDrafts()
         }
     }
@@ -217,10 +294,13 @@ class DiaryEditorViewModel(
             aiReadable = aiReadable,
         )
         val tagList = tags
+        val kept = photos
         viewModelScope.launch {
             try {
                 withContext(NonCancellable) {
                     c.agenda.save(record, tagList)
+                    // The record first, then its photos under it: a photo is never kept for a page that is not.
+                    withContext(Dispatchers.IO) { c.photos.keep(record.id, kept) }
                     settled = true
                     withContext(Dispatchers.IO) { drafts.clear(draftKey) }
                 }
@@ -260,9 +340,9 @@ class DiaryEditorViewModel(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, note: Boolean = false) {
+fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft: AssistantDraft? = null, note: Boolean = false, text: String? = null) {
     val vm = lotusViewModel(key = "diary-$recordId-$date-${draft?.callId}-$note") {
-        DiaryEditorViewModel(it, recordId, LocalDate.parse(date), draft, note)
+        DiaryEditorViewModel(it, recordId, LocalDate.parse(date), draft, note, text)
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagsOpen by remember { mutableStateOf(false) }
@@ -271,11 +351,39 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
     BackHandler(enabled = vm.dirty) { askLeave = true }
     // A new page is ready to be written on; the heading is left for whoever wants one.
     val bodyFocus = remember { FocusRequester() }
-    if (vm.isNew && !vm.fromAssistant) LaunchedEffect(Unit) { if (vm.body.isEmpty()) bodyFocus.requestFocus() }
+    if (vm.isNew && !vm.fromAssistant) LaunchedEffect(Unit) { bodyFocus.requestFocus() }
+
+    // Photos, as Lifebear's pages have them: from the system's picker (no permission asked) or the camera app.
+    val context = LocalContext.current
+    val camera = remember { File(context.cacheDir, "camera").apply { mkdirs() }.let { File(it, "diary.jpg") } }
+    val shot = remember { FileProvider.getUriForFile(context, context.packageName + ".files", camera) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(DiaryPhotos.MAX_PER_PAGE)) { vm.addPhotos(it) }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) vm.addShot(camera) }
+    var photoMenu by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<Int?>(null) }
+    val press = rememberMenuPress()
 
     Column(Modifier.fillMaxSize().imePadding()) {
         val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
         TopBar(stringResource(heading, shortDate(vm.day)), onBack = leave, close = true) {
+            if (vm.loaded && !vm.missing) Box {
+                val label = stringResource(R.string.diary_photo_add)
+                Tip(label) {
+                    IconButton(onClick = { photoMenu = true }, modifier = Modifier.menuPress(press) { photoMenu = true }) {
+                        Icon(LotusIcons.Photo, label)
+                    }
+                }
+                LotusMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }, press = press) {
+                    LotusMenuItem(stringResource(R.string.chat_attach_photos), LotusIcons.Photo, onClick = {
+                        photoMenu = false
+                        runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    })
+                    LotusMenuItem(stringResource(R.string.chat_attach_camera), LotusIcons.Camera, onClick = {
+                        photoMenu = false
+                        runCatching { take.launch(shot) }
+                    })
+                }
+            }
             SavePill(enabled = vm.canSave, onClick = { vm.save(onDone) })
         }
         if (vm.missing) {
@@ -320,8 +428,18 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
                 hint = stringResource(R.string.diary_hint),
                 style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont, lineHeight = 30.sp),
                 singleLine = false,
-                modifier = Modifier.heightIn(min = 240.dp).padding(horizontal = 20.dp, vertical = 16.dp).focusRequester(bodyFocus),
+                modifier = Modifier.heightIn(min = if (vm.photos.isEmpty()) 240.dp else 120.dp).padding(horizontal = 20.dp, vertical = 16.dp).focusRequester(bodyFocus),
             )
+            PhotoRow(vm.photos, onOpen = { viewing = it }, modifier = Modifier.padding(horizontal = 20.dp))
+            vm.photoNote?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
         }
         // At the foot of the page, and out of the way while the keyboard is up.
         if (!WindowInsets.isImeVisible) {
@@ -348,6 +466,9 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
         }
     }
 
+    viewing?.let { start ->
+        PhotoViewer(vm.photos, start, onRemove = vm::removePhoto, onDismiss = { viewing = null })
+    }
     if (tagsOpen) {
         EditorBottomSheet(stringResource(R.string.record_tags), onDismiss = { tagsOpen = false }) {
             Box(Modifier.padding(horizontal = 16.dp)) { TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it }) }

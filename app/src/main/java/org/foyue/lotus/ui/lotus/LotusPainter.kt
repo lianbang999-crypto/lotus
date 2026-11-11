@@ -126,12 +126,15 @@ class LotusFrame(val scale: Float, val left: Float, val top: Float) {
 /** How far the flower is drawn in round the child when both are small. */
 internal const val SMALL_FLOWER = .62f
 private const val SMALL_VIEW = 262f
-/** The bust's square: from just above the tuft, [BUST_VIEW] down. */
-private const val BUST_TOP = 184f
-private const val BUST_VIEW = 168f
-/** Where in a bust's square the fade begins and ends, as a part of its height. */
-internal const val BUST_FADE_FROM = .7f
-internal const val BUST_FADE_TO = .97f
+/**
+ * The bust's square, as Muse frames its own in a round place: a little air above the tuft, the head about seven
+ * tenths of the width with its ears clear of a circle's edge, down to the waist, where it has faded out.
+ */
+private const val BUST_TOP = 141f
+private const val BUST_VIEW = 214f
+/** Where in a bust's square the fade begins and ends, as a part of its height: gone before a circle's foot narrows. */
+internal const val BUST_FADE_FROM = .62f
+internal const val BUST_FADE_TO = .9f
 private const val SMALL_FOOT = 452f
 
 private const val RIG_PER_LAYER = 1.25f
@@ -585,13 +588,17 @@ internal class LotusPainter(private val art: LotusArt) {
         val lapY = RIG_TOP + 880f * RIG_SCALE + stage.bibLift.x * RIG_SCALE
         stage.flowers.forEach { p ->
             val a = when (p.state) {
-                Falling.SLIDE -> clamp01(1f - p.life / 1.6f)
+                // Off the crown it stays whole until it drops; out of the lap it fades as it goes.
+                Falling.SLIDE -> if (p.toCrown) 1f else clamp01(1f - p.life / 1.6f)
                 Falling.THROWN -> clamp01(1.3f - p.life / 1.4f)
                 else -> 1f
             }
             val inLap = p.state == Falling.BIB
             c.save()
-            if (inLap) c.translate(lapX + p.x, lapY + p.y) else c.translate(p.x, p.y)
+            // On the crown, and slipping off it, it goes up and down with the head (up on its feet, a nod).
+            val onHead = p.state == Falling.CROWN || (p.state == Falling.SLIDE && p.toCrown)
+            val headLift = if (onHead) (stage.headY.x + stage.headRise.x) * RIG_SCALE else 0f
+            if (inLap) c.translate(lapX + p.x, lapY + p.y) else c.translate(p.x, p.y + headLift)
             c.rotate(Math.toDegrees(p.angle.toDouble()).toFloat())
             c.scale(1.3f, 1.3f)
             drawBlossom(c, stage.bloom.tip, stage.bloom.root, a)
@@ -692,7 +699,8 @@ internal class LotusPainter(private val art: LotusArt) {
     private fun drawOver(c: Canvas, stage: LotusStage, cloth: RigLayer, body: RigLayer, shape: BibShape) {
         c.save()
         c.scale(RIG_PER_LAYER, RIG_PER_LAYER)
-        c.drawBitmap(worn(cloth, null, shape, stage.bib), cloth.x, cloth.y, plain)
+        // The bib turning over shows the one before until half way, as on the seated child.
+        c.drawBitmap(worn(cloth, null, shape, if (stage.bibTurn >= .5f) stage.bib else stage.bibFrom), cloth.x, cloth.y, plain)
         c.restore()
         drawLayer(c, body)
     }

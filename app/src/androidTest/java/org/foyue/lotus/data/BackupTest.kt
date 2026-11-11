@@ -30,7 +30,7 @@ class BackupTest {
     private val corpus = File(home, "corpus")
     private val books = File(corpus, "books")
     private val stamp = File(corpus, "corpus.stamp")
-    private val places = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"), corpus = corpus, attachments = File(home, "attachments"))
+    private val places = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"), corpus = corpus, attachments = File(home, "attachments"), photos = File(home, "photos"))
     private var clock = 1_800_000_000_000L
     private lateinit var db: LotusDatabase
     private lateinit var backups: Backups
@@ -220,6 +220,29 @@ class BackupTest {
         assertEquals("大悲咒", File(places.attachments, "11111111-aaaa/00-早課.txt").readText())
         assertEquals("picture", File(places.attachments, "11111111-aaaa/01-配料表.jpg").readText())
         assertEquals("留著", File(places.attachments, "22222222-bbbb/00-這支手機的.txt").readText())
+    }
+
+    @Test
+    fun aPagesPhotosComeBackFromAnExportAsTheyWereAndASnapshotOnlyNamesThem() = runBlocking {
+        val page = File(places.photos, "33333333-cccc").apply { mkdirs() }
+        File(page, "1762800000000-0a1b2c3d.heic").writeText("the photo as picked")
+        // Picked and not yet saved, so no page's: it does not travel.
+        File(places.photos, "staged").apply { mkdirs() }.resolve("1762800000001-0a1b2c3e.jpg").writeText("waiting")
+        // Not a photo's name: never taken, never written back.
+        File(page, "evil.sh").writeText("no")
+        assertEquals(listOf("33333333-cccc"), backups.snapshot().manifest.photos)
+        assertTrue(backups.photosKept().contains("33333333-cccc"))
+        val file = ByteArrayOutputStream()
+        assertEquals(listOf("33333333-cccc"), backups.export(file).photos)
+        val names = entriesOf(file.toByteArray()).map { it.first }
+        assertTrue(names.contains("photos/33333333-cccc/1762800000000-0a1b2c3d.heic"))
+        assertTrue(names.none { it.startsWith("photos/staged/") || it.endsWith("evil.sh") })
+
+        page.deleteRecursively()
+        backups.stage(ByteArrayInputStream(file.toByteArray()))
+        backups.commitStaged()
+        reopen()
+        assertEquals("the photo as picked", File(places.photos, "33333333-cccc/1762800000000-0a1b2c3d.heic").readText())
     }
 
     @Test

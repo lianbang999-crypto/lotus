@@ -111,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import java.time.Instant
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -134,7 +135,13 @@ import org.foyue.lotus.ui.lotus.LotusFlight
 import org.foyue.lotus.ui.lotus.LotusHeroHeight
 import org.foyue.lotus.ui.lotus.LotusHeroWidth
 import org.foyue.lotus.ui.components.LotusSlotAbove
+import org.foyue.lotus.ui.components.LotusSlotBelow
 import org.foyue.lotus.ui.components.LotusSlotSize
+import org.foyue.lotus.ui.components.TabBarHeight
+import org.foyue.lotus.ui.components.TabBarSide
+import org.foyue.lotus.ui.components.TabBarTop
+import org.foyue.lotus.ui.components.lotusSlot
+import org.foyue.lotus.ui.components.fadeBelow
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -273,9 +280,11 @@ fun ChatScreen(
     var talking by remember { mutableStateOf(false) }
     val talk = { microphone { talking = true } }
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
-    // A tap on 蓮寶, wherever it stands: with a card waiting or an answer under way, what matters is that; otherwise 蓮寶 itself.
+    // A tap on 蓮寶 in the bar opens its own page, as Muse's profile; from there, or from the big one on the day's page,
+    // its page to play with. The big one goes straight to what matters when a card waits or an answer is under way.
     var lotusPage by remember { mutableStateOf(false) }
-    val tapLotus = { if (mood == LotusMood.Waiting || mood == LotusMood.Working) panel = true else lotusPage = true }
+    val tapLotus = { panel = true }
+    val tapHero = { if (mood == LotusMood.Waiting || mood == LotusMood.Working) panel = true else lotusPage = true }
 
     // The long conversations lie a day to a page: 蓮寶's main one and each book's one. A side chat is short and stays whole.
     val time = container.time
@@ -328,7 +337,7 @@ fun ChatScreen(
     CompositionLocalProvider(LocalCategories provides categories) {
         Column(Modifier.fillMaxSize().background(Lotus.colors.ground).imePadding()) {
             val list = rememberLazyListState()
-            // 蓮寶 itself lies under the bar and the words, one child all the way from the day's page into the bar.
+            // 蓮寶 itself is drawn once, over the bar and the words, one child all the way from the day's page into the bar.
             var listTop by remember { mutableFloatStateOf(0f) }
             val toPageItem by rememberUpdatedState(pageItem)
             val hiddenBelow by remember {
@@ -340,26 +349,6 @@ fun ChatScreen(
             val goingFromBelow by animateFloatAsState(if (hiddenBelow) 1f else 0f, tween(200), label = "below")
             val density = LocalDensity.current
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (main) {
-                    LotusFlight(
-                        if (greeting) LotusMood.Greeting else mood,
-                        barTop = { listTop - with(density) { LotusSlotAbove.toPx() } },
-                        barSize = with(density) { LotusSlotSize.toPx() },
-                        heroWidth = with(density) { LotusHeroWidth.toPx() },
-                        heroHeight = with(density) { LotusHeroHeight.toPx() },
-                        modifier = Modifier.fillMaxSize().clipToBounds(),
-                    ) {
-                        val l = list.layoutInfo
-                        val item = l.visibleItemsInfo.firstOrNull { it.key == "lotus" }
-                        when {
-                            l.totalItemsCount == 0 -> null
-                            !hero -> LotusAt(listTop, listTop, 1f)
-                            item != null -> LotusAt(listTop + item.offset - l.viewportStartOffset, listTop, goingFromBelow)
-                            hiddenBelow -> LotusAt(listTop + l.viewportSize.height, listTop, goingFromBelow)
-                            else -> LotusAt(listTop, listTop, 1f)
-                        }
-                    }
-                }
                 Column(Modifier.fillMaxSize()) {
                     if (main) {
                         // The big 蓮寶 at the top of the day's page scrolls away, either way; then a small one appears in the bar.
@@ -374,6 +363,7 @@ fun ChatScreen(
                             pending = pendingCalls,
                             onLotus = tapLotus,
                             onLotusHold = talk,
+                            ground = Lotus.colors.ground,
                             // Settings are at the foot of the side panel, the one way there.
                         )
                     } else {
@@ -499,7 +489,8 @@ fun ChatScreen(
                             LazyColumn(
                                 state = list,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                // A side chat's first words start clear of what hangs below its bar, and scroll up under it.
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp + if (main) 0.dp else topClear(currentAgent), bottom = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(18.dp),
                             ) {
                                 fun LazyListScope.dayRow(d: TalkDay) {
@@ -529,7 +520,7 @@ fun ChatScreen(
                                         }
                                     }
                                 }
-                                header?.invoke(this, mood, tapLotus, talk)
+                                header?.invoke(this, mood, tapHero, talk)
                                 if (offerSaying) {
                                     item(key = "suggestions") {
                                         // No introduction: a few things one might say, a tap puts one in the box. A new page each day has them again.
@@ -550,6 +541,27 @@ fun ChatScreen(
                                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                                 ) { Icon(LotusIcons.ChevronDown, stringResource(R.string.chat_to_latest), tint = Lotus.colors.ink, modifier = Modifier.size(22.dp)) }
                             }
+                        }
+                    }
+                }
+                // Drawn over the words and the fade under the bar, so the bust hangs whole as Muse's does; it takes no touch.
+                if (main) {
+                    LotusFlight(
+                        if (greeting) LotusMood.Greeting else mood,
+                        barTop = { listTop - with(density) { LotusSlotAbove.toPx() } },
+                        barSize = with(density) { LotusSlotSize.toPx() },
+                        heroWidth = with(density) { LotusHeroWidth.toPx() },
+                        heroHeight = with(density) { LotusHeroHeight.toPx() },
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
+                    ) {
+                        val l = list.layoutInfo
+                        val item = l.visibleItemsInfo.firstOrNull { it.key == "lotus" }
+                        when {
+                            l.totalItemsCount == 0 -> null
+                            !hero -> LotusAt(listTop, listTop, 1f)
+                            item != null -> LotusAt(listTop + item.offset - l.viewportStartOffset, listTop, goingFromBelow)
+                            hiddenBelow -> LotusAt(listTop + l.viewportSize.height, listTop, goingFromBelow)
+                            else -> LotusAt(listTop, listTop, 1f)
                         }
                     }
                 }
@@ -591,19 +603,10 @@ fun ChatScreen(
                 dictation = dictation,
                 // As in Muse, 「＋」 attaches a picture or a file for 蓮寶 to look at; a thing to keep is simply said.
                 onAttach = if (currentAgent == Agent.Lotus) attach else null,
+                idleHint = if (currentAgent == Agent.Lotus) R.string.chat_input_hint else R.string.chat_input_hint_book,
             )
         }
 
-        if (lotusPage) {
-            LotusPage(
-                mood,
-                onPanel = {
-                    lotusPage = false
-                    panel = true
-                },
-                onClose = { lotusPage = false },
-            )
-        }
         if (panel) {
             LotusPanel(
                 calls = calls,
@@ -615,7 +618,19 @@ fun ChatScreen(
                 onEdit = { panel = false; editCall(it) },
                 onOpenDay = { panel = false; onOpenDay(it) },
                 onAboutMe = { panel = false; onAboutMe() },
+                onLotusPage = { lotusPage = true },
                 onDismiss = { panel = false },
+            )
+        }
+        // Over the panel when opened from it, so that closing it goes back there.
+        if (lotusPage) {
+            LotusPage(
+                mood,
+                onPanel = {
+                    lotusPage = false
+                    panel = true
+                },
+                onClose = { lotusPage = false },
             )
         }
     }
@@ -643,42 +658,57 @@ private fun ChatTopBar(
     onLotus: () -> Unit,
     onLotusHold: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        FloatingCircle(onClick = onBack, Modifier.align(Alignment.TopStart)) {
-            Icon(LotusIcons.ArrowLeft, stringResource(R.string.back), modifier = Modifier.size(22.dp))
+    // As every tab's bar, for 蓮寶 and a book alike: one round place of the same size hangs below its foot over the
+    // words, as each of Muse's characters stands in the same place; a book's name laps the foot of its place.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .zIndex(1f)
+            .statusBarsPadding()
+            .height(TabBarHeight)
+            .fadeBelow(Lotus.colors.ground)
+            .padding(horizontal = TabBarSide),
+    ) {
+        FloatingCircle(onClick = onBack, Modifier.align(Alignment.TopStart).padding(top = TabBarTop)) {
+            Icon(LotusIcons.ArrowLeft, stringResource(R.string.back), modifier = Modifier.size(24.dp))
         }
-        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box {
-                // Only 蓮寶 has a face; a book agent shows its book, the one that stands on the shelf.
-                if (agent == Agent.Lotus) {
-                    LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.size(LotusSlotSize))
-                } else {
-                    val info = LocalAppContainer.current.agents.of(agent)
-                    val collection = info.collections.firstOrNull()
-                    if (collection != null) {
-                        // A long press is the voice conversation, as on 蓮寶; the book's name is said below it.
-                        BookCover(
-                            collection,
-                            agent.label(),
-                            Modifier.width(34.dp).combinedClickable(
-                                interactionSource = null,
-                                indication = null,
-                                onLongClickLabel = stringResource(R.string.voice_talk),
-                                onLongClick = onLotusHold,
-                                onClick = {},
-                            ),
-                        )
-                    } else {
-                        Icon(LotusIcons.Book, null, modifier = Modifier.size(24.dp))
-                    }
+        if (agent == Agent.Lotus) {
+            LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.align(Alignment.TopCenter).lotusSlot())
+        } else {
+            Column(
+                Modifier.align(Alignment.TopCenter).wrapContentHeight(Alignment.Top, unbounded = true),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val info = LocalAppContainer.current.agents.of(agent)
+                val collection = info.collections.firstOrNull()
+                // Only 蓮寶 has a face; a book agent shows its book, the one that stands on the shelf, standing whole
+                // in the same white round place. A long press is the voice conversation, as on 蓮寶.
+                Box(
+                    Modifier
+                        .padding(top = TabBarTop)
+                        .size(LotusSlotSize)
+                        .padding(1.dp)
+                        .shadow(2.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .combinedClickable(
+                            interactionSource = null,
+                            indication = null,
+                            onLongClickLabel = stringResource(R.string.voice_talk),
+                            onLongClick = onLotusHold,
+                            onClick = {},
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (collection != null) BookCover(collection, agent.label(), Modifier.width(BookInBar))
+                    else Icon(LotusIcons.Book, null, modifier = Modifier.size(32.dp))
                 }
-            }
-            if (agent != Agent.Lotus) {
-                Spacer(Modifier.height(4.dp))
+                // As Muse's name under its own: the pill laps over the foot of the round place.
                 Text(
                     agent.label(),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier
+                        .offset(y = (-BookNameLap))
                         .shadow(2.dp, CircleShape)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -690,11 +720,20 @@ private fun ChatTopBar(
         // The other conversations are in the side panel, as in Muse; there is no list of its own.
         val shell = LocalShell.current
         // The same ≡ as every tab's bar, for the same panel.
-        FloatingCircle(onClick = shell.openSidePanel, Modifier.align(Alignment.TopEnd)) {
-            Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(22.dp))
+        FloatingCircle(onClick = shell.openSidePanel, Modifier.align(Alignment.TopEnd).padding(top = TabBarTop)) {
+            Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(24.dp))
         }
     }
 }
+
+/** A book agent's book in its round place: standing whole, its corners well inside the circle. */
+private val BookInBar = 44.dp
+
+/** How far a book's name laps over the foot of its round place. */
+private val BookNameLap = 8.dp
+
+/** What a side chat's words leave clear at the top for what hangs below the bar: the round place, and a book's name. */
+internal fun topClear(agent: Agent) = LotusSlotBelow + if (agent == Agent.Lotus) 0.dp else 28.dp - BookNameLap
 
 /** One quiet line above the input when today's free allowance is nearly or wholly used. */
 @Composable
@@ -743,6 +782,28 @@ internal fun lotusSuggestions(hour: Int, day: Long = 0): List<Int> {
         else -> listOf(R.string.chat_suggest_night_1, R.string.chat_suggest_night_2, R.string.chat_suggest_night_3, R.string.chat_suggest_night_4)
     }
     // A different three each day, in turn, so that the same page does not offer the same words for a month.
+    val from = Math.floorMod(day, pool.size.toLong()).toInt()
+    return List(3) { pool[(from + it) % pool.size] }
+}
+
+/**
+ * What a book's empty conversation offers to ask: questions its own pages answer, a different three each day in turn.
+ * A book the index adds later, with no list of its own, offers the plain three.
+ */
+internal fun bookSuggestions(agent: Agent, day: Long): List<Int> {
+    val pool = when (agent) {
+        Agent.Wenchao -> listOf(
+            R.string.chat_suggest_wenchao_1, R.string.chat_suggest_wenchao_2, R.string.chat_suggest_wenchao_3,
+            R.string.chat_suggest_wenchao_4, R.string.chat_suggest_wenchao_5, R.string.chat_suggest_wenchao_6,
+            R.string.chat_suggest_wenchao_7,
+        )
+        Agent.Daan -> listOf(
+            R.string.chat_suggest_daan_1, R.string.chat_suggest_daan_2, R.string.chat_suggest_daan_3,
+            R.string.chat_suggest_daan_4, R.string.chat_suggest_daan_5, R.string.chat_suggest_daan_6,
+            R.string.chat_suggest_daan_7,
+        )
+        else -> return listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3)
+    }
     val from = Math.floorMod(day, pool.size.toLong()).toInt()
     return List(3) { pool[(from + it) % pool.size] }
 }
@@ -801,7 +862,9 @@ internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = 
         val suggestions = if (agent == Agent.Lotus) {
             lotusSaid(hour)
         } else {
-            listOf(R.string.chat_suggest_1, R.string.chat_suggest_2, R.string.chat_suggest_3).map { stringResource(it) }
+            val time = LocalAppContainer.current.time
+            val day = remember(time) { time.now().toLocalDate().toEpochDay() }
+            bookSuggestions(agent, day).map { stringResource(it) }
         }
         suggestions.forEach { s ->
             Text(
@@ -816,6 +879,25 @@ internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = 
             )
         }
     }
+}
+
+/** How round a bubble's corners are: a one-line one is a pill. */
+private val BUBBLE_CORNER = 22.dp
+
+/**
+ * An answer's own bubble, as Muse's: white on the conversation's off-white ground, lifted a breath, set in from the
+ * page's edge; what was looked up and the cards asking for a yes stay below it on their own.
+ */
+@Composable
+private fun AnswerBubble(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .widthIn(max = LocalConfiguration.current.screenWidthDp.dp * 0.88f)
+            .shadow(1.dp, RoundedCornerShape(BUBBLE_CORNER))
+            .clip(RoundedCornerShape(BUBBLE_CORNER))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) { content() }
 }
 
 /** A message the side panel's search led to, on a soft ground that fades. */
@@ -849,11 +931,11 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit, onDelete: (() -
                 style = MaterialTheme.typography.bodyLarge,
                 color = Lotus.colors.ink,
                 modifier = Modifier
-                    .widthIn(max = LocalConfiguration.current.screenWidthDp.dp * 0.78f)
-                    // The one bubble: the user's words on a soft grey. 蓮寶's answers lie on the page itself.
-                    .clip(RoundedCornerShape(18.dp))
+                    .widthIn(max = LocalConfiguration.current.screenWidthDp.dp * 0.8f)
+                    // The user's words on a soft grey, as Muse's: a pill for a line, rounder corners for more.
+                    .clip(RoundedCornerShape(BUBBLE_CORNER))
                     .background(Lotus.colors.accentSoft)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
     }
@@ -954,7 +1036,7 @@ private fun AnswerMessage(
         // The words, and the choices that answer them, together.
         if (thinking || m.text.isNotEmpty() || choices.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (thinking) {
-                Thinking(agent.thinking())
+                AnswerBubble { Thinking(agent.thinking()) }
             } else if (m.text.isNotEmpty()) {
                 // Shared outside the app, an answer says who gave it and that it may be wrong.
                 val from = stringResource(R.string.chat_shared_from, agent.label())
@@ -977,7 +1059,7 @@ private fun AnswerMessage(
                     speaking = speaking,
                     onSaveNote = if (m.citations.isNotEmpty()) ({ onSaveNote {} }) else null,
                 ) {
-                    AnswerText(text, style, Lotus.colors.accent, onCite, citations = m.citations)
+                    AnswerBubble { AnswerText(text, style, Lotus.colors.accent, onCite, citations = m.citations) }
                 }
             }
             choices.forEach { call -> ChoiceCard(call, showQuestion = m.text.isBlank(), answered = answered, onChoose = onChoose) }
@@ -1143,6 +1225,8 @@ private fun Composer(
     focusKey: Int,
     dictation: Dictation,
     onAttach: ((AttachFrom) -> Unit)?,
+    /** What the box says while empty: to 蓮寶 anything at all, to a book a question for it. */
+    idleHint: Int = R.string.chat_input_hint,
 ) {
     val listening = dictation.listening
     // A held take, as in the journal's quick add: the words come while the finger is down and go as it lets go.
@@ -1237,7 +1321,7 @@ private fun Composer(
                             heldTake && holding -> R.string.voice_let_go
                             dictation.working -> R.string.voice_working
                             listening -> R.string.voice_listening
-                            else -> R.string.chat_input_hint
+                            else -> idleHint
                         }
                         if (draft.isEmpty()) Text(stringResource(hint), style = style.copy(color = Lotus.colors.inkFaint), maxLines = 1)
                         inner()

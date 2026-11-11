@@ -512,7 +512,17 @@ fun QuickAddSheet(
                             LotusMenuItem(
                                 text = { Text(stringResource(kindName(k)), fontWeight = if (k == kind) FontWeight.Bold else FontWeight.Normal) },
                                 leadingIcon = { Icon(kindIcon(k), null) },
-                                onClick = { kindSet = k; kinds = false },
+                                onClick = {
+                                    kinds = false
+                                    if (k == RecordType.Diary) {
+                                        // A diary is written on its own page, as Lifebear's is: the words go with it.
+                                        onDraft("")
+                                        onDismiss()
+                                        onOpen(Route.Diary(null, (dateSet ?: initialDate ?: today).toString(), text = text.trim().ifBlank { null }))
+                                    } else {
+                                        kindSet = k
+                                    }
+                                },
                             )
                         }
                     }

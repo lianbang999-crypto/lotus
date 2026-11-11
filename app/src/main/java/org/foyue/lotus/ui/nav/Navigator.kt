@@ -62,6 +62,8 @@ sealed interface Route {
         val draft: AssistantDraft? = null,
         val note: Boolean = false,
         override val tab: Tab = Tab.Journal,
+        /** Words to start a new page with, brought from quick add when 日記 was chosen there. */
+        val text: String? = null,
     ) : Route
     /** The books one may download, opened from the 閱讀 shelf. */
     data object Library : Route { override val tab = Tab.Read }
@@ -77,7 +79,8 @@ sealed interface Route {
 
     // Screens reachable from several tabs open on the tab they were opened from,
     // so Back returns to where the user was.
-    data class Reader(val articleId: String, val paragraph: Int? = null, override val tab: Tab = Tab.Read) : Route
+    /** [recite]: opened for 讀誦, the original alone, large, a page at a time. */
+    data class Reader(val articleId: String, val paragraph: Int? = null, override val tab: Tab = Tab.Read, val recite: Boolean = false) : Route
     data class Chat(
         val threadId: String?,
         val agent: Agent,

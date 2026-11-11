@@ -60,6 +60,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.corpus.ArticleEntry
 import org.foyue.lotus.corpus.BookInfo
+import org.foyue.lotus.data.Bookmark
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.Loading
@@ -93,12 +94,40 @@ class BookViewModel(private val c: AppContainer, private val bookId: String) : V
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The reader's bookmarks in this book, in the book's order. */
+    val bookmarks: StateFlow<List<Bookmark>> = combine(c.settings.bookmarks, _contents) { all, contents ->
+        val order = contents?.entries?.withIndex()?.associate { (i, e) -> e.id to i } ?: return@combine emptyList()
+        all.filter { it.articleId in order }.sortedWith(compareBy({ order[it.articleId] }, { it.paragraph }))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _reciteStart = MutableStateFlow<String?>(null)
+
+    /** For one of the 淨土五經: the article that is the sutra itself, to open for 讀誦. */
+    val reciteStart: StateFlow<String?> = _reciteStart.asStateFlow()
+
+    fun removeBookmark(b: Bookmark) {
+        c.appScope.launch { c.settings.removeBookmark(b) }
+    }
+
     init {
         viewModelScope.launch {
             val book = c.corpus.book(bookId)
-            if (book == null) _missing.value = true
-            else _contents.value = Contents(book, c.corpus.contents(bookId))
+            if (book == null) {
+                _missing.value = true
+                return@launch
+            }
+            val entries = c.corpus.contents(bookId)
+            _contents.value = Contents(book, entries)
+            if (book.collectionId == SUTRAS) {
+                val toS = c.script.toSimplified()
+                _reciteStart.value = entries.firstOrNull { recitedPractice(it.title, null, listOf(book.title)) { t -> toS.convert(t) } != null }?.id
+            }
         }
+    }
+
+    private companion object {
+        /** The 淨土五經's set, whose books open for 讀誦 from their page. */
+        const val SUTRAS = "jing"
     }
 }
 
@@ -110,6 +139,8 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val missing by vm.missing.collectAsStateWithLifecycle()
     val read by vm.read.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
+    val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
+    val reciteStart by vm.reciteStart.collectAsStateWithLifecycle()
     val script = LocalScript.current
     var showNotes by remember { mutableStateOf(false) }
 
@@ -119,7 +150,10 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
         val reader = contents?.book?.collectionId?.let { id -> agents.firstOrNull { it.service != null && id in it.collections } }
         // The title is the page's own heading below, so the bar carries only its actions.
         TopBar(title = "", onBack = onBack) {
-            if (notes.isNotEmpty()) {
+            reciteStart?.let { id ->
+                TipIconButton(LotusIcons.Book, stringResource(R.string.reader_recite), onClick = { onOpen(Route.Reader(id, recite = true)) })
+            }
+            if (notes.isNotEmpty() || bookmarks.isNotEmpty()) {
                 TipIconButton(LotusIcons.Highlight, stringResource(R.string.book_marks), onClick = { showNotes = true })
             }
             if (reader != null) {
@@ -193,6 +227,12 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
             book = c.book,
             titles = c.entries.associate { it.id to it.title },
             notes = notes,
+            bookmarks = bookmarks,
+            onOpenBookmark = { b ->
+                showNotes = false
+                onOpen(Route.Reader(b.articleId, b.paragraph))
+            },
+            onRemoveBookmark = vm::removeBookmark,
             onOpen = { n ->
                 showNotes = false
                 n.refArticle?.let { onOpen(Route.Reader(it, n.refParagraph)) }
@@ -212,6 +252,9 @@ private fun BookNotesSheet(
     book: BookInfo,
     titles: Map<String, String>,
     notes: List<Record>,
+    bookmarks: List<Bookmark>,
+    onOpenBookmark: (Bookmark) -> Unit,
+    onRemoveBookmark: (Bookmark) -> Unit,
     onOpen: (Record) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -237,6 +280,29 @@ private fun BookNotesSheet(
             })
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (bookmarks.isNotEmpty()) {
+                item(key = "bookmarks") {
+                    Text(
+                        stringResource(R.string.book_bookmarks),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Lotus.colors.inkSoft,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+                items(bookmarks, key = { "b-${it.articleId}-${it.paragraph}" }) { b ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenBookmark(b) }.padding(start = 24.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(LotusIcons.BookmarkFilled, null, tint = Lotus.colors.inkSoft)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(script(titles[b.articleId] ?: b.title), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(script(b.words), style = MaterialTheme.typography.bodyMedium, fontFamily = ReadingFont, color = Lotus.colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TipIconButton(LotusIcons.Close, stringResource(R.string.reader_bookmark_remove), onClick = { onRemoveBookmark(b) }, tint = Lotus.colors.inkFaint)
+                    }
+                }
+            }
             notes.groupBy { it.refArticle }.forEach { (id, group) ->
                 item(key = "t-$id") {
                     Text(

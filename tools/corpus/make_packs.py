@@ -30,8 +30,8 @@ import sqlite3
 import sys
 
 # What the APK carries (2026-10-25): 印光 念佛六百問, 白話精選讀本, 嘉言錄;
-# 大安法師 問答, 文昌帝君陰騭文廣義節錄; and the short 淨土五經.
-BUNDLED = ["q600", "jx", "jy", "da-qa", "da-s31", "jing"]
+# 大安法師 問答, 文昌帝君陰騭文廣義節錄; and the short 淨土五經, five books since 2026-11-11.
+BUNDLED = ["q600", "jx", "jy", "da-qa", "da-s31", "jing-amtj", "jing-gj", "jing-wlsj", "jing-ytz", "jing-xyp"]
 
 PACK_FORMAT = 1
 

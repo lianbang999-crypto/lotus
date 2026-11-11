@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.foyue.lotus.corpus.Docx
 
 enum class AttachmentKind { Image, Text }
 
@@ -58,7 +59,7 @@ interface AttachmentSource {
 /**
  * The files the user attaches in a chat, kept on the phone only: a picture made small enough
  * to send (its longer side at most [MAX_SIDE]), a PDF's first pages as pictures, a text file's
- * words. Nothing is read until the user picks it, and nothing leaves the phone until the message
+ * or a Word document's words. Nothing is read until the user picks it, and nothing leaves the phone until the message
  * is sent. Staged files wait in `attachments/staged`; a sent message's are under its id.
  */
 class AttachmentStore(context: Context) : AttachmentSource {
@@ -74,6 +75,7 @@ class AttachmentStore(context: Context) : AttachmentSource {
             when {
                 type.startsWith("image/") -> listOfNotNull(stageImage(uri, name))
                 type == "application/pdf" || name.endsWith(".pdf", ignoreCase = true) -> stagePdf(uri, name)
+                type == Docx.MIME || name.endsWith(".docx", ignoreCase = true) -> listOfNotNull(stageDocx(uri, name))
                 type.startsWith("text/") || TEXT_ENDINGS.any { name.endsWith(it, ignoreCase = true) } -> listOfNotNull(stageText(uri, name))
                 else -> emptyList()
             }
@@ -157,6 +159,16 @@ class AttachmentStore(context: Context) : AttachmentSource {
 
     private fun stageText(uri: Uri, name: String): Attachment? {
         val words = app.contentResolver.openInputStream(uri)?.use { it.reader().buffered().readText() } ?: return null
+        return keepText(name, words)
+    }
+
+    /** A Word document's words, kept as a text file is. */
+    private fun stageDocx(uri: Uri, name: String): Attachment? {
+        val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        return keepText(name, Docx.text(bytes) ?: return null)
+    }
+
+    private fun keepText(name: String, words: String): Attachment? {
         if (words.isBlank()) return null
         val file = newFile(name.substringBeforeLast('.') + (if (words.length > MAX_TEXT) CUT else "") + ".txt")
         file.writeText(words.take(MAX_TEXT))

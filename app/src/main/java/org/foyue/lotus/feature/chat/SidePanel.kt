@@ -297,7 +297,7 @@ fun SidePanel(
                         onClick = { onTab(Tab.Home) },
                         onDelete = main?.let { id -> { vm.delete(id) } },
                         top = 8.dp,
-                        face = { Slot { LotusFigure(null, Modifier.padding(top = 4.dp).size(SLOT)) } },
+                        face = { Slot { LotusFigure(null, Modifier.size(SLOT)) } },
                     )
                 }
                 // The books that can be asked, each its book from the shelf, as a list of bots: a tap goes on with its one

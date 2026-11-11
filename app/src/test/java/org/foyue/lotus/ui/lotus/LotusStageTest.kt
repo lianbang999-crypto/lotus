@@ -189,6 +189,111 @@ class LotusStageTest {
     }
 
     @Test
+    fun withLegsCrossedOrUpOnItsFeetAFingerAcrossStillChangesWhatIsWorn() {
+        val s = stage()
+        var told: LotusLook? = null
+        s.onLook = { told = it }
+        s.crossLegs()
+        s.run(1f)
+        val (x, y) = worldOfRig(400f, 780f)
+        s.down(x, y)
+        s.move(x + 40f, y)
+        s.up()
+        assertEquals("the bib, legs crossed", BIBS[1].key, told?.bib)
+
+        val (fx, fy) = worldOfRig(400f, 1260f)
+        s.down(fx, fy)
+        s.move(fx - 70f, fy)
+        s.up()
+        assertEquals("the flower, legs crossed", BLOOMS.last().key, told?.bloom)
+
+        s.standUp()
+        s.run(1f)
+        // Up on its feet the chest stands higher, by as much as the head.
+        val (sx, sy) = worldOfRig(400f, 780f + s.headRise.x)
+        s.down(sx, sy)
+        s.move(sx + 40f, sy)
+        s.up()
+        assertEquals("the bib, standing", BIBS[2].key, told?.bib)
+    }
+
+    @Test
+    fun holdingAPetalWhileStandingSitsItDownAndFoldsTheFlower() {
+        val s = stage()
+        s.standUp()
+        s.run(1f)
+        val (fx, fy) = worldOfRig(400f, 1260f)
+        s.down(fx, fy)
+        s.run(1.2f)
+        assertEquals(LotusPosture.Seated, s.posture)
+        assertTrue("folding", s.t < 1f)
+        s.up()
+    }
+
+    @Test
+    fun aFlowerSlippingOffTheCrownGoesRoundTheHeadNotAcrossTheFace() {
+        val s = stage()
+        val crown = Falling(WORLD_CX + 30f, RIG_TOP + 125f * RIG_SCALE, 0f, 0f, toCrown = true).also { it.state = Falling.SLIDE }
+        s.flowers += crown
+        val eyes = RIG_TOP + 300f * RIG_SCALE
+        var lowestOverFace = 0f
+        repeat(240) {
+            s.advance(1f / 120f)
+            if (abs(crown.x - WORLD_CX) < 50f) lowestOverFace = maxOf(lowestOverFace, crown.y)
+        }
+        assertTrue("it went outward", crown.x > WORLD_CX + 70f)
+        assertTrue("never down over the eyes", lowestOverFace < eyes)
+    }
+
+    @Test
+    fun rubbingTheBibBackAndForthGigglesAndKeepsTheBib() {
+        val s = stage()
+        var told: LotusLook? = null
+        s.onLook = { told = it }
+        val (x, y) = worldOfRig(400f, 780f)
+        s.down(x, y)
+        repeat(4) {
+            s.move(x + 30f, y)
+            s.move(x - 30f, y)
+        }
+        s.move(x + 40f, y)
+        s.up()
+        assertEquals("the bib stays", null, told)
+        s.run(.2f)
+        assertEquals("a giggle", 1f, s.smile.t, 0f)
+    }
+
+    @Test
+    fun betweenTheShinsTheFlowerIsTheFlower() {
+        val s = stage()
+        val (x, y) = worldOfRig(400f, 1080f)
+        assertEquals(LotusPart.Flower, s.partAt(x, y))
+        val (fx, fy) = worldOfRig(330f, 1080f)
+        assertEquals(LotusPart.FootLeft, s.partAt(fx, fy))
+    }
+
+    @Test
+    fun aSlowDragAcrossTheBibOrTheFlowerIsOnlyPlay() {
+        val s = stage()
+        var told: LotusLook? = null
+        s.onLook = { told = it }
+        val (x, y) = worldOfRig(400f, 780f)
+        s.down(x, y)
+        s.run(.3f)
+        s.move(x + 40f, y)
+        s.run(.4f)
+        s.up()
+        val (fx, fy) = worldOfRig(400f, 1260f)
+        s.down(fx, fy)
+        s.move(fx - 30f, fy)
+        s.run(.3f)
+        s.move(fx - 70f, fy)
+        s.run(.3f)
+        s.up()
+        assertEquals(null, told)
+    }
+
+    @Test
     fun aSlightDragChangesNothing() {
         val s = stage()
         var told: LotusLook? = null
@@ -421,6 +526,45 @@ class LotusStageTest {
         s.down(x, y)
         assertFalse(s.asleep)
         s.up()
+    }
+
+    @Test
+    fun gladnessHopsThenSettlesToASofterSmileAndAsksForNoMoreFrames() {
+        val s = stage(frugal = true)
+        s.run(.1f)
+        s.show(LotusPose.Happy)
+        s.run(1f)
+        assertEquals("glad at first", 1f, s.smile.t, 0f)
+        assertTrue(s.wantsFrames)
+        s.run(3f)
+        assertTrue("then a softer smile that stays", s.smile.t in .3f..0.9f)
+        s.run(2f)
+        assertFalse("its act over, a small one asks for no frame", s.wantsFrames)
+    }
+
+    @Test
+    fun sorryBowsLooksUpOnceAndStaysLow() {
+        val s = stage()
+        s.run(.1f)
+        s.show(LotusPose.Sorry)
+        s.run(.5f)
+        assertEquals("a small bow", 22f, s.headY.t, 0f)
+        s.run(1.8f)
+        assertTrue("looks up once", s.lookY.t < 0f)
+        s.run(1.5f)
+        assertEquals("and stays low", 16f, s.headY.t, 0f)
+        assertTrue(s.lookY.t > 0f)
+    }
+
+    @Test
+    fun workingThinksBeforeItReads() {
+        val s = stage()
+        s.run(.1f)
+        s.show(LotusPose.Working)
+        s.run(.5f)
+        assertTrue("eyes up first", s.lookY.t < 0f)
+        s.run(1f)
+        assertTrue("then down to read", s.lookY.t > 0f)
     }
 
     @Test

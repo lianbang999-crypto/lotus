@@ -8,14 +8,25 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * counted without looking at the phone. The activity forwards key events here.
  */
 class VolumeKeys {
-    private var handler: (() -> Unit)? = null
+    private var handler: ((up: Boolean) -> Unit)? = null
+    private var owner: Any? = null
 
     fun claim(onPress: () -> Unit) {
+        owner = onPress
+        handler = { onPress() }
+    }
+
+    /** For turning pages: [onPress] is told which key, up or down. */
+    fun claimPaging(onPress: (up: Boolean) -> Unit) {
+        owner = onPress
         handler = onPress
     }
 
-    fun release(onPress: () -> Unit) {
-        if (handler === onPress) handler = null
+    fun release(onPress: Any) {
+        if (owner === onPress) {
+            owner = null
+            handler = null
+        }
     }
 
     /** Returns true when the event was consumed. */
@@ -23,7 +34,7 @@ class VolumeKeys {
         val h = handler ?: return false
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
         // Count on the first down only; swallow repeats and the release so volume does not change.
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) h()
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) h(event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
         return true
     }
 }

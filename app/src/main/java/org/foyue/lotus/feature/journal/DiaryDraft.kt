@@ -10,7 +10,13 @@ import java.io.File
  * a kept record's id, or a new one's day and kind. It is never sent anywhere and is cleared once saved or let go.
  */
 @Serializable
-data class DiaryDraft(val key: String, val title: String, val body: String) {
+data class DiaryDraft(
+    val key: String,
+    val title: String,
+    val body: String,
+    /** The page's photos by name, those picked and not yet saved among them; older drafts have none. */
+    val photos: List<String> = emptyList(),
+) {
     companion object {
         /** The key of a kept record's page, or of a new page on [day] of [kind]. */
         fun keyOf(recordId: String?, day: String, kind: String): String = recordId ?: "new:$kind:$day"
@@ -21,10 +27,10 @@ data class DiaryDraft(val key: String, val title: String, val body: String) {
 class DiaryDrafts(private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** The draft for [key], if there is one with words in it. */
+    /** The draft for [key], if there is one with words or photos in it. */
     fun read(key: String): DiaryDraft? = runCatching {
         if (!file.exists()) return null
-        json.decodeFromString(DiaryDraft.serializer(), file.readText()).takeIf { it.key == key && it.body.isNotBlank() }
+        json.decodeFromString(DiaryDraft.serializer(), file.readText()).takeIf { it.key == key && (it.body.isNotBlank() || it.photos.isNotEmpty()) }
     }.getOrNull()
 
     /** Keeps [draft], in place of any other: written whole to a side file first, then moved over, so a stop midway keeps the last. */

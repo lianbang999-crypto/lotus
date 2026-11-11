@@ -99,6 +99,9 @@ class LotusStage(
         private set
     private var poseAt = 0f
 
+    /** Which of the present mood's one-time beats have been given, so each comes once. */
+    private var beatsGiven = 0
+
     var asleep = false
         private set
     private var asleepAt = 0f
@@ -286,6 +289,7 @@ class LotusStage(
         if (next == pose) return
         pose = next
         poseAt = now
+        beatsGiven = 0
         if (next != LotusPose.Idle) asleep = false
         if (next == LotusPose.Happy && !still) {
             headY.v -= 40f
@@ -312,18 +316,33 @@ class LotusStage(
         if (!born || t < .98f) return LotusPart.Bud
         val a = (wx - RIG_LEFT) / RIG_SCALE
         val b = (wy - RIG_TOP) / RIG_SCALE
-        // Up on its feet, or with its palms or legs folded, the whole of it is one thing to a finger.
-        if (posture != LotusPosture.Seated && abs(a - 400f) < 300f && b > (if (posture == LotusPosture.Standing) -240f else 20f) && b < RIG_SEAT) return LotusPart.Body
-        fun inEllipse(cx: Float, cy: Float, rx: Float, ry: Float): Boolean {
+        fun inEllipse(cx: Float, cy: Float, rx: Float, ry: Float, y: Float = b): Boolean {
             val dx = (a - cx) / rx
-            val dy = (b - cy) / ry
+            val dy = (y - cy) / ry
             return dx * dx + dy * dy < 1f
         }
         val tv = openFlower
+        // Up on its feet, or with its palms or legs folded, its head, its bib and the petals in front are still
+        // themselves to a finger (the head and chest stand higher on its feet); the rest of it is one thing.
+        if (posture != LotusPosture.Seated) {
+            val raised = b - headRise.x
+            val chest = abs(a - 400f) < 175f && raised > 610f && raised < 830f
+            return when {
+                inEllipse(400f, 85f, 110f, 75f, raised) || inEllipse(280f, 110f, 80f, 40f, raised) -> LotusPart.Tuft
+                inEllipse(400f, 345f, 290f, 250f, raised) -> LotusPart.Head
+                near.any { it.contains(wx, wy, it.openness(tv), tilt) } -> LotusPart.Flower
+                chest -> LotusPart.Bib
+                abs(a - 400f) < 300f && b > (if (posture == LotusPosture.Standing) -240f else 20f) && b < RIG_SEAT -> LotusPart.Body
+                far.any { it.contains(wx, wy, it.openness(tv), tilt) } -> LotusPart.Flower
+                else -> LotusPart.Air
+            }
+        }
         return when {
             inEllipse(400f, 85f, 110f, 75f) || inEllipse(280f, 110f, 80f, 40f) -> LotusPart.Tuft
             inEllipse(400f, 345f, 290f, 250f) -> LotusPart.Head
             near.any { it.contains(wx, wy, it.openness(tv), tilt) } -> LotusPart.Flower
+            // Between the shins the far petal shows through; there it is the flower, not a foot or the belly.
+            abs(a - 400f) < 34f && b > 990f && far.any { it.contains(wx, wy, it.openness(tv), tilt) } -> LotusPart.Flower
             inEllipse(338f, 1072f, 70f, 72f) -> LotusPart.FootLeft
             inEllipse(462f, 1072f, 70f, 72f) -> LotusPart.FootRight
             inEllipse(210f, 868f, 82f, 64f) -> LotusPart.HandLeft
@@ -394,9 +413,9 @@ class LotusStage(
         }
         when (f.part) {
             LotusPart.Flower -> brush(wx, wy, 2.2f + abs(dx) * .3f)
-            LotusPart.Body -> {
-                brush(wx, wy, 2.2f + abs(dx) * .3f)
-                // Rubbing the round belly: a giggle, the whole child shaking with it.
+            LotusPart.Body, LotusPart.Bib -> {
+                if (f.part == LotusPart.Body) brush(wx, wy, 2.2f + abs(dx) * .3f)
+                // Rubbing the round belly, bib and all: a giggle, the whole child shaking with it.
                 rub += dist
                 if (rub > RUB_REACH && !still) {
                     rub = 0f
@@ -423,10 +442,13 @@ class LotusStage(
             sitDown()
             return
         }
-        // Drawn across the bib or the flower and let go: the next one.
-        if (born && t > .98f && !acted && posture == LotusPosture.Seated) {
+        // Flicked across the bib or the flower: the next one, in any posture. Drawn slowly it is only played with,
+        // the bib swinging back and the petals dipping, and nothing changes.
+        if (born && t > .98f && !acted && now - f.at < FLICK_SECONDS) {
             val across = f.x - f.x0
-            if (f.part == LotusPart.Bib && abs(across) > BIB_SWIPE) nextBib(if (across > 0f) 1 else -1)
+            // One way only: rubbed back and forth, the bib stays as it is.
+            val straight = f.moved < abs(across) * 1.6f
+            if (f.part == LotusPart.Bib && abs(across) > BIB_SWIPE && straight) nextBib(if (across > 0f) 1 else -1)
             if (f.part == LotusPart.Flower && abs(across) > FLOWER_SWIPE) nextBloom(if (across > 0f) 1 else -1)
         }
         if (tap && born && t > .98f) {
@@ -550,6 +572,13 @@ class LotusStage(
     /** When on the way across the new colour reaches this petal. */
     internal fun waveAt(p: Petal): Float = .55f * (.5f + .5f * (-bloomSide * p.across).coerceIn(-1f, 1f))
 
+    /** Whether the present mood's one-time beat [bit] is due, [at] seconds in; true once only, and never when still. */
+    private fun beat(bit: Int, at: Float = 0f): Boolean {
+        if (still || beatsGiven and bit != 0 || now - poseAt < at) return false
+        beatsGiven = beatsGiven or bit
+        return true
+    }
+
     private fun pat(left: Boolean) {
         val hand = if (left) handL else handR
         hand.v -= 105f
@@ -592,7 +621,8 @@ class LotusStage(
         var cl = 0f
         var gl = 0f
         var ya = 0f
-        val age = now - poseAt
+        // Under "remove animations" a mood is shown as it rests, past its arc.
+        val age = if (still) Float.MAX_VALUE else now - poseAt
 
         if (born && now > blinkEnd && now > nextBlink && !asleep) {
             blinkEnd = now + .13f
@@ -661,20 +691,41 @@ class LotusStage(
                     }
                 }
             }
+            // Each mood is a small act with a rise and fall, as Muse's clips are, then a quieter hold.
             LotusPose.Listening -> {
                 hs = 1.035f
-                hy = 8f + 3.5f * max(0f, sin(now * 3.2f))
                 br = .5f
-                ly = .05f
                 bl = .25f
                 mo = .15f
+                if (age < LEAN_IN) {
+                    // It turns an ear to the voice first.
+                    hr = 6f
+                    hy = 4f
+                    lx = -.35f
+                    ly = .05f
+                    if (beat(1)) tuft.v += 3f
+                } else {
+                    hy = 8f + 3.5f * max(0f, sin(now * 3.2f))
+                    ly = .05f
+                }
             }
             LotusPose.Working -> {
-                ly = .85f
-                lx = sin(now * 1.6f) * .7f
-                hy = 7f
-                mo = .35f
-                gl = .35f + .25f * sin(now * 2f)
+                if (age < THINK_FIRST) {
+                    // A moment's thought, eyes up, before it reads.
+                    lx = .5f
+                    ly = -.7f
+                    br = .6f
+                    hy = -2f
+                    hr = -2.5f
+                } else {
+                    ly = .85f
+                    lx = sin(now * 1.6f) * .7f
+                    // A small nod now and then, as at a line found.
+                    val nod = (age - THINK_FIRST) % NOD_EVERY
+                    hy = if (nod < .35f) 11f else 7f
+                    mo = .35f
+                    gl = .35f + .25f * sin(now * 2f)
+                }
             }
             LotusPose.Writing -> {
                 ly = 1f
@@ -684,32 +735,70 @@ class LotusStage(
                 mo = .5f
             }
             LotusPose.Waiting -> {
-                ly = 1f
-                hr = sin(now * .9f) * 3.2f
-                br = .25f
-                hy = 5f
+                // Now and then it looks up at the one it is waiting for, then back to the card; nothing more.
+                if (age % LOOK_UP_EVERY < LOOK_UP_FOR) {
+                    ly = -.15f
+                    sm = .35f
+                    br = .4f
+                    hs = 1.02f
+                } else {
+                    ly = 1f
+                    hr = sin(now * .9f) * 3.2f
+                    br = .25f
+                    hy = 5f
+                }
             }
             LotusPose.Happy -> {
-                sm = 1f
-                bl = 1f
-                br = .6f
-                hy = -3f
+                // Two little hops (the first comes with the mood), then a softer smile that stays.
+                if (beat(1, at = .36f)) {
+                    headY.v -= 28f
+                    tuft.v += 3f
+                    kickFeet(16f)
+                }
+                if (age < GLAD_FOR) {
+                    sm = 1f
+                    bl = 1f
+                    br = .6f
+                    hy = -3f
+                } else {
+                    sm = .6f
+                    bl = .55f
+                    br = .3f
+                }
             }
             LotusPose.Sorry -> {
-                hy = 16f
-                hs = .985f
-                ly = .8f
                 br = -1f
                 mo = .7f
-                e = max(e, .28f)
                 bl = .05f
+                when {
+                    // A small bow first, then it stays low; once it looks up, and down again.
+                    age in .1f..1f -> {
+                        hy = 22f
+                        hs = .975f
+                        ly = .9f
+                        e = max(e, .28f)
+                    }
+                    age in SORRY_LOOK..SORRY_LOOK + .9f -> {
+                        hy = 11f
+                        hs = .985f
+                        ly = -.1f
+                        br = -.6f
+                    }
+                    else -> {
+                        hy = 16f
+                        hs = .985f
+                        ly = .8f
+                        e = max(e, .28f)
+                    }
+                }
             }
             LotusPose.Greeting -> {
-                // A small bow, eyes smiling, and up again.
+                // A small bow, eyes smiling, and up again with the tuft flicking.
                 sm = 1f
                 bl = .8f
                 br = .3f
                 hy = if (age > .15f && age < 1.05f) 24f else 0f
+                if (beat(1, at = 1.05f)) tuft.v += 4f
             }
         }
 
@@ -823,7 +912,15 @@ class LotusStage(
         val f = touch
         val folding = f != null && f.part == LotusPart.Flower && f.moved < TAP_REACH && now - f.at > HOLD_SECONDS
         if (folding && !still) {
-            if (!folded) ticks++
+            if (!folded) {
+                ticks++
+                // The flower folds round a seated child; up on its feet or folded otherwise, it sits first.
+                if (posture != LotusPosture.Seated) {
+                    standEnd = 0f
+                    crossed = false
+                    palmsEnd = 0f
+                }
+            }
             folded = true
             t = clamp01(t - h * FOLD_RATE)
             if (t < .96f) {
@@ -1137,7 +1234,20 @@ class LotusStage(
                         tuft.v -= 2.2f
                     }
                 }
-                Falling.SLIDE -> {
+                Falling.SLIDE -> if (p.toCrown) {
+                    // Off the crown it goes round the head to the side it lies nearer, never across the face, and
+                    // past the head's edge it drops.
+                    val out = if (p.x >= WORLD_CX) 1f else -1f
+                    p.x += out * h * 42f
+                    p.y += h * (4f + p.life * 26f)
+                    p.angle += out * h * 1.6f
+                    if (abs(p.x - WORLD_CX) > HEAD_HALF) {
+                        p.state = Falling.THROWN
+                        p.life = 0f
+                        p.vx = out * 18f
+                        p.vy = 8f
+                    }
+                } else {
                     p.y += h * 34f
                     p.x += h * 34f
                     p.angle += h * 1.2f
@@ -1206,7 +1316,7 @@ class LotusStage(
             if (postureMix < 1f || now < standEnd || now < palmsEnd) return true
             if (t < 1f || !born || flowers.isNotEmpty() || bibTurn < 1f || bloomWave < 1f || ripple > 0f || now < blinkEnd || now < smileEnd || now < giggleEnd) return true
             if (petals.any { abs(it.press) > .002f || abs(it.pressV) > .01f }) return true
-            if (moving(pose) || (pose == LotusPose.Greeting && now - poseAt < 1.6f)) return true
+            if (moving(pose) || (pose != LotusPose.Idle && now - poseAt < MOOD_ARC)) return true
             if (settling) return true
             if (frugal) return false
             // Asleep it stops on the out-breath, not caught mid-rise. Awake on its own page it breathes.
@@ -1241,6 +1351,10 @@ class LotusStage(
         const val HOLD_SECONDS = .5f
         const val TAP_SECONDS = .26f
         const val TAP_REACH = 9f
+        /** A finger across the bib or the flower changes it only when it is a flick, this quick. */
+        const val FLICK_SECONDS = .45f
+        /** Half the head's width in world units, past which a flower slipping off the crown drops. */
+        const val HEAD_HALF = 76f
         const val RUB_REACH = 170f
         const val SLEEP_AFTER = 45f
 
@@ -1255,6 +1369,16 @@ class LotusStage(
         /** The longest frame whose time is made up. */
         const val MAX_FRAME = .1f
         const val GREETING_SECONDS = 1.7f
+
+        /** How long a mood's act runs before it holds, and so asks for frames. */
+        const val MOOD_ARC = 3.4f
+        const val LEAN_IN = .9f
+        const val THINK_FIRST = 1.1f
+        const val NOD_EVERY = 3.6f
+        const val LOOK_UP_EVERY = 5.5f
+        const val LOOK_UP_FOR = 1.2f
+        const val GLAD_FOR = 2.4f
+        const val SORRY_LOOK = 2f
         const val POSTURE_SECONDS = .24f
         const val RISE_SECONDS = .42f
         const val STAND_SECONDS = 8f

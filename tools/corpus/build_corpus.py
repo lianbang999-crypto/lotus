@@ -201,6 +201,33 @@ def text_article(path, title):
     return translator, paras
 
 
+# 淨土五經 as five books, in the order of 印光大師's edition. Its other pieces go with the sutra
+# they belong to: the edition's notes, preface and opening rite before the first, the 讚 after
+# the 阿彌陀經, each sutra's companion from the same scripture (楞嚴, 華嚴) after it, and the
+# closing rite and colophon at the end of the last. Articles keep the ids they had as one book
+# (jing-NN), so notes, marks and reading places made before the split still find them.
+JING_BOOKS = [
+    ("jing-amtj", "佛說阿彌陀經", "姚秦 鳩摩羅什譯", [1, 2, 3, 4, 5]),
+    ("jing-gj", "佛說觀無量壽佛經", "劉宋 畺良耶舍譯", [6]),
+    ("jing-wlsj", "佛說無量壽經", "曹魏 康僧鎧譯", [7, 8]),
+    ("jing-ytz", "大勢至菩薩念佛圓通章", "唐 般剌密諦譯", [9, 12]),
+    ("jing-xyp", "普賢菩薩行願品", "唐 般若譯", [10, 11, 13, 14]),
+]
+
+
+def build_jing(corpus, series, text_root):
+    chapters = {ch["n"]: ch for ch in series["chapters"]}
+    placed = [n for *_, ns in JING_BOOKS for n in ns]
+    if sorted(placed) != sorted(chapters):
+        raise ValueError(f"淨土五經: chapters {sorted(chapters)} but books place {sorted(placed)}")
+    for sort, (bid, title, subtitle, ns) in enumerate(JING_BOOKS, 1):
+        corpus.book(bid, "jing", title, subtitle, sort, len(ns))
+        for n in ns:
+            ch = chapters[n]
+            translator, paras = text_article(os.path.join(text_root, ch["path"]), ch["title"])
+            corpus.article(f"jing-{n:02d}", bid, n, "", "", ch["title"], translator, "", paras, source_ref=ch["path"])
+
+
 def build_daan(corpus, root):
     lib = json.load(open(os.path.join(root, "library.json"), encoding="utf-8"))
     text_root = os.path.join(root, "text")
@@ -210,11 +237,12 @@ def build_daan(corpus, root):
 
     sort = 0
     for s in lib["series"]:
-        is_jing = s["id"] == "jing"
-        cid = "jing" if is_jing else "daan"
-        bid = "jing" if is_jing else "da-" + s["id"]
+        if s["id"] == "jing":
+            build_jing(corpus, s, text_root)
+            continue
+        bid = "da-" + s["id"]
         title = s["title"].replace(" （", "（").strip()
-        corpus.book(bid, cid, title, "", 0 if is_jing else (sort := sort + 1), len(s["chapters"]))
+        corpus.book(bid, "daan", title, "", (sort := sort + 1), len(s["chapters"]))
         for ch in s["chapters"]:
             translator, paras = text_article(os.path.join(text_root, ch["path"]), ch["title"])
             aid = f"{bid}-{ch['n']:02d}"

@@ -54,6 +54,8 @@ class LotusApp : Application() {
         container.appScope.launch { runCatching { container.books.loadAgents() } }
         // Today's snapshot of the user's data, kept on the phone.
         container.appScope.launch { runCatching { container.backups.snapshotIfDue() } }
+        // At the start, not later: the photos of a page deleted before this start go, never one a ↶ could still bring back.
+        container.photos
         // Once: the journal's categories become 修行 and 生活, an earlier default kept if anything is filed under it.
         container.appScope.launch {
             runCatching {

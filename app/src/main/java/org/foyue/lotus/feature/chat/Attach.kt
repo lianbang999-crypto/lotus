@@ -53,7 +53,7 @@ enum class AttachFrom { Photos, Camera, Files }
 
 /**
  * The 「＋」's three ways in, as Muse has them: the system's photo picker (no permission asked),
- * the camera app, and the system's file picker for a PDF or text file. [onPicked] gets what came back.
+ * the camera app, and the system's file picker for a PDF, a text file or a Word document. [onPicked] gets what came back.
  */
 @Composable
 fun rememberAttach(camera: File, onPicked: (List<Uri>) -> Unit): (AttachFrom) -> Unit {
@@ -67,7 +67,7 @@ fun rememberAttach(camera: File, onPicked: (List<Uri>) -> Unit): (AttachFrom) ->
             when (from) {
                 AttachFrom.Photos -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 AttachFrom.Camera -> take.launch(shot)
-                AttachFrom.Files -> files.launch(arrayOf("application/pdf", "text/*", "image/*"))
+                AttachFrom.Files -> files.launch(arrayOf("application/pdf", "text/*", "image/*", org.foyue.lotus.corpus.Docx.MIME))
             }
         }
     }

@@ -97,10 +97,10 @@
     <string name="shelf_remove">從手機移除這本書</string>
     <string name="library_title">下載經書</string>
     <string name="own_add">加入自己的書</string>
-    <string name="own_add_line">.txt 或 .epub，只留在這台手機上</string>
+    <string name="own_add_line">.txt、.epub 或 Word（.docx），只留在這台手機上</string>
     <string name="own_adding">正在加入…</string>
     <string name="own_added">已加入《%1$s》，共 %2$d 篇</string>
-    <string name="own_unsupported">只能加入 .txt 或 .epub 檔</string>
+    <string name="own_unsupported">只能加入 .txt、.epub 或 .docx 檔</string>
     <string name="own_remove_title">移除《%1$s》？</string>
     <string name="own_remove_text">這是您自己加入的書，不能重新下載。移除後，只有之前匯出的備份檔裡還有它；在書裡寫的筆記會留著。</string>
     <string name="own_remove">移除</string>
@@ -128,6 +128,20 @@
     <string name="reader_paper_white">白紙</string>
     <string name="reader_paper_warm">米黃紙</string>
     <string name="reader_line_spacing">行距</string>
+    <string name="reader_margin">頁邊</string>
+    <string name="reader_margin_narrow">窄</string>
+    <string name="reader_margin_usual">中</string>
+    <string name="reader_margin_wide">寬</string>
+    <string name="reader_bookmark_add">加書籤</string>
+    <string name="reader_bookmark_remove">移除書籤</string>
+    <string name="reader_bookmark_added">已加書籤</string>
+    <string name="reader_bookmark_removed">已移除書籤</string>
+    <string name="reader_recite">讀誦</string>
+    <string name="reader_recite_line">只有原文，字大一些，螢幕不熄；點左右兩邊或按音量鍵翻頁</string>
+    <string name="reader_recite_end">結束讀誦</string>
+    <string name="reader_recite_dedicate">回向</string>
+    <string name="reader_recite_count">記一遍 · %1$s</string>
+    <string name="reader_recite_counted">已記一遍</string>
     <string name="reader_smaller">縮小字號</string>
     <string name="reader_larger">放大字號</string>
     <string name="reader_previous">上一篇</string>
@@ -146,6 +160,7 @@
     <string name="reader_write_note">寫筆記</string>
     <string name="reader_mark">劃線</string>
     <string name="book_marks">劃線與筆記</string>
+    <string name="book_bookmarks">書籤</string>
     <string name="book_marks_export">匯出成文字</string>
     <string name="book_marks_note">筆記：</string>
     <string name="reader_read_all">朗讀全文</string>
@@ -512,6 +527,11 @@
     <string name="note_title">筆記 · %1$s</string>
     <string name="diary_heading">標題（可不填）</string>
     <string name="diary_hint">今天的見聞、心得、想記下的事…</string>
+    <string name="diary_photo_add">加照片</string>
+    <string name="diary_photo">照片 %1$d</string>
+    <string name="diary_photo_remove">從這頁拿掉</string>
+    <string name="diary_photo_full">一頁最多放 20 張照片</string>
+    <string name="diary_photo_unreadable">有照片讀不了，沒有放上</string>
     <string name="diary_restored">帶回了上次沒保存的字</string>
     <string name="diary_restored_drop">不用</string>
     <string name="diary_delete_title">刪除這篇日記？</string>
@@ -730,6 +750,7 @@
     <string name="book_ask">問這部書</string>
     <string name="agent_daan_hint">依大安法師講記與問答作答，句句附出處</string>
     <string name="chat_input_hint">說點什麼…</string>
+    <string name="chat_input_hint_book">問這部書…</string>
     <string name="chat_send">送出</string>
     <string name="chat_to_latest">回到最新</string>
     <string name="chat_time_today">今天 %s</string>
@@ -773,7 +794,7 @@
     <string name="chat_attach_full">一次最多附上 6 個</string>
     <string name="chat_attach_cut_text">%1$s 較長，只附上開頭的 %2$d 字</string>
     <string name="chat_attach_cut_pdf">PDF 較長，只附上前 %1$d 頁</string>
-    <string name="chat_attach_unreadable">這個檔案讀不了：可以附上圖片、PDF 或文字檔</string>
+    <string name="chat_attach_unreadable">這個檔案讀不了：可以附上圖片、PDF、文字檔或 Word（.docx）</string>
     <string name="chat_quote_default_question">这一段讲的是什么？在日常修行中可以怎样落实？</string>
     <string name="chat_go_settings">前往設定</string>
     <string name="chat_err_needs_key">問文鈔需要接入密鑰。請在「設定」中填寫。</string>
@@ -785,6 +806,20 @@
     <string name="chat_suggest_1">念佛時妄念很多，怎麼辦？</string>
     <string name="chat_suggest_2">家裡人不信佛，如何相處？</string>
     <string name="chat_suggest_3">什麼是信願行？</string>
+    <string name="chat_suggest_wenchao_1">念佛時妄念很多，怎麼辦？</string>
+    <string name="chat_suggest_wenchao_2">家裡人不信佛，如何相處？</string>
+    <string name="chat_suggest_wenchao_3">什麼是信願行？</string>
+    <string name="chat_suggest_wenchao_4">十念記數的方法怎麼用？</string>
+    <string name="chat_suggest_wenchao_5">敦倫盡分是什麼意思？</string>
+    <string name="chat_suggest_wenchao_6">臨終助念要注意什麼？</string>
+    <string name="chat_suggest_wenchao_7">誦經和念佛如何兼顧？</string>
+    <string name="chat_suggest_daan_1">怎樣才算真信切願？</string>
+    <string name="chat_suggest_daan_2">帶業往生是什麼意思？</string>
+    <string name="chat_suggest_daan_3">工作忙，怎樣安排定課？</string>
+    <string name="chat_suggest_daan_4">念佛散亂，能往生嗎？</string>
+    <string name="chat_suggest_daan_5">淨土五經各講什麼？</string>
+    <string name="chat_suggest_daan_6">怎樣發願求生西方？</string>
+    <string name="chat_suggest_daan_7">家人臨終，該怎樣助念？</string>
 
     <!-- Settings -->
     <string name="settings_title">設定</string>
