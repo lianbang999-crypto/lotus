@@ -36,4 +36,36 @@ class LotusMoodTest {
         // A stop the user asked for ends quietly.
         assertNull(afterglowOf(AnswerEnd.Stopped))
     }
+
+    @Test
+    fun aShortGreetingIsMetBeforeAnyAnswer() {
+        assertEquals(LotusMood.Greeting, momentOf("阿彌陀佛"))
+        assertEquals(LotusMood.Greeting, momentOf("南无阿弥陀佛！"))
+        assertEquals(LotusMood.Greeting, momentOf("蓮寶，晚安。"))
+        assertEquals(LotusMood.Happy, momentOf("謝謝你"))
+        assertEquals(LotusMood.Happy, momentOf("感恩 🙏"))
+        // Palms come before thanks when both are said.
+        assertEquals(LotusMood.Greeting, momentOf("謝謝，阿彌陀佛"))
+    }
+
+    @Test
+    fun aRequestIsNoGreetingWhateverWordsAreInIt() {
+        assertNull(momentOf("明天早上六點提醒我做早課"))
+        assertNull(momentOf("阿彌陀佛有什麼大願？請依文鈔回答"))
+        assertNull(momentOf("謝謝，另外幫我記下明天要買菜這件事"))
+        assertNull(momentOf(""))
+        assertNull(momentOf("。。。"))
+    }
+
+    @Test
+    fun whatTheUserIsDoingLiesOverTheMood() {
+        // A card waiting still comes first.
+        assertEquals(LotusMood.Waiting, moodWith(LotusMood.Waiting, LotusMood.Greeting, listening = true))
+        // The greeting is met even as the answer starts.
+        assertEquals(LotusMood.Greeting, moodWith(LotusMood.Working, LotusMood.Greeting, listening = false))
+        // It listens only when nothing else is going on.
+        assertEquals(LotusMood.Listening, moodWith(LotusMood.Idle, null, listening = true))
+        assertEquals(LotusMood.Working, moodWith(LotusMood.Working, null, listening = true))
+        assertEquals(LotusMood.Idle, moodWith(LotusMood.Idle, null, listening = false))
+    }
 }

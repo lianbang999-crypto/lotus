@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,10 +78,12 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.data.ChatThread
+import org.foyue.lotus.feature.reader.BookCover
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.LotusMenu
 import org.foyue.lotus.ui.components.LotusMenuItem
 import org.foyue.lotus.ui.components.Spot
+import org.foyue.lotus.ui.lotus.LotusFigure
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.menuPress
 import org.foyue.lotus.ui.components.rememberMenuPress
@@ -138,6 +141,20 @@ internal fun marked(words: String, terms: List<String>, style: SpanStyle): Annot
     }
 }
 
+/** A book that can be asked, as the panel lists it: its cover is its set's, and [thread] its one conversation, if begun. */
+internal data class BookRow(val agent: Agent, val collection: String?, val thread: String?)
+
+/** More books than this, and the rest wait behind one row. */
+internal const val BOOKS_SHOWN = 5
+
+/** The books the panel shows: all of them up to [BOOKS_SHOWN], or once [unfolded]; the one open now is always among them. */
+internal fun shownBooks(all: List<BookRow>, unfolded: Boolean, open: Agent?): List<BookRow> {
+    if (unfolded || all.size <= BOOKS_SHOWN) return all
+    val first = all.take(BOOKS_SHOWN)
+    val opened = all.firstOrNull { it.agent == open } ?: return first
+    return if (opened in first) first else first.dropLast(1) + opened
+}
+
 class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
     /** A newer version waits in 設定: a dot on its button says so, nothing more. */
     val updateWaiting: StateFlow<Boolean> = c.updates.state
@@ -159,6 +176,13 @@ class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
     /** Every book agent there is: its conversation, open, is none of the panel's rows. */
     val books: StateFlow<Set<Agent>> = c.agents.all.map { all -> all.filter { it.service != null }.map { it.agent }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** The books that can be asked, in the registry's order, each with its one conversation once there is one. */
+    internal val bookRows: StateFlow<List<BookRow>> = combine(c.agents.all, c.database.chat().threads()) { agents, all ->
+        val asked = agents.filter { it.service != null }
+        val own = bookThreads(all, asked.map { it.agent })
+        asked.map { BookRow(it.agent, it.collections.firstOrNull(), own[it.agent]?.id) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val threads: StateFlow<List<ChatThread>> = combine(c.database.chat().threads(), c.settings.mainThread, c.agents.all) { all, main, agents ->
         val booksOwn = bookThreads(all, agents.filter { it.service != null }.map { it.agent }).values.map { it.id }.toSet()
@@ -211,8 +235,9 @@ class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * The side panel, as in Muse but without the tabs the bar already holds: 蓮寶 on top, the one who is talked to, the side
- * chats below (the books' own conversations open from their pages, not here), and a row at the foot with settings,
+ * The side panel, as in Muse but without the tabs the bar already holds: 蓮寶 on top, the one who is talked to, then the
+ * books that can be asked, each a row with its cover (a list of bots, as Grok's; more than five fold behind 全部), the side
+ * chats below, and a row at the foot with settings,
  * 關於我, a search over all the words and a new side chat. Nobody here calls for attention: no dots, no counts, no one online;
  * only a change of the user's own still waiting for a yes is said, in place of the last words.
  * [org.foyue.lotus.ui.LotusRoot] lays it under the page, which slides aside to show it.
@@ -237,6 +262,9 @@ fun SidePanel(
     var query by remember { mutableStateOf("") }
     val titled = remember(threads, query) { sideChats(threads, "", query) }
     val open = remember(current, books) { openOf(current, books) }
+    val bookRows by vm.bookRows.collectAsStateWithLifecycle()
+    var allBooks by rememberSaveable { mutableStateOf(false) }
+    val shown = remember(bookRows, allBooks, open) { shownBooks(bookRows, allBooks, (open as? Open.Book)?.agent) }
     // The search is a button until it is wanted.
     var searching by remember { mutableStateOf(false) }
     val endSearch = {
@@ -269,10 +297,34 @@ fun SidePanel(
                         onClick = { onTab(Tab.Home) },
                         onDelete = main?.let { id -> { vm.delete(id) } },
                         top = 8.dp,
+                        face = { Slot { LotusFigure(null, Modifier.padding(top = 4.dp).size(SLOT)) } },
                     )
                 }
-                // The books are not listed: 蓮寶 reads them itself, and a book's own conversation opens from its page (問這部書).
-                // Only a space between 蓮寶 and the side chats, and no line or heading.
+                // The books that can be asked, each its book from the shelf, as a list of bots: a tap goes on with its one
+                // conversation. A name alone: no last words, no dots, and none of them speaks first.
+                items(shown, key = { "book:" + it.agent.id }) { b ->
+                    val name = b.agent.label()
+                    FriendRow(
+                        name,
+                        line = null,
+                        selected = (open as? Open.Book)?.agent == b.agent,
+                        onClick = { onOpen(null, b.agent) },
+                        onDelete = b.thread?.let { id -> { vm.delete(id) } },
+                        face = {
+                            Slot {
+                                if (b.collection != null) BookCover(b.collection, name, Modifier.width(BOOK_IN_SLOT))
+                                else Icon(LotusIcons.Book, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(22.dp))
+                            }
+                        },
+                    )
+                }
+                if (shown.size < bookRows.size) {
+                    item(key = "books-all") {
+                        FriendRow(stringResource(R.string.panel_books_all), line = null, selected = false, onClick = { allBooks = true }, onDelete = null,
+                            face = { Slot { Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(20.dp)) } })
+                    }
+                }
+                // Only a space before the side chats, and no line or heading.
                 item(key = "gap") { Spacer(Modifier.height(16.dp)) }
                 items(threads, key = { it.id }) { t ->
                     SideChatRow(
@@ -326,6 +378,17 @@ fun SidePanel(
 
 private const val SEARCH_WAIT_MS = 200L
 
+/** Whoever is talked to stands in the same round place, so the names line up and a later agent with no book has one too. */
+private val SLOT = 40.dp
+
+/** A book stands whole in its place, never cut to the circle: its binding and slip are what make it a book. */
+private val BOOK_IN_SLOT = 21.dp
+
+@Composable
+private fun Slot(content: @Composable () -> Unit) {
+    Box(Modifier.size(SLOT).clip(CircleShape).background(Lotus.colors.quiet), contentAlignment = Alignment.Center) { content() }
+}
+
 /**
  * One who can be talked to: a figure or a book, the name, and the last thing said on one quiet line. A long press offers to
  * delete the whole conversation ([onDelete], asked twice), when there is one.
@@ -339,7 +402,7 @@ private fun FriendRow(
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
     top: Dp = 0.dp,
-    /** A face before the name; 蓮寶's row has none, as the bars already show it. */
+    /** Who it is, before the name, in a [Slot]. */
     face: (@Composable () -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -362,7 +425,7 @@ private fun FriendRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (face != null) Box(Modifier.width(48.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { face() }
+            if (face != null) Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) { face() }
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (line != null) {

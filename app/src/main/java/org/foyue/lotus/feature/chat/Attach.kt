@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,7 +76,9 @@ fun rememberAttach(camera: File, onPicked: (List<Uri>) -> Unit): (AttachFrom) ->
 /** What waits to go with the next message, each with its own ×. */
 @Composable
 fun AttachmentStrip(list: List<Attachment>, onRemove: (Attachment) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(modifier) {
+    CutNotes(list, Modifier.padding(bottom = 6.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         list.forEach { a ->
             Box {
                 AttachmentTile(a, 64.dp)
@@ -92,13 +95,39 @@ fun AttachmentStrip(list: List<Attachment>, onRemove: (Attachment) -> Unit, modi
             }
         }
     }
+  }
 }
 
 /** What a sent message brought, above its words. */
 @Composable
 fun AttachedRow(list: List<Attachment>, modifier: Modifier = Modifier) {
-    Row(modifier.widthIn(max = 320.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        list.forEach { AttachmentTile(it, 96.dp) }
+    Column(modifier.widthIn(max = 320.dp), horizontalAlignment = Alignment.End) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            list.forEach { AttachmentTile(it, 96.dp) }
+        }
+        CutNotes(list, Modifier.padding(top = 4.dp))
+    }
+}
+
+/**
+ * Said plainly wherever a file stands of which only the beginning is here, before it is sent and after:
+ * the user must not think 蓮寶 has read the whole of it.
+ */
+@Composable
+private fun CutNotes(list: List<Attachment>, modifier: Modifier = Modifier) {
+    val cut = list.filter { it.cut }
+    if (cut.isEmpty()) return
+    Column(modifier) {
+        cut.forEach { a ->
+            Text(
+                when (a.kind) {
+                    AttachmentKind.Text -> stringResource(R.string.chat_attach_cut_text, a.name, AttachmentStore.MAX_TEXT)
+                    AttachmentKind.Image -> stringResource(R.string.chat_attach_cut_pdf, AttachmentStore.MAX_PDF_PAGES)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkSoft,
+            )
+        }
     }
 }
 

@@ -578,6 +578,15 @@ internal fun LedgerScreen(
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 72.dp))
     }
 
+    // Tidying several beans: the list stays up as each is taken away, the last one's ↶ in the list itself;
+    // once the list is put down, that ↶ waits under the bowl for its little while, as any other.
+    var takenInList by remember { mutableStateOf<Record?>(null) }
+    LaunchedEffect(listing) {
+        if (!listing) takenInList?.let {
+            under = Under.Taken(it)
+            takenInList = null
+        }
+    }
     if (listing) {
         ModalBottomSheet(onDismissRequest = { listing = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
@@ -600,6 +609,18 @@ internal fun LedgerScreen(
                         )
                     }
                 }
+                takenInList?.let { taken ->
+                    item(key = "taken") {
+                        UndoRow(
+                            stringResource(if (taken.white) R.string.ledger_taken_white else R.string.ledger_taken_black),
+                            sayIt = true,
+                            animate = animate,
+                        ) {
+                            vm.restore(taken)
+                            takenInList = null
+                        }
+                    }
+                }
                 if (deeds.isEmpty()) {
                     item {
                         Text(
@@ -619,9 +640,9 @@ internal fun LedgerScreen(
                                 write(bean)
                             },
                             onRemove = {
-                                // The sheet would cover what offers 撤銷, and the bowl shows it leave.
-                                listing = false
-                                remove(bean)
+                                vm.remove(bean)
+                                under = Under.Nothing
+                                takenInList = bean
                             },
                         )
                     }

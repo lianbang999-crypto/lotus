@@ -240,6 +240,9 @@ interface RecordDao {
     @Query("DELETE FROM record_done WHERE recordId = :recordId AND day = :day")
     suspend fun unmarkDone(recordId: String, day: String)
 
+    @Query("DELETE FROM record_done WHERE recordId = :recordId")
+    suspend fun clearDone(recordId: String)
+
     /** Hands the completions from [day] on to the record that carries a repeating item on from there. */
     @Query("UPDATE record_done SET recordId = :to WHERE recordId = :from AND day >= :day")
     suspend fun moveDone(from: String, to: String, day: String)

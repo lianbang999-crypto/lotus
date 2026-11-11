@@ -18,7 +18,13 @@ import kotlinx.coroutines.withContext
 enum class AttachmentKind { Image, Text }
 
 /** A file the user gave 蓮寶 to look at: a picture, or the words of a text file. */
-data class Attachment(val file: File, val kind: AttachmentKind, val name: String)
+data class Attachment(
+    val file: File,
+    val kind: AttachmentKind,
+    val name: String,
+    /** Only the beginning of what the user picked is here: a long text file's opening, or the first pages of a PDF, this the last of them. */
+    val cut: Boolean = false,
+)
 
 /** What a message brought, as the model is sent it: the files' words, and pictures as data URLs. */
 data class Attached(val text: String, val images: List<String>)
@@ -37,7 +43,8 @@ interface AttachmentSource {
         if (list.isEmpty()) return null
         val text = list.joinToString("\n\n") { a ->
             when (a.kind) {
-                AttachmentKind.Text -> "〔附上的檔案：${a.name}〕\n" + a.file.readText()
+                // 蓮寶 is told as well, so that it does not answer as if it had read the whole of it.
+                AttachmentKind.Text -> "〔附上的檔案：${a.name}" + (if (a.cut) "；檔案較長，這裡只有開頭，後面的沒有附上" else "") + "〕\n" + a.file.readText()
                 AttachmentKind.Image -> if (pictures) "" else "〔附上的圖片：${a.name}，較早的，已不再附上〕"
             }
         }.trim()
@@ -130,13 +137,16 @@ class AttachmentStore(context: Context) : AttachmentSource {
     private fun stagePdf(uri: Uri, name: String): List<Attachment> {
         val fd = app.contentResolver.openFileDescriptor(uri, "r") ?: return emptyList()
         return PdfRenderer(fd).use { pdf ->
-            (0 until minOf(pdf.pageCount, MAX_PDF_PAGES)).mapNotNull { i ->
+            val pages = minOf(pdf.pageCount, MAX_PDF_PAGES)
+            (0 until pages).mapNotNull { i ->
                 pdf.openPage(i).use { page ->
                     val k = MAX_SIDE.toFloat() / max(page.width, page.height)
                     val bitmap = Bitmap.createBitmap((page.width * k).toInt(), (page.height * k).toInt(), Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    val file = newFile(name.substringBeforeLast('.') + " · ${i + 1}.jpg")
+                    // The last page kept says so when the PDF goes on after it.
+                    val more = i == pages - 1 && pdf.pageCount > pages
+                    val file = newFile(name.substringBeforeLast('.') + " · ${i + 1}" + (if (more) CUT else "") + ".jpg")
                     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
                     bitmap.recycle()
                     read(file)
@@ -148,14 +158,16 @@ class AttachmentStore(context: Context) : AttachmentSource {
     private fun stageText(uri: Uri, name: String): Attachment? {
         val words = app.contentResolver.openInputStream(uri)?.use { it.reader().buffered().readText() } ?: return null
         if (words.isBlank()) return null
-        val file = newFile(name.substringBeforeLast('.') + ".txt")
+        val file = newFile(name.substringBeforeLast('.') + (if (words.length > MAX_TEXT) CUT else "") + ".txt")
         file.writeText(words.take(MAX_TEXT))
         return read(file)
     }
 
     private fun newFile(name: String): File {
         staging.mkdirs()
-        val safe = name.replace(Regex("""[/\\:*?"<>|\n]"""), " ").take(60)
+        // The ending is kept whole, with the mark of a cut before it, however long the name.
+        val ending = (if (name.substringBeforeLast('.').endsWith(CUT)) CUT else "") + "." + name.substringAfterLast('.')
+        val safe = name.removeSuffix(ending).replace(Regex("""[/\\:*?"<>|\n]"""), " ").take(60) + ending
         return File(staging, UUID.randomUUID().toString().take(8) + "-" + safe)
     }
 
@@ -174,6 +186,9 @@ class AttachmentStore(context: Context) : AttachmentSource {
         const val MAX_PER_MESSAGE = 6
         private val TEXT_ENDINGS = listOf(".txt", ".md", ".csv")
 
+        /** In a kept file's name, before its ending: only the beginning of what was picked is here. */
+        const val CUT = ".cut"
+
         /** A file's attachment, from the name it was kept under: `<prefix>-<name>.<jpg|txt>`. */
         fun read(file: File): Attachment? {
             val kind = when (file.extension.lowercase()) {
@@ -181,8 +196,10 @@ class AttachmentStore(context: Context) : AttachmentSource {
                 "txt" -> AttachmentKind.Text
                 else -> return null
             }
-            val shown = file.name.substringAfter('-').let { if (kind == AttachmentKind.Image) it.removeSuffix(".jpg") else it }
-            return Attachment(file, kind, shown)
+            val cut = file.nameWithoutExtension.endsWith(CUT)
+            val whole = file.name.substringAfter('-').let { if (cut) it.removeSuffix("$CUT.${file.extension}") + ".${file.extension}" else it }
+            val shown = if (kind == AttachmentKind.Image) whole.removeSuffix(".jpg") else whole
+            return Attachment(file, kind, shown, cut)
         }
     }
 }

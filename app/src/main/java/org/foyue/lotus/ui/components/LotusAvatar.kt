@@ -39,7 +39,7 @@ import org.foyue.lotus.ui.theme.Lotus
  * bow, not a wince: nothing here should feel like blame. Two more are moments, not
  * states: writing, as a change the user confirmed goes into the journal, and the
  * greeting, a small bow with smiling eyes, on the first open of the day (Muse's wave).
- * Listening is for the voice conversation.
+ * Listening is for the voice conversation, and for words spoken into the box.
  */
 enum class LotusMood(@StringRes val label: Int) {
     Idle(R.string.lotus_mood_idle),
@@ -107,6 +107,56 @@ fun rememberLotusMood(pending: Int, working: Boolean, written: Int = 0, ended: (
         wasWorking = working
     }
     return moodOf(pending, working, afterglow, writing = written > shownWrites)
+}
+
+/** Longer than this, a sentence is a request and not a greeting, whatever words are in it. */
+private const val MOMENT_WORDS = 10
+
+private val PALMS_WORDS = listOf("阿彌陀佛", "阿弥陀佛", "合十", "頂禮", "顶礼", "隨喜", "随喜", "晚安", "早安")
+private val THANKS_WORDS = listOf("謝謝", "谢谢", "感恩", "多謝", "多谢", "感謝", "感谢")
+
+/**
+ * What a short sentence of the user's own asks of 蓮寶 before any answer: 阿彌陀佛, 合十 or 晚安 is met with the
+ * palms together, thanks with a glad face. Worked out on the phone from the words alone, in either script;
+ * a longer sentence is a request, and gets none.
+ */
+fun momentOf(words: String): LotusMood? {
+    val said = words.filter { it.isLetterOrDigit() }
+    if (said.isEmpty() || said.length > MOMENT_WORDS) return null
+    return when {
+        PALMS_WORDS.any { it in said } -> LotusMood.Greeting
+        THANKS_WORDS.any { it in said } -> LotusMood.Happy
+        else -> null
+    }
+}
+
+/**
+ * The mood with what the user is doing this moment laid over it: a card waiting still comes first; then the
+ * [moment] their last words asked for; and while they speak into the box and nothing else is going on, it listens.
+ */
+fun moodWith(mood: LotusMood, moment: LotusMood?, listening: Boolean): LotusMood = when {
+    mood == LotusMood.Waiting -> mood
+    moment != null -> moment
+    listening && mood == LotusMood.Idle -> LotusMood.Listening
+    else -> mood
+}
+
+/** Words said longer ago than this were said before the page was opened, and are not answered again. */
+private const val MOMENT_FRESH_MS = 5_000L
+
+/**
+ * The moment the user's newest words ask for ([momentOf]), for as long as a greeting lasts. [id] is that
+ * message's and [saidAt] when it was said: words already there when the page opens are not answered again.
+ */
+@Composable
+fun rememberLotusMoment(id: String?, saidAt: Long, now: () -> Long, words: () -> String): LotusMood? {
+    var moment by remember { mutableStateOf<LotusMood?>(null) }
+    LaunchedEffect(id) {
+        moment = if (id != null && now() - saidAt in 0..MOMENT_FRESH_MS) momentOf(words()) else null
+        if (moment != null) delay(GREETING_MS)
+        moment = null
+    }
+    return moment
 }
 
 /** Whether the system's "remove animations" is on, following the setting if it changes while the page lives. */

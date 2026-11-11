@@ -214,13 +214,26 @@ class Agenda(
     suspend fun save(record: Record, tags: List<String>? = null): Boolean {
         val stamped = record.copy(updatedAt = now())
         db.withTransaction {
+            val before = dao.get(stamped.id)
             dao.save(stamped)
+            if (before != null && before.repeat == Repeat.None && stamped.repeat == Repeat.None) keepDone(stamped)
             if (tags != null) {
                 dao.clearTags(stamped.id)
                 dao.addTags(normalizeTags(tags).map { RecordTag(stamped.id, it) })
             }
         }
         return stamped.kind?.scheduled != true || remind(stamped)
+    }
+
+    /**
+     * A one-off to-do is done or it is not, whatever day it is moved to: its mark goes with it to
+     * its day, so that it is not there again, unticked, on the new one.
+     */
+    private suspend fun keepDone(item: Record) {
+        val done = dao.doneOf(item.id)
+        if (done.isEmpty() || done.all { it.day == item.date }) return
+        dao.clearDone(item.id)
+        dao.markDone(RecordDone(item.id, item.date, done.minOf { it.doneAt }))
     }
 
     private suspend fun remind(item: Record): Boolean = try {
@@ -311,6 +324,7 @@ class Agenda(
 
     suspend fun setDoneNow(item: Record, day: LocalDate, done: Boolean) {
         if (done) dao.markDone(RecordDone(item.id, day.toString(), now()))
+        else if (item.repeat == Repeat.None) dao.clearDone(item.id) // also a mark left on a day it was moved from
         else dao.unmarkDone(item.id, day.toString())
         // A done to-do needs no reminder.
         reminders.update(item)

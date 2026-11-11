@@ -80,4 +80,15 @@ class ReplyQuoteTest {
         assertEquals("「念佛 要至誠」\n", replyQuote("念佛\n  要至誠"))
         assertEquals("「" + "佛".repeat(60) + "…」\n", replyQuote("佛".repeat(80)))
     }
+
+    @Test
+    fun aFewBooksAllShowAndManyFoldKeepingTheOneOpen() {
+        val books = (1..7).map { BookRow(Agent("b$it"), "set$it", null) }
+        assertEquals(books.take(3), shownBooks(books.take(3), unfolded = false, open = null))
+        assertEquals(books.take(BOOKS_SHOWN), shownBooks(books, unfolded = false, open = null))
+        assertEquals(books, shownBooks(books, unfolded = true, open = null))
+        // The book being asked is on the list even when it is one of those folded away.
+        assertEquals(books.take(BOOKS_SHOWN - 1) + books[6], shownBooks(books, unfolded = false, open = Agent("b7")))
+        assertEquals(books.take(BOOKS_SHOWN), shownBooks(books, unfolded = false, open = Agent("b2")))
+    }
 }

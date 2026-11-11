@@ -376,6 +376,7 @@
     <string name="panel_side_close">收起側欄</string>
     <string name="panel_side_main">主對話</string>
     <string name="panel_side_none_found">對話裡沒有這幾個字。</string>
+    <string name="panel_books_all">全部</string>
     <string name="panel_side_new">新旁聊</string>
     <string name="panel_side_search">搜尋對話</string>
     <string name="panel_side_clear">清除搜尋</string>
@@ -758,6 +759,8 @@
     <string name="chat_attach_files">檔案</string>
     <string name="chat_attach_remove">移除 %1$s</string>
     <string name="chat_attach_full">一次最多附上 6 個</string>
+    <string name="chat_attach_cut_text">%1$s 較長，只附上開頭的 %2$d 字</string>
+    <string name="chat_attach_cut_pdf">PDF 較長，只附上前 %1$d 頁</string>
     <string name="chat_attach_unreadable">這個檔案讀不了：可以附上圖片、PDF 或文字檔</string>
     <string name="chat_quote_default_question">这一段讲的是什么？在日常修行中可以怎样落实？</string>
     <string name="chat_go_settings">前往設定</string>

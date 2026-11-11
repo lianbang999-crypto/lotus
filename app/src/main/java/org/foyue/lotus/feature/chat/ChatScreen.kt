@@ -172,6 +172,8 @@ import org.foyue.lotus.ui.components.AnswerEnd
 import org.foyue.lotus.ui.components.LotusAvatar
 import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.ui.components.rememberLotusMood
+import org.foyue.lotus.ui.components.rememberLotusMoment
+import org.foyue.lotus.ui.components.moodWith
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
@@ -247,7 +249,7 @@ fun ChatScreen(
     val calls = messages.flatMap { it.calls }
     val pendingCalls = calls.count { it.state == CallState.Pending }
     val lastAnswer by rememberUpdatedState(messages.lastOrNull { !it.fromUser })
-    val mood = rememberLotusMood(
+    val settled = rememberLotusMood(
         pendingCalls,
         working = streaming || calls.any { it.state == CallState.Running },
         // Changes the user confirmed and that are now in the journal.
@@ -263,6 +265,10 @@ fun ChatScreen(
     // Speaking instead of typing: a tap on the microphone is dictation into the box, the same as in
     // the journal's quick add; a long press is the voice conversation, which takes the box's place.
     val dictation = rememberDictation(text = { draft }, onText = { draft = it })
+    // What the user is doing this moment lies over it: 阿彌陀佛 or thanks is met at once, and words spoken into the box are listened to.
+    val lastSaid by rememberUpdatedState(messages.lastOrNull { it.fromUser })
+    val moment = rememberLotusMoment(lastSaid?.id, lastSaid?.at ?: 0L, now = { container.time.now().toInstant().toEpochMilli() }) { lastSaid?.text.orEmpty() }
+    val mood = moodWith(settled, moment, dictation.listening)
     val microphone = rememberMicrophone()
     var talking by remember { mutableStateOf(false) }
     val talk = { microphone { talking = true } }

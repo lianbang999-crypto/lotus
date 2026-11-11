@@ -72,4 +72,25 @@ class AttachmentsTest {
         assertEquals(AttachmentKind.Image, a.kind)
         assertEquals("收據 · 1", a.name)
     }
+
+    @Test
+    fun aFileOfWhichOnlyTheBeginningIsHereSaysSo() {
+        val whole = AttachmentStore.read(tmp.newFile("ab12cd34-筆記.txt"))!!
+        assertEquals("筆記.txt", whole.name)
+        assertEquals(false, whole.cut)
+        val long = AttachmentStore.read(tmp.newFile("00-長文${AttachmentStore.CUT}.txt"))!!
+        assertEquals("長文.txt", long.name)
+        assertTrue(long.cut)
+        val page = AttachmentStore.read(tmp.newFile("03-報告 · 4${AttachmentStore.CUT}.jpg"))!!
+        assertEquals("報告 · 4", page.name)
+        assertTrue(page.cut)
+    }
+
+    @Test
+    fun theModelIsToldWhenAFileWasCut() {
+        val long = Attachment(tmp.newFile("long.txt").apply { writeText("開頭") }, AttachmentKind.Text, "長文.txt", cut = true)
+        val sent = Fake(mapOf("a" to listOf(long))).attached("a", pictures = true)!!
+        assertTrue(sent.text.contains("只有開頭"))
+        assertTrue(sent.text.endsWith("開頭"))
+    }
 }

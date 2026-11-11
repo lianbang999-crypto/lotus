@@ -91,7 +91,8 @@ class AppContainer(context: Context) {
     /** Files attached in chats, on the phone only. */
     val attachments: AttachmentStore by lazy {
         AttachmentStore(appContext).also { store ->
-            appScope.launch(Dispatchers.IO) { store.prune(database.chat().userMessageIds().toSet()) }
+            // A message a kept snapshot would bring back keeps its files too, or undoing a restore would lose them.
+            appScope.launch(Dispatchers.IO) { store.prune(database.chat().userMessageIds().toSet() + backups.attachmentsKept()) }
         }
     }
 

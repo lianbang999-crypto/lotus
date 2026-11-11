@@ -32,6 +32,12 @@ data class BackupManifest(
     val chats: Int,
     /** Books of the user's own in the file; older backups have none. */
     val books: Int = 0,
+    /**
+     * The messages whose attached files were on the phone when this was taken. An export carries those files;
+     * a snapshot only names them, and for as long as it is kept they are not cleared away, so that restoring
+     * it finds them. Older backups name none.
+     */
+    val attachments: List<String> = emptyList(),
 )
 
 /** A backup kept on this phone, taken by itself. */
@@ -43,15 +49,16 @@ class BackupException(val reason: Reason, cause: Throwable? = null) : IOExceptio
 
 /**
  * The user's data as one file, to keep elsewhere or take to a new phone: the
- * journal database, the settings and the books of the user's own, which cannot be
- * had again from anywhere else. Never the keys (they stay on this phone) nor the
+ * journal database, the settings, the books of the user's own and the files attached
+ * in conversations, which cannot be had again from anywhere else. Never the keys (they stay on this phone) nor the
  * scripture (it comes with the app and the packs).
  *
  * A backup is a zip of `manifest.json`, `lotus.db` (with its `-wal` when there
- * is one), `settings.preferences_pb` and `books/mine-*.db`. The phone also keeps
+ * is one), `settings.preferences_pb`, `books/mine-*.db` and `attachments/<message>/<file>`. The phone also keeps
  * snapshots of its own, one a day, and one more right before anything is restored,
- * so a restore can always be undone. A snapshot leaves the books out: it stays on
- * this phone, where they are already, and restoring never takes a book away.
+ * so a restore can always be undone. A snapshot leaves the books and the attached
+ * files out: it stays on this phone, where they are already; restoring never takes
+ * one away, and the files a kept snapshot names are not cleared away ([attachmentsKept]).
  *
  * Restoring never swaps the database under a running app: [stage] checks the
  * file and puts it aside, the app restarts, and [applyStaged] moves it into
@@ -72,6 +79,8 @@ class Backups(
         val home: File = context.noBackupFilesDir,
         val settings: File = settingsFile(context),
         val corpus: File = CorpusStore.dirOf(context),
+        /** The files attached in conversations, a folder to a message (the attachment store's own). */
+        val attachments: File = File(context.filesDir, ATTACHMENTS),
     )
 
     private val lock = Mutex()
@@ -99,6 +108,12 @@ class Backups(
             .mapNotNull { f -> runCatching { Snapshot(f, manifestOf(f)) }.getOrNull() }
             .sortedByDescending { it.manifest.createdAt }
     }
+
+    /**
+     * The messages whose attached files a snapshot still on this phone names: restoring it brings those
+     * messages back, so their files stay until that snapshot is let go.
+     */
+    suspend fun attachmentsKept(): Set<String> = snapshots().flatMapTo(HashSet()) { it.manifest.attachments }
 
     /** Takes today's snapshot unless there is a recent one, then lets old ones go. */
     suspend fun snapshotIfDue() {
@@ -176,6 +191,7 @@ class Backups(
         val wal = File(main.path + "-wal")
         val settings = places.settings
         val books = if (ownBooks) ownBookFiles(places) else emptyList()
+        val attached = attachedFiles(places.attachments)
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             db.beginTransaction()
             val manifest = try {
@@ -188,6 +204,7 @@ class Backups(
                     memories = db.count("memory"),
                     chats = db.count("chat_thread"),
                     books = books.size,
+                    attachments = attached.map { it.first }.distinct(),
                 )
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
@@ -201,6 +218,8 @@ class Backups(
             }
             // The books are files of their own: no write to the journal need wait on them.
             books.forEach { zip.add("$BOOKS/${it.name}", it) }
+            // So are the attached files; a snapshot only names them, as they are on this phone already.
+            if (ownBooks) attached.forEach { (message, file) -> if (file.exists()) zip.add("$ATTACHMENTS/$message/${file.name}", file) }
             return manifest
         }
     }
@@ -214,6 +233,13 @@ class Backups(
         private const val SNAPSHOTS = "snapshots"
         private const val RESTORE = "restore"
         private const val BOOKS = CorpusStore.BOOKS
+        private const val ATTACHMENTS = "attachments"
+
+        /** An attached file, by exact form of name: a message's folder and a picture or words in it, nothing deeper. */
+        private val ATTACHED_FILE = Regex("$ATTACHMENTS/([0-9A-Za-z-]{1,64})/([^/\\\\]{1,120}\\.(?:jpg|txt))")
+
+        /** The staging folder of files not yet sent is no message's. */
+        private const val STAGED = "staged"
         private val ENTRIES = setOf(MANIFEST, DB, DB_WAL, SETTINGS)
 
         /** A book of the user's own, by exact form of name, so nothing can be written elsewhere. */
@@ -257,7 +283,10 @@ class Backups(
                 stagedDatabase = DB,
                 stagedLog = DB_WAL,
                 stagedSettings = SETTINGS,
-                bringBooks = { bringBooks(File(ready, BOOKS), places.corpus) },
+                bringBooks = {
+                    bringBooks(File(ready, BOOKS), places.corpus)
+                    bringAttachments(File(ready, ATTACHMENTS), places.attachments)
+                },
             ).run()
         }
 
@@ -277,6 +306,26 @@ class Backups(
             File(corpus, CorpusStore.STAMP).delete()
         }
 
+        /**
+         * Puts the attached files of a restored backup back under their messages. Files already here stay as
+         * they are: a restore never takes one away, and never writes over one.
+         */
+        private fun bringAttachments(from: File, to: File) {
+            attachedFiles(from).forEach { (message, file) ->
+                val target = File(File(to, message).apply { mkdirs() }, file.name)
+                if (target.exists()) return@forEach
+                val part = File(target.path + ".part")
+                file.copyTo(part, overwrite = true)
+                if (!part.renameTo(target)) throw IOException("Could not bring back ${file.name}")
+            }
+        }
+
+        /** Every attached file under [root], with the message it belongs to. */
+        private fun attachedFiles(root: File): List<Pair<String, File>> =
+            root.listFiles().orEmpty().filter { it.isDirectory && it.name != STAGED }.sortedBy { it.name }.flatMap { dir ->
+                dir.listFiles().orEmpty().filter { ATTACHED_FILE.matches("$ATTACHMENTS/${dir.name}/${it.name}") }.sortedBy { it.name }.map { dir.name to it }
+            }
+
         private fun ownBookFiles(places: Places): List<File> =
             File(places.corpus, BOOKS).listFiles().orEmpty().filter { OWN_BOOK_FILE.matches(it.name) }.sortedBy { it.name }
 
@@ -294,7 +343,8 @@ class Backups(
             ZipInputStream(input.buffered()).use { zip ->
                 generateSequence { zip.nextEntry }.forEach { e ->
                     val book = e.name.startsWith("$BOOKS/") && OWN_BOOK_FILE.matches(e.name.removePrefix("$BOOKS/"))
-                    if (e.isDirectory || (e.name !in ENTRIES && !book)) return@forEach
+                    val attached = ATTACHED_FILE.matches(e.name) && !e.name.startsWith("$ATTACHMENTS/$STAGED/")
+                    if (e.isDirectory || (e.name !in ENTRIES && !book && !attached)) return@forEach
                     val file = File(dir, e.name).also { it.parentFile?.mkdirs() }
                     file.outputStream().use { out ->
                         val buffer = ByteArray(1 shl 16)

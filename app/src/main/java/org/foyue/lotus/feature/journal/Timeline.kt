@@ -330,7 +330,7 @@ private fun BandRows(
             val color = categoryColor(o.item, look.categories)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onItem(o) }, verticalAlignment = Alignment.CenterVertically) {
                 if (o.item.kind == RecordType.Todo) {
-                    TickCircle(o.done, color) { onDone(o, it) }
+                    TickCircle(o.done, color, o.item.title) { onDone(o, it) }
                 } else {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
@@ -480,7 +480,7 @@ private fun Block(o: Occurrence, color: Color, large: Boolean, onDone: (Occurren
             .padding(horizontal = 2.dp, vertical = 2.dp),
     ) {
         if (!event && large) {
-            TickCircle(o.done, color) { onDone(o, it) }
+            TickCircle(o.done, color, o.item.title) { onDone(o, it) }
         } else if (!event) {
             Box(
                 Modifier

@@ -30,7 +30,7 @@ class BackupTest {
     private val corpus = File(home, "corpus")
     private val books = File(corpus, "books")
     private val stamp = File(corpus, "corpus.stamp")
-    private val places = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"), corpus = corpus)
+    private val places = Backups.Places(context, dbName = NAME, home = home, settings = File(home, "settings.preferences_pb"), corpus = corpus, attachments = File(home, "attachments"))
     private var clock = 1_800_000_000_000L
     private lateinit var db: LotusDatabase
     private lateinit var backups: Backups
@@ -67,7 +67,8 @@ class BackupTest {
         val file = ByteArrayOutputStream()
         val exported = backups.export(file)
         assertEquals(1, exported.memories)
-        assertEquals(9, exported.schema)
+        // Whatever version the database is at now, not a number that goes stale with each migration.
+        assertEquals(db.openHelper.readableDatabase.version, exported.schema)
 
         // Life goes on after the backup.
         db.memories().delete("早晚各念佛一千聲")
@@ -193,6 +194,69 @@ class BackupTest {
         runCatching { backups.stage(ByteArrayInputStream(zip(*escaping.toTypedArray()))) }
         assertTrue(!File(home, "evil.db").exists() && !File(home, "restore/evil.db").exists())
         backups.discardStaged()
+    }
+
+    /** A file attached to message [id], as the attachment store keeps it. */
+    private fun attached(id: String, name: String, words: String): File =
+        File(File(places.attachments, id).apply { mkdirs() }, name).apply { writeText(words) }
+
+    @Test
+    fun attachedFilesComeBackFromAnExportAndNothingIsTakenAway() = runBlocking {
+        attached("11111111-aaaa", "00-早課.txt", "大悲咒")
+        attached("11111111-aaaa", "01-配料表.jpg", "picture")
+        // Not yet sent, so no message's: it does not travel.
+        attached("staged", "abcd1234-草稿.txt", "還沒送出")
+        val file = ByteArrayOutputStream()
+        assertEquals(listOf("11111111-aaaa"), backups.export(file).attachments)
+        assertTrue(entriesOf(file.toByteArray()).map { it.first }.containsAll(listOf("attachments/11111111-aaaa/00-早課.txt", "attachments/11111111-aaaa/01-配料表.jpg")))
+        assertTrue(entriesOf(file.toByteArray()).none { it.first.startsWith("attachments/staged/") })
+
+        // On a phone without them, with one of its own.
+        File(places.attachments, "11111111-aaaa").deleteRecursively()
+        attached("22222222-bbbb", "00-這支手機的.txt", "留著")
+        backups.stage(ByteArrayInputStream(file.toByteArray()))
+        backups.commitStaged()
+        reopen()
+        assertEquals("大悲咒", File(places.attachments, "11111111-aaaa/00-早課.txt").readText())
+        assertEquals("picture", File(places.attachments, "11111111-aaaa/01-配料表.jpg").readText())
+        assertEquals("留著", File(places.attachments, "22222222-bbbb/00-這支手機的.txt").readText())
+    }
+
+    @Test
+    fun aRestoreNeverWritesOverAnAttachedFileThatIsHere() = runBlocking {
+        attached("11111111-aaaa", "00-note.txt", "備份時的")
+        val file = ByteArrayOutputStream().also { backups.export(it) }
+        attached("11111111-aaaa", "00-note.txt", "手機上的")
+        backups.stage(ByteArrayInputStream(file.toByteArray()))
+        backups.commitStaged()
+        reopen()
+        assertEquals("手機上的", File(places.attachments, "11111111-aaaa/00-note.txt").readText())
+    }
+
+    @Test
+    fun aSnapshotNamesTheAttachedFilesItWouldNeedAndCarriesNone() = runBlocking {
+        attached("11111111-aaaa", "00-note.txt", "在手機上")
+        val snapshot = backups.snapshot()
+        assertEquals(listOf("11111111-aaaa"), snapshot.manifest.attachments)
+        assertTrue(entriesOf(snapshot.file.readBytes()).none { it.first.startsWith("attachments/") })
+        // For as long as it is kept, those files are not to be cleared away.
+        assertEquals(setOf("11111111-aaaa"), backups.attachmentsKept())
+    }
+
+    @Test
+    fun anAttachedFileOfAnyOtherFormIsNotWrittenAnywhere() = runBlocking {
+        val good = ByteArrayOutputStream().also { backups.export(it) }.toByteArray()
+        val odd = entriesOf(good) + listOf(
+            "attachments/11111111-aaaa/run.sh" to "x".toByteArray(),
+            "attachments/11111111-aaaa/deeper/00-a.txt" to "x".toByteArray(),
+            "attachments/staged/abcd-a.txt" to "x".toByteArray(),
+            "attachments/11111111-aaaa/00-ok.txt" to "好".toByteArray(),
+        )
+        backups.stage(ByteArrayInputStream(zip(*odd.toTypedArray())))
+        backups.commitStaged()
+        reopen()
+        assertEquals(listOf("00-ok.txt"), File(places.attachments, "11111111-aaaa").list()!!.toList())
+        assertTrue(!File(places.attachments, "staged").exists())
     }
 
     private fun entriesOf(bytes: ByteArray): List<Pair<String, ByteArray>> =

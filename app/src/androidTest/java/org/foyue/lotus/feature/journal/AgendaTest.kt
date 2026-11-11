@@ -254,6 +254,33 @@ class AgendaTest {
     }
 
     @Test
+    fun aDoneToDoMovedToAnotherDayIsStillDone() = runTest {
+        val agenda = agenda()
+        val item = todo("once", "2026-11-07")
+        agenda.save(item)
+        agenda.setDoneNow(item, d("2026-11-07"), true)
+        agenda.save(item.copy(date = "2026-11-08"))
+        assertEquals(listOf("2026-11-08"), db.records().doneDays("once"))
+        assertTrue(agenda.occurrences(d("2026-11-08"), d("2026-11-08")).first().single().done)
+
+        // A mark left behind by an earlier version goes when the to-do is unticked on its day.
+        db.records().markDone(RecordDone("once", "2026-11-01", 5))
+        agenda.setDoneNow(item.copy(date = "2026-11-08"), d("2026-11-08"), false)
+        assertTrue(db.records().doneDays("once").isEmpty())
+        assertEquals(listOf("once"), agenda.undoneTodos().first().map { it.item.id })
+    }
+
+    @Test
+    fun aRepeatingToDoKeepsEachDaysMarkWhenItIsSaved() = runTest {
+        val agenda = agenda()
+        val item = todo("daily", "2026-11-01", Repeat.Daily)
+        agenda.save(item)
+        agenda.setDoneNow(item, d("2026-11-03"), true)
+        agenda.save(item.copy(title = "renamed"))
+        assertEquals(listOf("2026-11-03"), db.records().doneDays("daily"))
+    }
+
+    @Test
     fun aRecordStaysStoredWhenItsReminderCannotBeSet() = runTest {
         val failing = object : Reminders(context, db.records(), time) {
             override suspend fun update(item: Record) = error("too many alarms")

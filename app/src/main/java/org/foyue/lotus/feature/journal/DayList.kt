@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -249,7 +250,7 @@ fun ItemRow(
                 }
             }
             if (todo) {
-                TickCircle(o.done, color, onToggle = { onDone(o, it) })
+                TickCircle(o.done, color, o.item.title, onToggle = { onDone(o, it) })
             } else {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
@@ -286,9 +287,12 @@ internal class PlaceHolder {
     var at: LayoutCoordinates? = null
 }
 
-/** A to-do's done circle: outlined in its category colour, filled with a tick when it is done. 48dp to tap. */
+/**
+ * A to-do's done circle: outlined in its category colour, filled with a tick when it is done. 48dp to tap.
+ * TalkBack says [name], the to-do's own words, so that the tick is not a nameless checkbox.
+ */
 @Composable
-fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
+fun TickCircle(done: Boolean, color: Color, name: String, onToggle: (Boolean) -> Unit) {
     val state = stringResource(if (done) R.string.journal_done else R.string.journal_not_done)
     val haptic = LocalHapticFeedback.current
     Box(
@@ -298,7 +302,10 @@ fun TickCircle(done: Boolean, color: Color, onToggle: (Boolean) -> Unit) {
                 haptic.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
                 onToggle(on)
             }
-            .semantics { stateDescription = state },
+            .semantics {
+                stateDescription = state
+                contentDescription = name
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
