@@ -28,4 +28,29 @@ class PickersTest {
         assertEquals(listOf(600, 615, 630), odd.subList(odd.indexOf(600), odd.indexOf(600) + 3))
         assertEquals(48, halfHours(null).size)
     }
+
+    @Test
+    fun anEndIsAfterItsStartTheSameDay() {
+        val ends = endChoices(9 * 60, null)
+        assertEquals(9 * 60 + 30, ends.first())
+        assertEquals(23 * 60 + 30, ends.last())
+        assertEquals(listOf(600, 615, 630), endChoices(9 * 60 + 30, 615).take(3))
+        assertEquals(emptyList<Int>(), endChoices(23 * 60 + 30, null))
+    }
+
+    @Test
+    fun aMovedStartKeepsItsLength() {
+        assertEquals(11 * 60, keptEnd(9 * 60, 10 * 60, 10 * 60))
+        assertNull(keptEnd(9 * 60, 10 * 60, 23 * 60 + 30))
+        assertNull(keptEnd(9 * 60, null, 10 * 60))
+        assertNull(keptEnd(9 * 60, 10 * 60, null))
+        assertNull(keptEnd(null, 10 * 60, 8 * 60))
+    }
+
+    @Test
+    fun aMovedStretchKeepsItsDays() {
+        val first = LocalDate.of(2026, 11, 10)
+        assertEquals(LocalDate.of(2026, 11, 22), keptLastDay(first, LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 20)))
+        assertNull(keptLastDay(first, null, LocalDate.of(2026, 11, 20)))
+    }
 }

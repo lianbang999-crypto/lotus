@@ -64,19 +64,55 @@ internal fun monthCells(month: YearMonth, weekStart: DayOfWeek): List<LocalDate?
 internal fun halfHours(initial: Int?): List<Int> =
     ((0 until 48).map { it * 30 } + listOfNotNull(initial?.takeIf { it in 0 until 24 * 60 })).distinct().sorted()
 
+/** The ends an item starting at [from] can have: every half hour after it the same day, and [initial] if it is between them. */
+internal fun endChoices(from: Int, initial: Int?): List<Int> =
+    (generateSequence(from + 30) { it + 30 }.takeWhile { it < 24 * 60 } + listOfNotNull(initial?.takeIf { it in (from + 1) until 24 * 60 }))
+        .distinct().sorted().toList()
+
+/**
+ * The end an item keeps when its start moves from [oldStart] to [newStart]: the same length, as long as it still
+ * ends that day. With no start or no end before, or none that fits, there is none.
+ */
+internal fun keptEnd(oldStart: Int?, oldEnd: Int?, newStart: Int?): Int? {
+    if (oldStart == null || oldEnd == null || newStart == null) return null
+    return (newStart + (oldEnd - oldStart)).takeIf { oldEnd > oldStart && it < 24 * 60 }
+}
+
+/** The last day of a stretch whose first day moves from [oldFirst] to [newFirst]: as many days as before. */
+internal fun keptLastDay(oldFirst: LocalDate, oldLast: LocalDate?, newFirst: LocalDate): LocalDate? =
+    oldLast?.takeIf { it > oldFirst }?.let { newFirst.plusDays(java.time.temporal.ChronoUnit.DAYS.between(oldFirst, it)) }
+
+/** How long from a start to an end, in words: 30 分鐘, 1 小時, 1.5 小時. */
+@Composable
+internal fun lengthLabel(minutes: Int): String = when {
+    minutes < 60 -> stringResource(R.string.item_length_minutes, minutes)
+    minutes % 60 == 0 -> stringResource(R.string.item_length_hours, (minutes / 60).toString())
+    minutes % 30 == 0 -> stringResource(R.string.item_length_hours, "%.1f".format(Locale.ROOT, minutes / 60.0))
+    else -> stringResource(R.string.item_length_hours_minutes, minutes / 60, minutes % 60)
+}
+
 /**
  * A day in one tap: the month as a small grid in a sheet, ‹ › to another month, the chosen day in ink and today
  * ringed. No 確定: a tap is the choice, and a swipe down or Back is no choice. Days after [latest] cannot be chosen.
  */
 @Composable
-internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit, latest: LocalDate? = null) {
+internal fun DateDialog(
+    initial: LocalDate,
+    onPick: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+    latest: LocalDate? = null,
+    /** Days before it cannot be chosen, and the days from it to the one shown are shaded, as a stretch's are. */
+    earliest: LocalDate? = null,
+    title: String = stringResource(R.string.item_date),
+) {
     val today = LocalAppContainer.current.time.today()
     val weekStart = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
     var month by remember { mutableStateOf(YearMonth.from(initial)) }
-    EditorBottomSheet(stringResource(R.string.item_date), onDismiss) {
+    EditorBottomSheet(title, onDismiss) {
         Column(Modifier.padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.journal_previous_month), { month = month.minusMonths(1) }, tint = Lotus.colors.inkSoft)
+                val earlier = earliest == null || month > YearMonth.from(earliest)
+                TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.journal_previous_month), { if (earlier) month = month.minusMonths(1) }, tint = if (earlier) Lotus.colors.inkSoft else Lotus.colors.hairline)
                 Text(
                     stringResource(R.string.journal_year_month, month.year, month.monthValue),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -106,11 +142,14 @@ internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismi
                             Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
                                 if (d != null) {
                                     val on = d == initial
-                                    val open = latest == null || !d.isAfter(latest)
+                                    val open = (latest == null || !d.isAfter(latest)) && (earliest == null || !d.isBefore(earliest))
+                                    // A stretch: its first day to the one now chosen, faintly, so its length is seen.
+                                    val within = earliest != null && !d.isBefore(earliest.minusDays(1)) && d.isBefore(initial)
                                     val said = dayTitle(d)
                                     Box(
                                         Modifier
                                             .size(44.dp)
+                                            .then(if (within) Modifier.clip(CircleShape).background(Lotus.colors.accentSoft) else Modifier)
                                             .clip(CircleShape)
                                             .background(if (on) Lotus.colors.accent else Color.Transparent)
                                             .then(if (d == today && !on) Modifier.border(1.5.dp, Lotus.colors.accent, CircleShape) else Modifier)
@@ -143,13 +182,20 @@ internal fun DateDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismi
  * between them is 「其他時間…」, the clock, or simply said in words.
  */
 @Composable
-internal fun TimeDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, title: String = stringResource(R.string.quick_time)) {
+internal fun TimeDialog(
+    initial: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.quick_time),
+    /** Picking an end: only times after this start, each with how long it makes the item. */
+    from: Int? = null,
+) {
     var exact by remember { mutableStateOf(false) }
     if (exact) {
         ExactTime(initial, onPick, onDismiss = { exact = false })
         return
     }
-    val times = remember(initial) { halfHours(initial) }
+    val times = remember(initial, from) { if (from != null) endChoices(from, initial) else halfHours(initial) }
     val list = rememberLazyListState((times.indexOf(initial) - 2).coerceAtLeast(0))
     EditorBottomSheet(title, onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(), state = list) {
@@ -176,7 +222,12 @@ internal fun TimeDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Un
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(clock(t), style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(clock(t), style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                        if (from != null) {
+                            Text(lengthLabel(t - from), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 12.dp))
+                        }
+                    }
                     if (on) Icon(LotusIcons.Check, null)
                 }
             }

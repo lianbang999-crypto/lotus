@@ -440,7 +440,8 @@ private fun DayColumn(
                 val at = adding ?: return@drawBehind
                 val inset = 1.dp.toPx()
                 val top = at / 60f * hourPx + inset
-                val h = hourPx * BLOCK_MINUTES / 60f - inset * 2
+                // An hour long, or to midnight if that comes first, as the item will be.
+                val h = hourPx * minOf(BLOCK_MINUTES, 24 * 60 - at) / 60f - inset * 2
                 val r = CornerRadius(2.dp.toPx())
                 drawRoundRect(faint, Offset(inset, top), Size(size.width - inset * 2, h), r)
                 drawRoundRect(edge, Offset(inset, top), Size(size.width - inset * 2, h), r, style = Stroke(1.dp.toPx()))
@@ -491,15 +492,32 @@ private fun Block(o: Occurrence, color: Color, large: Boolean, onDone: (Occurren
                     .border(1.4.dp, outline(color), CircleShape),
             )
         }
-        Text(
-            o.item.title,
-            fontSize = if (large) 14.sp else 11.sp,
-            lineHeight = if (large) 18.sp else 13.sp,
-            fontWeight = if (event) FontWeight.Bold else FontWeight.Medium,
-            color = if (event) onShade(color) else if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink,
-            textDecoration = if (o.done) TextDecoration.LineThrough else null,
-            overflow = TextOverflow.Clip,
-        )
+        val ink = if (event) onShade(color) else if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink
+        Column {
+            Text(
+                o.item.title,
+                fontSize = if (large) 14.sp else 11.sp,
+                lineHeight = if (large) 18.sp else 13.sp,
+                fontWeight = if (event) FontWeight.Bold else FontWeight.Medium,
+                color = ink,
+                textDecoration = if (o.done) TextDecoration.LineThrough else null,
+                overflow = TextOverflow.Clip,
+            )
+            // In the day, where there is room, its hours under its name; a block too short simply clips them.
+            if (large) {
+                val start = o.item.time
+                if (start != null) {
+                    Text(
+                        clock(start) + (o.item.endTime?.let { "–" + clock(it) } ?: ""),
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        color = ink.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
     }
 }
 

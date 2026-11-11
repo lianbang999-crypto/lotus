@@ -180,8 +180,10 @@ fun QuickAddSheet(
     val undated = kind == RecordType.Todo && dateSet == null && time == null &&
         (guess.undated || initialUndated && guess.date == null)
     // A stretch said in words holds until the time or the day it belongs to is changed by hand.
-    val endTime = guess.endTime.takeIf { kind == RecordType.Event && !timeTouched }
-    val endDate = guess.endDate.takeIf { kind == RecordType.Event && dateSet == null && time == null }
+    // An hour or a first day changed by hand keeps the stretch as long as it was said.
+    val endTime = (if (timeTouched) keptEnd(guess.time, guess.endTime, timeSet) else guess.endTime).takeIf { kind == RecordType.Event }
+    val endDate = (if (dateSet != null) guess.date?.let { keptLastDay(it, guess.endDate, dateSet!!) } else guess.endDate)
+        .takeIf { kind == RecordType.Event && time == null }
     val remind = when {
         diary -> null
         remindTouched -> remindSet
@@ -426,7 +428,8 @@ fun QuickAddSheet(
                     org.foyue.lotus.ui.components.TipIconButton(LotusIcons.Undo, stringResource(R.string.sticker_undo), {
                         lastSaved = null
                         c.appScope.launch { runCatching { c.agenda.delete(saved.record) } }
-                        field = TextFieldValue(saved.words, TextRange(saved.words.length))
+                        // The next line already begun is the user's: it is not written over.
+                        if (field.text.isBlank()) field = TextFieldValue(saved.words, TextRange(saved.words.length))
                     }, tint = Lotus.colors.inkSoft)
                 }
             }

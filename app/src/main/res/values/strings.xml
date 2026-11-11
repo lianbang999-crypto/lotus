@@ -474,6 +474,13 @@
     <string name="item_add_end_time">加結束時間</string>
     <string name="item_add_end_date">加結束日期</string>
     <string name="item_clear_end">清除結束</string>
+    <string name="item_end_time">結束時間</string>
+    <string name="item_end_date">結束日期</string>
+    <string name="item_length_minutes">%1$d 分鐘</string>
+    <string name="item_length_hours">%1$s 小時</string>
+    <string name="item_length_hours_minutes">%1$d 小時 %2$d 分</string>
+    <string name="item_leave_title">要保存嗎？</string>
+    <string name="item_leave_discard">不保存</string>
     <string name="item_delete_all">全部刪除</string>
     <string name="repeat_none">不重複</string>
     <string name="repeat_daily">每天</string>

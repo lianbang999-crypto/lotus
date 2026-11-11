@@ -35,6 +35,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +51,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -140,6 +154,15 @@ class ItemEditorViewModel(
     val repeats: Boolean get() = original?.repeat?.let { it != Repeat.None } == true
     val canSave: Boolean get() = loaded && !saving && title.isNotBlank()
 
+    /** Everything the page holds, to tell whether anything was changed since it opened. */
+    private fun snapshot(): List<Any?> =
+        listOf(kind, title.trim(), note.trim(), date, time, endTime, endDate, undated, repeat, remindBefore, tags, category)
+
+    private var opened: List<Any?>? = null
+
+    /** Something was changed and not saved: leaving asks first, so that nothing typed is lost by a Back. */
+    val dirty: Boolean get() = loaded && !saving && opened?.let { it != snapshot() } == true && title.isNotBlank()
+
     /** A to-do with no day: no time, repeat or reminder either. */
     val noDay: Boolean get() = undated && kind == RecordType.Todo
 
@@ -182,10 +205,12 @@ class ItemEditorViewModel(
                     category = item.category
                 }
                 draft?.let { apply(it.preview) }
+                opened = snapshot()
                 loaded = true
             }
         } else {
             (draft?.preview ?: preset)?.let(::apply)
+            opened = snapshot()
         }
     }
 
@@ -212,9 +237,9 @@ class ItemEditorViewModel(
     }
 
     fun pickTime(minutes: Int?) {
+        // A start moved keeps the item as long as it was, while that still ends the same day.
+        endTime = keptEnd(time, endTime, minutes)
         time = minutes
-        // An end before the new start is no end.
-        endTime = endTime?.takeIf { minutes != null && it > minutes }
         if (minutes == null) remindBefore = null
     }
 
@@ -225,6 +250,13 @@ class ItemEditorViewModel(
             pickTime(null)
             repeat = Repeat.None
         }
+    }
+
+    /** A new first day; a stretch keeps its number of days. */
+    fun pickDate(first: LocalDate) {
+        endDate = keptLastDay(date, endDate, first)
+        date = first
+        pickNoDay(false)
     }
 
     /** No day: the date picked back, or taken away. */
@@ -317,6 +349,12 @@ class ItemEditorViewModel(
         }
     }
 
+    /** This to-do on the day it was opened on, to be ticked here as in the list; none while new. */
+    val occurrence: StateFlow<Occurrence?> = (if (itemId == null) flowOf(null) else c.agenda.occurrences(day, day).map { list -> list.firstOrNull { it.item.id == itemId } })
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setDone(o: Occurrence, done: Boolean) = c.agenda.setDone(o, done)
+
     val notificationsAllowed: Boolean get() = c.reminders.notificationsAllowed
     val exactReminders: Boolean get() = c.reminders.exact
 }
@@ -338,6 +376,9 @@ fun ItemEditorScreen(
     val vm = lotusViewModel(key = "item-$itemId-$date-${draft?.callId}") { ItemEditorViewModel(it, itemId, LocalDate.parse(date), draft, preset) }
     var sheet by remember { mutableStateOf<EditorSheet?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var askLeave by remember { mutableStateOf(false) }
+    val leave = { if (vm.dirty) askLeave = true else onDone() }
+    BackHandler(enabled = vm.dirty) { askLeave = true }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Saved either way; without the permission the reminder simply cannot be shown.
         vm.save(onDone, onUndoable)
@@ -348,6 +389,7 @@ fun ItemEditorScreen(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onDone, onUndoable)
     }
+    val focusManager = LocalFocusManager.current
     val deleted: (String, suspend () -> Unit) -> Unit = { said, back ->
         onUndoable(said, back)
         onDone()
@@ -355,7 +397,7 @@ fun ItemEditorScreen(
     val color = CategoryColor.of(vm.categories.firstOrNull { it.id == vm.category }?.color).color
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = onDone) {
+        TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = leave) {
             SavePill(enabled = vm.canSave, onClick = save)
         }
         if (vm.missing) {
@@ -377,20 +419,33 @@ fun ItemEditorScreen(
                 KindTab(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), vm.kind == RecordType.Event) { vm.kind = RecordType.Event }
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(22.dp).clip(CircleShape)
-                        .background(if (vm.kind == RecordType.Event) color else Color.Transparent)
-                        .border(1.8.dp, color, CircleShape),
-                )
+                // A to-do already kept is ticked here as in the list, at once; anything else shows its colour.
+                val o by vm.occurrence.collectAsStateWithLifecycle()
+                val tickable = o?.takeIf { vm.kind == RecordType.Todo && it.item.kind == RecordType.Todo }
+                if (tickable != null) {
+                    Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.requiredSize(48.dp)) { TickCircle(tickable.done, color, vm.title) { vm.setDone(tickable, it) } }
+                    }
+                } else {
+                    Box(
+                        Modifier.size(22.dp).clip(CircleShape)
+                            .background(if (vm.kind == RecordType.Event) color else Color.Transparent)
+                            .border(1.8.dp, color, CircleShape),
+                    )
+                }
                 val hint = stringResource(R.string.item_title)
+                // A new item with nothing in it yet is ready to be written in.
+                val focus = remember { FocusRequester() }
+                if (vm.isNew && !vm.fromAssistant) LaunchedEffect(Unit) { if (vm.title.isEmpty()) focus.requestFocus() }
                 BasicTextField(
                     value = vm.title,
                     onValueChange = { vm.title = it.take(200) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium, color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.weight(1f).padding(start = 14.dp).semantics { contentDescription = hint },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (vm.canSave) save() else focusManager.clearFocus() }),
+                    modifier = Modifier.weight(1f).padding(start = 14.dp).focusRequester(focus).semantics { contentDescription = hint },
                     decorationBox = { inner ->
                         Box {
                             if (vm.title.isEmpty()) Text(hint, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium), color = Lotus.colors.inkFaint)
@@ -507,13 +562,21 @@ fun ItemEditorScreen(
     }
 
     when (sheet) {
-        EditorSheet.Date -> DateDialog(vm.date, onPick = { vm.date = it; vm.pickNoDay(false); sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.Date -> DateDialog(vm.date, onPick = { vm.pickDate(it); sheet = null }, onDismiss = { sheet = null })
         EditorSheet.Time -> TimeDialog(vm.time ?: (8 * 60), onPick = { vm.pickTime(it); sheet = null }, onDismiss = { sheet = null })
-        EditorSheet.EndDate -> DateDialog(vm.endDate ?: vm.date.plusDays(1), onPick = { vm.pickEndDate(it); sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.EndDate -> DateDialog(
+            vm.endDate ?: vm.date.plusDays(1),
+            onPick = { vm.pickEndDate(it); sheet = null },
+            onDismiss = { sheet = null },
+            earliest = vm.date.plusDays(1),
+            title = stringResource(R.string.item_end_date),
+        )
         EditorSheet.EndTime -> TimeDialog(
             vm.endTime ?: ((vm.time ?: (8 * 60)) + 60).coerceAtMost(23 * 60 + 59),
             onPick = { picked -> vm.endTime = picked.takeIf { it > (vm.time ?: 0) }; sheet = null },
             onDismiss = { sheet = null },
+            title = stringResource(R.string.item_end_time),
+            from = vm.time,
         )
         EditorSheet.Repeat -> OptionSheet(
             stringResource(R.string.item_repeat),
@@ -536,6 +599,15 @@ fun ItemEditorScreen(
             Box(Modifier.padding(horizontal = 16.dp)) { TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it }) }
         }
         null -> Unit
+    }
+    if (askLeave) {
+        // Back with something changed: save it, or leave it as it was. Tapping outside goes on writing.
+        AlertDialog(
+            onDismissRequest = { askLeave = false },
+            title = { Text(stringResource(R.string.item_leave_title)) },
+            confirmButton = { TextButton(onClick = { askLeave = false; save() }) { Text(stringResource(R.string.item_save)) } },
+            dismissButton = { TextButton(onClick = { askLeave = false; onDone() }) { Text(stringResource(R.string.item_leave_discard), color = Lotus.colors.fault) } },
+        )
     }
     if (confirmDelete) {
         DeleteDialog(

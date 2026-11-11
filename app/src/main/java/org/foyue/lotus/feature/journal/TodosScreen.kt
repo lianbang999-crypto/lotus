@@ -35,6 +35,7 @@ import org.foyue.lotus.data.Category
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
+import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.theme.Lotus
@@ -75,12 +76,8 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
             }
             val list = todos
             if (list != null && list.isEmpty()) {
-                Text(
-                    stringResource(R.string.journal_todos_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Lotus.colors.inkFaint,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                )
+                // As every empty page: 蓮寶 at rest over the one line.
+                Spot(stringResource(R.string.journal_todos_none), Modifier.padding(top = 48.dp))
             } else if (list != null) {
                 val rows = remember(list, held) {
                     val live = list.filterNot { it.item.id in held }.toMutableList()

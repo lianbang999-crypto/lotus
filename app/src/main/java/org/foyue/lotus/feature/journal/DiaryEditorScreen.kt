@@ -1,6 +1,19 @@
 package org.foyue.lotus.feature.journal
 
 import org.foyue.lotus.ui.components.LotusIcons
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +84,10 @@ class DiaryEditorViewModel(
     var saving by mutableStateOf(false)
         private set
 
+    /** The last save or delete did not reach the database; what was written is still here to try again. */
+    var failed by mutableStateOf(false)
+        private set
+
     var title by mutableStateOf("")
     var body by mutableStateOf("")
     var tags by mutableStateOf<List<String>>(emptyList())
@@ -82,6 +99,12 @@ class DiaryEditorViewModel(
     val isNew: Boolean get() = recordId == null
     val fromAssistant: Boolean get() = draft != null
     val canSave: Boolean get() = loaded && !saving && body.isNotBlank()
+
+    private var opened: List<Any?>? = null
+    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, aiReadable)
+
+    /** Written and not saved: leaving asks first, as a page of one's own words is not lost to a Back. */
+    val dirty: Boolean get() = loaded && !saving && body.isNotBlank() && opened?.let { it != snapshot() } == true
 
     init {
         viewModelScope.launch { suggestions = c.agenda.popularTags() }
@@ -98,10 +121,12 @@ class DiaryEditorViewModel(
                     tags = c.agenda.tags(r.id)
                 }
                 draft?.let(::apply)
+                opened = snapshot()
                 loaded = true
             }
         } else {
             draft?.let(::apply)
+            opened = snapshot()
         }
     }
 
@@ -115,6 +140,7 @@ class DiaryEditorViewModel(
     fun save(onSaved: () -> Unit) {
         if (!canSave) return
         saving = true
+        failed = false
         val record = (original ?: c.agenda.create(type, draft?.preview?.date?.let(LocalDate::parse) ?: day)).copy(
             title = title.trim(),
             body = body.trim(),
@@ -126,6 +152,11 @@ class DiaryEditorViewModel(
                 withContext(NonCancellable) { c.agenda.save(record, tagList) }
                 draft?.let { c.assistant.resolveEdited(it.threadId, it.callId, record, tagList) }
                 onSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("DiaryEditor", "Could not save", e)
+                failed = true
             } finally {
                 saving = false
             }
@@ -134,9 +165,17 @@ class DiaryEditorViewModel(
 
     fun delete(onDeleted: () -> Unit) {
         val record = original ?: return
+        failed = false
         viewModelScope.launch {
-            withContext(NonCancellable) { c.agenda.delete(record) }
-            onDeleted()
+            try {
+                withContext(NonCancellable) { c.agenda.delete(record) }
+                onDeleted()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("DiaryEditor", "Could not delete", e)
+                failed = true
+            }
         }
     }
 }
@@ -149,15 +188,29 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var tagsOpen by remember { mutableStateOf(false) }
+    var askLeave by remember { mutableStateOf(false) }
+    val leave = { if (vm.dirty) askLeave = true else onDone() }
+    BackHandler(enabled = vm.dirty) { askLeave = true }
+    // A new page is ready to be written on; the heading is left for whoever wants one.
+    val bodyFocus = remember { FocusRequester() }
+    if (vm.isNew && !vm.fromAssistant) LaunchedEffect(Unit) { if (vm.body.isEmpty()) bodyFocus.requestFocus() }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
-        TopBar(stringResource(heading, shortDate(vm.day)), onBack = onDone) {
+        TopBar(stringResource(heading, shortDate(vm.day)), onBack = leave) {
             SavePill(enabled = vm.canSave, onClick = { vm.save(onDone) })
         }
         if (vm.missing) {
             Faint(stringResource(R.string.not_found), Modifier.padding(16.dp))
             return@Column
+        }
+        if (vm.failed) {
+            Text(
+                stringResource(R.string.quick_save_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.fault,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             // Like writing on paper: no boxes, the reading serif, room to breathe.
@@ -167,6 +220,8 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
                 hint = stringResource(R.string.diary_heading),
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = ReadingFont, fontWeight = FontWeight.SemiBold),
                 singleLine = true,
+                // The heading's return goes on to the page.
+                onNext = { bodyFocus.requestFocus() },
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
             )
             Plain(
@@ -175,7 +230,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
                 hint = stringResource(R.string.diary_hint),
                 style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont, lineHeight = 30.sp),
                 singleLine = false,
-                modifier = Modifier.heightIn(min = 240.dp).padding(horizontal = 20.dp, vertical = 16.dp),
+                modifier = Modifier.heightIn(min = 240.dp).padding(horizontal = 20.dp, vertical = 16.dp).focusRequester(bodyFocus),
             )
         }
         // At the foot of the page, and out of the way while the keyboard is up.
@@ -208,6 +263,14 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
             Box(Modifier.padding(horizontal = 16.dp)) { TagField(vm.tags, vm.suggestions, onChange = { vm.tags = it }) }
         }
     }
+    if (askLeave) {
+        AlertDialog(
+            onDismissRequest = { askLeave = false },
+            title = { Text(stringResource(R.string.item_leave_title)) },
+            confirmButton = { TextButton(onClick = { askLeave = false; vm.save(onDone) }) { Text(stringResource(R.string.item_save)) } },
+            dismissButton = { TextButton(onClick = { askLeave = false; onDone() }) { Text(stringResource(R.string.item_leave_discard), color = Lotus.colors.fault) } },
+        )
+    }
     if (confirmDelete) {
         DeleteDialog(
             repeats = false,
@@ -221,13 +284,15 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
 
 /** A borderless text field with a grey prompt, for writing rather than filling in. */
 @Composable
-private fun Plain(value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, singleLine: Boolean, modifier: Modifier) {
+private fun Plain(value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, singleLine: Boolean, modifier: Modifier, onNext: (() -> Unit)? = null) {
     BasicTextField(
         value = value,
         onValueChange = onChange,
         textStyle = style.copy(color = Lotus.colors.ink),
         cursorBrush = SolidColor(Lotus.colors.accent),
         singleLine = singleLine,
+        keyboardOptions = if (onNext != null) KeyboardOptions(imeAction = ImeAction.Next) else KeyboardOptions.Default,
+        keyboardActions = KeyboardActions(onNext = { onNext?.invoke() }),
         modifier = modifier.fillMaxWidth().semantics { contentDescription = hint },
         decorationBox = { inner ->
             Box {
