@@ -82,6 +82,18 @@ internal fun keptEnd(oldStart: Int?, oldEnd: Int?, newStart: Int?): Int? {
 internal fun keptLastDay(oldFirst: LocalDate, oldLast: LocalDate?, newFirst: LocalDate): LocalDate? =
     oldLast?.takeIf { it > oldFirst }?.let { newFirst.plusDays(java.time.temporal.ChronoUnit.DAYS.between(oldFirst, it)) }
 
+/**
+ * The reminder a new item gets when nothing was said of one, the same however it is added (by hand or by 蓮寶): an
+ * event with an hour [org.foyue.lotus.assistant.RecordTools.EVENT_REMIND_MINUTES] before, a to-do with an hour on
+ * time, nothing without an hour. Shown before it is kept, and changed or taken away there.
+ */
+internal fun defaultRemind(kind: org.foyue.lotus.data.RecordType, time: Int?): Int? = when {
+    time == null -> null
+    kind == org.foyue.lotus.data.RecordType.Event -> org.foyue.lotus.assistant.RecordTools.EVENT_REMIND_MINUTES
+    kind == org.foyue.lotus.data.RecordType.Todo -> 0
+    else -> null
+}
+
 /** How long from a start to an end, in words: 30 分鐘, 1 小時, 1.5 小時. */
 @Composable
 internal fun lengthLabel(minutes: Int): String = when {
@@ -189,6 +201,10 @@ internal fun TimeDialog(
     title: String = stringResource(R.string.quick_time),
     /** Picking an end: only times after this start, each with how long it makes the item. */
     from: Int? = null,
+    /** A time already set can be taken away: the list starts with 「不定時」 (or no end), ticked when nothing is set. */
+    onClear: (() -> Unit)? = null,
+    /** Whether a time is set now, so that the list's own row for none is the one ticked when not. */
+    set: Boolean = true,
 ) {
     var exact by remember { mutableStateOf(false) }
     if (exact) {
@@ -199,6 +215,24 @@ internal fun TimeDialog(
     val list = rememberLazyListState((times.indexOf(initial) - 2).coerceAtLeast(0))
     EditorBottomSheet(title, onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup(), state = list) {
+            if (onClear != null) item(key = "none") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = !set, role = Role.RadioButton, onClick = onClear)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        stringResource(if (from != null) R.string.item_no_end else R.string.item_no_time),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (!set) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    if (!set) Icon(LotusIcons.Check, null)
+                }
+            }
             item(key = "exact") {
                 Text(
                     stringResource(R.string.item_time_other),
@@ -212,7 +246,7 @@ internal fun TimeDialog(
                 )
             }
             items(times, key = { it }) { t ->
-                val on = t == initial
+                val on = set && t == initial
                 Row(
                     Modifier
                         .fillMaxWidth()

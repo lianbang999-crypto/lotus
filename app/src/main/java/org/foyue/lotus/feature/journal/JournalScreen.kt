@@ -92,6 +92,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -730,9 +731,6 @@ fun JournalScreen(
                 JournalBar(
                     anchor, buddhistYear = lunar,
                     view = view,
-                    today = today,
-                    awayFromToday = awayFromToday(view, anchor, weekDay, selected, today, vm.weekStart),
-                    onToday = backToday,
                     onView = vm::showView,
                     onTodos = { onOpen(Route.JournalTodos) },
                     onSearch = { onOpen(Route.JournalSearch) },
@@ -989,11 +987,24 @@ fun JournalScreen(
                 onDismiss = { placed = null },
             )
         }
+        // Low on the right of the calendar, above the day's drawer while it is up (as Lifebear's, over the calendar
+        // only); gone while the drawer covers the month or the stickers are out.
+        val away = awayFromToday(view, anchor, weekDay, selected, today, vm.weekStart)
+        // Not beside a ↶, which wears the same mark: the way back to today waits until it has gone.
+        BackToToday(
+            shown = away && !tray && !full && undo == null,
+            onClick = backToday,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .graphicsLayer { translationY = -sheet.coerceAtMost(halfPx.coerceAtLeast(0f)) }
+                .padding(end = 4.dp, bottom = 4.dp),
+        )
         undo?.let { step ->
             UndoButton(
                 step,
                 onUndo = { step.revert(); undo = null },
                 onGone = { if (undo === step) undo = null },
+                // Beside the way back to today when that is there, so neither covers the other.
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (tray) trayHeight + 8.dp else 12.dp),
             )
         }
@@ -1012,19 +1023,15 @@ fun JournalScreen(
 }
 
 /**
- * The journal's one bar, leaner than Lifebear's: ≡, then the year small over the month, which opens the one menu
- * (月, 週, 日, 待辦, 搜尋, another month), so that a view is chosen in one place only. On the right, as Lifebear's
- * 今日, a small page with today's date comes back to today whenever the page has gone elsewhere, and goes again once
- * it is there (its place kept, so ＋ never moves); then ＋.
+ * The journal's one bar, as Lifebear's: on the left only ≡ and the year small over the month (a tap there picks another
+ * month, its 日付移動); on the right the view icon, showing the view one is in, which opens the one menu (月, 週, 日,
+ * 待辦, 搜尋, another month), then ＋. The way back to today is not here but at the foot of the calendar ([BackToToday]).
  */
 @Composable
 private fun JournalBar(
     anchor: LocalDate,
     buddhistYear: Boolean,
     view: JournalView,
-    today: LocalDate,
-    awayFromToday: Boolean,
-    onToday: () -> Unit,
     onView: (JournalView) -> Unit,
     onTodos: () -> Unit,
     onSearch: () -> Unit,
@@ -1034,7 +1041,6 @@ private fun JournalBar(
     val shell = LocalShell.current
     var open by remember { mutableStateOf(false) }
     val press = rememberMenuPress()
-    val label = stringResource(R.string.journal_view)
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1045,32 +1051,31 @@ private fun JournalBar(
         // TalkBack hears the month and what a tap does.
         val year = if (buddhistYear) stringResource(R.string.journal_year_with_buddhist, anchor.year, HolyDays.buddhistYear(anchor.year)) else anchor.year.toString()
         val month = stringResource(R.string.journal_month_only, anchor.monthValue)
-        Box(Modifier.weight(1f)) {
-            Column(
-                Modifier
-                    .menuPress(press) { open = true }
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = label) { open = true }
-                    .padding(horizontal = 4.dp)
-                    .semantics(mergeDescendants = true) {
-                        heading()
-                        contentDescription = "$year $month，$label"
-                    },
-            ) {
-                // With the Buddhist calendar on, the 佛曆 year stands beside the common one.
-                Text(
-                    year,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Lotus.colors.inkFaint,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        month,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                    )
-                    // The one sign that the title opens the menu.
-                    Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 2.dp).size(18.dp))
+        val jumpLabel = stringResource(R.string.journal_jump_to_date)
+        Column(
+            Modifier
+                .weight(1f)
+                .wrapContentWidth(Alignment.Start)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = jumpLabel, onClick = onJump)
+                .padding(horizontal = 4.dp)
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    contentDescription = "$year $month"
+                },
+        ) {
+            // With the Buddhist calendar on, the 佛曆 year stands beside the common one.
+            Text(year, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            Text(month, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+        }
+        // The view icon, as Lifebear's: one calendar page, and on it how many days are in sight (31, 7, 1).
+        // Pressed, the menu of the rest.
+        Box {
+            val label = stringResource(R.string.journal_view)
+            val viewWord = stringResource(when (view) { JournalView.Month -> R.string.journal_view_month; JournalView.Week -> R.string.journal_view_week; JournalView.Day -> R.string.journal_view_day })
+            Tip(label) {
+                IconButton(onClick = { open = true }, modifier = Modifier.menuPress(press) { open = true }.semantics { contentDescription = "$label，$viewWord" }) {
+                    PageWithNumber(viewDays(view))
                 }
             }
             LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
@@ -1094,17 +1099,38 @@ private fun JournalBar(
                 row(R.string.journal_jump_to_date, LotusIcons.Calendar, false, onJump)
             }
         }
-        val still = rememberAnimationsOff()
-        val shown by animateFloatAsState(
-            if (awayFromToday) 1f else 0f,
-            if (still) snap() else tween(if (awayFromToday) 150 else 120),
-            label = "today",
-        )
-        Box(Modifier.graphicsLayer { alpha = shown; scaleX = 0.85f + 0.15f * shown; scaleY = 0.85f + 0.15f * shown }) {
-            if (awayFromToday) TodayButton(today, onToday) else Spacer(Modifier.size(48.dp))
-        }
         TipIconButton(LotusIcons.Plus, stringResource(R.string.quick_add), onAdd)
     }
+}
+
+/**
+ * Back to today, as Lifebear's: a small ink square low on the right of the calendar with one white return mark in it,
+ * there only while the page is away from today. 32dp to the eye, 48dp to the finger; it comes and goes as a menu does.
+ */
+@Composable
+private fun BackToToday(shown: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val still = rememberAnimationsOff()
+    val seen by animateFloatAsState(if (shown) 1f else 0f, if (still) snap() else tween(if (shown) 150 else 120), label = "today")
+    if (seen == 0f && !shown) return
+    val label = stringResource(R.string.journal_back_today)
+    // Placed by the caller from outside the tip, so that where it stands reaches the page it stands on.
+    Box(modifier) { Tip(label) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .graphicsLayer { alpha = seen; scaleX = 0.8f + 0.2f * seen; scaleY = 0.8f + 0.2f * seen }
+                .clickable(enabled = shown, role = Role.Button, interactionSource = null, indication = null, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(32.dp).shadow(2.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Lotus.colors.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LotusIcons.Undo, null, tint = Lotus.colors.paper, modifier = Modifier.size(18.dp))
+            }
+        }
+    } }
 }
 
 /**
@@ -1120,7 +1146,24 @@ internal fun awayFromToday(view: JournalView, anchor: LocalDate, weekDay: LocalD
     }
 }
 
-/** Today, as a small calendar page with today's date on it, in the bar and the month picker. */
+/** How many days a view shows, as its icon says: 31, 7, 1. */
+internal fun viewDays(view: JournalView): Int = when (view) {
+    JournalView.Month -> 31
+    JournalView.Week -> 7
+    JournalView.Day -> 1
+}
+
+/** A calendar page with a number on it, the number part of the picture so it keeps the icon's size at any font size. */
+@Composable
+private fun PageWithNumber(number: Int) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(LotusIcons.CalendarPage, null, tint = Lotus.colors.ink, modifier = Modifier.size(26.dp))
+        val digits = with(LocalDensity.current) { 10.dp.toSp() }
+        Text(number.toString(), fontSize = digits, lineHeight = digits, fontWeight = FontWeight.Bold, color = Lotus.colors.ink, modifier = Modifier.padding(top = 5.dp))
+    }
+}
+
+/** Today, as a small calendar page with today's date on it, in the month picker. */
 @Composable
 private fun TodayButton(today: LocalDate, onClick: () -> Unit) {
     val label = stringResource(R.string.journal_today)
@@ -1776,7 +1819,8 @@ private fun DaySheet(
                             if (aside.isNotEmpty()) Text(aside, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                         }
                         TipIconButton(LotusIcons.MoodSmile, stringResource(R.string.stickers), onStickers)
-                        TipIconButton(LotusIcons.Plus, stringResource(R.string.journal_add_on_day), { onAdd(shown) })
+                        // The bar's ＋ adds on the open day; only while the drawer covers the bar does it have one of its own.
+                        if (full) TipIconButton(LotusIcons.Plus, stringResource(R.string.journal_add_on_day), { onAdd(shown) })
                     }
                 }
                 Hairline()

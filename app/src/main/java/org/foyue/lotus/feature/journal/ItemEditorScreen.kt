@@ -232,11 +232,23 @@ class ItemEditorViewModel(
         undated = p.undated
         repeat = p.repeat
         remindBefore = p.remindBefore
+        remindChosen = true
         tags = p.tags
         p.category?.let { category = it }
     }
 
+    /** The reminder was chosen here, or came with what 蓮寶 or quick add proposed: no default is put over it. */
+    private var remindChosen = false
+
+    /** A reminder chosen by hand. */
+    fun pickRemind(minutes: Int?) {
+        remindBefore = minutes
+        remindChosen = true
+    }
+
     fun pickTime(minutes: Int?) {
+        // A new item given its first hour gets the reminder any new item gets, as quick add and 蓮寶 give it.
+        if (isNew && !remindChosen && time == null && minutes != null && remindBefore == null) remindBefore = defaultRemind(kind, minutes)
         // A start moved keeps the item as long as it was, while that still ends the same day.
         endTime = keptEnd(time, endTime, minutes)
         time = minutes
@@ -563,7 +575,13 @@ fun ItemEditorScreen(
 
     when (sheet) {
         EditorSheet.Date -> DateDialog(vm.date, onPick = { vm.pickDate(it); sheet = null }, onDismiss = { sheet = null })
-        EditorSheet.Time -> TimeDialog(vm.time ?: (8 * 60), onPick = { vm.pickTime(it); sheet = null }, onDismiss = { sheet = null })
+        EditorSheet.Time -> TimeDialog(
+            vm.time ?: (8 * 60),
+            onPick = { vm.pickTime(it); sheet = null },
+            onDismiss = { sheet = null },
+            onClear = { vm.pickTime(null); sheet = null },
+            set = vm.time != null,
+        )
         EditorSheet.EndDate -> DateDialog(
             vm.endDate ?: vm.date.plusDays(1),
             onPick = { vm.pickEndDate(it); sheet = null },
@@ -577,6 +595,8 @@ fun ItemEditorScreen(
             onDismiss = { sheet = null },
             title = stringResource(R.string.item_end_time),
             from = vm.time,
+            onClear = { vm.endTime = null; sheet = null },
+            set = vm.endTime != null,
         )
         EditorSheet.Repeat -> OptionSheet(
             stringResource(R.string.item_repeat),
@@ -589,7 +609,7 @@ fun ItemEditorScreen(
             stringResource(R.string.item_remind),
             listOf<Int?>(null).plus(REMIND_OPTIONS).map { m -> m to (m?.let { remindLabel(it) } ?: stringResource(R.string.item_remind_none)) },
             vm.remindBefore,
-            onPick = { vm.remindBefore = it; sheet = null },
+            onPick = { vm.pickRemind(it); sheet = null },
             onDismiss = { sheet = null },
         )
         EditorSheet.Category -> EditorBottomSheet(stringResource(R.string.item_category), onDismiss = { sheet = null }) {

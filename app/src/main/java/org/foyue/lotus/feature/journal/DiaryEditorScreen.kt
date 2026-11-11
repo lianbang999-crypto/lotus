@@ -2,6 +2,14 @@ package org.foyue.lotus.feature.journal
 
 import org.foyue.lotus.ui.components.LotusIcons
 import android.util.Log
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,6 +73,10 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
+/** How long the hand rests before the words are kept as a draft. */
+private const val DRAFT_PAUSE_MS = 800L
+
+@OptIn(FlowPreview::class)
 class DiaryEditorViewModel(
     private val c: AppContainer,
     private val recordId: String?,
@@ -106,6 +118,60 @@ class DiaryEditorViewModel(
     /** Written and not saved: leaving asks first, as a page of one's own words is not lost to a Back. */
     val dirty: Boolean get() = loaded && !saving && body.isNotBlank() && opened?.let { it != snapshot() } == true
 
+    /** The page's words as they are written, kept on the phone until saved or let go ([DiaryDrafts]); not for 蓮寶's cards. */
+    private val drafts = DiaryDrafts(File(c.appContext.filesDir, "diary-draft.json"))
+    private val draftKey = DiaryDraft.keyOf(recordId, day.toString(), type.id)
+    private var startTitle = ""
+    private var startBody = ""
+
+    /** Saved, deleted or let go: no draft is kept after that, though a pause in typing was still being waited out. */
+    @Volatile private var settled = false
+
+    /** What was written here last time and not saved, brought back; 不用 puts the page as it was. */
+    var restored by mutableStateOf(false)
+        private set
+
+    private fun bringBack() {
+        startTitle = title
+        startBody = body
+        if (draft != null) return
+        drafts.read(draftKey)?.takeIf { it.title != title || it.body != body }?.let {
+            title = it.title
+            body = it.body
+            restored = true
+        }
+    }
+
+    /** The page as it was before the words kept from last time were brought back. */
+    fun dropRestored() {
+        title = startTitle
+        body = startBody
+        restored = false
+        drafts.clear(draftKey)
+    }
+
+    /** Keeps the words as they now stand, a moment after the hand stops; nothing kept once they are as they were. */
+    private fun keepDrafts() {
+        if (draft != null) return
+        viewModelScope.launch {
+            snapshotFlow { title to body }
+                .drop(1)
+                .debounce(DRAFT_PAUSE_MS)
+                .collect { (t, b) ->
+                    if (settled) return@collect
+                    withContext(Dispatchers.IO) {
+                        if (b.isBlank() || (t == startTitle && b == startBody)) drafts.clear(draftKey) else drafts.write(DiaryDraft(draftKey, t, b))
+                    }
+                }
+        }
+    }
+
+    /** Let go without saving: the draft goes too. */
+    fun discard() {
+        settled = true
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { drafts.clear(draftKey) }
+    }
+
     init {
         viewModelScope.launch { suggestions = c.agenda.popularTags() }
         if (recordId != null) {
@@ -122,11 +188,15 @@ class DiaryEditorViewModel(
                 }
                 draft?.let(::apply)
                 opened = snapshot()
+                bringBack()
                 loaded = true
+                keepDrafts()
             }
         } else {
             draft?.let(::apply)
             opened = snapshot()
+            bringBack()
+            keepDrafts()
         }
     }
 
@@ -149,7 +219,11 @@ class DiaryEditorViewModel(
         val tagList = tags
         viewModelScope.launch {
             try {
-                withContext(NonCancellable) { c.agenda.save(record, tagList) }
+                withContext(NonCancellable) {
+                    c.agenda.save(record, tagList)
+                    settled = true
+                    withContext(Dispatchers.IO) { drafts.clear(draftKey) }
+                }
                 draft?.let { c.assistant.resolveEdited(it.threadId, it.callId, record, tagList) }
                 onSaved()
             } catch (e: CancellationException) {
@@ -168,7 +242,11 @@ class DiaryEditorViewModel(
         failed = false
         viewModelScope.launch {
             try {
-                withContext(NonCancellable) { c.agenda.delete(record) }
+                withContext(NonCancellable) {
+                    c.agenda.delete(record)
+                    settled = true
+                    withContext(Dispatchers.IO) { drafts.clear(draftKey) }
+                }
                 onDeleted()
             } catch (e: CancellationException) {
                 throw e
@@ -203,6 +281,18 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
         if (vm.missing) {
             Faint(stringResource(R.string.not_found), Modifier.padding(16.dp))
             return@Column
+        }
+        if (vm.restored) {
+            // Brought back from last time, said once in a quiet line; 不用 lets it go.
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.diary_restored),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                TextButton(onClick = vm::dropRestored) { Text(stringResource(R.string.diary_restored_drop), color = Lotus.colors.inkSoft) }
+            }
         }
         if (vm.failed) {
             Text(
@@ -268,7 +358,7 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
             onDismissRequest = { askLeave = false },
             title = { Text(stringResource(R.string.item_leave_title)) },
             confirmButton = { TextButton(onClick = { askLeave = false; vm.save(onDone) }) { Text(stringResource(R.string.item_save)) } },
-            dismissButton = { TextButton(onClick = { askLeave = false; onDone() }) { Text(stringResource(R.string.item_leave_discard), color = Lotus.colors.fault) } },
+            dismissButton = { TextButton(onClick = { askLeave = false; vm.discard(); onDone() }) { Text(stringResource(R.string.item_leave_discard), color = Lotus.colors.fault) } },
         )
     }
     if (confirmDelete) {

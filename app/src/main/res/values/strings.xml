@@ -262,6 +262,7 @@
     <string name="journal_search_none">沒有找到「%1$s」</string>
     <string name="journal_add_on_day">在這天新增</string>
     <string name="journal_view">顯示方式</string>
+    <string name="journal_back_today">回到今天</string>
     <string name="journal_view_week">週</string>
     <string name="journal_view_month">月</string>
     <string name="journal_view_day">日</string>
@@ -454,6 +455,7 @@
     <string name="item_title">標題</string>
     <string name="item_date">日期</string>
     <string name="item_no_time">不定時</string>
+    <string name="item_no_end">不設結束</string>
     <string name="item_no_date">不定日子</string>
     <string name="item_set_no_date">改為不定日子</string>
     <string name="item_clear_time_label">清除時間</string>
@@ -510,6 +512,8 @@
     <string name="note_title">筆記 · %1$s</string>
     <string name="diary_heading">標題（可不填）</string>
     <string name="diary_hint">今天的見聞、心得、想記下的事…</string>
+    <string name="diary_restored">帶回了上次沒保存的字</string>
+    <string name="diary_restored_drop">不用</string>
     <string name="diary_delete_title">刪除這篇日記？</string>
     <string name="record_tags">標籤</string>
     <string name="tag_hint">輸入標籤，按空格加入</string>

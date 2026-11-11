@@ -181,17 +181,23 @@ fun QuickAddSheet(
         (guess.undated || initialUndated && guess.date == null)
     // A stretch said in words holds until the time or the day it belongs to is changed by hand.
     // An hour or a first day changed by hand keeps the stretch as long as it was said.
-    val endTime = (if (timeTouched) keptEnd(guess.time, guess.endTime, timeSet) else guess.endTime).takeIf { kind == RecordType.Event }
+    // An end picked by hand stays as set (as long as it is after the start).
+    var endSet by remember { mutableStateOf<Int?>(null) }
+    var endTouched by remember { mutableStateOf(false) }
+    val endTime = (if (endTouched) endSet else if (timeTouched) keptEnd(guess.time, guess.endTime, timeSet) else guess.endTime)
+        .takeIf { kind == RecordType.Event && time != null && it != null && it > time }
     val endDate = (if (dateSet != null) guess.date?.let { keptLastDay(it, guess.endDate, dateSet!!) } else guess.endDate)
         .takeIf { kind == RecordType.Event && time == null }
     val remind = when {
         diary -> null
         remindTouched -> remindSet
-        else -> guess.remind
+        // Unsaid, the same reminder 蓮寶 would set; the grey line and its bell say so before it is kept.
+        else -> guess.remind ?: defaultRemind(kind, time)
     }
     var pickRemind by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
     var kinds by remember { mutableStateOf(false) }
     var sorts by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -231,6 +237,8 @@ fun QuickAddSheet(
         kindSet = null
         timeSet = null
         timeTouched = false
+        endSet = null
+        endTouched = false
         remindSet = null
         remindTouched = false
         adjusting = false
@@ -329,7 +337,7 @@ fun QuickAddSheet(
         val imeShown = WindowInsets.isImeVisible
         var imeSeen by remember { mutableStateOf(false) }
         val elsewhere by rememberUpdatedState(
-            pickDate || pickTime || pickRemind || kinds || sorts || asking || saving || finished || voice.listening || heldTake || consentAsked != null,
+            pickDate || pickTime || pickEnd || pickRemind || kinds || sorts || asking || saving || finished || voice.listening || heldTake || consentAsked != null,
         )
         LaunchedEffect(imeShown) {
             if (imeShown) {
@@ -514,6 +522,10 @@ fun QuickAddSheet(
                 if (!diary) {
                     // Unset, the time is only its clock; set, it shows the hour.
                     Chip(LotusIcons.Clock, time?.let(::clock), label = stringResource(R.string.quick_time)) { pickTime = true }
+                    // An event with an hour may have an end, as in the editor.
+                    if (kind == RecordType.Event && time != null) {
+                        Chip(null, endTime?.let { stringResource(R.string.item_until, clock(it)) } ?: stringResource(R.string.item_add_end), label = stringResource(R.string.item_add_end_time)) { pickEnd = true }
+                    }
                     // Asked for in words: in plain sight, so what it will do is not a guess. It needs an hour first.
                     if (remind != null) {
                         Chip(
@@ -564,7 +576,29 @@ fun QuickAddSheet(
         focus.requestFocus()
     }
     if (pickDate) DateDialog(date, onPick = { dateSet = it; pickDate = false }, onDismiss = { pickDate = false })
-    if (pickTime) TimeDialog(time ?: (8 * 60), onPick = { timeSet = it; timeTouched = true; pickTime = false }, onDismiss = { pickTime = false })
+    if (pickTime) TimeDialog(
+        time ?: (8 * 60),
+        onPick = { picked ->
+            // A start moved keeps the length it had.
+            if (endTouched) endSet = keptEnd(time, endTime, picked)
+            timeSet = picked
+            timeTouched = true
+            pickTime = false
+        },
+        onDismiss = { pickTime = false },
+        // Heard in the words but not meant: taken away here, the words left as they are.
+        onClear = { timeSet = null; timeTouched = true; pickTime = false },
+        set = time != null,
+    )
+    if (pickEnd && time != null) TimeDialog(
+        endTime ?: (time + 60).coerceAtMost(23 * 60 + 59),
+        onPick = { endSet = it; endTouched = true; pickEnd = false },
+        onDismiss = { pickEnd = false },
+        title = stringResource(R.string.item_end_time),
+        from = time,
+        onClear = { endSet = null; endTouched = true; pickEnd = false },
+        set = endTime != null,
+    )
     if (pickRemind) {
         OptionSheet(
             stringResource(R.string.item_remind),

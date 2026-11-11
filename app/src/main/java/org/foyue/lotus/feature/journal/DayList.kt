@@ -90,7 +90,7 @@ fun categoryColor(record: Record, categories: Map<String, Category>): Color =
 /**
  * Everything on one day as a flat list: schedule, stickers, recitation, reading, reflection
  * and the diary (not conversations), shown in the month's day drawer. A day shows only what it holds; an
- * empty one says so in one quiet line. Nothing here adds: the drawer's ＋ is the one way to add
+ * empty one says so in one quiet line. Nothing here adds: the bar's ＋ (the drawer's own only while it covers the bar) is the one way to add
  * (a diary too). A 功過格 shows only on a day one was written; no day asks for one (the ten
  * wholesome deeds are 蓮寶's own rules, not a test the user is set).
  */
@@ -202,17 +202,23 @@ fun LazyListScope.dayEntries(
     }
     d.diaries.forEach { r ->
         item(key = "diary-" + r.id) {
-            Text(
-                listOf(r.title, r.body).filter { it.isNotBlank() }.joinToString("\n"),
-                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
+            // When it was first written, small and grey over its words, so two pages of one day are told apart.
+            val written = remember(r.createdAt) { Instant.ofEpochMilli(r.createdAt).atZone(ZoneId.systemDefault()).toLocalTime().let { clock(it.hour * 60 + it.minute) } }
+            Column(
+                Modifier
                     .fillMaxWidth()
                     .clickable { onOpen(Route.Diary(r.id, date)) }
-                    .semantics { role = Role.Button }
+                    .semantics(mergeDescendants = true) { role = Role.Button }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            ) {
+                Text(written, style = MaterialTheme.typography.labelSmall, color = Lotus.colors.inkFaint)
+                Text(
+                    listOf(r.title, r.body).filter { it.isNotBlank() }.joinToString("\n"),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
