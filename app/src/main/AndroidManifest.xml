@@ -93,12 +93,12 @@
 
         <!-- Counting with the volume keys while the screen is off, from the counter's page only, until unlocked. -->
         <service
-            android:name=".feature.nianfo.PocketCounting"
+            android:name=".feature.nianfo.TimedSitting"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Counts recitation with the volume keys while the screen is off, as the user turned it off on the counter page." />
+                android:value="Keeps a timed recitation sitting the user started on the counter page, so its end bell rings on time with the screen off." />
         </service>
 
         <receiver

@@ -7,9 +7,11 @@ import org.junit.Test
 
 class VolumeKeysTest {
     @Test
-    fun theVolumeKeysAlwaysCount() {
-        assertEquals(true, keyUp(KeyEvent.KEYCODE_VOLUME_UP, fromKeyboard = false))
-        assertEquals(false, keyUp(KeyEvent.KEYCODE_VOLUME_DOWN, fromKeyboard = true))
+    fun theVolumeKeysTurnTheReadersPagesButNeverCount() {
+        assertEquals(true, keyUp(KeyEvent.KEYCODE_VOLUME_UP, fromKeyboard = false, volume = true))
+        assertEquals(false, keyUp(KeyEvent.KEYCODE_VOLUME_DOWN, fromKeyboard = true, volume = true))
+        assertNull(keyUp(KeyEvent.KEYCODE_VOLUME_UP, fromKeyboard = false))
+        assertNull(keyUp(KeyEvent.KEYCODE_VOLUME_DOWN, fromKeyboard = false))
     }
 
     @Test

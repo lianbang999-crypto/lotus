@@ -1,0 +1,12 @@
+{
+  "about": "What of the screen recordings in build/promo/footage the film shows: each clip starts at `at` seconds into the film and plays its segments [from, to, speed] (seconds of the recording) one after another. Recorded with adb screenrecord on the claude-play-api35 emulator, 1080×2400, 2026-11-12.",
+  "fps": 30,
+  "width": 640,
+  "crop": { "top": 80, "bottom": 40 },
+  "clips": {
+    "chat": { "file": "a-chat.mp4", "at": 6.0, "segs": [[3.0, 9.6, 1.4], [9.6, 14.0, 1]] },
+    "counter": { "file": "b-counter.mp4", "at": 16.8, "segs": [[2.0, 10.4, 1]] },
+    "journal": { "file": "c-journal.mp4", "at": 26.3, "segs": [[0.5, 5.5, 1]] },
+    "reader": { "file": "d-reader.mp4", "at": 32.8, "segs": [[2.2, 10.4, 1]] }
+  }
+}

@@ -407,7 +407,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         notice = null
     }
 
-    // Keep the screen awake while counting, and let the volume keys count.
+    // Keep the screen awake while counting, and let a ring's or clicker's keys count (never the volume keys).
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -421,24 +421,23 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         onDispose { volumeKeys.release(handler) }
     }
 
-    // The screen turned off on this page: the volume keys go on counting, and a timed sitting's bell waits, until the
-    // phone is unlocked or the page comes back. Started while the page is still visible, as Android asks.
+    // The screen turned off on this page during a timed sitting: its bell still comes on time, until the phone is
+    // unlocked or the page comes back. Started while the page is still visible, as Android asks.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentSettings by rememberUpdatedState(settings)
     val currentTimer by rememberUpdatedState(timerEndsAt)
     DisposableEffect(lifecycle) {
         val power = context.getSystemService(PowerManager::class.java)
         val watch = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> if (!power.isInteractive && (currentSettings.volumeKeys || currentTimer != null)) PocketCounting.start(context)
-                Lifecycle.Event.ON_RESUME -> PocketCounting.stop(context)
+                Lifecycle.Event.ON_PAUSE -> if (!power.isInteractive && currentTimer != null) TimedSitting.start(context)
+                Lifecycle.Event.ON_RESUME -> TimedSitting.stop(context)
                 else -> {}
             }
         }
         lifecycle.addObserver(watch)
         onDispose {
             lifecycle.removeObserver(watch)
-            PocketCounting.stop(context)
+            TimedSitting.stop(context)
         }
     }
 
@@ -745,7 +744,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
 
 /**
  * Counting with nothing to look at: a black page, no number, the screen as dim as it goes, for a
- * train or the dark before sleep. Taps and the volume keys count as ever, and the hand feels each
+ * train or the dark before sleep. Taps and a ring's keys count as ever, and the hand feels each
  * string by the same beat. A long press or Back returns. The screen stays on: nothing here can count
  * with it off.
  */
