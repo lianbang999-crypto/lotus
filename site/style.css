@@ -226,6 +226,12 @@ footer .items img { width: 30px; height: 30px; }
 .doc ul { padding-left: 20px; margin: 8px 0 0; }
 .doc li + li { margin-top: 6px; }
 .doc a { color: var(--shiqing); }
+.doc .table { margin: 14px 0 6px; overflow-x: auto; }
+.doc table { width: 100%; border-collapse: collapse; font-size: 15px; color: var(--ink-2); }
+.doc th { text-align: left; font-weight: 600; font-size: 13px; letter-spacing: .06em; color: var(--ink-3); padding: 0 12px 8px 0; border-bottom: 1px solid var(--line); }
+.doc td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: 12px; }
+.doc td.num { color: var(--ink); }
 
 /* The feedback form */
 .form { display: grid; gap: 18px; max-width: 640px; margin-top: 28px; }
