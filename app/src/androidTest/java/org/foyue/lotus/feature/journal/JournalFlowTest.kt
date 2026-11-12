@@ -91,7 +91,8 @@ class JournalFlowTest {
         val box = rule.onNode(tick)
         box.assertIsOff()
         box.performClick()
-        box.assertIsOn()
+        // The circle follows what is stored, so it fills once the write is kept.
+        rule.waitUntil(5_000) { runCatching { box.assertIsOn() }.isSuccess }
 
         val today = container.time.today()
         rule.waitUntil(5_000) {

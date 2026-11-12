@@ -6,13 +6,15 @@ The sheet they were cut from is kept in `~/Downloads/蓮寶圖片/網站圖示�
 
 ## Mark
 
-The lotus in one line of ink, the launcher's (`LotusIcons.LOTUS_LINE`).
+蓮寶 itself in one hand of ink: a round head with its one curl of hair, rising out of a lotus of two petals
+(蓮花化生), written with the app's icon pen by `python3 -I tools/icons/mark.py`, which also writes it into each
+page's bar (`fill: currentColor`, 朱砂 there) and into the app's themed icon and notification mark.
 
-- `favicon.svg`: for every modern browser; turns light in dark mode.
-- `favicon-16.png`, `favicon-32.png`: older browsers, clear ground.
-- `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png`: home-screen icons on white.
-
-The PNGs are drawn by `java tools/art/Mark.java <out.png> <size> [ground]`.
+- `favicon.svg`: for every modern browser; 朱砂, lighter in dark mode.
+- `favicon-16.png`, `favicon-32.png`: older browsers, clear ground, drawn by
+  `java tools/art/Mark.java site/assets/favicon-32.png 32` (from the project's root).
+- `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png`: home-screen icons, the app's own icon (蓮寶 in
+  colour on white, as a launcher shows it), drawn by the app's painter with `sh tools/art/launcher.sh <device>`.
 
 ```html
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -55,4 +57,6 @@ Drawn in ChatGPT in the stickers' hand, with the murals' colours softened. Sheet
 The ornaments were drawn on #808080 (so their cream fills survive) and lifted onto transparency with
 `java tools/art/Pieces.java <sheet.png> <out-prefix>`.
 
-`lotus/`: 蓮寶's poses from the app (`lotus_*.png`), 384 px.
+`lotus/`: 蓮寶 as the app draws it, by `tools/art/launcher.sh` with the icons: `lotus-bust.png` (120 px, the bust in
+its white round place, beside its words) and `lotus-palms.png` (396 px, the whole child on its flower, palms
+together, at the download).

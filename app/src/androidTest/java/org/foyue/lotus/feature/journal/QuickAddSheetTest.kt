@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -94,7 +95,8 @@ class QuickAddSheetTest {
         rule.onNodeWithText("15:00", substring = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("更多").assertDoesNotExist()
         rule.onNodeWithText("15:00", substring = true).performClick()
-        rule.onNodeWithContentDescription("更多").assertIsDisplayed()
+        // The chips scroll sideways; 更多 is the last of them.
+        rule.onNodeWithContentDescription("更多").performScrollTo().assertIsDisplayed()
     }
 
     @Test

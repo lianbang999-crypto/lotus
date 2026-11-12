@@ -32,7 +32,10 @@ class SuggestionsTest {
                 LotusTheme(dark = false) { Suggestions(Agent.Lotus, onSuggest = { put = it }, hour = 14) }
             }
         }
-        rule.onNodeWithText("這週我念了多少佛號？").performClick()
-        assertEquals("這週我念了多少佛號？", put)
+        // A different three each day: the first of the day's turn is always among them, after any line about today.
+        val day = container.time.now().toLocalDate().toEpochDay()
+        val sentence = ApplicationProvider.getApplicationContext<Context>().getString(lotusSuggestions(14, day).first())
+        rule.onNodeWithText(sentence).performClick()
+        assertEquals(sentence, put)
     }
 }

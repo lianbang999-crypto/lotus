@@ -52,10 +52,11 @@ class TalkPagesFlowTest {
     @Test
     fun theSidePanelListsTheBooksAndWordsFoundOpenInTheirDay() {
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("打開側欄：主對話與旁聊").performClick()
+        rule.onNodeWithContentDescription("打開側欄").performClick()
         rule.waitUntil(5_000) { shows("印光法師文鈔") }
         rule.onNodeWithText("大安法師文庫").assertExists()
-        rule.onNodeWithContentDescription("搜尋對話").performClick()
+        // At rest the search is a pill that says what it is.
+        rule.onNodeWithText("搜尋對話").performClick()
         // The composer of the page slid aside is a text box as well: this is the panel's own.
         val box = androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasContentDescription("搜尋對話")
         rule.waitUntil(5_000) { rule.onAllNodes(box).fetchSemanticsNodes().isNotEmpty() }
