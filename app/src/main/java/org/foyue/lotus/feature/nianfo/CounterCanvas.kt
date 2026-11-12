@@ -157,18 +157,46 @@ private fun DrawScope.drawMala(stage: CounterStage, art: CounterArt, thread: Pat
         thread.close()
         drawPath(thread, art.line, alpha = 0.55f, style = Stroke(1.1f * s))
         val thumb = Offset(MalaRing.CX, MalaRing.CY + MalaRing.RY)
-        for (b in list.sortedBy { it.at.r }) {
+        val handled = handledOf(stage.shown)
+        // The guru bead is the largest whatever its place, so that the string's start reads even at its far side.
+        for (b in list.sortedBy { if (it.i == 0) Float.MAX_VALUE else it.at.r }) {
             val isGuru = b.i == 0
             val near = max(0f, 1f - hypot(b.at.x - thumb.x, b.at.y - thumb.y) / 24f)
-            val r = b.at.r * (if (isGuru) 1.32f else 1f) * (1f - 0.07f * stage.press * near)
+            val sized = if (isGuru) max(b.at.r * 1.32f, GURU_LEAST) else b.at.r
+            val r = sized * (1f - 0.07f * stage.press * near)
             if (b.at.r > 6f) softShadow(art, b.at.x, b.at.y + r * 0.9f, r * 0.92f, 0.16f * min(1f, (b.at.r - 6f) / 5f))
-            if (isGuru) art.tassel?.let { placed(it, art, b.at.x, b.at.y + r * 0.7f, r / MalaRing.NEAR) }
+            // The tassel hangs from it at a size that still reads as cords, never a scratch of red.
+            if (isGuru) art.tassel?.let { placed(it, art, b.at.x, b.at.y + r * 0.7f, max(r / MalaRing.NEAR, TASSEL_LEAST)) }
             // The nearest size painted that is not smaller; the far beads fade a little, as far things do.
             val index = CounterArt.BEAD_SIZES.indexOfFirst { it >= r }.let { if (it < 0) CounterArt.BEAD_SIZES.size - 1 else it }
-            val sprite = (if (isGuru) art.guru else art.beads)[index]
-            placed(sprite, art, b.at.x, b.at.y, r / CounterArt.BEAD_SIZES[index], 0.74f + 0.26f * min(1f, (b.at.r - 2f) / 8f))
+            val by = r / CounterArt.BEAD_SIZES[index]
+            val fade = 0.74f + 0.26f * min(1f, (sized - 2f) / 8f)
+            if (isGuru) {
+                placed(art.guru[index], art, b.at.x, b.at.y, by, fade)
+                continue
+            }
+            // A bead the thumb has passed this string is darker and brighter, as beads grow with handling.
+            val worn = (handled - b.i + 1).coerceIn(0.0, 1.0).toFloat()
+            if (worn < 1f) placed(art.beads[index], art, b.at.x, b.at.y, by, fade)
+            if (worn > 0f) placed(art.worn[index], art, b.at.x, b.at.y, by, fade * worn)
         }
     }
+}
+
+/** The guru bead's least size in the string's units: about half its size at the thumb. */
+private const val GURU_LEAST = 7f
+
+/** The tassel's least size, against the size it was painted. */
+private const val TASSEL_LEAST = 0.5f
+
+/**
+ * How many beads of the string in hand the thumb has passed, as the picture shows the count: all of
+ * them once a string is complete, until the next 聲 begins another.
+ */
+internal fun handledOf(shown: Double): Double {
+    if (shown <= 0.0) return 0.0
+    val p = shown % MalaRing.BEADS
+    return if (p < 1e-6) MalaRing.BEADS.toDouble() else p
 }
 
 private fun DrawScope.drawLotus(stage: CounterStage, art: CounterArt, pond: Path) {

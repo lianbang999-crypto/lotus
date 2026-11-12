@@ -50,6 +50,9 @@ internal class CounterArt(val mode: CounterMode, val scale: Float, dark: Boolean
     /** A bead at three sizes, each drawn for its size, so that a far one is not a large one shrunk to mud. */
     val beads = if (mode == CounterMode.Mala) BEAD_SIZES.map { bead(false, it) } else emptyList()
     val guru = if (mode == CounterMode.Mala) BEAD_SIZES.map { bead(true, it) } else emptyList()
+
+    /** The same bead after the thumb has passed it: darker and with more sheen, as handled wood is. */
+    val worn = if (mode == CounterMode.Mala) BEAD_SIZES.map { bead(false, it, worn = true) } else emptyList()
     val tassel = if (mode == CounterMode.Mala) sprite(Rect(-14f, -2f, 14f, 58f)) { paintTassel(t) } else null
 
     val pond = if (mode == CounterMode.Lotus) sprite(Rect(4f, 126f, 336f, 402f)) { paintCounterPond(t) } else null
@@ -89,10 +92,10 @@ internal class CounterArt(val mode: CounterMode, val scale: Float, dark: Boolean
         }
     }
 
-    private fun bead(isGuru: Boolean, r: Float): Sprite {
+    private fun bead(isGuru: Boolean, r: Float, worn: Boolean = false): Sprite {
         // Each is painted at the size it will mostly be shown, a little over so that it stays sharp.
         val box = Rect(-r * 1.4f, -r * 1.4f, r * 1.4f, r * 1.4f)
-        return sprite(box) { paintBead(t, r, isGuru) }
+        return sprite(box) { paintBead(t, r, isGuru, worn) }
     }
 
     private fun sprite(box: Rect, paint: DrawScope.() -> Unit): Sprite {
@@ -120,14 +123,20 @@ private fun DrawScope.rounded(points: List<Offset>, at: Offset, radius: Float, v
     drawPath(pathOf(points), Brush.radialGradient(*stops, center = at, radius = radius))
 }
 
-private fun DrawScope.paintBead(t: Tones, r: Float, guru: Boolean) {
+private fun DrawScope.paintBead(t: Tones, r: Float, guru: Boolean, worn: Boolean = false) {
     val shape = oval(0f, 0f, r, r, n = 48, wob = r * 0.012f, p = if (guru) 1f else 0f)
+    val tones = when {
+        guru -> longArrayOf(0xFFD2A06B, 0xFFB9824F, 0xFF96623A, 0xFF7E4F2D)
+        // Handled: a warmer, deeper wood, still lighter than the guru bead's.
+        worn -> longArrayOf(0xFFDDB283, 0xFFC28F5D, 0xFFA2703F, 0xFF885C35)
+        else -> longArrayOf(0xFFE3C196, 0xFFCBA070, 0xFFAD7F4F, 0xFF966B41)
+    }
     rounded(
         shape, Offset(-r * 0.36f, -r * 0.42f), r * 1.62f,
-        0f to t.clay(if (guru) 0xFFD2A06B else 0xFFE3C196),
-        0.42f to t.clay(if (guru) 0xFFB9824F else 0xFFCBA070),
-        0.8f to t.clay(if (guru) 0xFF96623A else 0xFFAD7F4F),
-        1f to t.clay(if (guru) 0xFF7E4F2D else 0xFF966B41),
+        0f to t.clay(tones[0]),
+        0.42f to t.clay(tones[1]),
+        0.8f to t.clay(tones[2]),
+        1f to t.clay(tones[3]),
     )
     inside(shape) {
         // The grain of the wood, only where a bead is large enough to show it.
@@ -137,7 +146,7 @@ private fun DrawScope.paintBead(t: Tones, r: Float, guru: Boolean) {
                 brush(oval(r * 0.1f, y - r * 0.55f, r * 1.25f, r * 0.62f, 0.5f, 2.6f, 14), r * 0.045f, t.line, alpha = 0.16f, phase = i.toFloat(), taper = 3f)
             }
         }
-        brush(curve(Offset(-r * 0.6f, -r * 0.26f), Offset(-r * 0.54f, -r * 0.5f), Offset(-r * 0.34f, -r * 0.64f), Offset(-r * 0.1f, -r * 0.66f), 10), r * 0.13f, t.shine, alpha = 0.72f, taper = 4f)
+        brush(curve(Offset(-r * 0.6f, -r * 0.26f), Offset(-r * 0.54f, -r * 0.5f), Offset(-r * 0.34f, -r * 0.64f), Offset(-r * 0.1f, -r * 0.66f), 10), r * 0.13f, t.shine, alpha = if (worn) 0.9f else 0.72f, taper = 4f)
     }
     brush(shape, max(0.5f, r * 0.1f), t.line, closed = true, phase = if (guru) 2f else 1f, breath = 6f)
 }

@@ -426,16 +426,13 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         StageBar(
             onBack = onBack,
             items = buildList {
-                // 東林佛號 to recite along with, picked here and stopped or made softer at the foot while it plays.
+                // 東林佛號 to recite along with, the version kept in 計數設定; stopped or made softer at the foot while it plays.
                 if (chanting == null) {
-                    Chant.entries.forEach { ch ->
-                        add(
-                            StageItem(LotusIcons.Headphones, stringResource(R.string.nianfo_chant_item, stringResource(ch.label()))) {
-                                vm.setChant(ch)
-                                player.play(ch, settings.chantVolume)
-                            },
-                        )
-                    }
+                    add(
+                        StageItem(LotusIcons.Headphones, stringResource(R.string.nianfo_chant_item, stringResource(settings.chant.label()))) {
+                            player.play(settings.chant, settings.chantVolume)
+                        },
+                    )
                 }
                 add(StageItem(LotusIcons.Moon, stringResource(R.string.nianfo_quiet)) { quiet = true })
                 // A 補記 put on an earlier day can be taken back too, though today shows none.
@@ -579,10 +576,15 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         )
         // The lotus being tried: what it costs, plainly, and the way to leave it. Nothing more is said, and it does not come back by itself.
         if (trying) {
+            // As quiet as the rest of the foot: the price is said plainly, never louder than the page's own words.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.lotus_trying), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-                TextButton(onClick = { vm.resetExchange(); askExchange = true }) { Text(stringResource(R.string.lotus_exchange_for, lotusPrice), color = Lotus.colors.accent) }
-                TextButton(onClick = { trying = false }) { Text(stringResource(R.string.lotus_leave), color = Lotus.colors.inkSoft) }
+                TextButton(onClick = { vm.resetExchange(); askExchange = true }) {
+                    Text(stringResource(R.string.lotus_exchange_for, lotusPrice), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                }
+                TextButton(onClick = { trying = false }) {
+                    Text(stringResource(R.string.lotus_leave), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                }
             }
         }
         // The chant while it plays: how loud, and the way to stop it. The volume keys may be counting, so it has its own.
@@ -960,6 +962,13 @@ private fun CounterSettingsSheet(
                         },
                         modifier = Modifier.weight(1f).semantics { contentDescription = soundVolumeLabel },
                     )
+                }
+            }
+            // Which 東林佛號 the menu plays along with.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.nianfo_chant))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chant.entries.forEach { ch -> Choice(stringResource(ch.label()), settings.chant == ch) { vm.setChant(ch) } }
                 }
             }
             ToggleRow(stringResource(R.string.nianfo_haptics), null, settings.haptics, vm::setHaptics)

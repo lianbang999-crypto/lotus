@@ -275,4 +275,14 @@ class CounterStageTest {
         assertEquals(CounterMode.Lotus, CounterMode.of("lotus"))
         assertEquals(CounterMode.Fish, CounterMode.of("fish"))
     }
+
+    @Test
+    fun beadsPassedThisStringAreHandledAndAWholeStringStaysSoUntilTheNext() {
+        assertEquals(0.0, handledOf(0.0), 1e-9)
+        assertEquals(12.0, handledOf(12.0), 1e-9)
+        assertEquals(11.5, handledOf(11.5), 1e-9)
+        assertEquals(108.0, handledOf(108.0), 1e-9)
+        assertEquals(108.0, handledOf(216.0), 1e-9)
+        assertEquals(1.0, handledOf(109.0), 1e-9)
+    }
 }

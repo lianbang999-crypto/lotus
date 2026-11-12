@@ -143,8 +143,11 @@ enum class Chant(val key: String) {
 data class CounterSettings(
     /** The 功課 being counted: a name recited, a sutra, a mantra… */
     val phrase: String = DEFAULT_PHRASE,
-    /** The goal from before goals were kept per 功課; it belongs to the one chosen then (see [Settings.settleGoals]). */
-    val dailyGoal: Int = 1000,
+    /**
+     * The goal from before goals were kept per 功課; it belongs to the one chosen then (see [Settings.settleGoals]).
+     * None until the user sets one: a number they did not choose would lean on them.
+     */
+    val dailyGoal: Int = 0,
     val volumeKeys: Boolean = true,
     val haptics: Boolean = true,
     /** How many 聲 a tap counts, for those who tap once a string or ten: one of [STEPS]. */
@@ -455,7 +458,8 @@ class Settings(context: Context) {
     suspend fun settleGoals() = store.edit {
         if (it[GOALS] == null) {
             val phrase = it[PHRASE] ?: CounterSettings.DEFAULT_PHRASE
-            it[GOALS] = CounterSettings.joinPairs(mapOf(phrase to (it[GOAL] ?: CounterSettings().dailyGoal)))
+            val goal = it[GOAL] ?: CounterSettings().dailyGoal
+            it[GOALS] = CounterSettings.joinPairs(if (goal > 0) mapOf(phrase to goal) else emptyMap())
         }
     }
 

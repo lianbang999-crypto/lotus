@@ -219,6 +219,7 @@
     <string name="nianfo_goal_title">每日目標 · %1$s</string>
     <string name="nianfo_goal_custom">自訂</string>
     <string name="nianfo_chant_item">東林佛號 · %1$s</string>
+    <string name="nianfo_chant">東林佛號</string>
     <string name="nianfo_goal_short">目標 %1$s</string>
     <string name="nianfo_chant_stop">停止佛號</string>
     <string name="nianfo_chant_volume">佛號音量</string>

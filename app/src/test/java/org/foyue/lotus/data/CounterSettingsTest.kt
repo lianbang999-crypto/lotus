@@ -47,6 +47,12 @@ class CounterSettingsTest {
     }
 
     @Test
+    fun aNewInstallHasNoGoalUntilOneIsSet() {
+        assertEquals(0, CounterSettings().goal)
+        assertEquals(0, CounterSettings(goals = emptyMap()).goal)
+    }
+
+    @Test
     fun aRemovedOnesUnitIsStillKnown() {
         val s = CounterSettings(units = mapOf("大悲咒" to PracticeUnit.Bian))
         assertEquals(PracticeUnit.Bian, s.unitOf("大悲咒"))
