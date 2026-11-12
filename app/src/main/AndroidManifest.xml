@@ -17,6 +17,8 @@
     <!-- 聽: playing on with the screen off, and saying before a recording is played over mobile data. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -87,6 +89,16 @@
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
+        </service>
+
+        <!-- Counting with the volume keys while the screen is off, from the counter's page only, until unlocked. -->
+        <service
+            android:name=".feature.nianfo.PocketCounting"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Counts recitation with the volume keys while the screen is off, as the user turned it off on the counter page." />
         </service>
 
         <receiver

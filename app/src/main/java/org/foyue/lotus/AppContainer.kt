@@ -53,6 +53,8 @@ import org.foyue.lotus.feature.nianfo.RecitationCounter
 import org.foyue.lotus.reminder.Briefing
 import org.foyue.lotus.reminder.Reminders
 import org.foyue.lotus.update.Updates
+import org.foyue.lotus.feature.nianfo.SittingTimer
+import org.foyue.lotus.feature.nianfo.ringBell
 import org.foyue.lotus.update.installApk
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -77,6 +79,9 @@ class AppContainer(context: Context) {
     val secrets = SecretStore(appContext)
 
     val counter: RecitationCounter by lazy { RecitationCounter(database.recitation(), appScope, time) }
+
+    /** A sitting given a length, its bell rung whatever page is open. */
+    val sittingTimer: SittingTimer by lazy { SittingTimer(appScope, ring = { ringBell(appContext, settings.counter.first().haptics) }) }
 
     /** Simplified/traditional tables for display and search; loaded on first use. */
     val script = ChineseScript(open = { appContext.assets.open(it) })

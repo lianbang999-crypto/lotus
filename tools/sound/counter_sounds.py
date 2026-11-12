@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the short touch sounds into app/src/main/res/raw: a wooden fish's knock, two wooden beads meeting, one drop
-on still water, and a bean landing in a glazed bowl. Made by arithmetic with a fixed seed, so they come out the same every time and owe
+on still water, a bean landing in a glazed bowl, and the 引磬 that ends a timed sitting. Made by arithmetic with a fixed seed, so they come out the same every time and owe
 nothing to any recording. Usage: counter_sounds.py [directory]; prints each one's length and level to check."""
 import math, os, random, struct, sys, wave
 
@@ -76,6 +76,21 @@ def bowl_bean(n):
     return out
 
 
+def bell(n):
+    # A small hand bell (引磬) struck once with its rod: a bright first ring that dies slowly, a bowl's partials over it
+    # (near 1 : 2.7 : 5.1, as cup bells go), each pair a hair apart so that the note breathes as it fades.
+    parts = [(1046.0, 1.00, 0.9), (1049.0, 0.55, 0.9), (2830.0, 0.42, 1.7), (2836.0, 0.20, 1.7),
+             (5310.0, 0.12, 3.6), (8240.0, 0.035, 6.0), (523.0, 0.06, 1.4)]
+    out = []
+    for i in range(n):
+        t = i / RATE
+        s = modes(t, parts)
+        # The rod meeting the rim: a few milliseconds of bright noise, soft enough not to click.
+        s += 0.18 * random.uniform(-1, 1) * math.exp(-t * 700)
+        out.append(s)
+    return out
+
+
 def write(path, make, seconds, level):
     random.seed(108)
     n = int(RATE * seconds)
@@ -102,3 +117,4 @@ if __name__ == "__main__":
     write(os.path.join(where, "bead.wav"), bead, 0.14, 0.55)
     write(os.path.join(where, "drop.wav"), drop, 0.42, 0.62)
     write(os.path.join(where, "bean.wav"), bowl_bean, 0.16, 0.5)
+    write(os.path.join(where, "bell.wav"), bell, 4.2, 0.62)

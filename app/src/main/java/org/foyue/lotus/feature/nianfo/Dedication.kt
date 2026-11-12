@@ -97,7 +97,7 @@ internal suspend fun vows(corpus: CorpusStore): List<Vow> {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit, palms: Boolean = false) {
+internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit, palms: Boolean = false, sitting: String? = null) {
     val corpus = LocalAppContainer.current.corpus
     val script = LocalScript.current
     val vows by produceState<List<Vow>?>(null) { value = runCatching { vows(corpus) }.getOrDefault(emptyList()) }
@@ -114,6 +114,16 @@ internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit, pa
         ) {
             // After a sitting 蓮寶 joins its palms above the words; from the 功過格 it is not here.
             if (palms) LotusPalms(Modifier.size(width = 120.dp, height = 96.dp).align(Alignment.CenterHorizontally))
+            // What the sitting held, plainly, as a fact: nothing is compared or added up.
+            if (sitting != null) {
+                Text(
+                    sitting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                )
+            }
             if (list.isNullOrEmpty()) {
                 // The books are not ready, or these texts are not in them: the way a sitting ends is the user's own.
                 if (list != null) Text(stringResource(R.string.vow_missing), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)

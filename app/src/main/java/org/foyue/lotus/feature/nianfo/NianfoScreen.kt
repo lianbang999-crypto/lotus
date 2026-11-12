@@ -143,6 +143,11 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
+import android.os.PowerManager
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<CounterSettings> =
@@ -173,7 +178,24 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Takes back the last thing done to the 功課 on the screen, whichever was counted since. */
     fun undo() = c.counter.undo(settings.value.phrase, settings.value.tapCounts)
-    fun finish() = c.counter.close()
+
+    /** Ends the sitting and says what it held, once its last count is written. */
+    fun finish(onEnded: (Sitting?) -> Unit) {
+        viewModelScope.launch { onEnded(c.counter.end()) }
+    }
+
+    /** A sitting given a length; it ends with the page. */
+    val timerEndsAt: StateFlow<Long?> = c.sittingTimer.endsAt
+    val timerRung: StateFlow<Int> = c.sittingTimer.rung
+
+    /** The last bell this page has answered, so that coming back to it answers one rung while it was away, once. */
+    var rungSeen = c.sittingTimer.rung.value
+    fun startTimer(minutes: Int) = c.sittingTimer.start(minutes)
+    fun cancelTimer() = c.sittingTimer.cancel()
+
+    override fun onCleared() {
+        c.sittingTimer.cancel()
+    }
 
     fun setPhrase(p: String) = viewModelScope.launch { c.settings.setPhrase(p) }
     fun addPhrase(p: String, unit: PracticeUnit) = viewModelScope.launch { c.settings.addPhrase(p, unit) }
@@ -284,6 +306,10 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     var showSettings by remember { mutableStateOf(false) }
     var showCorrect by remember { mutableStateOf(false) }
     var showVow by remember { mutableStateOf(false) }
+    var sitting by remember { mutableStateOf<Sitting?>(null) }
+    var showTimer by remember { mutableStateOf(false) }
+    val timerEndsAt by vm.timerEndsAt.collectAsStateWithLifecycle()
+    val timerRung by vm.timerRung.collectAsStateWithLifecycle()
     val undoable by vm.undoable.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }
     var askExchange by remember { mutableStateOf(false) }
@@ -401,7 +427,40 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         onDispose { volumeKeys.release(handler) }
     }
 
+    // The screen turned off on this page: the volume keys go on counting, and a timed sitting's bell waits, until the
+    // phone is unlocked or the page comes back. Started while the page is still visible, as Android asks.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentSettings by rememberUpdatedState(settings)
+    val currentTimer by rememberUpdatedState(timerEndsAt)
+    DisposableEffect(lifecycle) {
+        val power = context.getSystemService(PowerManager::class.java)
+        val watch = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (!power.isInteractive && (currentSettings.volumeKeys || currentTimer != null)) PocketCounting.start(context)
+                Lifecycle.Event.ON_RESUME -> PocketCounting.stop(context)
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(watch)
+        onDispose {
+            lifecycle.removeObserver(watch)
+            PocketCounting.stop(context)
+        }
+    }
+
     val number = remember { NumberFormat.getIntegerInstance() }
+
+    // A timed sitting's bell, rung while the page was here or away, ends the sitting once, with its 回向.
+    LaunchedEffect(timerRung) {
+        if (timerRung > vm.rungSeen) {
+            vm.rungSeen = timerRung
+            quiet = false
+            notice = null
+            sitting = null
+            vm.finish { sitting = it }
+            showVow = true
+        }
+    }
 
     // Nothing shows while it is on, so a write that failed brings the page back to say so.
     LaunchedEffect(failed) { if (failed) quiet = false }
@@ -413,7 +472,9 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     Column(Modifier.fillMaxSize()) {
         // A sitting ends with its 回向, as the teachers ask; the sheet only offers the words.
         val finish = {
-            vm.finish()
+            vm.cancelTimer()
+            sitting = null
+            vm.finish { sitting = it }
             notice = null
             showVow = true
         }
@@ -434,6 +495,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                         },
                     )
                 }
+                if (timerEndsAt == null) add(StageItem(LotusIcons.Clock, stringResource(R.string.nianfo_timer)) { showTimer = true })
                 add(StageItem(LotusIcons.Moon, stringResource(R.string.nianfo_quiet)) { quiet = true })
                 // A 補記 put on an earlier day can be taken back too, though today shows none.
                 if (canUndo) add(StageItem(LotusIcons.Undo, stringResource(R.string.nianfo_undo), onClick = undo))
@@ -587,6 +649,21 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 }
             }
         }
+        // A timed sitting: the minutes left, and the way to stop timing it. The bell comes when they are gone.
+        timerEndsAt?.let { end ->
+            val now by produceState(System.currentTimeMillis(), end) {
+                while (true) {
+                    value = System.currentTimeMillis()
+                    delay(15_000L)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(LotusIcons.Clock, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.nianfo_timer_left, SittingTimer.minutesLeft(end, now)), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+                TipIconButton(LotusIcons.Close, stringResource(R.string.nianfo_timer_cancel), onClick = vm::cancelTimer, tint = Lotus.colors.inkFaint)
+            }
+        }
         // The chant while it plays: how loud, and the way to stop it. The volume keys may be counting, so it has its own.
         if (chanting != null) {
             var volume by remember { mutableFloatStateOf(settings.chantVolume) }
@@ -659,7 +736,33 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
             onDismiss = { askExchange = false },
         )
     }
-    if (showVow) VowSheet(palms = true, onOpenArticle = { showVow = false; onOpenArticle(it) }, onDismiss = { showVow = false })
+    if (showVow) {
+        val line = sitting?.let { s ->
+            val u = stringResource(settings.unitOf(s.phrase).label())
+            if (s.minutes >= 1) stringResource(R.string.nianfo_sitting_minutes, number.format(s.count), u, s.minutes)
+            else stringResource(R.string.nianfo_sitting, number.format(s.count), u)
+        }
+        VowSheet(palms = true, sitting = line, onOpenArticle = { showVow = false; onOpenArticle(it) }, onDismiss = { showVow = false })
+    }
+    if (showTimer) {
+        AlertDialog(
+            onDismissRequest = { showTimer = false },
+            title = { Text(stringResource(R.string.nianfo_timer)) },
+            text = {
+                // One tap starts it; the bell is the only thing that comes.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SittingTimer.LENGTHS.forEach { m ->
+                        Choice(stringResource(R.string.nianfo_timer_minutes, m), false) {
+                            vm.startTimer(m)
+                            showTimer = false
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showTimer = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     if (showSettings) {
         CounterSettingsSheet(
             settings, vm, mode, lotusPrice,
@@ -972,7 +1075,7 @@ private fun CounterSettingsSheet(
                 }
             }
             ToggleRow(stringResource(R.string.nianfo_haptics), null, settings.haptics, vm::setHaptics)
-            ToggleRow(stringResource(R.string.nianfo_volume_keys), null, settings.volumeKeys, vm::setVolumeKeys)
+            ToggleRow(stringResource(R.string.nianfo_volume_keys), stringResource(R.string.nianfo_volume_keys_hint), settings.volumeKeys, vm::setVolumeKeys)
             Spacer(Modifier.height(4.dp))
         }
     }

@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.nianfo
 
 import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -34,6 +35,12 @@ import java.util.UUID
  * only while the app runs; after a restart undo falls back to one tap off that 功課's
  * latest sitting today, as much as a tap counts now, and [correct] is the way to fix more.
  */
+/** One sitting as it ended: its 功課, what it counted, and from its first count to its last. */
+data class Sitting(val phrase: String, val count: Int, val startedAt: Long, val lastAt: Long) {
+    /** Whole minutes from the first count to the last. */
+    val minutes: Int get() = ((lastAt - startedAt) / 60_000L).toInt()
+}
+
 class RecitationCounter(
     private val dao: RecitationDao,
     scope: CoroutineScope,
@@ -47,7 +54,7 @@ class RecitationCounter(
         /** Sets [phrase]'s count on [day] to [total]. */
         data class Set(val phrase: String, val day: LocalDate, val total: Int, override val at: Long) : Op
         data class Undo(val phrase: String, val fallback: Int, override val at: Long) : Op
-        data class Close(override val at: Long) : Op
+        data class Close(override val at: Long, val ended: CompletableDeferred<Sitting?>? = null) : Op
     }
 
     private val ops = Channel<Op>(Channel.UNLIMITED)
@@ -86,6 +93,7 @@ class RecitationCounter(
                     apply(op)
                 } catch (e: Exception) {
                     Log.e(TAG, "Recitation write failed", e)
+                    (op as? Op.Close)?.ended?.complete(null)
                     open = null
                     _failed.value = true
                 }
@@ -122,6 +130,13 @@ class RecitationCounter(
     /** Ends the current sitting; the next tap starts a new session. */
     fun close() {
         ops.trySend(Op.Close(millis()))
+    }
+
+    /** Ends the current sitting, as [close] does, and says what it held once every tap before it is written. */
+    suspend fun end(): Sitting? {
+        val ended = CompletableDeferred<Sitting?>()
+        ops.trySend(Op.Close(millis(), ended))
+        return ended.await()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -215,7 +230,10 @@ class RecitationCounter(
                 }
             }
 
-            is Op.Close -> open = null
+            is Op.Close -> {
+                op.ended?.complete(open?.takeIf { it.count > 0 }?.let { Sitting(it.phrase, it.count, it.startedAt, it.updatedAt) })
+                open = null
+            }
         }
     }
 

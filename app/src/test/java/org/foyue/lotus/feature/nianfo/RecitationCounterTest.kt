@@ -70,6 +70,29 @@ class RecitationCounterTest {
     }
 
     @Test
+    fun endingASittingSaysWhatItHeldAndTheNextTapStartsAnother() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        c.recite("南無阿彌陀佛")
+        advanceMinutes(3)
+        c.recite("南無阿彌陀佛", 10)
+        val sitting = c.end()!!
+        assertEquals("南無阿彌陀佛", sitting.phrase)
+        assertEquals(11, sitting.count)
+        assertEquals(3, sitting.minutes)
+        c.recite("南無阿彌陀佛")
+        assertEquals(2, dao.rows.size)
+    }
+
+    @Test
+    fun aSittingAllTakenBackOrNeverBegunSaysNothing() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        assertEquals(null, c.end())
+        c.recite("南無阿彌陀佛")
+        c.undo("南無阿彌陀佛")
+        assertEquals(null, c.end())
+    }
+
+    @Test
     fun undoNeverGoesBelowZero() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         c.recite("南無阿彌陀佛")
