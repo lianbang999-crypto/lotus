@@ -3,6 +3,9 @@ package org.foyue.lotus.ask
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -17,7 +20,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * 問法 on foyue.org: answers from 大安法師's lectures and Q&A. Open endpoint, rate-limited per IP.
+ * 問法 on foyue.org: answers from 大安法師's lectures and Q&A. Asked through the project's service when there is
+ * one ([proxy]: its url and this install's token), so each question is counted in credits as 文鈔's is; an older
+ * service without that door (a refusal before anything came) is passed by, and foyue.org asked directly.
  *
  * Request  POST /api/ask {q, history:[{role, content}]}
  * Response text/event-stream: `sources` [{n,title,series,path,x}], `delta` {text}, `done` {verify}
@@ -26,9 +31,10 @@ class FoyueAskClient(
     private val http: OkHttpClient,
     private val baseUrl: String = "https://foyue.org",
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val proxy: (suspend () -> Pair<String, String>)? = null,
 ) : AskClient {
 
-    override fun ask(request: AskRequest): Flow<AskEvent> {
+    override fun ask(request: AskRequest): Flow<AskEvent> = flow {
         val body = buildJsonObject {
             put("q", question(request).take(MAX_QUESTION))
             put("history", buildJsonArray {
@@ -39,11 +45,26 @@ class FoyueAskClient(
                     })
                 }
             })
+        }.toString()
+        val via = proxy?.invoke()
+        if (via != null) {
+            var started = false
+            try {
+                emitAll(stream(via.first, via.second, body).onEach { started = true })
+                return@flow
+            } catch (e: AskFailure) {
+                if (started || e.kind != AskFailure.Kind.Protocol) throw e
+            }
         }
+        emitAll(stream("$baseUrl/api/ask", null, body))
+    }
+
+    private fun stream(url: String, token: String?, body: String): Flow<AskEvent> {
         val call = Request.Builder()
-            .url("$baseUrl/api/ask")
-            .post(body.toString().toRequestBody(JSON))
+            .url(url)
+            .post(body.toRequestBody(JSON))
             .header("Accept", "text/event-stream")
+            .apply { if (token != null) header("Authorization", "Bearer $token") }
             .build()
         return streamingCall<AskEvent>(http, call, io) { source ->
             readSse(source) { event, data ->

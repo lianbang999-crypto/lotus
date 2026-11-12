@@ -165,7 +165,10 @@ class AppContainer(context: Context) {
                         else -> throw AskFailure(AskFailure.Kind.NeedsKey)
                     }
                 })
-                ServiceKind.Foyue -> FoyueAskClient(http, baseUrl = info.baseUrl)
+                // 大安 is open, but asked through the proxy so that its questions are counted in credits too.
+                ServiceKind.Foyue -> FoyueAskClient(http, baseUrl = info.baseUrl, proxy = if (agent == Agent.Daan) {
+                    { "${service.baseUrl}/ask/${agent.id}" to service.token() }
+                } else null)
             }
         }
     }

@@ -923,7 +923,7 @@
     <string name="shop_kind_other">其他</string>
     <string name="shop_closed">還不能購買。有兌換碼的話，可以在下面兌換。</string>
     <string name="shop_failed">現在連不上，稍後再打開看看。</string>
-    <string name="shop_note">買的積分不會過期，用完為止。付款在 Stripe 的頁面完成，蓮寶看不到卡號。</string>
+    <string name="shop_note">買的積分不會過期，用完為止。付款在 Waffo 的頁面完成，可用支付寶或微信支付；蓮寶看不到你的付款資料。</string>
     <string name="settings_usage_prices">問蓮寶一題 %1$d 積分 · 請教經典一題 %2$d 積分</string>
     <string name="settings_usage_search_price">蓮寶上網搜尋一次 %1$d 積分</string>
     <string name="settings_usage_member">會員還有 %1$d 個月，每月補一次積分</string>

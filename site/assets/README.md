@@ -6,8 +6,9 @@ The sheet they were cut from is kept in `~/Downloads/蓮寶圖片/網站圖示�
 
 ## Mark
 
-蓮寶 itself in one hand of ink: a round head with its one curl of hair, rising out of a lotus of two petals
-(蓮花化生), written with the app's icon pen by `python3 -I tools/icons/mark.py`, which also writes it into each
+蓮寶 itself, written by hand with a brush: a round head in one turn of the brush that runs dry as it closes, its one
+curl of hair and shut eyes, rising out of a lotus of two petals (蓮花化生). The strokes are drawn by
+`tools/icons/brush.py` through `python3 -I tools/icons/mark.py`, which also writes the mark into each
 page's bar (`fill: currentColor`, 朱砂 there) and into the app's themed icon and notification mark.
 
 - `favicon.svg`: for every modern browser; 朱砂, lighter in dark mode.

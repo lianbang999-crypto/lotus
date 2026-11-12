@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { payUnlock, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -56,7 +56,20 @@ test("a scripture question goes on as its messages and article only", () => {
   // An article id that is not one is dropped, the question kept.
   assert.equal("articleId" in scriptureBody({ messages: [{ role: "user", content: "問" }], articleId: "../x?y" })!, false);
   assert.equal(SCRIPTURE.wenchao, "https://wenchao.foyue.org/api/ai");
-  assert.equal(SCRIPTURE.daan, undefined);
+  assert.equal(SCRIPTURE.daan, "https://foyue.org/api/ask");
+});
+
+test("a question for 大安 goes on as one short question and the last six turns", () => {
+  const history = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `第${i}句`.padEnd(900, "。") }));
+  const out = daanBody({ q: `  ${"問".repeat(400)}  `, history: [...history, { role: "system", content: "x" }], model: "x" })!;
+  assert.equal(out.q.length, 300);
+  assert.equal(out.history.length, 6);
+  assert.equal(out.history[0].content.startsWith("第2句"), true);
+  assert.equal(out.history.every((m) => m.content.length <= 800), true);
+  assert.equal("model" in out, false);
+  assert.deepEqual(daanBody({ q: "念佛", history: "x" }), { q: "念佛", history: [] });
+  assert.equal(daanBody({ q: "  " }), null);
+  assert.equal(daanBody(null), null);
 });
 
 test("keeping 關於我 goes on the small model, short, without tools or thinking", () => {
@@ -284,4 +297,68 @@ test("the mail says what kind, where from, and how to answer", () => {
   assert.match(m.text, /聯絡：a@b.co/);
   assert.equal(isMail("a@b.co"), true);
   assert.equal(isMail("line: abc"), false);
+});
+
+const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+const b64 = (bytes: ArrayBuffer) => Buffer.from(bytes).toString("base64");
+
+async function rsaPair() {
+  const pair = await crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ["sign", "verify"]);
+  return {
+    pair,
+    privatePem: `-----BEGIN PRIVATE KEY-----\n${b64(await crypto.subtle.exportKey("pkcs8", pair.privateKey))}\n-----END PRIVATE KEY-----`,
+    publicB64: b64(await crypto.subtle.exportKey("spki", pair.publicKey)),
+  };
+}
+
+test("a request to Waffo is signed over method, path, seconds and the body's hash", async () => {
+  const { pair, privatePem } = await rsaPair();
+  const body = JSON.stringify({ productId: "PROD_1" });
+  const now = Date.parse("2026-11-12T00:00:00Z");
+  // The key may come as PEM or as bare base64 in quotes, as the dashboard's .env gives it.
+  for (const key of [privatePem, `"${privatePem.replace(/-----[^-]+-----|\n/g, "")}"`]) {
+    const h = await waffoHeaders("POST", WAFFO_CHECKOUT_PATH, body, "MER_x", key, now);
+    assert.equal(h["x-merchant-id"], "MER_x");
+    assert.equal(h["x-timestamp"], String(now / 1000));
+    const hash = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+    const signed = new TextEncoder().encode(`POST\n${WAFFO_CHECKOUT_PATH}\n${now / 1000}\n${hash}`);
+    assert.equal(await crypto.subtle.verify(RSA, pair.publicKey, derOf(h["x-signature"]), signed), true);
+  }
+});
+
+test("a Waffo webhook is believed only with its key, its body as sent and a fresh t", async () => {
+  const { pair, publicB64 } = await rsaPair();
+  const payload = JSON.stringify({ eventType: "order.completed", mode: "prod" });
+  const t = Date.parse("2026-11-12T00:00:00Z");
+  const sig = b64(await crypto.subtle.sign(RSA, pair.privateKey, new TextEncoder().encode(`${t}.${payload}`)));
+  const header = `t=${t},v1=${sig}`;
+  assert.equal(await waffoSigned(header, payload, publicB64, t), true);
+  // Retries keep the first t for a while.
+  assert.equal(await waffoSigned(header, payload, publicB64, t + 44 * 60_000), true);
+  assert.equal(await waffoSigned(header, payload, publicB64, t + 46 * 60_000), false);
+  assert.equal(await waffoSigned(header, payload, publicB64, t - 2 * 60_000), false);
+  assert.equal(await waffoSigned(header, payload + " ", publicB64, t), false);
+  assert.equal(await waffoSigned(header, payload, WAFFO_WEBHOOK_KEYS.prod, t), false);
+  assert.equal(await waffoSigned(null, payload, publicB64, t), false);
+  assert.equal(await waffoSigned("t=1,v1=not base64!", payload, publicB64, t), false);
+});
+
+test("Waffo's built-in webhook keys are RSA public keys", async () => {
+  for (const k of Object.values(WAFFO_WEBHOOK_KEYS)) await crypto.subtle.importKey("spki", derOf(k), RSA, false, ["verify"]);
+});
+
+test("amounts are read as fen, and a pack's session carries its own price and owner", () => {
+  assert.equal(centsOf("10.00"), 1000);
+  assert.equal(centsOf("98.5"), 9850);
+  assert.equal(centsOf(30), 3000);
+  assert.ok(Number.isNaN(centsOf("abc")));
+  assert.ok(Number.isNaN(centsOf(undefined)));
+  const [pack] = shopProducts(50, "30");
+  const s = waffoSession(pack, "PROD_1", "dev1", "https://lotus.foyue.org/", "order-1") as Record<string, any>;
+  assert.equal(s.productId, "PROD_1");
+  assert.equal(s.currency, "CNY");
+  assert.deepEqual(s.priceSnapshot, { amount: "30.00", taxCategory: "digital_goods" });
+  assert.equal(s.successUrl, "https://lotus.foyue.org/paid");
+  assert.equal(s.orderMerchantExternalId, "order-1");
+  assert.deepEqual(s.metadata, { owner: "dev1", product: "credits-1500" });
 });

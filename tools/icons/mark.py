@@ -1,6 +1,7 @@
 """
-蓮寶's mark: the child itself in one hand of ink, a round head with its one curl of hair, rising out of a lotus
-of two petals (蓮花化生). Written with the icons' pen (`pen.py`), so it is the same line as every icon in the app.
+蓮寶's mark: the child itself, written by hand with a brush (毛筆) — a round head in one turn of the brush (圓相)
+that runs dry as it closes, its one curl of hair, its eyes shut in quiet, rising out of a lotus of two petals
+(蓮花化生). The strokes press and lift and wander a little off true, as a hand's do (`brush.py`).
 
     python3 -I tools/icons/mark.py           # writes every place the mark stands
     python3 -I tools/icons/mark.py --sheet out.svg
@@ -10,28 +11,55 @@ favicon and the mark in each page's bar, and `mark.path` beside this file, which
 into the website's small PNGs. The app's own icon is the child in colour, drawn by its painter
 (`tools/art/launcher.sh`).
 """
+import math
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # run with -I, which leaves the script's own folder out
-import pen  # noqa: E402
+import brush  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RES = os.path.join(ROOT, "app", "src", "main", "res", "drawable")
 SITE = os.path.join(ROOT, "site")
 
-HEAD_Y, HEAD_R = 9.0, 3.5
-HEAD = f"M12 {HEAD_Y}m-{HEAD_R} 0a{HEAD_R} {HEAD_R} 0 1 0 {2 * HEAD_R} 0a{HEAD_R} {HEAD_R} 0 1 0 -{2 * HEAD_R} 0"
-# The one curl of hair, from the crown up and over to the left, as on 蓮寶.
-TUFT = f"M12.4 {HEAD_Y - HEAD_R + .05}c.2-1.3-.6-2.3-1.8-2.4"
-# The flower: from beside the chin out to the left petal's tip, round the foot, to the right tip and in again.
-CUP = "M10.3 15.4c-1.3-2.1-3.6-3.4-6.5-3.5c.5 4.7 3.9 7.9 8.4 7.9s7.9-3.2 8.4-7.9c-2.9.1-5.2 1.4-6.5 3.5"
+
+def _ring(cx, cy, r, a0, sweep, uneven, squash, steps=72):
+    """A hand's circle: a little off round, begun at [a0] degrees and carried round [sweep] degrees."""
+    pts = []
+    for i in range(steps + 1):
+        a = math.radians(a0 + sweep * i / steps)
+        rr = r * (1 + uneven * math.sin(a * 2 + .7))
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a) * squash))
+    return "M" + " L".join(f"{x:.3f} {y:.3f}" for x, y in pts)
 
 
 def path():
-    return pen.outline(HEAD) + pen.outline(TUFT, weight=.95) + pen.outline(CUP)
+    return "".join((
+        # The head: begun under the curl, round over the top and down the left, pressed at the cheek, lifting on
+        # the way up the right and running dry as it comes back.
+        brush.stroke(_ring(12, 8.7, 3.55, -80, -350, .025, .97), 1.9,
+                     [(0, .55), (.06, 1.0), (.3, .82), (.5, 1.05), (.75, .7), (.92, .5), (1, .15)], dry=(.72, 1.3), seed=3),
+        # The curl: pressed at the crown, swept up and over to the left, and a flick back.
+        brush.stroke("M12.0 6.0C12.6 4.5 12.1 3.0 10.8 2.8C10.0 2.7 9.5 3.15 9.65 3.7", 1.9,
+                     [(0, .4), (.25, .95), (.55, .62), (.85, .3), (1, .08)], seed=5, wobble=.025),
+        # The eyes, shut.
+        brush.stroke("M10.0 9.0c.35.4.85.4 1.2 0", .46, [(0, .4), (.4, 1), (1, .3)], seed=19, wobble=0),
+        brush.stroke("M12.8 9.0c.35.4.85.4 1.2 0", .46, [(0, .4), (.4, 1), (1, .3)], seed=23, wobble=0),
+        # The petals' outer edges, each come in to a point at its tip and pressed in the belly; the left stops
+        # full at the foot, the right runs dry.
+        brush.stroke("M3.4 11.8C3.7 16.8 7.3 19.9 11.9 20.1", 1.7,
+                     [(0, .04), (.06, .5), (.18, .85), (.55, 1.08), (.86, .95), (.95, .8), (1, .5)], seed=7, start_cap=False),
+        brush.stroke("M20.7 11.6C20.2 16.6 16.8 19.7 11.6 20.05", 1.7,
+                     [(0, .04), (.06, .5), (.2, .8), (.55, 1.02), (.85, .85), (1, .35)], dry=(.76, 1.1), seed=11,
+                     start_cap=False),
+        # Their inner edges, from beside the chin out to the tips, lifting off a little past them.
+        brush.stroke("M10.3 15.3C8.9 13.2 6.4 11.8 3.05 11.65", 1.35, [(0, .15), (.3, .85), (.75, .7), (1, .04)],
+                     seed=13, wobble=.04, start_cap=False),
+        brush.stroke("M13.8 15.2C15.2 13.2 17.6 11.7 21.05 11.45", 1.35, [(0, .15), (.3, .8), (.75, .65), (1, .04)],
+                     seed=17, wobble=.04, start_cap=False),
+    ))
 
 
 def bounds(d):

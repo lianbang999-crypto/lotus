@@ -17,14 +17,17 @@ MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
 # What users pay: 1 元 = this many credits. Fixed for good; to change what something costs,
 # change its price below (each kept at about twice its real cost; see GET /v1/admin/report).
 CREDITS_PER_YUAN = "50"
+# The packs on sale, in 元, each at that one rate: none is a better deal. No 10 元 pack: a payment's fixed fee would take about four tenths of it.
+SHOP_YUAN = "30,100,300"
 # The only email the service sends: sign-in and reset codes.
 MAIL_FROM = "蓮寶 <noreply@foyue.org>"
 # Credits: free ones each day (topped up, not added up), what a membership pays in each month,
 # and what a question costs. Tool rounds within one question are free up to MAX_ROUNDS.
-DAILY_FREE_CREDITS = "30"
+DAILY_FREE_CREDITS = "50"
 MEMBER_MONTHLY_CREDITS = "900"
 PRICE_QUESTION = "3"
-PRICE_SCRIPTURE = "2"
+# A question to a book: 文鈔 (wenchao) or 大安 (foyue.org's 問法), both through this service.
+PRICE_SCRIPTURE = "1"
 # A web search: Bocha charges about 0.036 元 a search after its free 1,000 (check the console), so 4 credits ≈ 0.08 元.
 PRICE_SEARCH = "4"
 PRICE_LOTUS = "450"
@@ -64,6 +67,11 @@ custom_domain = true
 [[services]]
 binding = "WENCHAO"
 service = "wenchao-ai"
+
+# foyue.org's Worker, for 大安's 問法, called directly for the same reason.
+[[services]]
+binding = "FOYUE"
+service = "bojingtai"
 
 [[r2_buckets]]
 binding = "BOOKS"

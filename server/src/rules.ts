@@ -175,7 +175,19 @@ export function smallTalkBody(body: Record<string, unknown>, model: string = MEM
 /** Where a scripture question goes, by agent; only these are answered through here. */
 export const SCRIPTURE: Record<string, string> = {
   wenchao: "https://wenchao.foyue.org/api/ai",
+  daan: "https://foyue.org/api/ask",
 };
+
+/** What may go on to foyue.org's 問法: one question of at most 300 characters and the last six turns, each cut to 800. */
+export function daanBody(body: Record<string, unknown> | null): { q: string; history: { role: string; content: string }[] } | null {
+  const q = typeof body?.q === "string" ? body.q.trim().slice(0, 300) : "";
+  if (!q) return null;
+  const history = (Array.isArray(body?.history) ? body!.history as Message[] : [])
+    .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
+    .slice(-6)
+    .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 800) }));
+  return { q, history };
+}
 
 /**
  * The scripture request sent on: the last six messages as plain role and text, and the
@@ -441,10 +453,10 @@ export const MAX_AUDIO_BYTES = 2_500_000;
 /** One credit pack: its id, the credits it adds, and its price in the smallest unit of [currency] (分). */
 export type Product = { id: string; credits: number; amount: number; currency: string };
 
-/** The packs on sale, from a list of 元 amounts ("10,30,100"); anything not a whole 1–2000 is left out. */
+/** The packs on sale, from a list of 元 amounts ("30,100,300"); anything not a whole 1–2000 is left out. */
 export function shopProducts(perYuan: number, yuan: string | undefined): Product[] {
   if (!(perYuan > 0)) return [];
-  const amounts = (yuan ?? "10,30,100").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000);
+  const amounts = (yuan ?? "30,100,300").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000);
   return [...new Set(amounts)].sort((a, b) => a - b).map((y) => ({ id: `credits-${y * perYuan}`, credits: y * perYuan, amount: y * 100, currency: "cny" }));
 }
 
@@ -537,4 +549,86 @@ export function feedbackMail(f: Feedback, id: number): { subject: string; text: 
     f.log && `\n記錄：\n${f.log}`,
   ];
   return { subject: `蓮寶意見 · ${label} · ${head}`, text: lines.filter((l) => l !== "").join("\n") };
+}
+
+// Waffo Pancake: a merchant of record for one-time packs, paid with Alipay, WeChat Pay or a card on its page.
+// Requests are signed with the merchant's RSA key; its webhooks are signed with Waffo's, one per mode.
+
+export const WAFFO_API = "https://api.waffo.ai";
+export const WAFFO_CHECKOUT_PATH = "/v1/actions/checkout/create-session";
+
+/** Waffo's webhook keys as its SDK carries them (waffo-pancake-sdk-ts, src/webhooks.ts); the dashboard's copy wins when set. */
+export const WAFFO_WEBHOOK_KEYS: Record<"prod" | "test", string> = {
+  prod: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz+xApdTIb4ua+DgZKQ54iBsD82ybyhGCLRETONW4Jgbb3A8DUM1LqBk6r/CmTOCHqLalTQHNigvP3R5zkDNX" +
+    "iRJz6gA4MJ/+8K0+mnEE2RISQzN+Qu65TNd6svb+INm/kMaftY4uIXr6y6kchtTJdwnQhcKdAL2v7h7IFnkVelQsKxDdb2PqX8xX/qwd01iXvMcpCCaXovUwZsxH2QN5" +
+    "ZKBTseJivbhUeyJCco4fdUyxOMHe2ybCVhyvim2uxAl1nkvL5L8RCWMCAV55LLo09OhmLahz/DYNu13YLVP6dvIT09ZFBYU6Owj1NxdinTynlJCFS9VYwBgmftosSE1UdwIDAQAB",
+  test: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxnmRY6yMMA3lVqmAU6ZGb1sjL/+r/z6E+ZjkXaDAKiqOhk9rpazni0bNsGXwmftTPk9jy2wn+j6JHODD/WH/" +
+    "SCnSfvKkLIjy4Hk7BuCgB174C0ydan7J+KgXLkOwgCAxxB68t2tezldwo74ZpXgnF49opzMvQ9prEwIAWOE+kV9iK6gx/AckSMtHIHpUesoPDkldpmFHlB2qpf1vsFTZ" +
+    "5kD6DmGl+2GIVK01aChy2lk8pLv0yUMu18v44sLkO5M44TkGPJD9qG09wrvVG2wpOTVCn1n5pP8P+HRLcgzbUB3OlZVfdFurn6EZwtyL4ZD9kdkQ4EZE/9inKcp3c1h4xwIDAQAB",
+};
+
+const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+
+/** The DER bytes of a key given as PEM or as bare base64, whatever its line breaks and quotes. */
+export function derOf(key: string): Uint8Array {
+  const b64 = key.replace(/-----[^-]+-----/g, "").replace(/\\n/g, "").replace(/["'\s]/g, "");
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+function base64(bytes: ArrayBuffer | Uint8Array): string {
+  let s = "";
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+/**
+ * The headers of a request to Waffo's API: `METHOD\nPATH\nTIMESTAMP\nbase64(sha256(body))` signed with the
+ * merchant's PKCS#8 key, the timestamp in seconds (Waffo takes it up to five minutes old, one minute early).
+ */
+export async function waffoHeaders(method: string, path: string, body: string, merchant: string, privateKey: string, now: number): Promise<Record<string, string>> {
+  const timestamp = String(Math.floor(now / 1000));
+  const bodyHash = base64(await crypto.subtle.digest("SHA-256", encoder.encode(body)));
+  const key = await crypto.subtle.importKey("pkcs8", derOf(privateKey), RSA, false, ["sign"]);
+  const signature = base64(await crypto.subtle.sign(RSA, key, encoder.encode(`${method}\n${path}\n${timestamp}\n${bodyHash}`)));
+  return { "x-merchant-id": merchant, "x-timestamp": timestamp, "x-signature": signature, "content-type": "application/json" };
+}
+
+/** "10.00" as 分 (1000); NaN for anything that is not an amount. */
+export function centsOf(amount: unknown): number {
+  const s = typeof amount === "number" ? amount.toFixed(2) : String(amount ?? "");
+  const m = s.trim().match(/^(\d+)(?:\.(\d{1,2}))?$/);
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : NaN;
+}
+
+/** The body of one checkout session for [product] (Waffo's one product, priced here), bought by [owner]; [order] is our id for it. */
+export function waffoSession(product: Product, productId: string, owner: string, site: string, order: string): Record<string, unknown> {
+  return {
+    productId,
+    currency: product.currency.toUpperCase(),
+    priceSnapshot: { amount: (product.amount / 100).toFixed(2), taxCategory: "digital_goods" },
+    successUrl: `${site.replace(/\/$/, "")}/paid`,
+    orderMerchantExternalId: order,
+    metadata: { owner, product: product.id },
+  };
+}
+
+/**
+ * Whether [header] (X-Waffo-Signature, `t=<ms>,v1=<base64>`) signs [payload] with Waffo's [publicKey]: RSA-SHA256
+ * over "t.payload", made no more than 45 minutes before [now] (its retries keep the first t) nor a minute after.
+ */
+export async function waffoSigned(header: string | null, payload: string, publicKey: string, now: number): Promise<boolean> {
+  if (!header || !publicKey) return false;
+  const parts = header.split(",").map((p) => {
+    const i = p.indexOf("=");
+    return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+  });
+  const t = Number(parts.find(([k]) => k === "t")?.[1]);
+  const sig = parts.find(([k]) => k === "v1")?.[1];
+  if (!Number.isFinite(t) || !sig || now - t > 45 * 60_000 || t - now > 60_000) return false;
+  try {
+    const key = await crypto.subtle.importKey("spki", derOf(publicKey), RSA, false, ["verify"]);
+    return await crypto.subtle.verify(RSA, key, derOf(sig), encoder.encode(`${t}.${payload}`));
+  } catch {
+    return false;
+  }
 }

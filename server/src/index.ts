@@ -3,8 +3,8 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, checkoutForm, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
-  newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
+  addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
+  newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE,
 } from "./rules";
 import {
@@ -30,6 +30,8 @@ export interface Env {
    * route and reach the static site, so it is called through this binding.
    */
   WENCHAO?: Fetcher;
+  /** foyue.org's own Worker (bojingtai), for 大安's 問法; without it, foyue.org is fetched. */
+  FOYUE?: Fetcher;
   UPSTREAM: string;
   DAILY_QUESTIONS: string;
   MAX_ROUNDS: string;
@@ -47,7 +49,8 @@ export interface Env {
   MEMBER_MONTHLY_CREDITS: string;
   /** What a question costs, to 蓮寶 and to a book agent. */
   PRICE_QUESTION: string;
-  PRICE_SCRIPTURE: string;
+  /** Credits a question to a book (文鈔, 大安) costs. */
+  PRICE_SCRIPTURE?: string;
   /** Issues redeem codes and reads the cost report (`wrangler secret put ADMIN_SECRET`); unset, neither works. */
   ADMIN_SECRET?: string;
   /** What users pay: 1 元 buys this many credits. Fixed; feature prices move instead. */
@@ -74,7 +77,17 @@ export interface Env {
   /** Stripe, for the shop (`wrangler secret put STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET`); unset, the shop says it is not open. */
   STRIPE_SECRET?: string;
   STRIPE_WEBHOOK_SECRET?: string;
-  /** The packs on sale, in 元 ("10,30,100"); each adds CREDITS_PER_YUAN credits a 元. */
+  /**
+   * Waffo Pancake, preferred over Stripe once set: the merchant id and its RSA private key (PKCS#8, a secret), and
+   * the one-time product, priced in CNY in Waffo's dashboard, whose price each pack replaces.
+   */
+  WAFFO_MERCHANT_ID?: string;
+  WAFFO_PRIVATE_KEY?: string;
+  WAFFO_PRODUCT_ID?: string;
+  /** Waffo's webhook public key from its dashboard, when it is not the one its SDK carries. */
+  WAFFO_WEBHOOK_KEY?: string;
+  WAFFO_API?: string;
+  /** The packs on sale, in 元 ("30,100,300"); each adds CREDITS_PER_YUAN credits a 元. */
   SHOP_YUAN?: string;
   /** What credits are exchanged for in the shop ("lotus"); each must be in UNLOCKABLE. */
   SHOP_ITEMS?: string;
@@ -88,7 +101,7 @@ function modelKey(env: Env): string {
 }
 
 function creditRules(env: Env): CreditRules {
-  return { dailyFree: Number(env.DAILY_FREE_CREDITS ?? "30"), memberMonthly: Number(env.MEMBER_MONTHLY_CREDITS ?? "900") };
+  return { dailyFree: Number(env.DAILY_FREE_CREDITS ?? "50"), memberMonthly: Number(env.MEMBER_MONTHLY_CREDITS ?? "900") };
 }
 
 const QUOTA_USED = "今天的免費積分用完了，午夜會再補上。也可以在「設定」輸入兌換碼，或填寫自己的硅基流動密鑰。";
@@ -183,6 +196,7 @@ export class Quota extends DurableObject<Env> {
         intent TEXT, taken INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS purchases_intent ON purchases (intent);
+      CREATE TABLE IF NOT EXISTS refunds (id TEXT PRIMARY KEY, intent TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS feedback (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, contact TEXT NOT NULL,
         version TEXT NOT NULL, os TEXT NOT NULL, device TEXT NOT NULL, log TEXT NOT NULL, source TEXT NOT NULL,
@@ -305,7 +319,7 @@ export class Quota extends DurableObject<Env> {
   }
 
   /**
-   * A pack paid for through Stripe: its credits added once, whatever number of times Stripe says so ([session] is
+   * A pack paid for through Stripe or Waffo: its credits added once, whatever number of times it is told ([session] is
    * kept), to what was bought, which never expires. False when this session was already counted.
    */
   purchase(owner: string, session: string, intent: string | null, credits: number, amount: number, day: string, now: number, rules: CreditRules): boolean {
@@ -339,6 +353,17 @@ export class Quota extends DurableObject<Env> {
       this.note(p.owner, now, -take, "paid_back");
     }
     return take;
+  }
+
+  /**
+   * One refund of a pack's [intent], told by its own [id] (Waffo tells each on its own): kept once, and what all of
+   * that pack's refunds come to so far is taken back as Stripe's is. Nothing when this refund was already counted.
+   */
+  refundOnce(id: string, intent: string, amount: number, day: string, now: number, rules: CreditRules): number {
+    if (this.one("SELECT COUNT(*) AS n FROM refunds WHERE id = ?", id) > 0) return 0;
+    this.ctx.storage.sql.exec("INSERT INTO refunds (id, intent, amount, at) VALUES (?, ?, ?, ?)", id, intent, amount, now);
+    const total = this.one("SELECT COALESCE(SUM(amount), 0) AS n FROM refunds WHERE intent = ?", intent);
+    return this.paidBack(intent, total, day, now, rules);
   }
 
   /** Keeps one message; null once [ip] has sent [limit] today, so a script cannot fill the box. */
@@ -614,29 +639,38 @@ async function chat(request: Request, env: Env, device: string, ctx: ExecutionCo
 async function scripture(request: Request, env: Env, device: string, agent: string): Promise<Response> {
   const upstreamUrl = SCRIPTURE[agent];
   if (!upstreamUrl) return failure(404, "not_found", "Not found");
-  const body = scriptureBody(await request.json<Record<string, unknown>>().catch(() => null));
+  if (agent === "wenchao" && !env.WENCHAO_KEY) return failure(503, "not_ready", "服務尚未就緒");
+  const raw = await request.json<Record<string, unknown>>().catch(() => null);
+  // 文鈔 takes the conversation as messages; 大安 (foyue.org's 問法) one question and a short history.
+  const daan = agent === "daan" ? daanBody(raw) : null;
+  const body = agent === "daan" ? daan : scriptureBody(raw);
   if (!body) return failure(400, "bad_request", "沒有提問");
-  const turn = await turnOf(body.messages as { role: string; content: string }[]);
+  const turn = await turnOf(daan ? [...daan.history, { role: "user", content: daan.q }] : body.messages as { role: string; content: string }[]);
   const day = dayOf(Date.now());
   // The same wallet as 蓮寶's; the turn is marked so a scripture question never shares a 蓮寶 question's rounds.
   const sturn = `s:${turn!}`;
   const charge = await quotaOf(env).charge(
-    device, day, sturn, Number(env.PRICE_SCRIPTURE ?? "2"), Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
+    device, day, sturn, Number(env.PRICE_SCRIPTURE ?? "1"), Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
     Date.now(), creditRules(env), "scripture",
   );
   if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
 
-  const call = agent === "wenchao" && env.WENCHAO ? env.WENCHAO.fetch.bind(env.WENCHAO) : fetch;
-  const upstream = await call(upstreamUrl, {
-    method: "POST",
-    headers: { authorization: `Bearer ${env.WENCHAO_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!upstream.ok && charge.charged) await quotaOf(env).refund(device, day, sturn, Date.now());
+  const binding = agent === "wenchao" ? env.WENCHAO : env.FOYUE;
+  const call = binding ? binding.fetch.bind(binding) : fetch;
+  const headers: Record<string, string> = agent === "daan"
+    // foyue.org limits each asker by address: it is told the user's, as when the app asked it directly.
+    ? { "content-type": "application/json", accept: "text/event-stream", "cf-connecting-ip": request.headers.get("cf-connecting-ip") ?? "" }
+    : { authorization: `Bearer ${env.WENCHAO_KEY}`, "content-type": "application/json" };
+  const upstream = await call(upstreamUrl, { method: "POST", headers, body: JSON.stringify(body) }).catch(() => null);
+  if (!upstream?.ok && charge.charged) await quotaOf(env).refund(device, day, sturn, Date.now());
+  if (!upstream) return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
   if (upstream.status === 401 || upstream.status === 403) return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
   return new Response(upstream.body, {
     status: upstream.status,
-    headers: { "content-type": upstream.headers.get("content-type") ?? "application/x-ndjson", "cache-control": "no-store" },
+    headers: {
+      "content-type": upstream.headers.get("content-type") ?? (agent === "daan" ? "text/event-stream" : "application/x-ndjson"),
+      "cache-control": "no-store",
+    },
   });
 }
 
@@ -810,7 +844,7 @@ async function quota(env: Env, device: string): Promise<Response> {
     paid: w.paid,
     memberLeft: w.memberLeft,
     memberNext: w.memberLeft > 0 ? w.memberNext : null,
-    prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "2"), search: Number(env.PRICE_SEARCH ?? "4") },
+    prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "1"), search: Number(env.PRICE_SEARCH ?? "4") },
     perYuan: Number(env.CREDITS_PER_YUAN ?? "50"),
     unlocks: await quotaOf(env).unlocks(device),
     unlockPrices: { lotus: lotusPrice(env), lotus_bibs: bibsPrice(env) },
@@ -869,11 +903,15 @@ function products(env: Env): Product[] {
   return shopProducts(Number(env.CREDITS_PER_YUAN ?? "50"), env.SHOP_YUAN);
 }
 
-function shopOpen(env: Env): boolean {
-  return Boolean(env.STRIPE_SECRET && env.STRIPE_WEBHOOK_SECRET);
+function waffoReady(env: Env): boolean {
+  return Boolean(env.WAFFO_MERCHANT_ID && env.WAFFO_PRIVATE_KEY && env.WAFFO_PRODUCT_ID);
 }
 
-/** What the shop sells, and whether it is open (until Stripe's keys are set, it is not). */
+function shopOpen(env: Env): boolean {
+  return waffoReady(env) || Boolean(env.STRIPE_SECRET && env.STRIPE_WEBHOOK_SECRET);
+}
+
+/** What the shop sells, and whether it is open (until Waffo or Stripe is set up, it is not). */
 function shop(env: Env): Response {
   return json({
     open: shopOpen(env),
@@ -889,6 +927,7 @@ async function checkout(request: Request, env: Env, owner: string): Promise<Resp
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   const product = products(env).find((p) => p.id === body?.product);
   if (!product) return failure(400, "bad_request", "沒有這一項。");
+  if (waffoReady(env)) return waffoCheckout(env, product, owner);
   const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",
     headers: { authorization: `Bearer ${env.STRIPE_SECRET}`, "content-type": "application/x-www-form-urlencoded" },
@@ -920,6 +959,59 @@ async function stripeWebhook(request: Request, env: Env): Promise<Response> {
   // Paid back in Stripe's dashboard: the credits that part bought go back too.
   if (event.type === "charge.refunded" && typeof o?.payment_intent === "string") {
     await quotaOf(env).paidBack(o.payment_intent, Number(o.amount_refunded ?? 0), dayOf(Date.now()), Date.now(), creditRules(env));
+  }
+  return json({ received: true });
+}
+
+/** Waffo's checkout page for one pack: the app opens its url, and Waffo tells the webhook when it is paid. */
+async function waffoCheckout(env: Env, product: Product, owner: string): Promise<Response> {
+  const body = JSON.stringify(waffoSession(product, env.WAFFO_PRODUCT_ID!, owner, env.SITE ?? "https://lotus.foyue.org", crypto.randomUUID()));
+  const headers = await waffoHeaders("POST", WAFFO_CHECKOUT_PATH, body, env.WAFFO_MERCHANT_ID!, env.WAFFO_PRIVATE_KEY!, Date.now()).catch(() => null);
+  if (!headers) return failure(503, "shop_closed", "商店還沒開。");
+  const r = await fetch(`${(env.WAFFO_API ?? WAFFO_API).replace(/\/$/, "")}${WAFFO_CHECKOUT_PATH}`, {
+    method: "POST", headers, body, signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  const answer = r && r.ok ? await r.json<{ data?: { checkoutUrl?: string } }>().catch(() => null) : null;
+  const url = answer?.data?.checkoutUrl;
+  if (!url || !url.startsWith("https://")) return failure(502, "upstream", "付款頁打不開，請稍後再試。");
+  return json({ url });
+}
+
+/**
+ * Waffo's word that a pack was paid for, or paid back: checked by its signature with the key of its mode, a pack
+ * counted once per order and a refund once per refund. The credits are the pack's own, never what the message says.
+ */
+async function waffoWebhook(request: Request, env: Env): Promise<Response> {
+  const payload = await request.text();
+  const event = (() => {
+    try {
+      return JSON.parse(payload) as { eventType?: string; eventId?: string; mode?: string; data?: Record<string, unknown> };
+    } catch {
+      return null;
+    }
+  })();
+  const mode = event?.mode === "test" ? "test" : "prod";
+  const key = mode === "prod" && env.WAFFO_WEBHOOK_KEY ? env.WAFFO_WEBHOOK_KEY : WAFFO_WEBHOOK_KEYS[mode];
+  if (!event || !(await waffoSigned(request.headers.get("x-waffo-signature"), payload, key, Date.now()))) {
+    return failure(400, "bad_signature", "bad signature");
+  }
+  // A test payment never adds real credits.
+  if (mode !== "prod") return json({ received: true });
+  const d = event.data ?? {};
+  const now = Date.now();
+  if (event.eventType === "order.completed" && d.orderStatus === "completed" && typeof d.orderId === "string") {
+    const meta = (d.orderMetadata ?? {}) as Record<string, unknown>;
+    const product = products(env).find((p) => p.id === meta.product);
+    const owner = typeof meta.owner === "string" ? meta.owner : "";
+    if (product && owner) {
+      const paid = centsOf(d.chargedAmount);
+      const intent = typeof d.paymentId === "string" ? d.paymentId : null;
+      await quotaOf(env).purchase(owner, `waffo:${d.orderId}`, intent, product.credits, Number.isFinite(paid) && paid > 0 ? paid : product.amount, dayOf(now), now, creditRules(env));
+    }
+  }
+  if (event.eventType === "refund.succeeded" && typeof d.paymentId === "string" && typeof event.eventId === "string") {
+    const back = centsOf(d.refundedAmount);
+    if (Number.isFinite(back) && back > 0) await quotaOf(env).refundOnce(`waffo:${event.eventId}`, d.paymentId, back, dayOf(now), now, creditRules(env));
   }
   return json({ received: true });
 }
@@ -1143,10 +1235,10 @@ export default {
     const { pathname } = new URL(request.url);
     const method = request.method;
 
-    // Scripture needs only the install secret and the 文鈔 key, not the model key.
+    // Scripture needs only the install secret (and, for 文鈔, its key), not the model key.
     const ask = pathname.match(/^\/v1\/ask\/([a-z0-9-]+)$/);
     if (ask && method === "POST") {
-      if (!env.DEVICE_SECRET || !env.WENCHAO_KEY) return failure(503, "not_ready", "服務尚未就緒");
+      if (!env.DEVICE_SECRET) return failure(503, "not_ready", "服務尚未就緒");
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
       return scripture(request, env, await ownerOf(request, env, installed), ask[1]);
@@ -1165,6 +1257,7 @@ export default {
     if (method === "POST" && pathname === "/v1/admin/feedback/done") return feedbackMark(request, env);
     // Stripe calls this, not the app; its signature is its key.
     if (method === "POST" && pathname === "/v1/stripe/webhook") return stripeWebhook(request, env);
+    if (method === "POST" && pathname === "/v1/waffo/webhook") return waffoWebhook(request, env);
 
     const accountPath = pathname.match(/^\/v1\/account\/([a-z/]+)$/);
     if (accountPath) {

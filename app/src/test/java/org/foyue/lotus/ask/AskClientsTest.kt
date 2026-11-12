@@ -103,6 +103,47 @@ class AskClientsTest {
         assertEquals(0, server.requestCount)
     }
 
+    private val oneAnswer = "event: sources\ndata: []\n\nevent: delta\ndata: {\"text\":\"答\"}\n\nevent: done\ndata: {}\n\n"
+
+    @Test
+    fun daanIsAskedThroughTheServiceWithTheInstallToken() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(oneAnswer).build())
+        val client = FoyueAskClient(http, "https://unused.invalid", Dispatchers.IO, proxy = { "${base()}/v1/ask/daan" to "tok" })
+        val events = client.ask(AskRequest("念佛")).toList()
+
+        assertEquals("答", events.filterIsInstance<AskEvent.Delta>().single().text)
+        val r = server.takeRequest()
+        assertEquals("/v1/ask/daan", r.url.encodedPath)
+        assertEquals("Bearer tok", r.headers["Authorization"])
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun anOlderServiceWithoutTheDoorIsPassedByForFoyueItself() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(404).body("{\"error\":{\"code\":\"not_found\",\"message\":\"Not found\"}}").build())
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(oneAnswer).build())
+        val client = FoyueAskClient(http, base(), Dispatchers.IO, proxy = { "${base()}/v1/ask/daan" to "tok" })
+        val events = client.ask(AskRequest("念佛")).toList()
+
+        assertEquals("答", events.filterIsInstance<AskEvent.Delta>().single().text)
+        assertEquals("/v1/ask/daan", server.takeRequest().url.encodedPath)
+        val direct = server.takeRequest()
+        assertEquals("/api/ask", direct.url.encodedPath)
+        assertNull(direct.headers["Authorization"])
+    }
+
+    @Test
+    fun creditsRunOutAreSaidNotGoneAround() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(429).body("{\"error\":{\"message\":\"今天的免費積分用完了\"}}").build())
+        try {
+            FoyueAskClient(http, base(), Dispatchers.IO, proxy = { "${base()}/v1/ask/daan" to "tok" }).ask(AskRequest("念佛")).toList()
+            fail("expected RateLimited")
+        } catch (e: AskFailure) {
+            assertEquals(AskFailure.Kind.RateLimited, e.kind)
+        }
+        assertEquals(1, server.requestCount)
+    }
+
     @Test
     fun refusalsKeepTheServicesOwnWords() = runBlocking {
         server.enqueue(MockResponse.Builder().code(429).body("{\"reply\":\"今日提问已达上限，请明日再来。\"}").build())

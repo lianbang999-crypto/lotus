@@ -41,3 +41,5 @@
 3. ✓ App：設定裡一行「帳號」；登入／註冊一頁、綁定郵箱、找回密碼、改密碼、登出（`assistant/Accounts`，憑證存在 SecretStore，不進備份）。伺服器部署並設好 `RESEND_API_KEY` 之前，這一頁會說「帳號服務暫時不能用」。
 4. Stripe Checkout（2026-11-07 建好，未部署）：積分包 `SHOP_YUAN`（預設 10、30、100 元，都按 `CREDITS_PER_YUAN` 一樣的比率，沒有哪一包比較划算）；`GET /v1/shop`、`POST /v1/shop/checkout` 做付款頁，`POST /v1/stripe/webhook` 驗簽後加積分，同一筆只加一次（`purchases` 表）。App 在 設定 › 積分：上面是已有積分，下面每包一行、價錢在按鈕上，再下面是兌換碼。`STRIPE_SECRET` 和 `STRIPE_WEBHOOK_SECRET` 沒設之前，那一頁說「還不能購買」。會員月份暫不在商店裡賣（和積分包同一比率，先不多一樣東西）；退款在 Stripe 後台做，`charge.refunded` 會按退款比例扣回那一包的積分（只扣還剩下的，同一筆只扣一次）。兌換（`SHOP_ITEMS`，預設 lotus）只用買的積分，每天送的不能用；念佛蓮花可以先在念佛頁試用，免費期間選過蓮花的手機保留。付完回到網站的 `/paid`（site/paid.html）。
 5. iOS 上架前：IAP。
+6. 2026-11-12 用戶定：**付款改用 Waffo Pancake**（登記賣方，人民幣可用支付寶、微信支付；手續費 3.9%，卡和錢包另加 0.5 美元一筆，微信支付不加）。服務在 Waffo 設好後先用它，沒設才用 Stripe；Waffo 的 webhook 在 `/v1/waffo/webhook`。價格、積分包和訂閱的定案在 `PRICING.md`：全部以積分核算，每天送 50，請教經典一題 1 分，積分包 30／100／300 元，不做自動續訂。
+   - 未決：Waffo 規定 AI 應用要把用戶的提問送它的內容審查 API（`/v1/actions/verification/scan-prompt`）；這和「用戶說的話不外傳」相違，要先和 Waffo 談能否免除或只審付款相關的部分，沒談妥前不接。另外要向 Waffo 確認「自家服務的積分」不算被禁的儲值。

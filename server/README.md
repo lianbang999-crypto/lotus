@@ -15,8 +15,11 @@ their own; the project's keys live only here. Models are SiliconFlow's (`UPSTREA
 - `GET /v1/models`, `GET /v1/quota` (Bearer token).
 - `POST /v1/ask/wenchao` (Bearer token) → `https://wenchao.foyue.org/api/ai` with the project's `WENCHAO_KEY`, so no user
   needs a key of their own. Only `messages` (user and assistant text, last six) and `articleId` go on; the ndjson answer
-  streams back unchanged. `DAILY_SCRIPTURE` questions per install per day, counted apart from 蓮寶's. 大安 (foyue.org) is
-  open and the app asks it directly.
+  streams back unchanged. `PRICE_SCRIPTURE` credits a question, from the same wallet as 蓮寶's; the wenchao key's own daily
+  limit (`limit` in its `API_KEYS`) must be above what all users ask.
+- `POST /v1/ask/daan` (Bearer token) → foyue.org's 問法 (`/api/ask`, through the service binding `FOYUE` to its Worker
+  `bojingtai`): only `q` (300 characters) and the last six turns of `history` go on, with the user's address so foyue.org
+  limits each person as before; the event stream comes back unchanged, at `PRICE_SCRIPTURE` a question.
 - `POST /v1/web/search` (Bearer token) → Bocha with the project's `SEARCH_KEY`: only `query`, `freshness` and a count
   go out; `PRICE_SEARCH` credits a search, paid back when Bocha fails. `POST /v1/web/read` reads one public page
   (http(s), no private or cloud addresses, checked on every redirect, at most 2 MB) and returns its text only;
@@ -45,10 +48,26 @@ Until `DEVICE_SECRET` and `MODEL_KEY` (or the older `SILICONFLOW_KEY`) are set, 
 
 ## Shop
 
-Credit packs are sold through Stripe Checkout. Set `STRIPE_SECRET` (the secret key) and `STRIPE_WEBHOOK_SECRET`
+Credit packs are sold through **Waffo Pancake** (a merchant of record: Alipay and WeChat Pay for CNY), preferred once it is set,
+or else Stripe Checkout. For Waffo, create one one-time product in its dashboard (digital goods, a CNY price; each pack
+replaces that price with its own through `priceSnapshot`), and point a production webhook at
+`https://lotus-api.foyue.org/v1/waffo/webhook` with the events `order.completed` and `refund.succeeded`; then
+
+```sh
+npx wrangler@4.45.0 secret put WAFFO_MERCHANT_ID   # MER_…
+npx wrangler@4.45.0 secret put WAFFO_PRIVATE_KEY   # the PKCS#8 private key (MIIEv…), pasted yourself, never into a file
+npx wrangler@4.45.0 secret put WAFFO_PRODUCT_ID    # PROD_…
+```
+
+Requests are signed with that key (`waffoHeaders`); a webhook is believed only with Waffo's key for its mode
+(`waffoSigned`; the SDK's copies are built in, `WAFFO_WEBHOOK_KEY` takes the dashboard's if it changes). A test-mode
+event adds nothing. An order counts once (`waffo:<orderId>`), its credits are the pack's own, read from the pack id
+in its metadata, and each refund is counted once by its id (`refunds`), the credits it paid for taken back from what is left.
+
+Stripe, the fallback: Set `STRIPE_SECRET` (the secret key) and `STRIPE_WEBHOOK_SECRET`
 (the signing secret of a webhook endpoint pointed at `https://lotus-api.foyue.org/v1/stripe/webhook`, event
 `checkout.session.completed`) with `wrangler secret put`; until both are set `/v1/shop` says it is not open.
-`SHOP_YUAN` lists the packs in 元 (default `10,30,100`), each at `CREDITS_PER_YUAN`. `SITE` is where Stripe's page
+`SHOP_YUAN` lists the packs in 元 (default `30,100,300`), each at `CREDITS_PER_YUAN`. `SITE` is where Stripe's page
 returns (`/paid` on it; default https://lotus.foyue.org). A paid session is counted once (`purchases`), however
 often Stripe sends it. Refunds are made in Stripe's dashboard; also send `charge.refunded` to the webhook, and the share of the pack refunded is taken back from what is left, once. `SHOP_ITEMS` lists what credits are exchanged for (default `lotus`, at `PRICE_LOTUS`), paid only from bought credits.
 

@@ -312,7 +312,7 @@ class LotusService(
         }
     }
 
-    /** Stripe's page for paying for [product], to open in the browser; the credits come once Stripe says it is paid. */
+    /** The payment page (Waffo's, or Stripe's) for [product], to open in the browser; the credits come once it says it is paid. */
     suspend fun checkout(product: String): String {
         val token = token()
         return withContext(io) {

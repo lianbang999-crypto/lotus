@@ -923,7 +923,7 @@
     <string name="shop_kind_other">其他</string>
     <string name="shop_closed">还不能购买。有兑换码的话，可以在下面兑换。</string>
     <string name="shop_failed">现在连不上，稍后再打开看看。</string>
-    <string name="shop_note">买的积分不会过期，用完为止。付款在 Stripe 的页面完成，莲宝看不到卡号。</string>
+    <string name="shop_note">买的积分不会过期，用完为止。付款在 Waffo 的页面完成，可用支付宝或微信支付；莲宝看不到你的付款数据。</string>
     <string name="settings_usage_prices">问莲宝一题 %1$d 积分 · 请教经典一题 %2$d 积分</string>
     <string name="settings_usage_search_price">莲宝上网搜索一次 %1$d 积分</string>
     <string name="settings_usage_member">会员还有 %1$d 个月，每月补一次积分</string>
