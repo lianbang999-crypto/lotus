@@ -594,6 +594,8 @@ private fun Screen(
             onBack = { nav.back() },
             onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
             onOpenCounter = { nav.push(Route.Counter(tab = r.tab)) },
+            // From its window on the 功課 tab it opens to be added to; from the journal or a search, to be read.
+            lookUp = r.tab != Tab.Nianfo,
         )
         is Route.Diary -> DiaryEditorScreen(r.recordId, r.date, onDone = { nav.back() }, draft = r.draft, note = r.note, text = r.text)
         Route.Library -> LibraryScreen(onOpen = open, onBack = { nav.back() })

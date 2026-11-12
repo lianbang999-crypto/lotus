@@ -109,6 +109,23 @@ class LedgerJarTest {
     }
 
     @Test
+    fun aBeanMovedOffTodayLeavesTheBowlForItsDaysJar() {
+        // Put down today at 20, after the bowl was last poured at 10, then moved to the 4th.
+        val v = view(listOf(bean("moved", "2026-11-04", 20), bean("stays", "2026-11-06", 21)), pouredAt = 10)
+        assertEquals(listOf("stays"), v.bowl.ids())
+        assertEquals(listOf("moved"), v.jar.ids())
+        assertTrue(v.toPour.isEmpty())
+    }
+
+    @Test
+    fun aBeanBroughtToTodayIsPutDownNowAndLiesInTheBowl() {
+        // Moved from the 2nd, it is given the hour it was moved at, past the last pouring.
+        val v = view(listOf(bean("brought", "2026-11-06", 40)), pouredAt = 30)
+        assertEquals(listOf("brought"), v.bowl.ids())
+        assertTrue(v.jar.isEmpty())
+    }
+
+    @Test
     fun theFirstEverOpeningPoursNothing() {
         val v = view(listOf(bean("a", "2026-11-05", 20)), seen = null)
         assertTrue(v.toPour.isEmpty())

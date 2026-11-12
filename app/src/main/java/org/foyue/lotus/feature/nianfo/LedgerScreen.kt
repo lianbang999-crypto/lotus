@@ -25,13 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -48,8 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -58,11 +54,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
@@ -80,6 +77,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
@@ -89,8 +87,10 @@ import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.feature.journal.DateDialog
+import org.foyue.lotus.feature.journal.OldReflection
 import org.foyue.lotus.feature.journal.shortDate
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.rememberAnimationsOff
@@ -112,11 +112,35 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     val earlier: StateFlow<LocalDate?> = combine(picked, c.time.dates()) { p, today -> p?.takeIf { it.isBefore(today) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, start)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val deeds: StateFlow<List<Record>> = combine(picked, c.time.dates()) { p, today -> p?.takeIf { it.isBefore(today) } ?: today }
+    /** The day on the page, today or the earlier one. */
+    private val shownDay = combine(picked, c.time.dates()) { p, today -> p?.takeIf { it.isBefore(today) } ?: today }
         .distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val deeds: StateFlow<List<Record>> = shownDay
         .flatMapLatest { c.agenda.deeds(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Whether the day shown has been read yet: until it has, its list says nothing rather than something wrong. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val dayRead: StateFlow<Boolean> = shownDay
+        .flatMapLatest { d -> c.agenda.deeds(d).map { true }.onStart { emit(false) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The ten-deed marks and words of a day from before the beans, shown as they were. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val reflection: StateFlow<Record?> = shownDay
+        .flatMapLatest { c.agenda.reflection(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setReflectionReadable(on: Boolean) {
+        val r = reflection.value ?: return
+        c.appScope.launch { c.agenda.setAiReadable(r, on) }
+    }
+
+    /** The days that hold a bean, for the calendar's dots: only that they do. */
+    private val _days = MutableStateFlow<Set<LocalDate>>(emptySet())
+    val days: StateFlow<Set<LocalDate>> = _days
 
     val vow: StateFlow<String> = c.settings.ledgerVow.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val soundOn: StateFlow<Boolean> = c.settings.ledgerSound.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -190,6 +214,10 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
         if (month != _month.value) stage.anotherJar(beans) else stage.setJar(beans)
         _month.value = month
         _months.value = (s.all.map { YearMonth.parse(it.date.take(7)) } + current + month).distinct().sorted()
+        val dates = s.all.mapTo(HashSet()) { it.date }
+        if (dates.size != _days.value.size || _days.value.any { it.toString() !in dates }) {
+            _days.value = dates.mapNotNullTo(HashSet()) { runCatching { LocalDate.parse(it) }.getOrNull() }
+        }
         if (s.earlier != null) return
         when {
             view.toPour.isNotEmpty() -> if (pourIsFor != s.today) {
@@ -286,11 +314,53 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     }
 
     fun setWords(id: String, words: String) {
-        c.appScope.launch {
-            val bean = c.agenda.get(id) ?: return@launch
-            val line = words.trim().take(200)
-            if (bean.title != line) c.agenda.save(bean.copy(title = line))
+        c.appScope.launch { c.agenda.setBeanWords(id, words) }
+    }
+
+    /** White to black or black to white, where it lies. */
+    fun turnOver(bean: Record) {
+        c.appScope.launch { c.agenda.turnBean(bean.id) }
+    }
+
+    /**
+     * Every bean of the day shown taken out together; [then] is given the way back once they are gone. Asked
+     * first on the page, as it is many at once.
+     */
+    fun clearDay(beans: List<Record>, then: (suspend () -> Unit) -> Unit) {
+        if (beans.isEmpty()) return
+        beans.forEach { bean ->
+            stage.pile.beans.firstOrNull { it.id == bean.id }?.let { LedgerStage.rests[it.id] = stage.pile.restOf(it) }
+            stage.takeOut(bean.id)
         }
+        viewModelScope.launch { then(c.appScope.async { c.agenda.deleteBeans(beans) }.await()) }
+    }
+
+    /**
+     * A bean put down on the wrong day goes to [to]: out of this bowl as one taken out does, its colour, line and
+     * hour kept. Brought to today it goes into today's bowl, so it is put down now; [then] is given the way back.
+     */
+    fun move(id: String, to: LocalDate, words: String?, then: (suspend () -> Unit) -> Unit) {
+        val bean = deeds.value.firstOrNull { it.id == id }
+        if (bean != null && bean.date != to.toString()) {
+            stage.pile.beans.firstOrNull { it.id == id }?.let { LedgerStage.rests[it.id] = stage.pile.restOf(it) }
+            stage.takeOut(id)
+        }
+        val now = c.time.now().toInstant().toEpochMilli()
+        viewModelScope.launch {
+            val back = c.appScope.async { c.agenda.moveBean(id, to, words, today(), now) }.await() ?: return@launch
+            then(back)
+        }
+    }
+
+    /** The bean moved goes back to its day, falling into this bowl again if that is the day shown. */
+    fun undoMove(id: String, back: suspend () -> Unit) {
+        stage.comeBack(id)
+        c.appScope.launch { back() }
+    }
+
+    fun putBackDay(beans: List<Record>, back: suspend () -> Unit) {
+        beans.forEach { stage.comeBack(it.id) }
+        c.appScope.launch { back() }
     }
 
     fun remove(bean: Record) {
@@ -313,7 +383,7 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
 /** The line under the bowl: empty, or what can be done with the bean just put down or just touched. */
 private sealed interface Under {
     data object Nothing : Under
-    data class JustPut(val id: String, val white: Boolean) : Under
+    data class JustPut(val bean: Record) : Under
     data class Touched(val id: String) : Under
 
     /** A bean just taken back out, which can yet be put back. */
@@ -321,6 +391,12 @@ private sealed interface Under {
 
     /** The bowl just poured by hand, which can yet be taken back. */
     data object Poured : Under
+
+    /** A bean just moved to another day, which can yet go back. */
+    class Moved(val id: String, val to: LocalDate, val back: suspend () -> Unit) : Under
+
+    /** The whole day just cleared, which can yet be put back. */
+    class Cleared(val beans: List<Record>, val back: suspend () -> Unit) : Under
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -331,6 +407,8 @@ internal fun LedgerScreen(
     onOpenCounter: () -> Unit,
     /** An earlier day to open on; null is today. */
     day: LocalDate? = null,
+    /** Opened to look the day up, from the journal or a search: its list comes up at once. */
+    lookUp: Boolean = false,
     animate: Boolean = !rememberAnimationsOff(),
 ) {
     val vm = lotusViewModel { LedgerViewModel(it, day) }
@@ -344,11 +422,17 @@ internal fun LedgerScreen(
     val month by vm.month.collectAsStateWithLifecycle()
     val months by vm.months.collectAsStateWithLifecycle()
     val poured by vm.poured.collectAsStateWithLifecycle()
+    val reflection by vm.reflection.collectAsStateWithLifecycle()
+    val days by vm.days.collectAsStateWithLifecycle()
+    val dayRead by vm.dayRead.collectAsStateWithLifecycle()
     var picking by rememberSaveable { mutableStateOf(false) }
+    // The day of the bean whose line is being written, and whether another is being chosen for it.
+    var writingDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var moving by rememberSaveable { mutableStateOf(false) }
     var under by remember { mutableStateOf<Under>(Under.Nothing) }
     var writingId by rememberSaveable { mutableStateOf<String?>(null) }
     var writing by rememberSaveable { mutableStateOf("") }
-    var listing by rememberSaveable { mutableStateOf(false) }
+    var listing by rememberSaveable { mutableStateOf(lookUp) }
     var dedicating by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -361,7 +445,7 @@ internal fun LedgerScreen(
     LaunchedEffect(vessel) { vessel?.let(stage::setVessel) }
     // What it offers is not pressed on anyone: it goes by itself.
     LaunchedEffect(under) {
-        if (under is Under.JustPut || under is Under.Taken || under is Under.Poured) {
+        if (under is Under.JustPut || under is Under.Taken || under is Under.Poured || under is Under.Cleared || under is Under.Moved) {
             delay(7_000)
             if (under is Under.Poured) vm.forgetPour()
             under = Under.Nothing
@@ -373,6 +457,7 @@ internal fun LedgerScreen(
         vm.closeJar()
         writing = bean.title
         writingId = bean.id
+        writingDay = bean.date
         under = Under.Nothing
     }
 
@@ -380,6 +465,7 @@ internal fun LedgerScreen(
         vm.closeJar()
         writing = vow
         writingId = VOW
+        writingDay = null
         under = Under.Nothing
     }
 
@@ -407,6 +493,14 @@ internal fun LedgerScreen(
         under = Under.Taken(bean)
     }
 
+    // Leaving the app with a line half written keeps what is written, and the box stays open for coming back.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        when (val id = writingId) {
+            null -> Unit
+            VOW -> vm.setVow(writing)
+            else -> vm.setWords(id, writing)
+        }
+    }
     BackHandler(enabled = writingId != null) { doneWriting() }
     BackHandler(enabled = writingId == null && (earlier != null || day != null || stage.viewing)) { leave() }
 
@@ -471,7 +565,7 @@ internal fun LedgerScreen(
                         doneWriting()
                         vm.put(
                             white, from, to, floor,
-                            onKept = { under = Under.JustPut(it.id, white) },
+                            onKept = { under = Under.JustPut(it) },
                             onFailed = {
                                 under = Under.Nothing
                                 scope.launch { snackbar.showSnackbar(context.getString(R.string.ledger_put_failed)) }
@@ -503,7 +597,13 @@ internal fun LedgerScreen(
                 val pickedNow = stage.picked
                 if (stage.viewing) {
                     if (pickedNow != null) {
-                        PickedRow(pickedNow)
+                        // Its day opens from it: the jar is where a day long gone is found again.
+                        PickedRow(pickedNow) {
+                            val d = LocalDate.parse(pickedNow.date)
+                            under = Under.Nothing
+                            if (d.isBefore(vm.today())) vm.show(d) else vm.closeJar()
+                            listing = true
+                        }
                     } else {
                         JarRow(month, months, onMonth = vm::showMonth)
                     }
@@ -514,19 +614,18 @@ internal fun LedgerScreen(
                             if (animate) fadeIn(tween(240)) togetherWith fadeOut(tween(160)) else fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                         },
                         // Bean after bean of a colour, the row stays where it is under the thumb.
-                        contentKey = { if (it is Under.JustPut) it.white else it::class },
+                        contentKey = { if (it is Under.JustPut) it.bean.white else it::class },
                         label = "under",
                     ) { u ->
                         when (u) {
                             Under.Nothing -> Spacer(Modifier.fillMaxWidth().height(48.dp))
                             is Under.JustPut -> JustPutRow(
-                                white = u.white,
+                                white = u.bean.white,
                                 sayIt = !animate,
                                 animate = animate,
-                                onUndo = { deeds.firstOrNull { it.id == u.id }?.let(::remove) },
-                                onWords = {
-                                    deeds.firstOrNull { it.id == u.id }?.let(::write)
-                                },
+                                // The bean itself, as kept: the list may not have caught up with it yet.
+                                onUndo = { remove(u.bean) },
+                                onWords = { write(u.bean) },
                                 onDedicate = {
                                     under = Under.Nothing
                                     dedicating = true
@@ -537,7 +636,7 @@ internal fun LedgerScreen(
                                 },
                             )
                             is Under.Touched -> deeds.firstOrNull { it.id == u.id }?.let { bean ->
-                                BeanRow(bean, onWords = { write(bean) }, onRemove = { remove(bean) })
+                                BeanRow(bean, animate, onWords = { write(bean) }, onTurn = { vm.turnOver(bean) }, onRemove = { remove(bean) })
                             } ?: Spacer(Modifier.fillMaxWidth().height(48.dp))
                             is Under.Taken -> UndoRow(
                                 stringResource(if (u.bean.white) R.string.ledger_taken_white else R.string.ledger_taken_black),
@@ -549,6 +648,15 @@ internal fun LedgerScreen(
                             }
                             Under.Poured -> UndoRow(stringResource(R.string.ledger_poured), sayIt = !animate, animate = animate) {
                                 vm.takeBackPour()
+                                under = Under.Nothing
+                            }
+                            // Many beans at once: said in words whatever the page is doing.
+                            is Under.Cleared -> UndoRow(stringResource(R.string.ledger_cleared), sayIt = true, animate = animate) {
+                                vm.putBackDay(u.beans, u.back)
+                                under = Under.Nothing
+                            }
+                            is Under.Moved -> UndoRow(stringResource(R.string.ledger_moved, dayName(u.to, vm.today())), sayIt = true, animate = animate) {
+                                vm.undoMove(u.id, u.back)
                                 under = Under.Nothing
                             }
                         }
@@ -572,6 +680,8 @@ internal fun LedgerScreen(
                     { writing = it.take(if (isVow) 60 else 200) },
                     ::doneWriting,
                     stringResource(if (isVow) R.string.ledger_vow_hint else R.string.ledger_words_hint),
+                    // A bean's day stands at the head of its line, where a wrong one is put right.
+                    lead = writingDay?.takeIf { !isVow }?.let { d -> { DayChip(LocalDate.parse(d), vm.today()) { moving = true } } },
                 )
             }
         }
@@ -581,6 +691,7 @@ internal fun LedgerScreen(
     // Tidying several beans: the list stays up as each is taken away, the last one's ↶ in the list itself;
     // once the list is put down, that ↶ waits under the bowl for its little while, as any other.
     var takenInList by remember { mutableStateOf<Record?>(null) }
+    var clearing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(listing) {
         if (!listing) takenInList?.let {
             under = Under.Taken(it)
@@ -589,6 +700,9 @@ internal fun LedgerScreen(
     }
     if (listing) {
         ModalBottomSheet(onDismissRequest = { listing = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            // Opened to read a day, Back goes back the way the reader came: to the day it opened on, then away,
+            // not first to a bowl that was never asked for. A finger drawing the list down still shows the bowl.
+            BackHandler(enabled = lookUp) { leave() }
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -598,9 +712,13 @@ internal fun LedgerScreen(
                             color = Lotus.colors.ink,
                             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                         )
+                        if (deeds.isNotEmpty() || reflection != null) {
+                            TipIconButton(LotusIcons.Trash, stringResource(R.string.ledger_clear_day), onClick = { clearing = true }, tint = Lotus.colors.inkSoft)
+                        }
+                        // Any other day, to look it up or add to it; the list follows to it.
                         TipIconButton(
                             LotusIcons.Calendar,
-                            stringResource(R.string.ledger_backfill),
+                            stringResource(R.string.ledger_other_day),
                             onClick = {
                                 listing = false
                                 picking = true
@@ -621,7 +739,10 @@ internal fun LedgerScreen(
                         }
                     }
                 }
-                if (deeds.isEmpty()) {
+                if (!dayRead) {
+                    // The day is being read: nothing, rather than the day before's or a word that it is empty.
+                    item { Spacer(Modifier.height(48.dp)) }
+                } else if (deeds.isEmpty() && reflection == null) {
                     item {
                         Text(
                             stringResource(if (earlier == null) R.string.ledger_empty else R.string.ledger_that_day_empty),
@@ -635,10 +756,12 @@ internal fun LedgerScreen(
                     items(deeds.sortedByDescending { it.createdAt }, key = { it.id }) { bean ->
                         BeanRow(
                             bean,
+                            animate,
                             onWords = {
                                 listing = false
                                 write(bean)
                             },
+                            onTurn = { vm.turnOver(bean) },
                             onRemove = {
                                 vm.remove(bean)
                                 under = Under.Nothing
@@ -647,21 +770,69 @@ internal fun LedgerScreen(
                         )
                     }
                 }
+                // A day from before the beans keeps its ten-deed marks and words, as they were.
+                reflection?.let { r -> item(key = "reflection") { OldReflection(r, vm::setReflectionReadable) } }
             }
         }
+    }
+
+    if (clearing) {
+        AlertDialog(
+            onDismissRequest = { clearing = false },
+            title = { Text(stringResource(if (reflection != null) R.string.reflection_delete_title else R.string.ledger_clear_day_title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    clearing = false
+                    listing = false
+                    takenInList = null
+                    val beans = deeds + listOfNotNull(reflection)
+                    vm.clearDay(beans) { back -> under = Under.Cleared(beans, back) }
+                }) { Text(stringResource(R.string.ledger_clear), color = Lotus.colors.fault) }
+            },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     if (picking) {
         val today = vm.today()
         DateDialog(
-            initial = earlier ?: today.minusDays(1),
+            initial = earlier ?: today,
             latest = today,
+            title = stringResource(R.string.ledger_other_day),
+            marked = days,
             onPick = {
                 picking = false
                 under = Under.Nothing
                 vm.show(it.takeIf { d -> d.isBefore(today) })
+                listing = true
             },
-            onDismiss = { picking = false },
+            onDismiss = {
+                picking = false
+                listing = true
+            },
+        )
+    }
+
+    if (moving) {
+        val today = vm.today()
+        val from = writingDay?.let { LocalDate.parse(it) } ?: today
+        DateDialog(
+            initial = from,
+            latest = today,
+            title = stringResource(R.string.ledger_move_to),
+            marked = days,
+            onPick = { to ->
+                moving = false
+                val id = writingId
+                if (id == null || id == VOW || to == from) {
+                    doneWriting()
+                } else {
+                    // The line and the day in one write, so that neither is lost to the other.
+                    writingId = null
+                    vm.move(id, to, writing) { back -> under = Under.Moved(id, to, back) }
+                }
+            },
+            onDismiss = { moving = false },
         )
     }
 
@@ -707,24 +878,6 @@ private fun JustPutRow(white: Boolean, sayIt: Boolean, animate: Boolean, onUndo:
     }
 }
 
-/** Something just done, which for a little while can be taken back. */
-@Composable
-private fun UndoRow(said: String, sayIt: Boolean, animate: Boolean, onUndo: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .semantics {
-                liveRegion = LiveRegionMode.Polite
-                if (!sayIt) contentDescription = said
-            },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StageUndo(true, stringResource(R.string.ledger_undo), animate, onUndo)
-        if (sayIt) Text(said, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-    }
-}
-
 /** Under the open jar: which month it is, and the others if there are any. */
 @Composable
 private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMonth) -> Unit) {
@@ -745,18 +898,29 @@ private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMont
     }
 }
 
-/** A bean picked out of the jar: its day, and what was said of it, if anything. */
+/** A bean picked out of the jar: its day, and what was said of it, if anything; a tap opens that day. */
 @Composable
-private fun PickedRow(bean: JarBean) {
+private fun PickedRow(bean: JarBean, onOpenDay: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ledger_open_day), onClick = onOpenDay)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            shortDate(LocalDate.parse(bean.date)),
-            style = MaterialTheme.typography.labelMedium,
-            color = Lotus.colors.inkFaint,
-        )
+        // The day leads on to itself, as a row in a list does.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                shortDate(LocalDate.parse(bean.date)),
+                style = MaterialTheme.typography.labelMedium,
+                color = Lotus.colors.inkSoft,
+            )
+            Icon(LotusIcons.ChevronRight, contentDescription = null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+        }
         if (bean.words.isNotBlank()) {
             Text(
                 bean.words,
@@ -770,55 +934,34 @@ private fun PickedRow(bean: JarBean) {
     }
 }
 
+/** A day as the page says it: 今天, or its short date. */
+@Composable
+private fun dayName(day: LocalDate, today: LocalDate): String = if (day == today) stringResource(R.string.journal_today) else shortDate(day)
+
+/** The day a bean is on, at the head of its line; a tap chooses another. */
+@Composable
+private fun DayChip(day: LocalDate, today: LocalDate, onClick: () -> Unit) {
+    val name = dayName(day, today)
+    val action = stringResource(R.string.ledger_move_to)
+    Tip(action) {
+        Row(
+            Modifier
+                .padding(end = 8.dp)
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LotusIcons.Calendar, contentDescription = null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(name, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        }
+    }
+}
+
 /** How long a new day's page rests before yesterday's bowl goes over. */
 private const val POUR_AFTER_MS = 700L
 
 /** What writingId holds while the vow, not a bean's line, is being written. */
 private const val VOW = "vow"
-
-/** One bean: its line, or when it was put down; a tap writes, and it can be taken back. */
-@Composable
-private fun BeanRow(bean: Record, onWords: () -> Unit, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onWords).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Bean(bean.white, 14.dp, named = true)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                bean.title.ifBlank { stringResource(R.string.ledger_time_and_words, bean.whenPut(), stringResource(R.string.ledger_add_words)) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (bean.title.isBlank()) Lotus.colors.inkFaint else Lotus.colors.ink,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        TextButton(onClick = onRemove) { Text(stringResource(R.string.ledger_remove), color = Lotus.colors.inkSoft) }
-    }
-}
-
-@Composable
-private fun WordsField(value: String, onChange: (String) -> Unit, onDone: () -> Unit, hint: String) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {
-                // A line, as the box says: Enter on a keyboard that has one finishes it, and a pasted break is a space.
-                if (it.endsWith('\n')) {
-                    onChange(it.trimEnd('\n').replace('\n', ' '))
-                    onDone()
-                } else {
-                    onChange(it.replace('\n', ' '))
-                }
-            },
-            placeholder = { Text(hint) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
-            modifier = Modifier.weight(1f).focusRequester(focus),
-        )
-        TipIconButton(LotusIcons.Check, stringResource(R.string.ledger_words_done), onClick = onDone)
-    }
-}

@@ -582,6 +582,66 @@ class LedgerStageTest {
     }
 
     @Test
+    fun heldTippedPastUprightPoursWithNoJoltNeeded() {
+        var asked = 0
+        val stage = LedgerStage()
+        stage.onHandPour = { asked++ }
+        stage.sync(listOf(bean("a")), emptyMap())
+        stage.run(3f)
+        // Brought round slowly, as a hand tips a bowl: the posture says it, not the speed.
+        stage.tilt(1f, 0f, upright = true)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun onlyAPhoneTippedJustPastUprightPours() {
+        // Held to read, it leans back; in a stand or against a cup, it leans back too.
+        assertFalse(tippedToPour(y = 6.9f, z = 6.9f))
+        assertFalse(tippedToPour(y = 9.3f, z = 3.1f))
+        assertFalse(tippedToPour(y = 9.8f, z = 0.2f))
+        // Flat on the table, or held face down over one's head in bed.
+        assertFalse(tippedToPour(y = 0f, z = 9.8f))
+        assertFalse(tippedToPour(y = 1f, z = -9.7f))
+        // Stood on its foot and tipped a little towards the floor.
+        assertTrue(tippedToPour(y = 9.5f, z = -2.2f))
+    }
+
+    @Test
+    fun aBeanTurnedOverChangesColourWhereItLies() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a", white = true, at = 1L), bean("b", white = true, at = 2L)), emptyMap())
+        stage.run(3f)
+        val before = stage.pile.beans.first { it.id == "a" }
+        stage.sync(listOf(bean("a", white = false, at = 1L), bean("b", white = true, at = 2L)), emptyMap())
+        val after = stage.pile.beans.first { it.id == "a" }
+        assertFalse(after.white)
+        assertEquals(before.u, after.u, 0.001f)
+        assertEquals(before.v, after.v, 0.001f)
+        assertEquals(listOf("a", "b"), stage.pile.beans.map { it.id })
+    }
+
+    @Test
+    fun aBeanTurnedOverInTheJarIsSeenThere() {
+        val stage = LedgerStage()
+        stage.setJar(listOf(JarBean("a", true, "2026-11-01", "")))
+        assertTrue(stage.slots.single().bean.white)
+        stage.setJar(listOf(JarBean("a", false, "2026-11-01", "")))
+        assertFalse(stage.slots.single().bean.white)
+    }
+
+    @Test
+    fun aBeanWhoseWriteFailsAfterLandingRisesOutAgain() {
+        val stage = LedgerStage()
+        stage.setVessel(Vessel.Bowl)
+        stage.launch("a", true, stage.seed(true), null, 0f, 0f)
+        stage.run(1f)
+        assertTrue("a" in stage.pile)
+        stage.cancel("a")
+        assertFalse("a" in stage.pile)
+        assertEquals(1, stage.lifted.size)
+    }
+
+    @Test
     fun aFingerAcrossThePageHoldsItPartWayAndLetGoItGoesBack() {
         val stage = LedgerStage()
         stage.setVessel(Vessel.Bowl)

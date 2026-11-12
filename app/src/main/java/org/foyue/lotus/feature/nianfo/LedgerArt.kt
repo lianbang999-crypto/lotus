@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -48,6 +49,12 @@ internal class LedgerArt(val scale: Float, dark: Boolean) {
 
     /** What a bean's shadow is made of. */
     val shadow = tones.shadow
+
+    /** The rings on the water, their light, the drops a bean throws up, and the water a sinking bean goes into. */
+    val ripple = tones.ripple
+    val rippleShine = tones.rippleShine
+    val droplet = tones.droplet
+    val underWater = tones.water(0xFFC2DADB)
     val bowl = sprite(Rect(26f, 62f, 314f, 268f)) { paintBowl(tones) }
     val pond = sprite(Rect(8f, 28f, 332f, 250f)) { paintPond(tones) }
     val leafLarge = sprite(Rect(14f, 152f, 150f, 236f)) { paintLeaf(tones, 82f, 194f, 58f, 26f, -0.2f, 1f) }
@@ -151,6 +158,11 @@ internal class Tones(val dark: Boolean) {
     val shine = if (dark) lerp(Color.White, night, 0.3f) else Color.White
     /** The wash that bleeds past the pond's line: on a dark page only a breath of it. */
     val pondEdge = if (dark) 0.45f else 1f
+
+    /** What moves on the water, dimmed with it at night so that a ring never glows brighter than its pond. */
+    val ripple = if (dark) Color(0xFF557A7E) else Color(0xFF6A9296)
+    val rippleShine = if (dark) lerp(Color.White, night, 0.62f) else Color.White
+    val droplet = if (dark) Color(0xFF4C7073) else Color(0xFF8FB3B6)
 
     fun clay(c: Long) = if (dark) lerp(Color(c), night, 0.28f) else Color(c)
     fun plant(c: Long) = if (dark) lerp(Color(c), night, 0.32f) else Color(c)
@@ -411,10 +423,12 @@ private fun jarOutline(inset: Float = 0f): List<Offset> {
 
 private fun DrawScope.paintJarBack(t: Tones) {
     val o = jarOutline()
-    wash(o, t.glass(0xFFE2F0EC), 0.72f)
+    // At night the glass is mostly the dark seen through it, a breath of green on it, or it reads as a stone jar.
+    val body = if (t.dark) 0.2f else 0.72f
+    wash(o, t.glass(0xFFE2F0EC), body)
     inside(o) {
-        wash(oval(8f, 16f, 38f, 40f, n = 40, wob = 1.5f, p = 2f), t.glass(0xFFCFE4DF), 0.7f)
-        wash(oval(-10f, -6f, 24f, 26f, n = 30, wob = 1f, p = 5f), t.glass(0xFFF2F8F6), 0.75f)
+        wash(oval(8f, 16f, 38f, 40f, n = 40, wob = 1.5f, p = 2f), t.glass(0xFFCFE4DF), if (t.dark) 0.16f else 0.7f)
+        wash(oval(-10f, -6f, 24f, 26f, n = 30, wob = 1f, p = 5f), t.glass(0xFFF2F8F6), if (t.dark) 0.22f else 0.75f)
     }
 }
 
@@ -458,12 +472,14 @@ private fun List<Offset>.turned(a: Float): List<Offset> {
 private fun DrawScope.paintBean(t: Tones, white: Boolean, turn: Float) {
     val r = LedgerArt.BEAN_BODY
     val shape = beanOutline(r).turned(turn)
-    wash(shape, if (white) Color(0xFFFFFCF4) else Color(0xFF3D342D))
+    if (white) {
+        // Light from above and to the left, falling off round the bean's body, never a line across it.
+        drawPath(pathOf(shape), whiteBeanLight(r))
+    } else {
+        wash(shape, Color(0xFF3D342D))
+    }
     inside(shape) {
-        if (white) {
-            wash(oval(r * 0.1f, r, r * 1.3f, r * 0.56f, n = 30), Color(0xFFEDE2CC))
-            wash(oval(r * 0.5f, r * 1.02f, r * 0.8f, r * 0.46f, n = 30), Color(0xFFDFD0B3), 0.75f)
-        } else {
+        if (!white) {
             wash(oval(r * 0.1f, r, r * 1.3f, r * 0.56f, n = 30), Color(0xFF2C2520))
             brush(curve(Offset(-r * 0.92f, -r * 0.2f), Offset(-r * 0.72f, -r * 0.42f), Offset(-r * 0.5f, -r * 0.34f), Offset(-r * 0.34f, -r * 0.22f), 10), r * 0.17f, Color(0xFF85776A), alpha = 0.9f, taper = 4f)
         }
@@ -472,13 +488,32 @@ private fun DrawScope.paintBean(t: Tones, white: Boolean, turn: Float) {
     brush(shape, r * 0.17f, if (white) t.line else t.blackRing, closed = true, phase = if (white) 1f else 2f, breath = 6f)
 }
 
+/** The white bean's light: bright where the light falls, and a warm shade round where it turns away. */
+private fun whiteBeanLight(r: Float) = Brush.radialGradient(
+    0f to Color(0xFFFFFDF8),
+    0.45f to Color(0xFFF8F1E3),
+    1f to Color(0xFFDCCCAD),
+    center = Offset(-r * 0.4f, -r * 0.5f),
+    radius = r * 2.1f,
+)
+
 /** A small bean for the lists: the same bean lying aslant, scar and all, ringed in the page's own ink so that either shows on any ground. */
 internal fun DrawScope.smallBean(white: Boolean, ring: Color) {
     val r = size.minDimension / 2.5f
     translate(size.width / 2f, size.height / 2f) {
         rotate(-24f, Offset.Zero) {
-            val shape = pathOf(beanOutline(r))
-            drawPath(shape, if (white) Color(0xFFFFFCF4) else Color(0xFF3D342D))
+            val outline = beanOutline(r)
+            val shape = pathOf(outline)
+            // Shaded as the large beans are, so that a white one reads as a bean, not an empty ring to be ticked.
+            if (white) {
+                drawPath(shape, whiteBeanLight(r))
+            } else {
+                drawPath(shape, Color(0xFF3D342D))
+                clipPath(shape) {
+                    drawPath(pathOf(oval(r * 0.1f, r, r * 1.3f, r * 0.56f, n = 20)), Color(0xFF2C2520))
+                    brush(curve(Offset(-r * 0.92f, -r * 0.2f), Offset(-r * 0.72f, -r * 0.42f), Offset(-r * 0.5f, -r * 0.34f), Offset(-r * 0.34f, -r * 0.22f), 8), r * 0.2f, Color(0xFF85776A), alpha = 0.9f, taper = 4f)
+                }
+            }
             brush(
                 curve(Offset(-r * 0.3f, -r * 0.56f), Offset(-r * 0.1f, -r * 0.46f), Offset(r * 0.12f, -r * 0.46f), Offset(r * 0.3f, -r * 0.56f), 8),
                 r * 0.2f,

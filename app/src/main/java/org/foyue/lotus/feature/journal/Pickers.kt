@@ -116,6 +116,8 @@ internal fun DateDialog(
     /** Days before it cannot be chosen, and the days from it to the one shown are shaded, as a stretch's are. */
     earliest: LocalDate? = null,
     title: String = stringResource(R.string.item_date),
+    /** Days that hold something, each with a small dot under its number: only that they do, never how much. */
+    marked: Set<LocalDate> = emptySet(),
 ) {
     val today = LocalAppContainer.current.time.today()
     val weekStart = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
@@ -157,7 +159,7 @@ internal fun DateDialog(
                                     val open = (latest == null || !d.isAfter(latest)) && (earliest == null || !d.isBefore(earliest))
                                     // A stretch: its first day to the one now chosen, faintly, so its length is seen.
                                     val within = earliest != null && !d.isBefore(earliest.minusDays(1)) && d.isBefore(initial)
-                                    val said = dayTitle(d)
+                                    val said = dayTitle(d) + if (d in marked) "，" + stringResource(R.string.journal_reflected) else ""
                                     Box(
                                         Modifier
                                             .size(44.dp)
@@ -178,6 +180,16 @@ internal fun DateDialog(
                                                 else -> Lotus.colors.ink
                                             },
                                         )
+                                        if (d in marked) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .padding(bottom = 6.dp)
+                                                    .size(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (on) Lotus.colors.paper else Lotus.colors.inkSoft),
+                                            )
+                                        }
                                     }
                                 }
                             }

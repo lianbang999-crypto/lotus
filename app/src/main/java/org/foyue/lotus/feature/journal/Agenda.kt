@@ -9,6 +9,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -369,11 +370,62 @@ class Agenda(
     }
 
     /** Every bean there is, oldest first, for the 功過格's jars. */
-    fun allDeeds(): Flow<List<Record>> =
-        dao.dated("0000-01-01", "9999-12-31").map { list -> list.filter { it.kind == RecordType.Merit || it.kind == RecordType.Fault } }
+    fun allDeeds(): Flow<List<Record>> = dao.beans()
 
-    fun deeds(day: LocalDate): Flow<List<Record>> =
-        dao.dated(day.toString(), day.toString()).map { list -> list.filter { it.kind == RecordType.Merit || it.kind == RecordType.Fault } }
+    fun deeds(day: LocalDate): Flow<List<Record>> = dao.beansOn(day.toString())
+
+    /** Whether there is anything of the 功過格 to delete. */
+    fun anyLedger(): Flow<Boolean> = dao.anyLedger().distinctUntilChanged()
+
+    /** Every bean and every old reflection, gone for good; the vow, a setting, is the user's to clear. */
+    suspend fun deleteLedger() = dao.deleteLedger()
+
+    /**
+     * A bean's changes one at a time, each read from what the one before it wrote, so that a line written and a
+     * colour or a day changed at once never write over each other.
+     */
+    private val beanEdits = Mutex()
+
+    /** A bean turned over to the other colour, mistaken or thought better of; its line and its hour stay. */
+    suspend fun turnBean(id: String) = beanEdits.withLock {
+        val bean = dao.get(id) ?: return@withLock
+        val other = when (bean.kind) {
+            RecordType.Merit -> RecordType.Fault
+            RecordType.Fault -> RecordType.Merit
+            else -> return@withLock
+        }
+        save(bean.copy(type = other.id))
+    }
+
+    /** A bean's one line, at most 200 characters; an empty one takes the line away. */
+    suspend fun setBeanWords(id: String, words: String) = beanEdits.withLock {
+        val bean = dao.get(id) ?: return@withLock
+        val line = words.trim().take(200)
+        if (bean.title != line) save(bean.copy(title = line))
+    }
+
+    /**
+     * A bean put down on the wrong day goes to [to], with the line being written, if any, in the same write. Its
+     * colour and hour stay, unless it is brought to [today]: it is then put down [now], so that it lies in today's
+     * bowl. Returns the way back, or null if it was already there or is gone.
+     */
+    suspend fun moveBean(id: String, to: LocalDate, words: String?, today: LocalDate, now: Long): (suspend () -> Unit)? = beanEdits.withLock {
+        val was = dao.get(id) ?: return@withLock null
+        val line = words?.trim()?.take(200) ?: was.title
+        if (was.date == to.toString()) {
+            if (line != was.title) save(was.copy(title = line))
+            return@withLock null
+        }
+        save(was.copy(date = to.toString(), title = line, createdAt = if (to == today) now else was.createdAt))
+        val back: suspend () -> Unit = { beanEdits.withLock { save(was.copy(title = line)) } }
+        back
+    }
+
+    /** A day's beans together, all or nothing, and the way back. */
+    suspend fun deleteBeans(beans: List<Record>): suspend () -> Unit {
+        db.withTransaction { beans.forEach { dao.delete(it.id) } }
+        return { db.withTransaction { beans.forEach { dao.save(it) } } }
+    }
 
     suspend fun addDeed(day: LocalDate, type: RecordType, text: String) {
         require(type == RecordType.Merit || type == RecordType.Fault)

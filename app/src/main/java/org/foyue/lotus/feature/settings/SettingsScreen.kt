@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -221,7 +222,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Makes Stripe's page for [pack] and hands it to [open]; the credits come when Stripe says it is paid. */
+    /** Makes the payment page for [pack] and hands it to [open]; the credits come when it says it is paid. */
     fun buy(pack: String, open: (String) -> Unit) {
         if (buying.value != null) return
         buying.value = pack
@@ -339,6 +340,13 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setLedger(on: Boolean) {
         c.appScope.launch { c.settings.setLedger(on) }
+    }
+
+    /** Whether any bean or old reflection is still on the phone. */
+    val anyLedger: StateFlow<Boolean> = c.agenda.anyLedger().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun deleteLedger() {
+        c.appScope.launch { c.agenda.deleteLedger() }
     }
 
     val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
@@ -495,6 +503,35 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     Hairline()
     // The user's own, set once here: nothing elsewhere offers it.
     SwitchRow(stringResource(R.string.settings_ledger), stringResource(R.string.settings_ledger_hint), ledger, vm::setLedger)
+    // Turned off, what it kept stays, and can then be let go of for good; while in use nothing here asks it.
+    val anyLedger by vm.anyLedger.collectAsStateWithLifecycle()
+    var erasing by rememberSaveable { mutableStateOf(false) }
+    if (!ledger && anyLedger) {
+        Text(
+            stringResource(R.string.settings_ledger_delete),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Lotus.colors.fault,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { erasing = true }
+                .padding(vertical = 12.dp),
+        )
+    }
+    if (erasing) {
+        AlertDialog(
+            onDismissRequest = { erasing = false },
+            title = { Text(stringResource(R.string.settings_ledger_delete_title)) },
+            text = { Text(stringResource(R.string.settings_ledger_delete_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    erasing = false
+                    vm.deleteLedger()
+                }) { Text(stringResource(R.string.delete), color = Lotus.colors.fault) }
+            },
+            dismissButton = { TextButton(onClick = { erasing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 
     Hairline()
     // How many questions are left is the card's at the top; the row only leads on.
@@ -794,7 +831,7 @@ private fun AssistantPage(vm: SettingsViewModel) {
  * 積分, as Lifebear keeps its coins: what is held at the top, then what credits are exchanged for (each drawn as
  * it is, its price on a button), then the packs, then a redeem code and where credits went. Every pack is the
  * same rate, so none is marked better, and nothing here says to buy or is put up for a while only.
- * Paying is on Stripe's page in the browser; the credits come when Stripe says it is paid, read again on return.
+ * Paying is on the payment page in the browser (Waffo's); the credits come when it says it is paid, read again on return.
  */
 @Composable
 private fun ShopPage(vm: SettingsViewModel) {

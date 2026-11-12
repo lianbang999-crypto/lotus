@@ -26,7 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -163,6 +165,9 @@ internal fun LedgerCanvas(
 
         val art by produceState<LedgerArt?>(null, artScale, dark) {
             value = withContext(Dispatchers.Default) { LedgerArt(artScale, dark) }
+            // New art has an empty picture of the jar's beans: it is painted again, whatever the stage last painted.
+            stage.jarDirty = true
+            stage.redraw()
         }
         // Painting takes a moment; what comes then comes gently.
         val shownArt by animateFloatAsState(if (art != null) 1f else 0f, tween(if (animate) 180 else 0), label = "art")
@@ -392,7 +397,8 @@ private class PageFit(val fit: Float, val shown: Float, val ox: Float, val oy: F
             val fit = min(1f, height / (page * artScale))
             val shown = artScale * fit
             val spare = max(0f, height - page * shown)
-            return PageFit(fit, shown, (width - PAGE_WIDTH * shown) / 2f, spare * 0.3f, spare)
+            // Little of the spare height over the bowl: the rest goes under it, nearer the thumb.
+            return PageFit(fit, shown, (width - PAGE_WIDTH * shown) / 2f, spare * 0.15f, spare)
         }
     }
 }
@@ -449,7 +455,7 @@ private fun FeelTheTilt(stage: LedgerStage) {
                 val keep = min(1f, dt / 1.2f)
                 baseX += (x - baseX) * keep
                 baseY += (y - baseY) * keep
-                stage.feel(-(x - baseX) * TILT_FORCE, (y - baseY) * TILT_FORCE, dt, upright = y > UPRIGHT_Y && abs(e.values[2]) < UPRIGHT_Z)
+                stage.feel(-(x - baseX) * TILT_FORCE, (y - baseY) * TILT_FORCE, dt, upright = tippedToPour(y, e.values[2]))
             }
 
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) = Unit
@@ -461,9 +467,16 @@ private fun FeelTheTilt(stage: LedgerStage) {
 
 private const val TILT_FORCE = 90f
 
-/** All but straight up, in m/s²: past the way anyone holds a phone to read it. */
-private const val UPRIGHT_Y = 9f
-private const val UPRIGHT_Z = 3.5f
+/**
+ * Whether the phone, from the accelerometer's [y] and [z] in m/s², is stood on its foot and tipped just past
+ * upright, its face a little towards the floor, as a bowl is tipped to pour. Held to read, it leans back; set
+ * in a stand or against anything, it leans back too; so neither pours.
+ */
+internal fun tippedToPour(y: Float, z: Float): Boolean = y > POUR_Y && z < -POUR_PAST && z > -POUR_Z
+
+private const val POUR_Y = 8.5f
+private const val POUR_PAST = 0.8f
+private const val POUR_Z = 5f
 
 /** The whole page, in art pixels ([LedgerArt.scale] to the unit). */
 private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path, pond: Path) {
@@ -510,9 +523,11 @@ private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path,
         bean(art, f.white, x, y, f.fromSize + (f.toSize - f.fromSize) * p, f.rot + p * 3f)
     }
     for (white in listOf(true, false)) {
-        val at = stage.seed(white)
-        val away = stage.carried?.white == white || stage.flights.any { it.returning && it.white == white }
         val hop = stage.seedHop(white)
+        // As the jar opens, the hop leans towards the bowl: these are what pour into it.
+        val toward = if (stage.viewing) hop * 1.6f * (if (white) 1f else -1f) else 0f
+        val at = stage.seed(white) + Offset(toward, 0f)
+        val away = stage.carried?.white == white || stage.flights.any { it.returning && it.white == white }
         val grown = stage.seedGrown(white)
         // Open, a colour the jar has no more of fades where it lay.
         val faint = if (stage.viewing && !stage.hasLeft(white)) 0.28f else 1f
@@ -573,7 +588,19 @@ private fun DrawScope.shadow(art: LedgerArt, x: Float, y: Float, rx: Float, alph
 }
 
 /** A bean at (x, y) with the body radius [size], lying turned by [rot] radians; [squash] is how hard it has just landed. */
-private fun DrawScope.bean(art: LedgerArt, white: Boolean, x: Float, y: Float, size: Float, rot: Float, alpha: Float = 1f, squash: Float = 0f) {
+private fun DrawScope.bean(
+    art: LedgerArt,
+    white: Boolean,
+    x: Float,
+    y: Float,
+    size: Float,
+    rot: Float,
+    alpha: Float = 1f,
+    squash: Float = 0f,
+    /** A colour laid over the bean, as much as [tinted] says. */
+    tint: Color = Color.Transparent,
+    tinted: Float = 0f,
+) {
     val sprite: Sprite
     val left: Float
     if (size > 14f) {
@@ -592,7 +619,9 @@ private fun DrawScope.bean(art: LedgerArt, white: Boolean, x: Float, y: Float, s
         rotate(left * 57.2958f, Offset.Zero)
         scale(to, to, Offset.Zero)
     }) {
-        drawImage(sprite.image, Offset(-sprite.image.width / 2f, -sprite.image.height / 2f), alpha = alpha)
+        val at = Offset(-sprite.image.width / 2f, -sprite.image.height / 2f)
+        drawImage(sprite.image, at, alpha = alpha)
+        if (tinted > 0f) drawImage(sprite.image, at, alpha = alpha * tinted, colorFilter = ColorFilter.tint(tint, BlendMode.SrcIn))
     }
 }
 
@@ -640,7 +669,7 @@ private fun DrawScope.drawPond(stage: LedgerStage, art: LedgerArt, pond: Path, a
                 if (p < 0f || p > 1f) continue
                 val rr = 8f + p * r.reach
                 drawOval(
-                    Color(0xFF6A9296),
+                    art.ripple,
                     Offset((r.at.x - rr) * s, (r.at.y - rr * 0.56f) * s),
                     Size(rr * 2f * s, rr * 1.12f * s),
                     alpha = (1f - p) * 0.8f * r.strength * alpha,
@@ -649,7 +678,7 @@ private fun DrawScope.drawPond(stage: LedgerStage, art: LedgerArt, pond: Path, a
                 if (i == 0 && p < 0.6f) {
                     val inner = rr - 1f
                     drawArc(
-                        Color.White, 17f, 143f, false,
+                        art.rippleShine, 17f, 143f, false,
                         Offset((r.at.x - inner) * s, (r.at.y + 1.5f - inner * 0.56f) * s),
                         Size(inner * 2f * s, inner * 1.12f * s),
                         alpha = (0.6f - p) * 1.1f * r.strength * alpha,
@@ -660,7 +689,11 @@ private fun DrawScope.drawPond(stage: LedgerStage, art: LedgerArt, pond: Path, a
         }
         for (b in stage.sinking) {
             val p = (now - b.started) / 1.4f
-            bean(art, b.white, b.at.x, b.at.y + p * 10f, BowlShape.BEAN * (1f - p * 0.3f), b.rot + p * 0.5f, ((1f - p) * (1f - p) * 0.95f * alpha).coerceIn(0f, 1f))
+            // As it goes down it takes on the water's colour, and is gone into it rather than out.
+            bean(
+                art, b.white, b.at.x, b.at.y + p * 10f, BowlShape.BEAN * (1f - p * 0.3f), b.rot + p * 0.5f,
+                ((1f - p) * (1f - p) * 0.95f * alpha).coerceIn(0f, 1f), tint = art.underWater, tinted = (p * 1.6f).coerceIn(0f, 0.85f),
+            )
         }
     }
     val rocking = listOf(art.leafLarge, art.leafSmall, art.bloom)
@@ -674,7 +707,7 @@ private fun DrawScope.drawPond(stage: LedgerStage, art: LedgerArt, pond: Path, a
         val t = now - d.started
         val a = (1f - t / 0.42f).coerceIn(0f, 1f) * alpha
         drawOval(
-            Color(0xFF8FB3B6),
+            art.droplet,
             Offset((d.at.x + d.vx * t - 1.9f) * s, (d.at.y + d.vy * t + 600f * t * t - 2.5f) * s),
             Size(3.8f * s, 5f * s),
             alpha = a,

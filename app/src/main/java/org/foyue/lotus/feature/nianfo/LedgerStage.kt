@@ -240,7 +240,10 @@ internal class LedgerStage {
         val ids = records.mapTo(HashSet()) { it.id }
         if (ids.isNotEmpty()) greeted = true
         pending.removeAll(ids)
-        records.forEach { known[it.id] = it.toJarBean() }
+        records.forEach {
+            known[it.id] = it.toJarBean()
+            pile.turnOver(it.id, it.white, hop = !still)
+        }
         val gone = pile.beans.filter { !fromJar(it.id) && it.id !in ids && it.id !in pending }
         gone.forEach { pile.remove(it.id) }
         flights.removeAll { !it.returning && it.id !in ids && it.id !in pending }
@@ -316,6 +319,12 @@ internal class LedgerStage {
     fun cancel(id: String) {
         pending -= id
         flights.removeAll { it.id == id }
+        // Landed before the write gave up: it rises out again, as one taken back does, rather than blinking away.
+        pile.beans.firstOrNull { it.id == id }?.let { bean ->
+            if (vessel == Vessel.Bowl && !still) {
+                lifted += Lifted(Offset(BowlShape.CENTER_X + bean.u, BowlShape.groundY(bean.u, bean.v)), bean.white, bean.rot, clock)
+            }
+        }
         pile.remove(id)
         redraw()
     }
@@ -406,10 +415,10 @@ internal class LedgerStage {
     }
 
     /**
-     * The phone tilted or moved, in the page's units per second squared; [upright] is whether it stands all but
-     * straight up. Picking a phone up to read it is much the same movement as tipping it, so the bowl only starts
-     * to lean once the phone has been brought up to stand on its foot, leans as long as it is held there, and
-     * goes over only then. Lowered again, the bowl comes back and nothing has happened.
+     * The phone tilted or moved, in the page's units per second squared; [upright] is whether it is stood on its
+     * foot and tipped just past straight up ([tippedToPour]), which neither reading it nor setting it in a stand
+     * does. The bowl leans as long as it is held so and goes over only then; lowered in time, the bowl comes back
+     * and nothing has happened.
      */
     fun feel(forceU: Float, forceV: Float, dt: Float, upright: Boolean = false) {
         if (still) return
@@ -420,12 +429,10 @@ internal class LedgerStage {
                 jarWobSpeed += forceU * 0.0004f
             }
         } else {
-            if (forceV > TIP_FORCE) tiltRose = TILT_ROSE_LASTS else tiltRose = maxOf(0f, tiltRose - dt)
-            if (upright && (tiltRose > 0f || tiltHeld > 0f) && clock > 2f && canPourByHand) {
+            if (upright && clock > 2f && canPourByHand) {
                 tiltHeld += dt
                 if (tiltHeld >= TILT_HOLD) {
                     tiltHeld = 0f
-                    tiltRose = 0f
                     handPour()
                 }
             } else {
@@ -609,7 +616,6 @@ internal class LedgerStage {
     private var nextEmit = 0f
     private var fromJarCount = 0
     private var tiltHeld = 0f
-    private var tiltRose = 0f
     private var openedAt = -10f
     private var bowlFadeAt = -10f
 
@@ -633,7 +639,8 @@ internal class LedgerStage {
     fun jarX() = 170f
     fun jarY() = jarYAt(viewEase)
     fun jarYAt(q: Float) = (seedY - 10f) + (84f - (seedY - 10f)) * q
-    fun jarScale() = 0.78f + (1.22f - 0.78f) * viewEase
+    /** Large enough at the foot that a few beans in it are seen; larger still over the bowl. */
+    fun jarScale() = 0.95f + (1.22f - 0.95f) * viewEase
 
     fun mouth(): Offset {
         val a = jarTilt + jarWob
@@ -651,7 +658,7 @@ internal class LedgerStage {
     fun setJar(beans: List<JarBean>) {
         val known = beans.mapTo(HashSet()) { it.id }
         val whole = beans + jarBeans.filter { it.id in outgoing && it.id !in known }
-        if (whole.size == jarBeans.size && whole.mapTo(HashSet()) { it.id to it.words } == jarBeans.mapTo(HashSet()) { it.id to it.words }) return
+        if (whole.size == jarBeans.size && whole.mapTo(HashSet()) { Triple(it.id, it.white, it.words) } == jarBeans.mapTo(HashSet()) { Triple(it.id, it.white, it.words) }) return
         jarBeans = whole
         fillJar()
         recount()
@@ -1048,10 +1055,7 @@ internal class LedgerStage {
     companion object {
         private const val FROM_JAR = "jar:"
         private const val SHAKE = 900f
-        private const val TIP_FORCE = 540f
-
-        /** How long after being brought up the phone can still start to pour, and how long it is held. */
-        private const val TILT_ROSE_LASTS = 0.8f
+        /** How long the phone is held tipped before the bowl goes over. */
         private const val TILT_HOLD = 0.7f
         private const val WATER_TRAIL_APART = 24f
         private const val OPEN_HOP_AT = 0.55f

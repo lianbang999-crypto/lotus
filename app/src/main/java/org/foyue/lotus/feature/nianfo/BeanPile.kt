@@ -125,6 +125,27 @@ internal class BeanPile {
         hush()
     }
 
+    /**
+     * A bean turned over to the other colour where it lies, keeping its place among the others; [hop] lifts it a
+     * little as it turns, so that the change is seen.
+     */
+    fun turnOver(id: String, white: Boolean, hop: Boolean) {
+        val i = all.indexOfFirst { it.id == id }
+        if (i < 0 || all[i].white == white) return
+        val was = all[i]
+        all[i] = PiledBean(id, white, was.seed).also {
+            it.u = was.u
+            it.v = was.v
+            it.z = was.z
+            it.rot = was.rot
+            it.home = was.home
+            if (hop && i >= firstActive()) {
+                it.vz = 200f
+                it.lively = 0.3f
+            }
+        }
+    }
+
     fun remove(id: String) {
         all.removeAll { it.id == id }
         all.forEach { it.lively = max(it.lively, 0.5f) }

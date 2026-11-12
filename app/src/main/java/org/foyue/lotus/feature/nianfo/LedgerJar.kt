@@ -54,15 +54,24 @@ internal object JarShape {
         return (2 * u3 - 3 * u2 + 1) * w1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * w2 + (u3 - u2) * m2
     }
 
+    /**
+     * Foot first, and each layer from its middle out, one side then the other, as beans dropped into a jar
+     * gather: a few lie in the middle of its floor, not in a corner of it.
+     */
     private val PLACES: List<Pair<Float, Float>> = buildList {
         var y = 47f
         var row = 0
         while (y > -20f) {
             val half = halfWidth(y) - 6.4f
+            val xs = ArrayList<Float>()
             var x = -half + if (row % 2 == 1) 3.8f else 0f
             while (x <= half) {
-                add(x to y + (mix(size) - 0.5f) * 1.1f)
+                xs += x
                 x += 7.6f
+            }
+            val flip = if (row % 2 == 0) 1f else -1f
+            for (at in xs.sortedWith(compareBy({ kotlin.math.abs(it) }, { it * flip }))) {
+                add(at to y + (mix(size) - 0.5f) * 1.1f)
             }
             y -= 5.1f
             row++

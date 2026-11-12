@@ -553,7 +553,6 @@
     <string name="record_ai_readable_hint">開啟後，蓮寶回答時可以參考這條；關著就只留在手機上</string>
 
     <!-- Journal: reflection (功過格). Gentle on purpose: no scores, no rankings, no blame. -->
-    <string name="reflection_title">功過格 · %1$s</string>
     <string name="virtue_group_body">身業</string>
     <string name="virtue_group_speech">口業</string>
     <string name="virtue_group_mind">意業</string>
@@ -591,8 +590,10 @@
     <string name="ledger_words_hint">一句話，可不寫</string>
     <string name="ledger_add_words">加一句</string>
     <string name="ledger_recite">念佛</string>
-    <string name="ledger_backfill">補記其他日子</string>
-    <string name="ledger_backfill_here">在這天補記</string>
+    <string name="ledger_other_day">其他日子</string>
+    <string name="ledger_move_to">移到另一天</string>
+    <string name="ledger_moved">移到了%1$s</string>
+    <string name="ledger_open_day">看這一天</string>
     <string name="ledger_backfilled">補記</string>
     <string name="ledger_that_day">這天的豆子</string>
     <string name="ledger_that_day_empty">這天還沒有豆子</string>
@@ -621,8 +622,16 @@
     <string name="ledger_dedicate">回向</string>
     <string name="ledger_white">白豆</string>
     <string name="ledger_black">黑豆</string>
-    <string name="ledger_remove_title">拿掉這顆%1$s？</string>
     <string name="ledger_remove">拿掉</string>
+    <string name="ledger_turn_white">換成白豆</string>
+    <string name="ledger_turn_black">換成黑豆</string>
+    <string name="ledger_clear_day">清空這天的豆子</string>
+    <string name="ledger_clear_day_title">清空這天所有的豆子？</string>
+    <string name="ledger_clear">清空</string>
+    <string name="ledger_cleared">清空了這天的豆子</string>
+    <string name="settings_ledger_delete">刪除所有功過格記錄</string>
+    <string name="settings_ledger_delete_title">刪除所有功過格記錄？</string>
+    <string name="settings_ledger_delete_text">所有白豆、黑豆和寫下的話，以及從前的十善記錄，都會從這台手機刪除，不能復原。手機自動保留的備份裡仍有它們，最久一個月；你自己匯出的備份檔不受影響。</string>
 
     <!-- Journal: reading notes -->
     <string name="notes_title">閱讀筆記</string>

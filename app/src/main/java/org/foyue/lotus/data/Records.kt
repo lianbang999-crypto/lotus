@@ -180,6 +180,21 @@ interface RecordDao {
     @Query("SELECT * FROM record WHERE type = :type ORDER BY date DESC, createdAt DESC")
     fun ofType(type: String): Flow<List<Record>>
 
+    /** The 功過格's beans, white and black, and nothing else of the journal: the jars read every one. */
+    @Query("SELECT * FROM record WHERE type IN ('merit', 'fault') ORDER BY date, createdAt")
+    fun beans(): Flow<List<Record>>
+
+    @Query("SELECT * FROM record WHERE type IN ('merit', 'fault') AND date = :day ORDER BY createdAt")
+    fun beansOn(day: String): Flow<List<Record>>
+
+    /** Whether anything of the 功過格 is kept: a bean, or a day's reflection from before the beans. */
+    @Query("SELECT EXISTS(SELECT 1 FROM record WHERE type IN ('merit', 'fault', 'reflection'))")
+    fun anyLedger(): Flow<Boolean>
+
+    /** All of the 功過格 at once; tags and marks go with each record. */
+    @Query("DELETE FROM record WHERE type IN ('merit', 'fault', 'reflection')")
+    suspend fun deleteLedger()
+
     @Query("SELECT * FROM record WHERE type = 'note' AND refArticle = :articleId ORDER BY refParagraph, createdAt")
     fun notesFor(articleId: String): Flow<List<Record>>
 
