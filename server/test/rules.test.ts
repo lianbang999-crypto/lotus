@@ -354,6 +354,7 @@ test("amounts are read as fen, and a pack's session carries its own price and ow
   assert.ok(Number.isNaN(centsOf("abc")));
   assert.ok(Number.isNaN(centsOf(undefined)));
   const [pack] = shopProducts(50, "30");
+  assert.equal(pack.methods, undefined);
   const s = waffoSession(pack, "PROD_1", "dev1", "https://lotus.foyue.org/", "order-1") as Record<string, any>;
   assert.equal(s.productId, "PROD_1");
   assert.equal(s.currency, "CNY");
@@ -361,4 +362,13 @@ test("amounts are read as fen, and a pack's session carries its own price and ow
   assert.equal(s.successUrl, "https://lotus.foyue.org/paid");
   assert.equal(s.orderMerchantExternalId, "order-1");
   assert.deepEqual(s.metadata, { owner: "dev1", product: "credits-1500" });
+  assert.equal("includePaymentMethods" in s, false);
+});
+
+test("a pack under 10 元 is paid by WeChat Pay alone, at the same rate as the rest", () => {
+  const packs = shopProducts(50, "6,30");
+  assert.deepEqual(packs.map((p) => [p.credits, p.amount, p.methods ?? null]), [[300, 600, ["wechat"]], [1500, 3000, null]]);
+  const s = waffoSession(packs[0], "PROD_1", "dev1", "https://lotus.foyue.org", "o") as Record<string, any>;
+  assert.deepEqual(s.includePaymentMethods, ["wechat"]);
+  assert.deepEqual(s.priceSnapshot, { amount: "6.00", taxCategory: "digital_goods" });
 });

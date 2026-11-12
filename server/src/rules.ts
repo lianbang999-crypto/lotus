@@ -450,14 +450,26 @@ export const MAX_AUDIO_BYTES = 2_500_000;
 // The shop: credit packs bought through Stripe Checkout. Every pack is the fixed rate (CREDITS_PER_YUAN),
 // so none is "better value" than another and nothing nudges toward a bigger one.
 
-/** One credit pack: its id, the credits it adds, and its price in the smallest unit of [currency] (分). */
-export type Product = { id: string; credits: number; amount: number; currency: string };
+/**
+ * One credit pack: its id, the credits it adds, its price in the smallest unit of [currency] (分), and, when it
+ * may be paid only some ways, which (Waffo's names).
+ */
+export type Product = { id: string; credits: number; amount: number; currency: string; methods?: string[] };
 
-/** The packs on sale, from a list of 元 amounts ("30,100,300"); anything not a whole 1–2000 is left out. */
+/**
+ * Below this (分) a pack is paid by WeChat Pay alone: a card's or Alipay's fixed fee on Waffo (US$0.50, about 3.6 元)
+ * would take more than the credits cost, and WeChat Pay has none.
+ */
+export const WECHAT_ONLY_BELOW = 1000;
+
+/** The packs on sale, from a list of 元 amounts ("6,30,100,300"); anything not a whole 1–2000 is left out. */
 export function shopProducts(perYuan: number, yuan: string | undefined): Product[] {
   if (!(perYuan > 0)) return [];
-  const amounts = (yuan ?? "30,100,300").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000);
-  return [...new Set(amounts)].sort((a, b) => a - b).map((y) => ({ id: `credits-${y * perYuan}`, credits: y * perYuan, amount: y * 100, currency: "cny" }));
+  const amounts = (yuan ?? "6,30,100,300").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 2000);
+  return [...new Set(amounts)].sort((a, b) => a - b).map((y) => {
+    const p: Product = { id: `credits-${y * perYuan}`, credits: y * perYuan, amount: y * 100, currency: "cny" };
+    return p.amount < WECHAT_ONLY_BELOW ? { ...p, methods: ["wechat"] } : p;
+  });
 }
 
 /** The form Stripe's Checkout Sessions API takes for one [product], bought by [owner]; [site] is where it returns. */
@@ -609,6 +621,7 @@ export function waffoSession(product: Product, productId: string, owner: string,
     successUrl: `${site.replace(/\/$/, "")}/paid`,
     orderMerchantExternalId: order,
     metadata: { owner, product: product.id },
+    ...(product.methods ? { includePaymentMethods: product.methods } : {}),
   };
 }
 

@@ -86,8 +86,10 @@ export interface Env {
   WAFFO_PRODUCT_ID?: string;
   /** Waffo's webhook public key from its dashboard, when it is not the one its SDK carries. */
   WAFFO_WEBHOOK_KEY?: string;
+  /** "test" only on the test Worker (wrangler.test.toml): it takes Waffo's test payments and no others. */
+  WAFFO_MODE?: string;
   WAFFO_API?: string;
-  /** The packs on sale, in 元 ("30,100,300"); each adds CREDITS_PER_YUAN credits a 元. */
+  /** The packs on sale, in 元 ("6,30,100,300"); each adds CREDITS_PER_YUAN credits a 元. */
   SHOP_YUAN?: string;
   /** What credits are exchanged for in the shop ("lotus"); each must be in UNLOCKABLE. */
   SHOP_ITEMS?: string;
@@ -899,8 +901,10 @@ async function report(request: Request, env: Env): Promise<Response> {
   return json({ from, perYuan, rows });
 }
 
+/** The packs on sale; one that only some ways may pay for is sold only through Waffo, which can keep to them. */
 function products(env: Env): Product[] {
-  return shopProducts(Number(env.CREDITS_PER_YUAN ?? "50"), env.SHOP_YUAN);
+  const all = shopProducts(Number(env.CREDITS_PER_YUAN ?? "50"), env.SHOP_YUAN);
+  return waffoReady(env) ? all : all.filter((p) => !p.methods);
 }
 
 function waffoReady(env: Env): boolean {
@@ -915,7 +919,7 @@ function shopOpen(env: Env): boolean {
 function shop(env: Env): Response {
   return json({
     open: shopOpen(env),
-    products: products(env).map(({ id, credits, amount, currency }) => ({ id, credits, amount, currency })),
+    products: products(env).map(({ id, credits, amount, currency, methods }) => ({ id, credits, amount, currency, ...(methods ? { methods } : {}) })),
     // What credits are exchanged for, once and for good; the app shows only those it knows how to draw.
     items: shopItems(env.SHOP_ITEMS).map((id) => ({ id, price: priceOf(env, id) })),
   });
@@ -991,12 +995,13 @@ async function waffoWebhook(request: Request, env: Env): Promise<Response> {
     }
   })();
   const mode = event?.mode === "test" ? "test" : "prod";
-  const key = mode === "prod" && env.WAFFO_WEBHOOK_KEY ? env.WAFFO_WEBHOOK_KEY : WAFFO_WEBHOOK_KEYS[mode];
+  const own = env.WAFFO_MODE === "test" ? "test" : "prod";
+  const key = mode === own && env.WAFFO_WEBHOOK_KEY ? env.WAFFO_WEBHOOK_KEY : WAFFO_WEBHOOK_KEYS[mode];
   if (!event || !(await waffoSigned(request.headers.get("x-waffo-signature"), payload, key, Date.now()))) {
     return failure(400, "bad_signature", "bad signature");
   }
-  // A test payment never adds real credits.
-  if (mode !== "prod") return json({ received: true });
+  // Only payments of this Worker's own mode count: a test payment never adds real credits, nor a real one test credits.
+  if (mode !== own) return json({ received: true });
   const d = event.data ?? {};
   const now = Date.now();
   if (event.eventType === "order.completed" && d.orderStatus === "completed" && typeof d.orderId === "string") {

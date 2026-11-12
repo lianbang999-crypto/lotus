@@ -904,6 +904,7 @@
     <string name="shop_have_short">%1$d</string>
     <string name="shop_free_today">今天另有免費 %1$d</string>
     <string name="shop_pack">%1$d 積分</string>
+    <string name="shop_pack_wechat_only">僅微信支付</string>
     <string name="shop_items">兌換</string>
     <string name="shop_packs">積分包</string>
     <string name="shop_price">%1$d 積分</string>

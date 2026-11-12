@@ -889,7 +889,12 @@ private fun ShopPage(vm: SettingsViewModel) {
         s != null && s.open -> s.packs.forEachIndexed { i, pack ->
             if (i > 0) Hairline()
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.shop_pack, pack.credits), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.shop_pack, pack.credits), style = MaterialTheme.typography.titleMedium)
+                    if (pack.wechatOnly) {
+                        Text(stringResource(R.string.shop_pack_wechat_only), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                    }
+                }
                 OutlinedButton(
                     onClick = { vm.buy(pack.id) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } },
                     enabled = buying == null,

@@ -96,7 +96,11 @@ data class FeedbackAbout(val version: String, val android: String, val device: S
 }
 
 /** One credit pack: [amount] in the smallest unit of [currency] (分 for cny). Every pack is the same rate. */
-data class Pack(val id: String, val credits: Int, val amount: Int, val currency: String) {
+/** One credit pack; [methods] names the only ways it may be paid (the service's words, "wechat"), empty for any. */
+data class Pack(val id: String, val credits: Int, val amount: Int, val currency: String, val methods: List<String> = emptyList()) {
+    /** Paid by WeChat Pay alone, as a small pack is. */
+    val wechatOnly: Boolean get() = methods == listOf("wechat")
+
     /** The price as written: "¥10" or "¥12.5". */
     val price: String get() {
         val whole = java.math.BigDecimal(amount).movePointLeft(2).stripTrailingZeros().toPlainString()
@@ -143,7 +147,8 @@ fun parseShop(text: String): Shop {
         val id = (p["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
         val credits = (p["credits"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
         val amount = (p["amount"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
-        Pack(id, credits, amount, (p["currency"] as? JsonPrimitive)?.content ?: "cny")
+        val methods = (p["methods"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        Pack(id, credits, amount, (p["currency"] as? JsonPrimitive)?.content ?: "cny", methods)
     }
     val items = (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
         val p = e as? JsonObject ?: return@mapNotNull null

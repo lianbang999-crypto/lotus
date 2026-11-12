@@ -17,8 +17,9 @@ MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
 # What users pay: 1 元 = this many credits. Fixed for good; to change what something costs,
 # change its price below (each kept at about twice its real cost; see GET /v1/admin/report).
 CREDITS_PER_YUAN = "50"
-# The packs on sale, in 元, each at that one rate: none is a better deal. No 10 元 pack: a payment's fixed fee would take about four tenths of it.
-SHOP_YUAN = "30,100,300"
+# The packs on sale, in 元, each at that one rate: none is a better deal. One under 10 元 is paid by WeChat Pay
+# alone (a card's or Alipay's fixed fee would take most of it), and is not sold while Stripe takes the payments.
+SHOP_YUAN = "6,30,100,300"
 # The only email the service sends: sign-in and reset codes.
 MAIL_FROM = "蓮寶 <noreply@foyue.org>"
 # Credits: free ones each day (topped up, not added up), what a membership pays in each month,

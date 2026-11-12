@@ -67,7 +67,7 @@ in its metadata, and each refund is counted once by its id (`refunds`), the cred
 Stripe, the fallback: Set `STRIPE_SECRET` (the secret key) and `STRIPE_WEBHOOK_SECRET`
 (the signing secret of a webhook endpoint pointed at `https://lotus-api.foyue.org/v1/stripe/webhook`, event
 `checkout.session.completed`) with `wrangler secret put`; until both are set `/v1/shop` says it is not open.
-`SHOP_YUAN` lists the packs in 元 (default `30,100,300`), each at `CREDITS_PER_YUAN`. `SITE` is where Stripe's page
+`SHOP_YUAN` lists the packs in 元 (default `6,30,100,300`), each at `CREDITS_PER_YUAN`; one under 10 元 (`WECHAT_ONLY_BELOW`) is paid by WeChat Pay alone (`includePaymentMethods`), and is not sold while Stripe takes the payments. `SITE` is where Stripe's page
 returns (`/paid` on it; default https://lotus.foyue.org). A paid session is counted once (`purchases`), however
 often Stripe sends it. Refunds are made in Stripe's dashboard; also send `charge.refunded` to the webhook, and the share of the pack refunded is taken back from what is left, once. `SHOP_ITEMS` lists what credits are exchanged for (default `lotus`, at `PRICE_LOTUS`), paid only from bought credits.
 

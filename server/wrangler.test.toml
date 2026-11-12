@@ -1,0 +1,57 @@
+# The test Worker for payments: Waffo's test mode only, on workers.dev, with its own Durable Object, so nothing it
+# does reaches lotus-api.foyue.org or anyone's credits. Deploy with --config wrangler.test.toml; delete when done:
+#   npx wrangler@4.45.0 delete --config wrangler.test.toml
+# Secrets (its own, never the live ones): DEVICE_SECRET, MODEL_KEY (any word: it answers no questions),
+# ADMIN_SECRET, WAFFO_MERCHANT_ID, WAFFO_PRIVATE_KEY (a test-mode key), WAFFO_PRODUCT_ID (a test product).
+name = "lotus-v2-api-test"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[vars]
+# The project's model service, OpenAI-compatible, and the models it answers with there.
+UPSTREAM = "https://api.siliconflow.cn/v1"
+MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
+# What users pay: 1 元 = this many credits. Fixed for good; to change what something costs,
+# change its price below (each kept at about twice its real cost; see GET /v1/admin/report).
+CREDITS_PER_YUAN = "50"
+# The packs on sale, in 元, each at that one rate: none is a better deal. One under 10 元 is paid by WeChat Pay
+# alone (a card's or Alipay's fixed fee would take most of it), and is not sold while Stripe takes the payments.
+SHOP_YUAN = "6,30,100,300"
+# The only email the service sends: sign-in and reset codes.
+MAIL_FROM = "蓮寶 <noreply@foyue.org>"
+# Credits: free ones each day (topped up, not added up), what a membership pays in each month,
+# and what a question costs. Tool rounds within one question are free up to MAX_ROUNDS.
+DAILY_FREE_CREDITS = "50"
+MEMBER_MONTHLY_CREDITS = "900"
+PRICE_QUESTION = "3"
+# A question to a book: 文鈔 (wenchao) or 大安 (foyue.org's 問法), both through this service.
+PRICE_SCRIPTURE = "1"
+# A web search: Bocha charges about 0.036 元 a search after its free 1,000 (check the console), so 4 credits ≈ 0.08 元.
+PRICE_SEARCH = "4"
+PRICE_LOTUS = "450"
+# 蓮寶's one set of embroidered bibs, once and for good; the nine lotuses and the plain bibs are free.
+PRICE_LOTUS_BIBS = "450"
+SEARCH_COST_MICRO = "36000"
+# Pages read for 蓮寶 per install per day; free, only this Worker's own time.
+DAILY_READS = "40"
+# Before credits, the daily questions; kept for an older app's display only.
+DAILY_QUESTIONS = "10"
+MAX_ROUNDS = "8"
+# All installs together, per day: the ceiling on what the project pays.
+GLOBAL_DAILY_QUESTIONS = "3000"
+INSTALLS_PER_IP = "10"
+# Looks through a conversation for 關於我 (蓮寶's own work), per install per day; not the user's questions.
+DAILY_MEMORY = "6"
+MEMORY_MODEL = "Qwen/Qwen3-8B"
+# Greetings and thanks, answered by that small model, per install per day; free.
+DAILY_SMALL_TALK = "40"
+WAFFO_MODE = "test"
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
