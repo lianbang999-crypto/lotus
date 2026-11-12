@@ -131,15 +131,6 @@ enum class CounterMode(val key: String) {
     }
 }
 
-/** The 東林佛號 the counter can play to recite along with; never counted. */
-enum class Chant(val key: String) {
-    Standard("standard"), Together("together");
-
-    companion object {
-        fun of(key: String?): Chant? = entries.firstOrNull { it.key == key }
-    }
-}
-
 data class CounterSettings(
     /** The 功課 being counted: a name recited, a sutra, a mantra… */
     val phrase: String = DEFAULT_PHRASE,
@@ -158,9 +149,6 @@ data class CounterSettings(
     val units: Map<String, PracticeUnit> = emptyMap(),
     /** Each 功課's daily goal; 0 or missing is none. Null until goals were first kept per 功課. */
     val goals: Map<String, Int>? = null,
-    /** The 東林佛號 last chosen to play along with, and how loud. */
-    val chant: Chant = Chant.Standard,
-    val chantVolume: Float = 0.6f,
     /** What a name is counted on; a sutra or a bow keeps its plain ring. */
     val mode: CounterMode = CounterMode.Mala,
     /** A sound to each tap on a picture, off until asked for, as the page may be used in company. */
@@ -404,8 +392,6 @@ class Settings(context: Context) {
             own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
             units = CounterSettings.pairs(p[UNITS]).mapValues { PracticeUnit.of(it.value) },
             goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapValues { it.value.toIntOrNull() ?: 0 } },
-            chant = Chant.of(p[CHANT]) ?: Chant.Standard,
-            chantVolume = p[CHANT_VOLUME] ?: 0.6f,
             mode = CounterMode.of(p[COUNTER_MODE]),
             sound = p[COUNTER_SOUND] ?: false,
             soundVolume = p[COUNTER_SOUND_VOLUME] ?: 0.6f,
@@ -474,8 +460,6 @@ class Settings(context: Context) {
     suspend fun setLedgerHaptics(on: Boolean) = store.edit { it[LEDGER_HAPTICS] = on }
     suspend fun setCounterSound(on: Boolean) = store.edit { it[COUNTER_SOUND] = on }
     suspend fun setCounterSoundVolume(volume: Float) = store.edit { it[COUNTER_SOUND_VOLUME] = volume.coerceIn(0f, 1f) }
-    suspend fun setChant(chant: Chant) = store.edit { it[CHANT] = chant.key }
-    suspend fun setChantVolume(volume: Float) = store.edit { it[CHANT_VOLUME] = volume.coerceIn(0f, 1f) }
 
     /** Removes one of the user's phrases; if it was the one chosen, 南無阿彌陀佛 is chosen again. Counts made with it stay. */
     suspend fun removePhrase(phrase: String) {
@@ -506,7 +490,6 @@ class Settings(context: Context) {
         val GOAL = intPreferencesKey("counter.goal")
         val GOALS = stringPreferencesKey("counter.goals")
         val UNITS = stringPreferencesKey("counter.units")
-        val CHANT = stringPreferencesKey("counter.chant")
         val COUNTER_MODE = stringPreferencesKey("counter.mode")
         // The name from before the lotus was free for a while, so a phone that exchanged it then still has it.
         val LOTUS_UNLOCKED = booleanPreferencesKey("counter.lotusUnlocked")
@@ -515,7 +498,6 @@ class Settings(context: Context) {
         val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
         val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
         val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")
-        val CHANT_VOLUME = floatPreferencesKey("counter.chantVolume")
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
         val STEP = intPreferencesKey("counter.step")

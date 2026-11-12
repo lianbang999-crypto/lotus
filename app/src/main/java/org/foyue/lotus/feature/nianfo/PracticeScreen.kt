@@ -73,6 +73,9 @@ import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
+import org.foyue.lotus.assistant.Quota
+import org.foyue.lotus.data.CounterMode
+import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -189,7 +192,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                 item { PageTitle(stringResource(R.string.tab_practice)) }
 
-                // What is being counted opens from its window, its picture still; nothing counts here.
+                // Two rows, two practices never mixed: the 念佛 counter as it was left (its way of telling a name is
+                // changed inside it), and, once turned on, the 功過格. Nothing counts here.
                 item(key = "counter-window") {
                     CounterWindow(
                         phrase = counter.phrase,

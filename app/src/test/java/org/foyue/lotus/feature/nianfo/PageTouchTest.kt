@@ -42,13 +42,13 @@ class PageTouchTest {
     }
 
     @Test
-    fun acrossThePageItTurnsThePictureEachWayAndCountsNothing() {
+    fun aThumbDrawnAcrossThePageTurnsNothingAndIsCountedAsATap() {
         touch.down(1, 300f, 100f)
-        assertEquals(PageMove.Left, touch.move(1, 180f, 110f))
-        assertFalse(touch.up(1, 180f, 110f, outside = false))
+        assertEquals(PageMove.None, touch.move(1, 180f, 110f))
+        assertTrue(touch.up(1, 180f, 110f, outside = false))
         touch.down(2, 100f, 100f)
-        assertEquals(PageMove.Right, touch.move(2, 220f, 90f))
-        assertFalse(touch.up(2, 220f, 90f, outside = false))
+        assertEquals(PageMove.None, touch.move(2, 220f, 90f))
+        assertTrue(touch.up(2, 220f, 90f, outside = false))
     }
 
     @Test

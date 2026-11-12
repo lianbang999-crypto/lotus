@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.nianfo
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,24 +52,47 @@ import org.foyue.lotus.ui.nav.StageOrigin
 import org.foyue.lotus.ui.theme.Lotus
 
 /*
- * The 功課 tab's two windows: a small still picture of what opens when it is tapped. They only open: nothing
- * counts here and nothing is put down, so a thumb passing over the page changes nothing.
+ * The 功課 tab's windows, one to a row: the 念佛 counter as it was left, its picture the way it is told now (changed
+ * inside the counter, in its 設定), and, apart, the 功過格's own once it is turned on: two practices, never mixed.
+ * They only open: nothing counts here and nothing is put down, so a thumb passing over the page changes nothing.
  */
+
+/**
+ * The 功過格's own window, apart from the ways of telling a name: it is another practice, and is not mixed among them.
+ * Its name and an empty bowl or still water, nothing of what the day holds, for anyone may be looking over a shoulder.
+ */
+@Composable
+internal fun LedgerWindow(vessel: Vessel, onOpen: () -> Unit) {
+    val name = stringResource(R.string.journal_section_reflection)
+    StageWindow(label = name, onOpen = onOpen, picture = { LedgerPicture(vessel) }) {
+        Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = Lotus.colors.ink)
+    }
+}
+
+/** The 功過格's picture: an empty bowl or still water, nothing of what the day holds, for anyone may be looking over a shoulder. */
+@Composable
+internal fun BoxScope.LedgerPicture(vessel: Vessel) {
+    val dark = Lotus.colors.paper.luminance() < 0.5f
+    Canvas(Modifier.fillMaxSize()) { paintEmptyVessel(vessel, dark) }
+}
 
 @Composable
 private fun StageWindow(
     label: String,
     onOpen: () -> Unit,
+    current: Boolean = false,
     picture: @Composable BoxScope.() -> Unit,
     words: @Composable ColumnScope.() -> Unit,
 ) {
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(if (current) Modifier.border(1.dp, Lotus.colors.inkSoft, shape) else Modifier)
             .onGloballyPositioned { placed[0] = it }
             .clickable(role = Role.Button) {
                 // The page opens out of this window, and goes back into it.
@@ -88,7 +112,7 @@ private fun StageWindow(
     }
 }
 
-/** Today's count of the 功課 being counted, and the picture it is counted on. */
+/** Today's count of a 功課 counted in 遍 or 拜, with its plain ring: such a one has no other picture to choose. */
 @Composable
 internal fun CounterWindow(
     phrase: String,
@@ -126,20 +150,6 @@ internal fun CounterWindow(
         if (lifetime > today) {
             Text(stringResource(R.string.nianfo_lifetime, number.format(lifetime), unitLabel), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
         }
-    }
-}
-
-/** The 功過格's window: its name and an empty bowl or still water, nothing of what the day holds, for anyone may be looking over a shoulder. */
-@Composable
-internal fun LedgerWindow(vessel: Vessel, onOpen: () -> Unit) {
-    val name = stringResource(R.string.journal_section_reflection)
-    val dark = Lotus.colors.paper.luminance() < 0.5f
-    StageWindow(
-        label = name,
-        onOpen = onOpen,
-        picture = { Canvas(Modifier.fillMaxSize()) { paintEmptyVessel(vessel, dark) } },
-    ) {
-        Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = Lotus.colors.ink)
     }
 }
 

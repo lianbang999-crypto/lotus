@@ -7,6 +7,6 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <color name="paper">#FFFFFF</color>
-    <!-- The launcher icon is 蓮寶 on white (mipmap-*/ic_launcher_foreground.png, drawn by tools/art/launcher.sh); it keeps a light ground in dark mode too. -->
+    <!-- The launcher icon is 蓮寶's brush mark in 石青 (drawable/ic_launcher_foreground, written by tools/icons/mark.py) on white, the same in dark mode. -->
     <color name="icon_background">#FFFFFF</color>
 </resources>

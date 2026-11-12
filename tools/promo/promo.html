@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓮寶宣傳片</title>
+<!--
+  蓮寶's promotional film, 1080 × 1920 (9:16), about 53 seconds. Everything on the page is a pure function of the
+  time t (`render(t)`), so `tools/promo/render.sh` can seek it frame by frame in headless Chrome; opened in a browser
+  it simply plays. What it says is the website's own wording (site/index.html), and the passage quoted is the
+  嘉言錄's, word for word. Assets are copied next to it into assets/ by render.sh.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600;700&family=LXGW+WenKai+TC:wght@400;700&display=block">
+<style>
+:root {
+  --paper: #FBF8F2; --paper-2: #F4EEE3; --ink: #2B2622; --ink-2: #5E5650; --ink-3: #8F867D; --line: #E7DFD2;
+  --shiqing: #2F5E80; --zhusha: #B5523B; --shilv: #6E9A7A; --tuhuang: #D4A24C;
+  --serif: "Noto Serif TC", "Songti TC", serif; --kai: "LXGW WenKai TC", "Kaiti TC", serif;
+  --sans: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
+}
+html, body { margin: 0; height: 100%; background: #E9E4DA; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: var(--paper);
+  transform-origin: 0 0; overflow: hidden; font-family: var(--sans); color: var(--ink); }
+.abs { position: absolute; }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.cap { position: absolute; left: 0; right: 0; top: 190px; text-align: center; font: 600 76px/1.32 var(--serif); letter-spacing: .06em; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font: 500 40px/1.6 var(--serif); color: var(--ink-2); letter-spacing: .08em; }
+.petal { position: absolute; width: 26px; height: 15px; border-radius: 50%; }
+
+/* the phone: the app's own white, restrained page */
+.phone { position: absolute; left: 130px; width: 820px; background: #fff; border-radius: 72px;
+  box-shadow: 0 0 0 2px var(--line), 0 40px 90px rgba(60, 45, 30, .14); overflow: hidden; }
+.phone .top { position: absolute; left: 0; right: 0; top: 0; height: 170px; display: flex; align-items: center; gap: 26px; padding: 0 44px; }
+.burger { width: 40px; height: 26px; border-top: 4px solid var(--ink); border-bottom: 4px solid var(--ink); position: relative; box-sizing: border-box; }
+.burger::after { content: ""; position: absolute; left: 0; right: 8px; top: 7px; border-top: 4px solid var(--ink); }
+.bust { width: 120px; height: 120px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #EEE; overflow: hidden; }
+.bust img { width: 100%; height: 100%; display: block; }
+.me { position: absolute; right: 44px; max-width: 80%; background: #F1F0ED; border-radius: 44px; padding: 22px 32px; font-size: 34px; line-height: 1.55; box-sizing: border-box; }
+.it { position: absolute; left: 44px; max-width: 88%; background: #F6F5F2; border-radius: 44px; padding: 26px 34px; font-size: 34px; line-height: 1.6; box-sizing: border-box; }
+.card { position: absolute; left: 44px; right: 44px; background: #fff; border-radius: 40px; box-shadow: 0 0 0 2px #ECEAE5, 0 14px 30px rgba(0,0,0,.05); padding: 14px 0 26px; }
+.card .row { display: flex; align-items: center; gap: 22px; padding: 22px 36px; font-size: 34px; }
+.card .when { margin-left: auto; color: var(--ink-3); font-size: 30px; }
+.barmark { width: 10px; height: 46px; border-radius: 5px; }
+.ringmark { width: 30px; height: 30px; border-radius: 50%; box-sizing: border-box; border: 5px solid; }
+.card .ok { display: flex; justify-content: flex-end; gap: 18px; padding: 16px 30px 0; font-size: 30px; }
+.card .ok span { padding: 16px 34px; border-radius: 99px; }
+.card .ok .ghost { box-shadow: inset 0 0 0 2px var(--line); color: var(--ink-2); }
+.card .ok .yes { background: var(--ink); color: #fff; }
+.composer { position: absolute; left: 36px; right: 36px; bottom: 40px; height: 108px; border-radius: 54px; background: #F6F5F2;
+  display: flex; align-items: center; padding: 0 22px 0 40px; font-size: 34px; color: var(--ink); box-sizing: border-box; }
+.composer .ph { color: var(--ink-3); }
+.send { margin-left: auto; flex: none; width: 74px; height: 74px; border-radius: 50%; background: var(--ink); position: relative; }
+.send::after { content: ""; position: absolute; left: 27px; top: 22px; width: 20px; height: 20px; border-left: 5px solid #fff; border-top: 5px solid #fff; transform: rotate(45deg); }
+.send::before { content: ""; position: absolute; left: 35px; top: 26px; width: 5px; height: 30px; background: #fff; border-radius: 3px; }
+.mic { margin-left: auto; flex: none; width: 74px; height: 74px; border-radius: 50%; position: relative; }
+.mic::before { content: ""; position: absolute; left: 27px; top: 14px; width: 20px; height: 32px; border-radius: 10px; border: 4px solid var(--ink-2); }
+.mic::after { content: ""; position: absolute; left: 35px; top: 52px; width: 4px; height: 10px; background: var(--ink-2); }
+.tap { position: absolute; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; background: rgba(43, 38, 34, .16); }
+
+/* the calendar */
+.cal-head { position: absolute; left: 50px; top: 52px; font: 700 50px var(--sans); }
+.cal-head small { font: 500 28px var(--sans); color: var(--ink-3); margin-left: 14px; }
+.wk { position: absolute; top: 150px; left: 20px; right: 20px; display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 26px; color: var(--ink-3); }
+.grid { position: absolute; top: 200px; left: 20px; right: 20px; display: grid; grid-template-columns: repeat(7, 1fr); }
+.cell { height: 150px; border-top: 2px solid #F0EEEA; padding: 8px 6px 0; box-sizing: border-box; position: relative; }
+.cell .d { font: 600 30px var(--sans); }
+.cell .l { font-size: 20px; color: var(--ink-3); margin-left: 4px; }
+.cell.out .d, .cell.out .l { opacity: .35; }
+.cell .holy { display: block; margin-top: 6px; font-size: 20px; color: var(--shiqing); white-space: nowrap; }
+.cell .ev { display: block; margin-top: 6px; font-size: 19px; color: #fff; border-radius: 6px; padding: 2px 6px; white-space: nowrap; overflow: hidden; }
+.cell .td { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 19px; white-space: nowrap; overflow: hidden; }
+.cell .td i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--shiqing); box-sizing: border-box; flex: none; }
+.pick { position: absolute; width: 110px; height: 110px; border-radius: 50%; background: rgba(47, 94, 128, .12); }
+.drawer { position: absolute; left: 0; right: 0; bottom: 0; height: 450px; background: #fff; border-radius: 44px 44px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.08); padding: 26px 50px; box-sizing: border-box; }
+.drawer .handle { width: 80px; height: 8px; border-radius: 4px; background: #E2DFDA; margin: 0 auto 30px; }
+.drawer h4 { margin: 0; font: 700 40px var(--sans); }
+.drawer h4 small { font: 500 28px var(--sans); color: var(--ink-3); margin-left: 16px; }
+.drawer .hd { margin: 22px 0 18px; font: 600 32px var(--serif); color: var(--shiqing); letter-spacing: .06em; }
+.drawer .r { display: flex; align-items: center; gap: 22px; padding: 22px 0; border-top: 2px solid #F2F0EC; font-size: 32px; }
+.drawer .r .t { margin-left: auto; color: var(--ink-3); font-size: 28px; }
+
+/* the books */
+.book { position: absolute; width: 190px; text-align: center; }
+.book img { width: 190px; display: block; filter: drop-shadow(0 12px 16px rgba(60,45,30,.18)); }
+.book span { display: block; margin-top: 40px; font: 600 28px var(--serif); color: var(--ink-2); letter-spacing: .04em; }
+.plank { position: absolute; left: 150px; right: 150px; height: 14px; border-radius: 7px; background: #E5DCCD; }
+.cover { position: absolute; left: 44px; top: 30px; width: 84px; }
+.cover img { width: 84px; display: block; }
+.pill { position: absolute; left: 150px; top: 58px; padding: 10px 26px; border-radius: 99px; background: #F1F0ED; font: 600 30px var(--serif); }
+.quote { margin: 18px 0 16px; padding: 4px 0 4px 26px; border-left: 4px solid var(--tuhuang); font: 500 36px/1.75 var(--serif); color: var(--ink); }
+.src { font-size: 26px; color: var(--ink-3); margin-top: 10px; }
+.fold { display: inline-flex; gap: 10px; align-items: center; margin-top: 20px; font-size: 28px; color: var(--ink-2); padding: 12px 24px; border-radius: 99px; box-shadow: inset 0 0 0 2px #E8E5E0; }
+
+/* the end */
+.word { font: 700 150px/1 var(--kai); letter-spacing: .14em; margin-right: -.14em; }
+.lines { position: absolute; left: 0; right: 0; text-align: center; }
+.lines div { font: 500 44px/1.9 var(--serif); color: var(--ink); letter-spacing: .08em; }
+.lines div b { color: var(--shiqing); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="petals"></div>
+
+  <!-- 1. The mark is written, then the name -->
+  <div class="scene" id="s1">
+    <svg class="abs" id="s1mark" viewBox="2 1.4 20.4 20.4" style="left:330px;top:500px;width:420px;height:420px;fill:var(--shiqing)"><path class="mk"/></svg>
+    <div class="abs word" id="s1word" style="left:0;right:0;top:1010px;text-align:center">蓮寶</div>
+    <div class="abs" id="s1tag" style="left:0;right:0;top:1230px;text-align:center;font:500 46px var(--serif);letter-spacing:.36em;margin-right:-.36em;color:var(--ink-2)">念佛人的修行與生活助手</div>
+  </div>
+
+  <!-- 2. Say one sentence -->
+  <div class="scene" id="s2">
+    <div class="cap" id="s2cap">說一句話，<br>蓮寶幫你記下。</div>
+    <div class="phone" id="s2phone" style="top:600px;height:1180px">
+      <div class="top"><div class="burger"></div><div class="bust"><img src="assets/lotus-bust.png" alt=""></div></div>
+      <div class="me" id="s2me" style="top:200px">下週三晚上七點家裡聚餐，週五前把書寄給師姐</div>
+      <div class="it" id="s2it" style="top:420px">好，記成兩件，你看看：</div>
+      <div class="card" id="s2card" style="top:540px">
+        <div class="row"><span class="barmark" style="background:var(--zhusha)"></span>家人聚餐<span class="when">週三 19:00</span></div>
+        <div class="row"><span class="ringmark" style="border-color:var(--shiqing)"></span>寄書給師姐<span class="when">週五前</span></div>
+        <div class="ok"><span class="ghost">修改</span><span class="yes" id="s2yes">全部確認</span></div>
+      </div>
+      <div class="it" id="s2done" style="top:885px;opacity:0">記下了。</div>
+      <div class="composer"><span id="s2type"></span><span class="ph" id="s2ph">跟蓮寶說…</span><span class="mic" id="s2mic"></span><span class="send" id="s2send"></span></div>
+      <div class="tap" id="s2tap"></div>
+    </div>
+    <div class="sub" id="s2sub" style="top:1810px">你確認了，才記進手帳</div>
+  </div>
+
+  <!-- 3. Recitation counted -->
+  <div class="scene" id="s3">
+    <div class="cap" id="s3cap">念佛計數</div>
+    <div class="sub" id="s3sub0" style="top:310px">每一聲都記下，不多也不少</div>
+    <svg class="abs" id="s3svg" viewBox="0 0 1080 1920" style="left:0;top:0;width:1080px;height:1920px">
+      <defs>
+        <radialGradient id="wood" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#C08A57"/><stop offset=".55" stop-color="#8A5A33"/><stop offset="1" stop-color="#5E3A1F"/></radialGradient>
+        <radialGradient id="handled" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#D49A5E"/><stop offset=".55" stop-color="#A2672F"/><stop offset="1" stop-color="#6E401C"/></radialGradient>
+        <radialGradient id="guru" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#C9A36B"/><stop offset=".6" stop-color="#8E6A3A"/><stop offset="1" stop-color="#5A4022"/></radialGradient>
+      </defs>
+      <circle cx="540" cy="1060" r="360" fill="none" stroke="#C9B9A3" stroke-width="3"/>
+      <g id="beads"></g>
+      <text x="540" y="940" text-anchor="middle" style="font:500 40px var(--serif);letter-spacing:.2em;fill:var(--ink-3)">南無阿彌陀佛</text>
+      <text id="count" x="540" y="1130" text-anchor="middle" style="font:600 190px var(--serif);fill:var(--ink)">96</text>
+      <text x="540" y="1200" text-anchor="middle" style="font:500 34px var(--serif);fill:var(--ink-3)">今日 · 聲</text>
+      <circle id="s3tap" cx="0" cy="0" r="56" fill="rgba(43,38,34,.14)"/>
+    </svg>
+    <div class="sub" id="s3sub" style="top:1600px">音量鍵、藍牙指環也能計數</div>
+  </div>
+
+  <!-- 4. The journal -->
+  <div class="scene" id="s4">
+    <div class="cap" id="s4cap">手帳</div>
+    <div class="sub" id="s4sub0" style="top:310px">標著農曆和佛菩薩聖誕</div>
+    <div class="phone" id="s4phone" style="top:470px;height:1300px">
+      <div class="cal-head">2026年 12月<small>佛曆 2570</small></div>
+      <div class="wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+      <div class="grid" id="grid"></div>
+      <div class="pick" id="s4pick"></div>
+      <div class="drawer" id="s4drawer">
+        <div class="handle"></div>
+        <h4>12月25日 週五<small>冬月十七</small></h4>
+        <div class="hd">阿彌陀佛聖誕</div>
+        <div class="r"><span class="barmark" style="background:var(--shilv)"></span>早課<span class="t">06:00 – 06:40</span></div>
+        <div class="r"><span class="ringmark" style="border-color:var(--shiqing)"></span>讀誦《阿彌陀經》</div>
+      </div>
+    </div>
+    <div class="sub" id="s4sub" style="top:1800px">農曆的紀念日，每年照農曆提醒</div>
+  </div>
+
+  <!-- 5. Ask the books -->
+  <div class="scene" id="s5">
+    <div class="cap" id="s5cap">問經書</div>
+    <div class="sub" id="s5sub0" style="top:310px">回答依書中原文</div>
+    <div id="s5shelf">
+      <div class="book" style="left:170px;top:640px"><img src="assets/book_blue.png" alt=""><span>印光法師文鈔</span></div>
+      <div class="book" style="left:445px;top:640px"><img src="assets/book_ochre.png" alt=""><span>淨土五經</span></div>
+      <div class="book" style="left:720px;top:640px"><img src="assets/book_sage.png" alt=""><span>大安法師文庫</span></div>
+      <div class="plank" style="top:936px"></div>
+    </div>
+    <div class="phone" id="s5phone" style="top:470px;height:1300px">
+      <div class="cover"><img src="assets/book_blue.png" alt=""></div><div class="pill">印光法師文鈔</div>
+      <div class="me" id="s5me" style="top:220px">念佛時妄念很多，怎麼辦？</div>
+      <div class="it" id="s5it" style="top:360px">
+        依《文鈔》，印光大師教人攝心念佛：
+        <div class="quote">心口念得清清楚楚，耳根聽得清清楚楚，如是攝心，妄念自息矣。</div>
+        <div class="src">《印光大師文鈔嘉言錄》示念佛方法</div>
+        <div style="margin-top:22px">若妄念仍多，可用十念記數，全心力量施於一聲佛號。</div>
+        <div class="fold">依 2 篇原文 ›</div>
+      </div>
+      <div class="composer"><span class="ph">問這部書…</span><span class="mic"></span></div>
+    </div>
+    <div class="sub" id="s5sub" style="top:1800px">引號裡的話，都先和書裡的字核對過</div>
+  </div>
+
+  <!-- 6. Your data -->
+  <div class="scene" id="s6">
+    <div class="cap" id="s6cap" style="top:430px">你的資料，<br>留在你的手機上</div>
+    <img class="abs" id="s6img" src="assets/icon-privacy.png" alt="" style="left:410px;top:780px;width:260px">
+    <div class="lines" style="top:1150px">
+      <div id="s6a">手帳、計數和筆記 <b>存在手機裡</b></div>
+      <div id="s6b">不登入也能用</div>
+      <div id="s6c">沒有廣告，也沒有追蹤</div>
+    </div>
+  </div>
+
+  <!-- 7. The end -->
+  <div class="scene" id="s7">
+    <img class="abs" id="s7zao" src="assets/zaojing.png" alt="" style="left:140px;top:210px;width:800px;opacity:.38">
+    <img class="abs" id="s7lotus" src="assets/lotus-palms.png" alt="" style="left:270px;top:250px;width:540px">
+    <div class="abs" id="s7logo" style="left:0;right:0;top:1080px;display:flex;justify-content:center;align-items:center;gap:30px">
+      <svg viewBox="2 1.4 20.4 20.4" style="width:150px;height:150px;fill:var(--shiqing)"><path class="mk"/></svg>
+      <span class="word" style="font-size:132px">蓮寶</span>
+    </div>
+    <div class="abs" id="s7tag" style="left:0;right:0;top:1290px;text-align:center;font:500 44px var(--serif);letter-spacing:.32em;margin-right:-.32em;color:var(--ink-2)">念佛人的修行與生活助手</div>
+    <div class="abs" id="s7url" style="left:0;right:0;top:1500px;text-align:center">
+      <div style="font:600 58px var(--serif);letter-spacing:.06em">lotus.foyue.org</div>
+      <div style="margin-top:26px;font:500 40px var(--serif);color:var(--ink-2);letter-spacing:.2em">Android 免費下載</div>
+    </div>
+  </div>
+</div>
+
+<script src="assets/mark.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const DURATION = 53;
+const FPS = 30;
+
+// Sounds, placed by render.sh's encoder: the 引磬 opening and closing, a bead at each tap of the counter.
+const TAPS = Array.from({ length: 12 }, (_, i) => 17.4 + i * 0.52);
+window.CUES = [{ t: 0.35, file: "bell.wav" }, ...TAPS.map(t => ({ t, file: "bead.wav" })), { t: 47.2, file: "bell.wav" }];
+window.DURATION = DURATION;
+window.FPS = FPS;
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const out = x => 1 - Math.pow(1 - clamp(x), 3);
+const span = (t, a, b) => clamp((t - a) / (b - a));
+/** In over [a, a+d], out over [b, b+d]: a scene's or a line's presence. */
+const life = (t, a, b, d = .6) => Math.min(ease(span(t, a, a + d)), 1 - ease(span(t, b, b + d)));
+function rise(el, p, dy = 40) { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; }
+
+for (const p of document.querySelectorAll(".mk")) p.setAttribute("d", window.MARK);
+
+// Petals coming down now and then (雨天曼陀羅華): seeded, so every frame is the same every run.
+const PETALS = [];
+(function () {
+  let s = 7;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const colours = ["#EBC9BC", "#E9D3A6", "#D9C4D8", "#F0DCD2", "#CFE0D5"];
+  for (let i = 0; i < 9; i++) {
+    const el = document.createElement("div");
+    el.className = "petal";
+    el.style.background = colours[i % colours.length];
+    $("petals").appendChild(el);
+    PETALS.push({ el, x: 80 + r() * 920, start: r() * 60, speed: 46 + r() * 30, sway: 30 + r() * 50, ph: r() * 6.28, spin: .4 + r() });
+  }
+})();
+
+// The month: December 2026, from the app's own table (core/Lunar: 冬月初一 is 9 December; 十月初一 9 November).
+(function () {
+  const lunar = d => {
+    const names = ["初一","初二","初三","初四","初五","初六","初七","初八","初九","初十","十一","十二","十三","十四","十五",
+      "十六","十七","十八","十九","二十","廿一","廿二","廿三","廿四","廿五","廿六","廿七","廿八","廿九","三十"];
+    const day = (y, m, dd) => Date.UTC(y, m - 1, dd) / 864e5;
+    const t = day(d.y, d.m, d.d);
+    const firsts = [[day(2026, 11, 9), "十月"], [day(2026, 12, 9), "冬月"], [day(2027, 1, 8), "臘月"]];
+    let f = firsts[0];
+    for (const x of firsts) if (t >= x[0]) f = x;
+    const n = t - f[0];
+    return n === 0 ? f[1] : names[n];
+  };
+  const cells = [];
+  for (let i = 0; i < 35; i++) {
+    const date = new Date(Date.UTC(2026, 10, 29 + i));
+    const d = { y: date.getUTCFullYear(), m: date.getUTCMonth() + 1, d: date.getUTCDate() };
+    let extra = "";
+    if (d.m === 12 && d.d === 2) extra = '<span class="ev" style="background:var(--zhusha)">家人聚餐</span>';
+    if (d.m === 12 && d.d === 4) extra = '<span class="td"><i></i>寄書給師姐</span>';
+    if (d.m === 12 && d.d === 25) extra = '<span class="holy">彌陀聖誕</span>';
+    cells.push(`<div class="cell${d.m === 12 ? "" : " out"}"><span class="d">${d.d}</span><span class="l">${lunar(d)}</span>${extra}</div>`);
+  }
+  $("grid").innerHTML = cells.join("");
+})();
+
+// The string: 36 beads round the count, the guru bead with its tassel; each tap turns it by one.
+const BEADS = 36, CX = 540, CY = 1060, R = 360;
+(function () {
+  const g = $("beads");
+  let html = "";
+  for (let i = 0; i < BEADS; i++) {
+    const guru = i === 0;
+    html += `<g data-i="${i}">` +
+      (guru ? `<g stroke="#A4483A" stroke-width="3" stroke-linecap="round" opacity=".9"><path d="M0 40 L0 62"/><path d="M-2 66 L-9 128"/><path d="M0 66 L-3 132"/><path d="M1 66 L3 132"/><path d="M2 66 L9 128"/></g><rect x="-9" y="56" width="18" height="12" rx="4" fill="#B5523B"/><circle r="40" fill="url(#guru)"/>` : `<circle r="29" fill="url(#wood)"/>`) +
+      `</g>`;
+  }
+  g.innerHTML = html;
+})();
+
+const USER_TEXT = "下週三晚上七點家裡聚餐，週五前把書寄給師姐";
+
+function render(t) {
+  // petals, in every scene but the counter's (its own page is the picture)
+  const petalsOn = 1 - life(t, 16.4, 25.2, .5);
+  for (const p of PETALS) {
+    const y = ((t + p.start) * p.speed) % 2100 - 90;
+    const x = p.x + Math.sin((t + p.start) * .7 + p.ph) * p.sway;
+    p.el.style.transform = `translate(${x}px, ${y}px) rotate(${(t + p.start) * p.spin * 60}deg)`;
+    p.el.style.opacity = .7 * petalsOn;
+  }
+
+  // 1 · the mark written from its curl down to the petals, then the name
+  const s1 = 1 - ease(span(t, 4.6, 5.2));
+  $("s1").style.opacity = s1;
+  const w = out(span(t, .1, 2.3)) * 125 - 12;
+  $("s1mark").style.webkitMaskImage = $("s1mark").style.maskImage = `linear-gradient(to bottom, #000 ${w}%, transparent ${w + 12}%)`;
+  rise($("s1word"), ease(span(t, 2.2, 3.0)), 30);
+  rise($("s1tag"), ease(span(t, 2.9, 3.6)), 20);
+
+  // 2 · one sentence becomes two cards, kept only once confirmed
+  $("s2").style.opacity = life(t, 5.0, 16.0);
+  rise($("s2cap"), ease(span(t, 5.2, 5.9)), 30);
+  rise($("s2phone"), ease(span(t, 5.5, 6.2)), 60);
+  const typed = Math.round(USER_TEXT.length * span(t, 6.5, 8.6));
+  const sent = t >= 8.9;
+  $("s2type").textContent = sent ? "" : USER_TEXT.slice(0, typed).slice(-15);
+  $("s2ph").style.display = typed > 0 && !sent ? "none" : "";
+  $("s2send").style.display = typed > 0 && !sent ? "" : "none";
+  $("s2mic").style.display = typed > 0 && !sent ? "none" : "";
+  rise($("s2me"), ease(span(t, 8.9, 9.3)), 30);
+  rise($("s2it"), ease(span(t, 9.6, 10.1)), 24);
+  rise($("s2card"), ease(span(t, 10.2, 10.9)), 50);
+  const press = span(t, 11.9, 12.1) - span(t, 12.2, 12.4);
+  $("s2yes").style.transform = `scale(${1 - .06 * press})`;
+  $("s2yes").style.background = t > 12.2 ? "#555" : "";
+  const tapAt = t > 11.7 && t < 12.7;
+  $("s2tap").style.left = "640px"; $("s2tap").style.top = "845px";
+  $("s2tap").style.opacity = tapAt ? (1 - span(t, 12.1, 12.7)) * ease(span(t, 11.7, 11.9)) : 0;
+  $("s2tap").style.transform = `scale(${.6 + .6 * span(t, 11.9, 12.7)})`;
+  const done = ease(span(t, 12.5, 13.0));
+  $("s2card").style.filter = `saturate(${1 - .3 * done})`;
+  $("s2yes").textContent = t > 12.5 ? "已確認" : "全部確認";
+  rise($("s2done"), done, 24);
+  rise($("s2sub"), ease(span(t, 12.9, 13.6)), 24);
+
+  // 3 · the counter: twelve taps, each one bead along, the count only as it is kept
+  $("s3").style.opacity = life(t, 16.0, 25.0);
+  rise($("s3cap"), ease(span(t, 16.3, 16.9)), 30);
+  rise($("s3sub0"), ease(span(t, 16.6, 17.2)), 20);
+  $("s3svg").style.opacity = ease(span(t, 16.5, 17.2));
+  let taps = 0, turning = 0;
+  for (const tt of TAPS) {
+    if (t >= tt) { taps++; turning = out(span(t, tt, tt + .24)); }
+  }
+  const step = 360 / BEADS;
+  const angle = (taps - 1 + turning) * step + (taps === 0 ? step : 0);
+  for (const g of $("beads").children) {
+    const i = +g.dataset.i;
+    const a = (i * step + angle + 90) * Math.PI / 180;
+    const x = CX + R * Math.cos(a), y = CY + R * Math.sin(a);
+    g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(i * step + angle).toFixed(1)})`);
+    const c = g.querySelector("circle");
+    // the beads the thumb has passed this sitting are a warmer, handled wood
+    if (i !== 0) c.setAttribute("fill", i > BEADS - 1 - taps ? "url(#handled)" : "url(#wood)");
+  }
+  $("count").textContent = 96 + taps;
+  const last = TAPS.filter(x => x <= t).pop();
+  const tx = CX + R * Math.cos(Math.PI / 180 * 30), ty = CY + R * Math.sin(Math.PI / 180 * 30);
+  $("s3tap").setAttribute("cx", tx); $("s3tap").setAttribute("cy", ty);
+  $("s3tap").setAttribute("opacity", last !== undefined ? 1 - span(t, last, last + .4) : 0);
+  $("s3tap").setAttribute("r", last !== undefined ? 40 + 30 * span(t, last, last + .4) : 40);
+  rise($("s3sub"), ease(span(t, 21.0, 21.7)), 24);
+
+  // 4 · the month, a holy day, its drawer
+  $("s4").style.opacity = life(t, 25.0, 33.0);
+  rise($("s4cap"), ease(span(t, 25.3, 25.9)), 30);
+  rise($("s4sub0"), ease(span(t, 25.6, 26.2)), 20);
+  rise($("s4phone"), ease(span(t, 25.5, 26.2)), 60);
+  const cells = $("grid").children;
+  for (let i = 0; i < cells.length; i++) cells[i].style.opacity = ease(span(t, 26.0 + i * .022, 26.4 + i * .022));
+  const pick = ease(span(t, 28.3, 28.7));
+  // 25 December is the sixth cell of the fourth row (the month begins on 29 November's Sunday)
+  $("s4pick").style.left = `${20 + 5 * 780 / 7 + 780 / 14 - 55}px`;
+  $("s4pick").style.top = `${200 + 3 * 150 + 20}px`;
+  $("s4pick").style.opacity = pick * (1 - .5 * span(t, 29.2, 29.6));
+  $("s4pick").style.transform = `scale(${.6 + .4 * pick})`;
+  const drawer = out(span(t, 29.1, 29.7));
+  $("s4drawer").style.transform = `translateY(${(1 - drawer) * 500}px)`;
+  rise($("s4sub"), ease(span(t, 29.8, 30.5)), 24);
+
+  // 5 · the shelf, then a question to one book
+  $("s5").style.opacity = life(t, 33.0, 42.0);
+  rise($("s5cap"), ease(span(t, 33.3, 33.9)), 30);
+  rise($("s5sub0"), ease(span(t, 33.6, 34.2)), 20);
+  const shelf = life(t, 33.7, 36.0, .5);
+  $("s5shelf").style.opacity = shelf;
+  $("s5shelf").style.transform = `translateY(${(1 - ease(span(t, 33.7, 34.3))) * 50}px)`;
+  rise($("s5phone"), ease(span(t, 36.2, 36.9)), 80);
+  rise($("s5me"), ease(span(t, 37.0, 37.4)), 24);
+  rise($("s5it"), ease(span(t, 37.9, 38.6)), 30);
+  rise($("s5sub"), ease(span(t, 39.0, 39.7)), 24);
+
+  // 6 · what stays on the phone
+  $("s6").style.opacity = life(t, 42.0, 46.6);
+  rise($("s6cap"), ease(span(t, 42.2, 42.8)), 30);
+  rise($("s6img"), ease(span(t, 42.5, 43.1)), 30);
+  rise($("s6a"), ease(span(t, 43.1, 43.6)), 20);
+  rise($("s6b"), ease(span(t, 43.6, 44.1)), 20);
+  rise($("s6c"), ease(span(t, 44.1, 44.6)), 20);
+
+  // 7 · 蓮寶 on its flower, the name, where to find it
+  $("s7").style.opacity = ease(span(t, 46.8, 47.6));
+  $("s7zao").style.transform = `rotate(${t * 2}deg) scale(${.96 + .04 * ease(span(t, 46.8, 50))})`;
+  rise($("s7lotus"), ease(span(t, 47.0, 48.0)), 50);
+  rise($("s7logo"), ease(span(t, 48.0, 48.8)), 30);
+  rise($("s7tag"), ease(span(t, 48.6, 49.3)), 20);
+  rise($("s7url"), ease(span(t, 49.4, 50.1)), 20);
+}
+
+// Ready once the fonts and pictures are in, so the first frame captured is the right one.
+window.ready = Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => {}))])
+  .then(() => document.fonts.load('700 150px "LXGW WenKai TC"', "蓮寶")).then(() => true);
+window.seek = t => { render(t); return true; };
+
+function fit() {
+  const k = Math.min(innerWidth / 1080, innerHeight / 1920);
+  $("stage").style.transform = `translate(${(innerWidth - 1080 * k) / 2}px, ${(innerHeight - 1920 * k) / 2}px) scale(${k})`;
+}
+if (!/[?&]record/.test(location.search)) {
+  // Played in a browser: fitted to the window, looping; a tap starts it again.
+  addEventListener("resize", fit); fit();
+  let t0 = null;
+  addEventListener("pointerdown", () => { t0 = null; });
+  window.ready.then(() => requestAnimationFrame(function loop(now) {
+    if (t0 === null) t0 = now;
+    render(((now - t0) / 1000) % (DURATION + 1));
+    requestAnimationFrame(loop);
+  }));
+} else {
+  render(0);
+}
+</script>
+</body>
+</html>

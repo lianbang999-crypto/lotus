@@ -11,7 +11,7 @@
   --line: #E7DFD2;
   --button: #2B2622;
   --on-button: #FBF8F2;
-  --shiqing: #3E6B8A;
+  --shiqing: #2F5E80;
   --zhusha: #B5523B;
   --shilv: #6E9A7A;
   --tuhuang: #D4A24C;
@@ -70,8 +70,9 @@ code { font-size: 13px; word-break: break-all; }
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s; }
 .bar.scrolled { border-bottom-color: var(--line); }
 .bar .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
-.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: .08em; }
-.brand svg { width: 24px; height: 24px; color: var(--zhusha); }
+/* 蓮寶 in 楷書 beside its brush mark; the font is only these two characters (`text=` in the page's link). */
+.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; font-family: "LXGW WenKai TC", "Kaiti TC", "STKaiti", "KaiTi", var(--serif); font-size: 20px; font-weight: 700; letter-spacing: .08em; }
+.brand svg { width: 24px; height: 24px; color: var(--shiqing); }
 .bar nav { display: none; gap: 26px; margin-left: auto; }
 .bar nav a { text-decoration: none; color: var(--ink-2); font-size: 14px; letter-spacing: .06em; }
 .bar nav a:hover { color: var(--ink); }

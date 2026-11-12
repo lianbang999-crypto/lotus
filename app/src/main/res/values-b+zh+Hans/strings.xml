@@ -218,13 +218,7 @@
     <string name="nianfo_settings">计数设置</string>
     <string name="nianfo_goal_title">每日目标 · %1$s</string>
     <string name="nianfo_goal_custom">自定义</string>
-    <string name="nianfo_chant_item">东林佛号 · %1$s</string>
-    <string name="nianfo_chant">东林佛号</string>
     <string name="nianfo_goal_short">目标 %1$s</string>
-    <string name="nianfo_chant_stop">停止佛号</string>
-    <string name="nianfo_chant_volume">佛号音量</string>
-    <string name="chant_standard">标准版</string>
-    <string name="chant_together">共修版</string>
     <string name="nianfo_daily_goal">每日目标</string>
     <string name="nianfo_volume_keys">按键计数</string>
     <string name="nianfo_volume_keys_hint">音量键、蓝牙戒指或翻页器；息屏后音量键照样算</string>
@@ -239,7 +233,7 @@
     <string name="pocket_stop">停止</string>
     <string name="nianfo_haptics">震动</string>
     <string name="nianfo_mode_mala">念珠</string>
-    <string name="nianfo_mode_lotus">莲花</string>
+    <string name="nianfo_mode_lotus">莲池</string>
     <string name="nianfo_mode_fish">木鱼</string>
     <string name="nianfo_sound">音效</string>
     <string name="nianfo_sound_volume">音效音量</string>
@@ -890,7 +884,7 @@
     <string name="crash_line">莲宝上次意外关闭了</string>
     <string name="crash_tell">告诉我们</string>
     <string name="crash_aside">不用了</string>
-    <string name="nianfo_mode_lotus_price">莲花 · %1$d 积分</string>
+    <string name="nianfo_mode_cost">%1$d 积分</string>
     <string name="lotus_trying">试用莲花</string>
     <string name="lotus_exchange_for">%1$d 积分兑换</string>
     <string name="lotus_leave">不用了</string>

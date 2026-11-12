@@ -286,7 +286,7 @@ internal class CounterStage {
     companion object {
         private const val NEVER = Long.MIN_VALUE
         private const val HAND_NANOS = 2_000_000_000L
-        const val MALLET_REST = 0.27f
+        const val MALLET_REST = 0.1f
         const val MALLET_DOWN = -0.265f
         private const val MALLET_FALL = 0.05f
         const val LOTUS_Y = 292f

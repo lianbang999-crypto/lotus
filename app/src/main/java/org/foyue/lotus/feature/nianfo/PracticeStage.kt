@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,8 @@ import org.foyue.lotus.ui.components.LotusMenuItem
 import org.foyue.lotus.ui.components.menuPress
 import org.foyue.lotus.ui.components.rememberMenuPress
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +60,16 @@ internal class StageItem(
     val onClick: () -> Unit,
 )
 
+/** One of a few ways to show the page, at the head of its menu: the one in use marked, a quiet note after another's name. */
+internal class StageChoice(val label: String, val chosen: Boolean, val note: String? = null, val onClick: () -> Unit)
+
 /** Back, the page's name in the middle, and one menu. */
 @Composable
 internal fun StageBar(
     onBack: () -> Unit,
     items: List<StageItem>,
+    /** Which picture the page is told on, above the menu's other rows and apart from them by a hairline. */
+    choices: List<StageChoice> = emptyList(),
     /** The one thing wanted often enough to stand beside the menu rather than in it. */
     action: StageItem? = null,
     center: @Composable () -> Unit,
@@ -87,6 +96,23 @@ internal fun StageBar(
                 Icon(LotusIcons.DotsVertical, contentDescription = stringResource(R.string.stage_more), modifier = Modifier.size(22.dp))
             }
             LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
+                choices.forEach { choice ->
+                    LotusMenuItem(
+                        text = { Text(choice.label) },
+                        // The one in use wears the tick in the icons' place, so the words stand in line with the rows below.
+                        leadingIcon = {
+                            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                                if (choice.chosen) Icon(LotusIcons.Check, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
+                            }
+                        },
+                        trailingIcon = choice.note?.let { { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint) } },
+                        onClick = {
+                            open = false
+                            choice.onClick()
+                        },
+                    )
+                }
+                if (choices.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Lotus.colors.hairline))
                 items.forEach { item ->
                     LotusMenuItem(
                         item.label,
@@ -119,13 +145,14 @@ internal fun StageUndo(visible: Boolean, label: String, animate: Boolean, onClic
 }
 
 /** What a finger on the counting page turned out to mean. */
-internal enum class PageMove { None, Pulled, Left, Right }
+internal enum class PageMove { None, Pulled }
 
 /**
  * Every finger on the counting page on its own, so that two thumbs in turn count every tap and none waits for the
- * other to lift. A thumb that wanders during a long sitting still counts: a finger only means something else once
- * it has clearly gone up or across, half of [far]; let go there it counts nothing and nothing happens, and at
- * [far] it has done what it meant. Plain arithmetic, so that the exactness of the count can be tested.
+ * other to lift. A thumb that wanders during a long sitting still counts, and so does one drawn sideways, as a
+ * thumb passes a bead: a finger only means something else once it has clearly gone up, half of [far]; let go there
+ * it counts nothing and nothing happens, and at [far] it has ended the sitting. Plain arithmetic, so that the
+ * exactness of the count can be tested.
  */
 internal class PageTouch(private val far: Float, private val outsideReach: Float) {
     private class Finger(val x: Float, val y: Float) {
@@ -145,12 +172,7 @@ internal class PageTouch(private val far: Float, private val outsideReach: Float
         val up = f.y - y
         val side = x - f.x
         if (up >= far / 2f && abs(side) < up) f.meant = true
-        if (abs(side) >= far / 2f && abs(up) < abs(side)) f.meant = true
-        return when {
-            up > far && abs(side) < up -> PageMove.Pulled
-            abs(side) > far * 1.2f && abs(up) < abs(side) / 2f -> if (side < 0f) PageMove.Left else PageMove.Right
-            else -> PageMove.None
-        }.also { if (it != PageMove.None) f.done = true }
+        return (if (up > far && abs(side) < up) PageMove.Pulled else PageMove.None).also { if (it != PageMove.None) f.done = true }
     }
 
     /** How far a lone finger has drawn the page up, 0 to 1; nothing for the first quarter, which a wandering thumb may take. */
@@ -179,7 +201,6 @@ internal fun Modifier.countingPage(
     onTap: () -> Unit,
     onPull: (Float) -> Unit,
     onPulled: () -> Unit,
-    onAcross: (Int) -> Unit,
 ): Modifier = pointerInput(Unit) {
     val touch = PageTouch(pullDistance.toPx(), 40.dp.toPx())
     awaitPointerEventScope {
@@ -204,8 +225,6 @@ internal fun Modifier.countingPage(
                     change.pressed -> {
                         when (touch.move(id, at.x, at.y)) {
                             PageMove.Pulled -> onPulled()
-                            PageMove.Left -> onAcross(-1)
-                            PageMove.Right -> onAcross(1)
                             PageMove.None -> Unit
                         }
                         onPull(touch.pull(id, at.x, at.y))

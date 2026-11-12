@@ -80,10 +80,6 @@ private const val TAP_REACH = 26f
 /** Thrown upward this fast (per second), a bean goes in from wherever it is let go. */
 private val FLICK = 700.dp
 
-/** How far across the page a finger turns it over from the bowl to the water; past [TURN_AT] it stays turned. */
-private const val TURN_UNITS = 190f
-private const val TURN_AT = 0.4f
-
 /** A finger drawn this far up or down the open jar sends it back. */
 private const val JAR_DOWN = 70f
 
@@ -104,8 +100,6 @@ internal fun LedgerCanvas(
     animate: Boolean,
     onPut: (white: Boolean, from: Offset, to: Offset?, floor: Offset?) -> Unit,
     onTouched: (PiledBean?) -> Unit,
-    /** A finger across the page has turned it over. */
-    onTurn: () -> Unit,
     /** The open jar is to go back. */
     onCloseJar: () -> Unit,
     modifier: Modifier = Modifier,
@@ -126,7 +120,6 @@ internal fun LedgerCanvas(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val putNow by rememberUpdatedState(onPut)
     val touchedNow by rememberUpdatedState(onTouched)
-    val turnNow by rememberUpdatedState(onTurn)
     val closeJarNow by rememberUpdatedState(onCloseJar)
     val jarShownNow by rememberUpdatedState(jarShown)
 
@@ -248,11 +241,11 @@ internal fun LedgerCanvas(
                             }
                             val bean = stage.touch(start)
                             // Which way the finger then goes says what it means: down draws the bowl over into the
-                            // jar, even from on a bean, as a full bowl has nowhere else; across turns the page over.
+                            // jar, even from on a bean, as a full bowl has nowhere else; across means nothing, and
+                            // the vessel is turned only by its button.
                             val canTip = jarShownNow && stage.overBowl(start)
                             var across = false
                             var along = false
-                            var past = false
                             follow(down.id) { at ->
                                 val now = toUnits(at)
                                 val dx = now.x - start.x
@@ -261,21 +254,12 @@ internal fun LedgerCanvas(
                                 if (!across && !along && hypot(dx, dy) > WHICH_WAY) {
                                     if (abs(dx) > abs(dy)) across = true else along = true
                                 }
-                                if (across) {
-                                    val by = (abs(dx) / TURN_UNITS).coerceIn(0f, 1f)
-                                    stage.holdChange(by)
-                                    if ((by > TURN_AT) != past) {
-                                        past = by > TURN_AT
-                                        touchAnswer(HapticFeedbackType.SegmentTick)
-                                    }
-                                } else if (along && canTip) {
+                                if (along && canTip) {
                                     stage.handTip = (dy / 320f).coerceIn(0f, 0.2f)
                                     if (dy > 62f) stage.handPour()
                                 }
                             }
                             stage.handTip = 0f
-                            stage.letGoChange()
-                            if (past) turnNow()
                             touchedNow(if (across || along) null else bean)
                             return@awaitEachGesture
                         }

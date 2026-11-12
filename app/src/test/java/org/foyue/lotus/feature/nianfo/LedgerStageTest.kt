@@ -642,18 +642,6 @@ class LedgerStageTest {
     }
 
     @Test
-    fun aFingerAcrossThePageHoldsItPartWayAndLetGoItGoesBack() {
-        val stage = LedgerStage()
-        stage.setVessel(Vessel.Bowl)
-        stage.holdChange(0.3f)
-        stage.run(0.5f)
-        assertEquals(0.3f, stage.change, 0.001f)
-        stage.letGoChange()
-        stage.run(0.5f)
-        assertEquals(0f, stage.change, 0.001f)
-    }
-
-    @Test
     fun aFullStillPageAsksForNoNewPictures() {
         val stage = LedgerStage()
         stage.sync(listOf(bean("a")), emptyMap())

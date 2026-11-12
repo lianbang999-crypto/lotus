@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import org.foyue.lotus.feature.journal.DateDialog
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -136,8 +137,6 @@ import org.foyue.lotus.assistant.Unlocked
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.components.rememberAnimationsOff
-import org.foyue.lotus.core.ChantPlayer
-import org.foyue.lotus.data.Chant
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.TipIconButton
@@ -227,8 +226,6 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setSound(on: Boolean) = viewModelScope.launch { c.settings.setCounterSound(on) }
     fun setSoundVolume(v: Float) = viewModelScope.launch { c.settings.setCounterSoundVolume(v) }
-    fun setChant(chant: Chant) = viewModelScope.launch { c.settings.setChant(chant) }
-    fun setChantVolume(v: Float) = viewModelScope.launch { c.settings.setChantVolume(v) }
 
     init {
         viewModelScope.launch { c.settings.settleGoals() }
@@ -264,6 +261,9 @@ suspend fun exchangeLotusNow(c: AppContainer): ExchangeState = try {
 
 /** What the lotus costs, until the service says. */
 const val LOTUS_PRICE = 450
+
+/** The ways a name is told, in the order the menu lists them: beads first, as most begin. */
+internal val MENU_MODES = listOf(CounterMode.Mala, CounterMode.Fish, CounterMode.Lotus)
 
 /** The line over a picture: tall enough for 蓮寶's moment, so that it never pushes the picture about. */
 private val COUNT_LABEL_HEIGHT = 40.dp
@@ -323,12 +323,6 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     val unitLabel = stringResource(unit.label())
     val goal = settings.goal
 
-    // Played to recite along with, on this page only; it stops when the page is left.
-    val player = remember { ChantPlayer(context) }
-    DisposableEffect(player) { onDispose { player.stop() } }
-    val chanting by player.now.collectAsStateWithLifecycle()
-    LaunchedEffect(settings.chantVolume) { player.setVolume(settings.chantVolume) }
-
     // 蓮寶 rejoices once, quietly, when the user's own counting reaches the day's goal:
     // no streak, no comparison, nothing kept.
     var counting by remember { mutableStateOf(false) }
@@ -365,7 +359,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     // The lotus not yet exchanged is tried for this visit, as long as one likes: nothing is kept, and it counts as ever.
     var trying by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(settings.lotusOwned) { if (settings.lotusOwned) trying = false }
-    val mode = if (trying) CounterMode.Lotus else settings.shownMode
+    val mode = if (trying && !settings.lotusOwned) CounterMode.Lotus else settings.shownMode
     val choose: (CounterMode) -> Unit = { m ->
         if (m == CounterMode.Lotus && !settings.lotusOwned) {
             trying = true
@@ -484,17 +478,20 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
             vm.undo()
         }
         // Opened from the 功課 page: back on the left, the phrase being recited, all else in one menu.
+        val modeNames = CounterMode.entries.associateWith { stringResource(it.label()) }
+        val lotusCost = stringResource(R.string.nianfo_mode_cost, lotusPrice)
         StageBar(
             onBack = onBack,
+            // Only a name recited is told on a picture; a sutra or a bow keeps its plain ring.
+            choices = if (unit != PracticeUnit.Sheng) emptyList() else MENU_MODES.map { m ->
+                StageChoice(
+                    label = modeNames.getValue(m),
+                    chosen = m == mode,
+                    // Not yet exchanged, the lotus says what it costs; chosen, it is tried first.
+                    note = lotusCost.takeIf { m == CounterMode.Lotus && !settings.lotusOwned },
+                ) { choose(m) }
+            },
             items = buildList {
-                // 東林佛號 to recite along with, the version kept in 計數設定; stopped or made softer at the foot while it plays.
-                if (chanting == null) {
-                    add(
-                        StageItem(LotusIcons.Headphones, stringResource(R.string.nianfo_chant_item, stringResource(settings.chant.label()))) {
-                            player.play(settings.chant, settings.chantVolume)
-                        },
-                    )
-                }
                 if (timerEndsAt == null) add(StageItem(LotusIcons.Clock, stringResource(R.string.nianfo_timer)) { showTimer = true })
                 add(StageItem(LotusIcons.Moon, stringResource(R.string.nianfo_quiet)) { quiet = true })
                 // A 補記 put on an earlier day can be taken back too, though today shows none.
@@ -547,22 +544,14 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
             }
         }
         val finishNow by rememberUpdatedState(finish)
-        // What the page is told on, turned by a finger across it.
-        val turnNow by rememberUpdatedState { by: Int ->
-            if (unit == PracticeUnit.Sheng) {
-                val modes = CounterMode.entries
-                val next = modes[Math.floorMod(modes.indexOf(mode) + by, modes.size)]
-                if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                choose(next)
-            }
-        }
         var pull by remember { mutableFloatStateOf(0f) }
         val pullShown by animateFloatAsState(pull, if (animate && pull == 0f) spring() else snap(), label = "pull")
         BoxWithConstraints(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                // Every finger counts on its own; drawn up the page it ends the sitting, across it it turns the picture.
+                // Every finger counts on its own; drawn up the page it ends the sitting. What it is told on is chosen
+                // at the head of the menu, never by a finger across the page, which is only a tap.
                 .countingPage(
                     PULL_TO_FINISH,
                     onTap = { currentTap() },
@@ -571,7 +560,6 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                         if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         finishNow()
                     },
-                    onAcross = { turnNow(it) },
                 )
                 .semantics {
                     contentDescription = "$tapDescription，$shown $unitLabel"
@@ -664,23 +652,6 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 TipIconButton(LotusIcons.Close, stringResource(R.string.nianfo_timer_cancel), onClick = vm::cancelTimer, tint = Lotus.colors.inkFaint)
             }
         }
-        // The chant while it plays: how loud, and the way to stop it. The volume keys may be counting, so it has its own.
-        if (chanting != null) {
-            var volume by remember { mutableFloatStateOf(settings.chantVolume) }
-            val volumeLabel = stringResource(R.string.nianfo_chant_volume)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                TipIconButton(LotusIcons.StopFilled, stringResource(R.string.nianfo_chant_stop), onClick = { player.stop() }, tint = Lotus.colors.inkSoft)
-                Slider(
-                    value = volume,
-                    onValueChange = {
-                        volume = it
-                        player.setVolume(it)
-                    },
-                    onValueChangeFinished = { vm.setChantVolume(volume) },
-                    modifier = Modifier.weight(1f).semantics { contentDescription = volumeLabel },
-                )
-            }
-        }
         // At the foot only what is wanted now: taking back, for a little while, and the way to end the sitting.
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -765,8 +736,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     }
     if (showSettings) {
         CounterSettingsSheet(
-            settings, vm, mode, lotusPrice,
-            onMode = choose,
+            settings, vm,
             onSoundTried = { sound?.play(it) },
             onDismiss = { showSettings = false },
         )
@@ -955,6 +925,20 @@ private fun CorrectDialog(
     onDismiss: () -> Unit,
 ) {
     var day by remember { mutableStateOf(days.first()) }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        DateDialog(
+            initial = day,
+            onPick = { d ->
+                if (d in days) day = d
+                picking = false
+            },
+            onDismiss = { picking = false },
+            latest = days.first(),
+            earliest = days.last(),
+            shadeStretch = false,
+        )
+    }
     val recorded by remember(day) { countOn(day) }.collectAsStateWithLifecycle(initialValue = null)
     var text by remember(day) { mutableStateOf<String?>(null) }
     // Until the user types, the box holds what the day holds.
@@ -966,16 +950,25 @@ private fun CorrectDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    days.forEachIndexed { i, d ->
-                        val label = when (i) {
-                            0 -> stringResource(R.string.journal_today)
-                            1 -> stringResource(R.string.nianfo_yesterday)
-                            2 -> stringResource(R.string.nianfo_day_before)
-                            else -> stringResource(R.string.journal_date, d.monthValue, d.dayOfMonth)
-                        }
-                        Choice(label, d == day) { day = d }
-                    }
+                // One day at a time, in the same grey pill as the name at the page's head: a tap opens the small month,
+                // where only the days that can be set right are open.
+                val i = days.indexOf(day)
+                val label = when (i) {
+                    0 -> stringResource(R.string.journal_today)
+                    1 -> stringResource(R.string.nianfo_yesterday)
+                    2 -> stringResource(R.string.nianfo_day_before)
+                    else -> stringResource(R.string.journal_date, day.monthValue, day.dayOfMonth)
+                }
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.item_date)) { picking = true }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    Icon(LotusIcons.ChevronDown, contentDescription = null, tint = Lotus.colors.inkFaint)
                 }
                 OutlinedTextField(
                     value = shownText,
@@ -1005,9 +998,6 @@ private fun CorrectDialog(
 private fun CounterSettingsSheet(
     settings: CounterSettings,
     vm: NianfoViewModel,
-    mode: CounterMode,
-    lotusPrice: Int,
-    onMode: (CounterMode) -> Unit,
     onSoundTried: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1017,16 +1007,6 @@ private fun CounterSettingsSheet(
             Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // Only a name recited is told on a picture; which one shows at once behind the sheet, and needs no more words.
-            if (settings.unit == PracticeUnit.Sheng) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CounterMode.entries.forEach { m ->
-                        // Not yet exchanged, the lotus says what it costs; chosen, it is tried first.
-                        val priced = m == CounterMode.Lotus && !settings.lotusOwned
-                        Choice(if (priced) stringResource(R.string.nianfo_mode_lotus_price, lotusPrice) else stringResource(m.label()), mode == m) { onMode(m) }
-                    }
-                }
-            }
             // The goal is the chosen 功課's own, in its own unit; each keeps its own.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.nianfo_daily_goal))
@@ -1065,13 +1045,6 @@ private fun CounterSettingsSheet(
                         },
                         modifier = Modifier.weight(1f).semantics { contentDescription = soundVolumeLabel },
                     )
-                }
-            }
-            // Which 東林佛號 the menu plays along with.
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.nianfo_chant))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chant.entries.forEach { ch -> Choice(stringResource(ch.label()), settings.chant == ch) { vm.setChant(ch) } }
                 }
             }
             ToggleRow(stringResource(R.string.nianfo_haptics), null, settings.haptics, vm::setHaptics)

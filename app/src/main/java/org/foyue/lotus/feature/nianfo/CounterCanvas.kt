@@ -45,6 +45,15 @@ private fun CounterMode.top() = when (this) {
     CounterMode.Fish -> 62f
 }
 
+/**
+ * How wide a room each picture asks for, in the art's units: the fish keeps a margin of white round it, so that its
+ * weight sits on the page as lightly as the string of beads does.
+ */
+private fun CounterMode.width() = when (this) {
+    CounterMode.Fish -> 410f
+    else -> PAGE_WIDTH
+}
+
 private fun CounterMode.height() = when (this) {
     CounterMode.Mala -> 432f
     CounterMode.Lotus -> 276f
@@ -55,7 +64,7 @@ private fun CounterMode.height() = when (this) {
 internal class CounterFit(val scale: Float, val ox: Float, val oy: Float) {
     companion object {
         fun of(mode: CounterMode, width: Float, height: Float, density: Float): CounterFit {
-            val scale = min(min(width, MAX_WIDTH_DP * density) / PAGE_WIDTH, height / mode.height())
+            val scale = min(min(width, MAX_WIDTH_DP * density) / mode.width(), height / mode.height())
             val spare = max(0f, height - mode.height() * scale)
             return CounterFit(scale, (width - PAGE_WIDTH * scale) / 2f, spare * 0.4f - mode.top() * scale)
         }

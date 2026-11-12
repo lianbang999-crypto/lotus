@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Makes the short touch sounds into app/src/main/res/raw: a wooden fish's knock, two wooden beads meeting, one drop
-on still water, a bean landing in a glazed bowl, and the 引磬 that ends a timed sitting. Made by arithmetic with a fixed seed, so they come out the same every time and owe
+on still water (the 功過格's pond), a harmonic for the lotus pond's count, a bean landing in a glazed bowl, and the 引磬
+that ends a timed sitting. Made by arithmetic with a fixed seed, so they come out the same every time and owe
 nothing to any recording. Usage: counter_sounds.py [directory]; prints each one's length and level to check."""
 import math, os, random, struct, sys, wave
 
@@ -62,6 +63,18 @@ def drop(n):
     return out
 
 
+def lotus(n):
+    # The lotus pond's 聲: a string touched at its harmonic (泛音), round and warm, with no drop's rising chirp. A soft
+    # beginning, the note itself and two quiet overtones that go first, so that a thousand in a row do not tire the ear.
+    f = 587.33
+    parts = [(f, 1.00, 7.5), (f * 2, 0.26, 11.0), (f * 3, 0.07, 17.0)]
+    out = []
+    for i in range(n):
+        t = i / RATE
+        out.append(modes(t, parts) * (1 - math.exp(-t / 0.004)))
+    return out
+
+
 def bowl_bean(n):
     # A small dry bean on glaze: a light high tick, and the little hop after it.
     parts = [(2350.0, 1.00, 170.0), (3650.0, 0.55, 230.0), (5500.0, 0.18, 340.0), (820.0, 0.22, 90.0)]
@@ -117,4 +130,5 @@ if __name__ == "__main__":
     write(os.path.join(where, "bead.wav"), bead, 0.14, 0.55)
     write(os.path.join(where, "drop.wav"), drop, 0.42, 0.62)
     write(os.path.join(where, "bean.wav"), bowl_bean, 0.16, 0.5)
+    write(os.path.join(where, "lotus.wav"), lotus, 0.6, 0.5)
     write(os.path.join(where, "bell.wav"), bell, 4.2, 0.62)

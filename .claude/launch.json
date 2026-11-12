@@ -4,8 +4,20 @@
     {
       "name": "lotus-art",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "cd /private/tmp/claude-501/-Users-lianbang--claude-spares-spare-LrHmgF/af7ef7b9-43b0-4f39-aa5d-32f552c393db/scratchpad/web && exec python3 -m http.server ${PORT:-5581} --bind 127.0.0.1"],
+      "runtimeArgs": [
+        "-c",
+        "cd /private/tmp/claude-501/-Users-lianbang--claude-spares-spare-LrHmgF/af7ef7b9-43b0-4f39-aa5d-32f552c393db/scratchpad/web && exec python3 -m http.server ${PORT:-5581} --bind 127.0.0.1"
+      ],
       "port": 5581
+    },
+    {
+      "name": "lotus-site",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/e06adc2d-1840-4a30-9d4a-c95f2f4ff55a/scratchpad/site' && exec python3 -m http.server ${PORT:-5583} --bind 127.0.0.1"
+      ],
+      "port": 5583
     }
   ]
 }

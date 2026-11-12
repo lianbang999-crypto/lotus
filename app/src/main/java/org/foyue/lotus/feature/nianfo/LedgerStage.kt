@@ -133,21 +133,6 @@ internal class LedgerStage {
     private var nextQuiet = 5f
     private var lastDrawn = Offset.Zero
 
-    /** A finger sideways across the page is turning it over, and holds it where it has got to. */
-    private var changeHeld = false
-
-    /** How far (0 to 1) the page has been turned by the finger from the vessel it is on. */
-    fun holdChange(by: Float) {
-        if (still) return
-        changeHeld = true
-        change = if (vessel == Vessel.Water) 1f - by else by
-        redraw()
-    }
-
-    /** The finger is off: the page goes on to whichever vessel it is then given, or back. */
-    fun letGoChange() {
-        changeHeld = false
-    }
 
     private var drewNothingNew = false
 
@@ -450,10 +435,8 @@ internal class LedgerStage {
         swaySpeed += (-sway * 120f - swaySpeed * 7f) * dt
         sway = (sway + swaySpeed * dt).coerceIn(-0.075f, 0.075f)
 
-        if (!changeHeld) {
-            val target = if (vessel == Vessel.Water) 1f else 0f
-            change += sign(target - change) * min(abs(target - change), dt / 0.3f)
-        }
+        val target = if (vessel == Vessel.Water) 1f else 0f
+        change += sign(target - change) * min(abs(target - change), dt / 0.3f)
 
         advanceJar(dt)
         advancePetal(dt)

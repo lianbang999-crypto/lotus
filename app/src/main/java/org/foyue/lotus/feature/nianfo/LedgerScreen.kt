@@ -576,7 +576,6 @@ internal fun LedgerScreen(
                         doneWriting()
                         under = bean?.let { Under.Touched(it.id) } ?: Under.Nothing
                     },
-                    onTurn = turnOver,
                     onCloseJar = vm::closeJar,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     jarShown = vessel == Vessel.Bowl && earlier == null,

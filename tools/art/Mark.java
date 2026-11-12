@@ -1,5 +1,6 @@
 import java.awt.Color;
 import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -10,21 +11,61 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 /**
- * Draws 蓮寶's mark (`tools/icons/mark.path`, written by `tools/icons/mark.py` with the icons' pen) as a PNG, for
- * the website's small favicons, where an SVG cannot be used.
+ * Draws 蓮寶's mark (`tools/icons/mark.path`, written by `tools/icons/mark.py` with the brush) as a PNG, for the
+ * website's icons, where an SVG cannot be used. Run from the project's root:
  *
- *   java tools/art/Mark.java <out.png> <size> [ink] [ground]      (from the project's root)
+ *   java tools/art/Mark.java tile <out.png> <size>           a home-screen icon, as the app's icon: the mark in 石青
+ *                                                            on white, to the square's edge (the device rounds it)
+ *   java tools/art/Mark.java mark <out.png> <size> [ink]     the mark alone in 石青 (or [ink]), on a clear ground
  *
- * The mark is filled shapes of straight edges (M, L, Z only), filled non-zero. It nearly fills [size], centred on
- * its own bounds. [ink] is a hex colour (B5523B, the site's 朱砂, by default); [ground] an opaque square, else clear.
+ * The mark is filled shapes of straight edges (M, L, Z only), filled non-zero. The icon's share matches `mark.py`'s
+ * ICON_MARK.
  */
 public class Mark {
+    static final int SHIQING = 0x2F5E80;
+
     public static void main(String[] args) throws Exception {
-        int size = Integer.parseInt(args[1]);
-        int ink = args.length > 2 ? Integer.parseInt(args[2], 16) : 0xB5523B;
-        // Run from the project's root, as the other tools in tools/art are.
-        String d = Files.readString(Path.of("tools/icons/mark.path"));
-        Path2D.Double mark = new Path2D.Double(Path2D.WIND_NON_ZERO);
+        String mode = args[0];
+        File out = new File(args[1]);
+        int size = Integer.parseInt(args[2]);
+        Path2D.Double mark = read("tools/icons/mark.path");
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        var g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        switch (mode) {
+            case "tile" -> {
+                // As the app's icon: a launcher shows the middle 72dp of the 108, the mark 50dp of it.
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, size, size);
+                g.setColor(new Color(SHIQING));
+                double k = size / 72.0;
+                g.scale(k, k);
+                g.fill(placed(mark, 72, 50.0 / 72));
+            }
+            case "mark" -> {
+                g.setColor(new Color(args.length > 3 ? Integer.parseInt(args[3], 16) : SHIQING));
+                g.fill(placed(mark, size, .94));
+            }
+            default -> throw new IllegalArgumentException("tile or mark: " + mode);
+        }
+        g.dispose();
+        ImageIO.write(image, "png", out);
+    }
+
+    /** The mark with its bounds' longer side [share] of a [side] square, in the square's middle. */
+    static java.awt.Shape placed(Path2D.Double mark, double side, double share) {
+        var b = mark.getBounds2D();
+        double k = side * share / Math.max(b.getWidth(), b.getHeight());
+        var t = new AffineTransform();
+        t.translate(side / 2 - b.getCenterX() * k, side / 2 - b.getCenterY() * k);
+        t.scale(k, k);
+        return t.createTransformedShape(mark);
+    }
+
+    static Path2D.Double read(String file) throws Exception {
+        String d = Files.readString(Path.of(file));
+        Path2D.Double path = new Path2D.Double(Path2D.WIND_NON_ZERO);
         Matcher m = Pattern.compile("([MLZ])|(-?\\d*\\.?\\d+)").matcher(d);
         char cmd = 'M';
         double[] xy = new double[2];
@@ -32,37 +73,21 @@ public class Mark {
         while (m.find()) {
             if (m.group(1) != null) {
                 cmd = m.group(1).charAt(0);
-                if (cmd == 'Z') mark.closePath();
+                if (cmd == 'Z') path.closePath();
                 n = 0;
                 continue;
             }
             xy[n++] = Double.parseDouble(m.group(2));
             if (n == 2) {
                 if (cmd == 'M') {
-                    mark.moveTo(xy[0], xy[1]);
+                    path.moveTo(xy[0], xy[1]);
                     cmd = 'L';
                 } else {
-                    mark.lineTo(xy[0], xy[1]);
+                    path.lineTo(xy[0], xy[1]);
                 }
                 n = 0;
             }
         }
-        var b = mark.getBounds2D();
-        double side = Math.max(b.getWidth(), b.getHeight());
-        double k = size * .94 / side;
-        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        var g = out.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        if (args.length > 3) {
-            g.setColor(new Color(Integer.parseInt(args[3], 16)));
-            g.fillRect(0, 0, size, size);
-        }
-        g.translate(size / 2.0 - b.getCenterX() * k, size / 2.0 - b.getCenterY() * k);
-        g.scale(k, k);
-        g.setColor(new Color(ink));
-        g.fill(mark);
-        g.dispose();
-        ImageIO.write(out, "png", new File(args[0]));
+        return path;
     }
 }

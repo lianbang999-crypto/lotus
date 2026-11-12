@@ -1,15 +1,15 @@
 """
 蓮寶's mark: the child itself, written by hand with a brush (毛筆) — a round head in one turn of the brush (圓相)
-that runs dry as it closes, its one curl of hair, its eyes shut in quiet, rising out of a lotus of two petals
-(蓮花化生). The strokes press and lift and wander a little off true, as a hand's do (`brush.py`).
+that runs dry as it closes and its one curl of hair, rising out of a lotus of two petals (蓮花化生). No face is
+drawn: the head is the ring alone. The strokes press and lift and wander a little off true, as a hand's do
+(`brush.py`). Its one colour is 敦煌石青, on white.
 
     python3 -I tools/icons/mark.py           # writes every place the mark stands
     python3 -I tools/icons/mark.py --sheet out.svg
 
-It writes the themed (one-colour) launcher icon and the notification mark in `res/drawable`, the website's
-favicon and the mark in each page's bar, and `mark.path` beside this file, which `tools/art/Mark.java` draws
-into the website's small PNGs. The app's own icon is the child in colour, drawn by its painter
-(`tools/art/launcher.sh`).
+It writes the app's icon (`ic_launcher_foreground`, the mark in 石青 over the white `icon_background`), the themed
+(one-colour) launcher icon and the notification mark in `res/drawable`, the website's favicon and the mark in each
+page's bar, and `mark.path` beside this file, which `tools/art/Mark.java` draws into the website's PNG icons.
 """
 import math
 import os
@@ -44,9 +44,6 @@ def path():
         # The curl: pressed at the crown, swept up and over to the left, and a flick back.
         brush.stroke("M12.0 6.0C12.6 4.5 12.1 3.0 10.8 2.8C10.0 2.7 9.5 3.15 9.65 3.7", 1.9,
                      [(0, .4), (.25, .95), (.55, .62), (.85, .3), (1, .08)], seed=5, wobble=.025),
-        # The eyes, shut.
-        brush.stroke("M10.0 9.0c.35.4.85.4 1.2 0", .46, [(0, .4), (.4, 1), (1, .3)], seed=19, wobble=0),
-        brush.stroke("M12.8 9.0c.35.4.85.4 1.2 0", .46, [(0, .4), (.4, 1), (1, .3)], seed=23, wobble=0),
         # The petals' outer edges, each come in to a point at its tip and pressed in the belly; the left stops
         # full at the foot, the right runs dry.
         brush.stroke("M3.4 11.8C3.7 16.8 7.3 19.9 11.9 20.1", 1.7,
@@ -62,15 +59,30 @@ def path():
     ))
 
 
+# The app's icon: the mark at this many dp of the 108dp foreground, of which a launcher shows the middle 72.
+ICON_MARK = 50.0
+# 敦煌石青, the mark's one colour on white; lighter where the ground is dark (the site's dark --shiqing).
+SHIQING = "#2F5E80"
+SHIQING_DARK = "#8DB0C8"
+
+
+def placed(d, side, share, offset=0.0):
+    """scale, tx, ty that put the mark's bounds, its longer side [share] of [side], in the middle of that square."""
+    x0, y0, x1, y1 = bounds(d)
+    k = side * share / max(x1 - x0, y1 - y0)
+    return k, offset + side / 2 - (x0 + x1) / 2 * k, offset + side / 2 - (y0 + y1) / 2 * k
+
+
 def bounds(d):
     nums = [float(v) for v in re.findall(r"-?\d*\.?\d+", d)]
     xs, ys = nums[0::2], nums[1::2]
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def vector(d, comment, size_dp, scale, offset):
+def vector(d, comment, size_dp, scale, tx, ty=None, fill="#FFFFFFFF"):
+    ty = tx if ty is None else ty
     group_open = (
-        f'    <group android:scaleX="{scale}" android:scaleY="{scale}" android:translateX="{offset}" android:translateY="{offset}">\n'
+        f'    <group android:scaleX="{scale:.4f}" android:scaleY="{scale:.4f}" android:translateX="{tx:.3f}" android:translateY="{ty:.3f}">\n'
         if scale != 1 else "    <group>\n"
     )
     return (
@@ -82,7 +94,7 @@ def vector(d, comment, size_dp, scale, offset):
         f'    android:viewportWidth="{size_dp}"\n'
         f'    android:viewportHeight="{size_dp}">\n'
         + group_open
-        + f'        <path android:fillColor="#FFFFFFFF" android:pathData="{d}" />\n'
+        + f'        <path android:fillColor="{fill}" android:pathData="{d}" />\n'
         "    </group>\n"
         "</vector>\n"
     )
@@ -112,14 +124,18 @@ def main():
         write(sys.argv[2], '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360">' + "".join(cells) + "</svg>")
         return
     write(os.path.join(HERE, "mark.path"), d + "\n")
-    # Themed launcher icons: the 24-unit mark in the 66dp the launcher is sure to show, as the old lotus stood.
-    write(os.path.join(RES, "ic_launcher_monochrome.xml"), vector(d, "蓮寶's mark for themed icons; the launcher colours it.", 108, 2.8, 20.4))
+    # The app's icon: the mark in 石青 on white (@color/icon_background).
+    k, tx, ty = placed(d, 108, ICON_MARK / 108)
+    write(os.path.join(RES, "ic_launcher_foreground.xml"),
+          vector(d, "蓮寶's mark in 石青: the app's icon over the white @color/icon_background.", 108, k, tx, ty, "#FF" + SHIQING[1:]))
+    # Themed launcher icons: the same mark in the same place; the launcher colours it.
+    write(os.path.join(RES, "ic_launcher_monochrome.xml"), vector(d, "蓮寶's mark for themed icons; the launcher colours it.", 108, k, tx, ty))
     write(os.path.join(RES, "ic_stat_lotus.xml"), vector(d, "蓮寶's mark for the status bar.", 24, 1, 0))
     write(
         os.path.join(SITE, "assets", "favicon.svg"),
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 1.4 20.4 20.4">\n'
-        "  <!-- 蓮寶's mark, written by tools/icons/mark.py. -->\n"
-        "  <style>path{fill:#B5523B}@media (prefers-color-scheme:dark){path{fill:#E08C74}}</style>\n"
+        "  <!-- 蓮寶's mark in 石青, written by tools/icons/mark.py. -->\n"
+        f"  <style>path{{fill:{SHIQING}}}@media (prefers-color-scheme:dark){{path{{fill:{SHIQING_DARK}}}}}</style>\n"
         f'  <path d="{d}"/>\n'
         "</svg>\n",
     )
