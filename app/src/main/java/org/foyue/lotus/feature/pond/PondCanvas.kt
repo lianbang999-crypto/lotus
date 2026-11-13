@@ -144,7 +144,8 @@ internal fun PondCanvas(
         val season = Season.of(month)
         val art by produceState<PondArt?>(null, width, height, bank, density, dark, place, season) {
             val leaves = stage.leaves
-            value = withContext(Dispatchers.Default) { PondArt(width, height, bank.value, density, dark, leaves, place, season) }
+            val reeds = stage.reeds
+            value = withContext(Dispatchers.Default) { PondArt(width, height, bank.value, density, dark, leaves, place, season, reeds) }
         }
         val shown by animateFloatAsState(if (art != null) 1f else 0f, tween(if (animate) 180 else 0), label = "pond")
         val shapes = remember { ArrayList<FishShape>() }
@@ -276,7 +277,8 @@ internal fun PondCanvas(
                             }
                         }
                         if (held) stage.holdEnd() else if (ended && !moved) {
-                            if (stage.tap(start.x, start.y) == Touched.Leaf && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            val touched = stage.tap(start.x, start.y)
+                            if ((touched == Touched.Leaf || touched == Touched.Reed) && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         }
                         answer()
                     }
@@ -455,6 +457,14 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
         // Coming down from above it is a little larger, and its shadow lies apart from it.
         val grown = 1f + f.fall * 0.8f
         piece(sprite, unit, f.x, f.y - f.fall * 60f, turn = f.rot * 57.3f, wide = grown, tall = grown, alpha = f.fade)
+    }
+    // The reeds at the water's edge, each swaying from its foot at its own pace, and further when shaken.
+    val reeds = stage.reeds
+    for (i in reeds.indices) {
+        val r = reeds[i]
+        val sprite = art.reeds.getOrNull(i) ?: continue
+        val sway = sin(stage.time * (0.7f + 0.13f * r.seed) + r.seed * 2.1f) * 1.3f + sin(stage.time * 1.9f + r.seed) * 0.4f
+        piece(sprite, unit, r.x, r.y, turn = sway + r.rock * 9f)
     }
 
     // The hour: mist at dawn, and at night the dark on the water with the moon in it.

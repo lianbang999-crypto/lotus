@@ -387,7 +387,7 @@ class LotusService(
         val result = withContext(io) {
             val body = buildJsonObject {
                 put("ops", kotlinx.serialization.json.buildJsonArray {
-                    for (op in ops) add(buildJsonObject { put("id", op.id); put("kind", op.kind); if (op.n > 0) put("n", op.n) })
+                    for (op in ops) add(buildJsonObject { put("id", op.id); put("kind", op.kind); if (op.n > 0) put("n", op.n); if (op.look.isNotEmpty()) put("look", op.look) })
                 })
             }
             val request = Request.Builder()

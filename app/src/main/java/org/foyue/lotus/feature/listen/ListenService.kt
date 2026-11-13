@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.listen
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -10,6 +11,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import org.foyue.lotus.MainActivity
 import org.foyue.lotus.R
 
@@ -37,13 +43,35 @@ class ListenService : MediaSessionService() {
             Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LISTEN, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(StopAtEnd(player)).build()
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setChannelName(R.string.listen_channel)
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_stat_lotus) },
         )
+    }
+
+    /** Lets the app ask the player to stop when the recording that is on comes to its end, not one word into the next. */
+    @OptIn(UnstableApi::class)
+    private class StopAtEnd(private val player: ExoPlayer) : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(STOP_AT_END).build())
+                .build()
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == STOP_AT_END.customAction) {
+                player.pauseAtEndOfMediaItems = args.getBoolean(STOP_AT_END_ON)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -57,3 +85,7 @@ class ListenService : MediaSessionService() {
         super.onDestroy()
     }
 }
+
+/** Stop at the end of the recording that is on ([STOP_AT_END_ON] true), or go on through the series as usual. */
+internal val STOP_AT_END = SessionCommand("org.foyue.lotus.listen.STOP_AT_END", Bundle.EMPTY)
+internal const val STOP_AT_END_ON = "on"

@@ -494,11 +494,11 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
 /** How small a page is as it starts out of a window on the 功課 tab. */
 private const val WINDOW_SCALE = 0.4f
 
-/** Android's short animation time, which Lifebear uses for every page. */
-private const val PAGE_MS = 200
+/** Android's short animation time, which Lifebear uses for every page: the app's one beat (`Rhythm.kt`). */
+private const val PAGE_MS = BEAT_MS
 
 /** Lifebear's decelerate_cubic. */
-private val PageEasing = Easing { t -> 1f - (1f - t) * (1f - t) * (1f - t) }
+private val PageEasing = Decelerate
 
 /** Lifebear's decelerate and accelerate interpolators, with which the page under another fades out and back. */
 private val FadeAway = Easing { t -> 1f - (1f - t) * (1f - t) }
@@ -560,7 +560,7 @@ private fun Screen(
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, onShop = { nav.push(Route.Shop(r.tab)) }, feedback = r.feedback)
-        is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab, gift = it)) })
+        is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab)) })
         is Route.Pond -> PondScreen(
             gift = r.gift,
             onBack = { nav.back() },
@@ -569,10 +569,12 @@ private fun Screen(
             onMarket = { nav.push(Route.PondMarket(r.tab)) },
             onMap = { nav.push(Route.PondMap(r.tab)) },
         )
-        // A pail bought goes straight back to the pond, past the map if the market was opened from there.
-        is Route.PondMarket -> PondMarketScreen(onBack = { nav.back() }, onShop = { nav.push(Route.Shop(r.tab)) }, onPail = {
-            nav.back()
-            if (nav.current.route is Route.PondMap) nav.back()
+        // A pail bought, or a set's pail given, goes straight back to the pond, past the map if the market was opened from there.
+        is Route.PondMarket -> PondMarketScreen(onBack = { nav.back() }, onShop = { nav.push(Route.Shop(r.tab)) }, onPond = {
+            if (nav.current.route is Route.PondMarket) {
+                nav.back()
+                if (nav.current.route is Route.PondMap) nav.back()
+            }
         })
         is Route.PondMap -> PondMapScreen(onBack = { nav.back() }, onMarket = { nav.push(Route.PondMarket(r.tab)) })
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })

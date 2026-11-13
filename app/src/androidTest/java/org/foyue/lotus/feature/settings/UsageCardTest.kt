@@ -26,7 +26,6 @@ class UsageCardTest {
     @Test
     fun showsWhatIsUsedAndWhenItComesBack() {
         show(Quota(used = 3, limit = 10), ownKey = false)
-        rule.onNodeWithText(context.getString(R.string.settings_usage_count, 3, 10)).assertIsDisplayed()
         rule.onNodeWithText(context.getString(R.string.settings_usage_left, 7)).assertIsDisplayed()
     }
 
@@ -40,7 +39,7 @@ class UsageCardTest {
     fun aKeyOfOnesOwnHasNoCount() {
         show(null, ownKey = true)
         rule.onNodeWithText(context.getString(R.string.settings_usage_own_key)).assertIsDisplayed()
-        rule.onAllNodesWithText(context.getString(R.string.settings_usage_count, 0, 10)).assertCountEquals(0)
+        rule.onAllNodesWithText(context.getString(R.string.settings_usage_left, 10)).assertCountEquals(0)
     }
 
     @Test

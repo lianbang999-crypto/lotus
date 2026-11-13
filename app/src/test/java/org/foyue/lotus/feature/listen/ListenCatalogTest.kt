@@ -3,6 +3,8 @@ package org.foyue.lotus.feature.listen
 import org.foyue.lotus.data.ListenMemory
 import org.foyue.lotus.data.ListenPlace
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListenCatalogTest {
@@ -61,5 +63,26 @@ class ListenCatalogTest {
         val kept = ListenMemory(last = "amtj", speed = 1.25f, places = mapOf("amtj" to ListenPlace("a/b.mp3", 42)))
         assertEquals(kept, ListenMemory.read(kept.write()))
         assertEquals(ListenMemory(), ListenMemory.read("not json"))
+    }
+
+    @Test
+    fun heardMarksAreKeptBySeriesAndAnOlderCopyHasNone() {
+        val kept = ListenMemory(heard = mapOf("amtj" to setOf("a/1.mp3", "a/2.mp3")))
+        val back = ListenMemory.read(kept.write())
+        assertEquals(kept, back)
+        assertTrue(back.heard("amtj", "a/2.mp3"))
+        assertFalse(back.heard("amtj", "a/3.mp3"))
+        assertFalse(back.heard("wlsjy", "a/1.mp3"))
+        // What was written before marks were kept reads as none heard.
+        val older = ListenMemory.read("""{"last":"amtj","speed":1.0,"places":{}}""")
+        assertTrue(older.heard.isEmpty())
+        assertEquals("amtj", older.last)
+    }
+
+    @Test
+    fun heardToItsEndIsTheLastFewSeconds() {
+        assertTrue(nearEnd(96_000, 100_000))
+        assertFalse(nearEnd(90_000, 100_000))
+        assertFalse(nearEnd(0, -1))
     }
 }

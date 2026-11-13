@@ -72,18 +72,9 @@ import org.foyue.lotus.feature.nianfo.ExchangeDialog
 import org.foyue.lotus.feature.nianfo.ExchangeState
 import org.foyue.lotus.feature.nianfo.exchangeLotusNow
 import org.foyue.lotus.feature.pond.CoinTag
-import org.foyue.lotus.feature.pond.CreatureStill
-import org.foyue.lotus.feature.pond.DrawnButton
-import org.foyue.lotus.feature.pond.FishLook
-import org.foyue.lotus.feature.pond.PondGoods
 import org.foyue.lotus.feature.pond.PondStill
-import org.foyue.lotus.feature.pond.exchangePondNow
-import org.foyue.lotus.feature.pond.hintOf
-import org.foyue.lotus.feature.pond.nameOf
 import org.foyue.lotus.feature.pond.paintCoin
-import org.foyue.lotus.feature.pond.paintGiftPail
 import org.foyue.lotus.feature.pond.rememberTones
-import org.foyue.lotus.feature.pond.stillOf
 import org.foyue.lotus.feature.settings.FoldRow
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.TopBar
@@ -107,13 +98,6 @@ internal fun goodsOf(shop: Shop?, lotusOwned: Boolean): List<Goods> {
     val price = shop?.items?.firstOrNull { it.id == LOTUS }?.price
     return if (price != null || lotusOwned) listOf(Goods(LOTUS, price, lotusOwned)) else emptyList()
 }
-
-/**
- * The pond's sets of fish and places, always in sight and in the same order, so that each can be tried from its
- * row before the service has said anything; a price only once it has.
- */
-internal fun pondGoodsOf(shop: Shop?, owned: Set<String>): List<Goods> =
-    PondGoods.ALL.map { id -> Goods(id, shop?.items?.firstOrNull { it.id == id }?.price, id in owned) }
 
 class ShopViewModel(private val c: AppContainer) : ViewModel() {
     /** Credits as the service last said; a key of one's own does not take away what was bought. */
@@ -176,12 +160,8 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Whether the lotus is this phone's already, and what of the pond is. */
+    /** Whether the lotus is this phone's already. */
     val lotusOwned: StateFlow<Boolean> = c.settings.counter.map { it.lotusOwned }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val pondOwned: StateFlow<Set<String>> = c.settings.pond.map { it.owned }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
-
-    /** The sets whose one free pail has been given. */
-    val pondGifted: StateFlow<Set<String>> = c.settings.pond.map { it.gifted }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val exchanging = MutableStateFlow<ExchangeState>(ExchangeState.Asking)
 
     fun resetExchange() {
@@ -192,7 +172,7 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
     fun exchange(id: String, onDone: () -> Unit) {
         exchanging.value = ExchangeState.Working
         viewModelScope.launch {
-            val went = c.appScope.async { if (id == LOTUS) exchangeLotusNow(c) else exchangePondNow(c, id) }.await()
+            val went = c.appScope.async { exchangeLotusNow(c) }.await()
             exchanging.value = went
             if (went == ExchangeState.Done) onDone()
         }
@@ -217,7 +197,7 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
  * Paying is on the payment page in the browser (Waffo's); the credits come when it says it is paid, read again on return.
  */
 @Composable
-fun ShopScreen(onBack: () -> Unit, onPond: (trying: String?) -> Unit) {
+fun ShopScreen(onBack: () -> Unit, onPond: () -> Unit) {
     val vm = lotusViewModel { ShopViewModel(it) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         TopBar(stringResource(R.string.shop_title), onBack = onBack)
@@ -229,15 +209,13 @@ fun ShopScreen(onBack: () -> Unit, onPond: (trying: String?) -> Unit) {
 }
 
 @Composable
-private fun ShopPage(vm: ShopViewModel, onPond: (String?) -> Unit) {
+private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit) {
     val context = LocalContext.current
     val quota by vm.quota.collectAsStateWithLifecycle()
     val shop by vm.shop.collectAsStateWithLifecycle()
     val failed by vm.shopFailed.collectAsStateWithLifecycle()
     val buying by vm.buying.collectAsStateWithLifecycle()
     val lotusOwned by vm.lotusOwned.collectAsStateWithLifecycle()
-    val pondOwned by vm.pondOwned.collectAsStateWithLifecycle()
-    val pondGifted by vm.pondGifted.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         vm.loadShop()
         onPauseOrDispose {}
@@ -258,31 +236,24 @@ private fun ShopPage(vm: ShopViewModel, onPond: (String?) -> Unit) {
 
     // Small games, free for good: what they are is seen on their row, and a tap opens them.
     ShopHeading(stringResource(R.string.shop_games))
-    PondRow { onPond(null) }
+    PondRow(onPond)
 
-    // What credits are exchanged for, each once and for good, drawn as itself: the lotus, then the pond's fish and
-    // places; a set's one free pail is given from its row.
+    // What credits are exchanged for, each once and for good, drawn as itself. A game's own things are bought in the
+    // game (the 放生池's at its market), so the shop holds only what belongs to no game: today the counter's lotus.
     val s = shop
-    ShopHeading(stringResource(R.string.shop_items))
     var asking by remember { mutableStateOf<Goods?>(null) }
-    goodsOf(s, lotusOwned).forEach { LotusRow(it) { vm.resetExchange(); asking = it } }
-    pondGoodsOf(s, pondOwned).forEach { goods ->
-        val gift = !goods.owned && goods.id !in pondGifted
-        PondGoodsRow(goods, gift, onGift = { onPond(goods.id) }, onOpen = { onPond(null) }) { vm.resetExchange(); asking = goods }
-    }
-    asking?.let { goods ->
+    val goods = goodsOf(s, lotusOwned)
+    if (goods.isNotEmpty()) ShopHeading(stringResource(R.string.shop_items))
+    goods.forEach { LotusRow(it) { vm.resetExchange(); asking = it } }
+    asking?.let { g ->
         val state by vm.exchanging.collectAsStateWithLifecycle()
-        val price = goods.price ?: 0
-        val name = if (goods.id == LOTUS) null else stringResource(nameOf(goods.id))
         ExchangeDialog(
             state = state,
-            price = price,
+            price = g.price ?: 0,
             have = quota?.total,
-            onExchange = { vm.exchange(goods.id) { asking = null } },
+            onExchange = { vm.exchange(g.id) { asking = null } },
             onCredits = null,
             onDismiss = { asking = null },
-            title = name?.let { stringResource(R.string.pond_exchange_title, it) },
-            text = name?.let { stringResource(R.string.pond_exchange_text, price, it) },
         )
     }
 
@@ -374,43 +345,6 @@ private fun PondRow(onOpen: () -> Unit) {
     ) { OutlinedButton(onClick = onOpen) { Text(open) } }
 }
 
-/**
- * A set of the pond's fish, pictured as it is. Until it is had, one pail of it is given, once (the drawn pail with
- * its red cord): it opens the pond with that pail in hand, and the fish let go from it stay. Its price, or that it
- * is had, at the right; the picture opens the pond.
- */
-@Composable
-private fun PondGoodsRow(goods: Goods, gift: Boolean, onGift: () -> Unit, onOpen: () -> Unit, onExchange: () -> Unit) {
-    val (place, fish) = remember(goods.id) { stillOf(goods.id) }
-    val name = stringResource(nameOf(goods.id))
-    val giftLabel = stringResource(R.string.shop_gift_pail, name)
-    val tones = rememberTones()
-    ShopRow(
-        name,
-        stringResource(hintOf(goods.id)),
-        picture = { PondStill(Modifier.fillMaxSize(), place, fish) },
-        onClick = if (gift) onGift else onOpen,
-        onClickLabel = if (gift) giftLabel else stringResource(R.string.shop_open),
-        // The set's fish themselves, going round, in place of their names.
-        under = {
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                FishLook.ofSet(goods.id).forEachIndexed { i, look -> CreatureStill(look, Modifier.size(30.dp), swim = true, seed = i * 3 + goods.id.length) }
-            }
-        },
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (gift) {
-                DrawnButton(giftLabel, onGift) { paintGiftPail(tones) }
-                Spacer(Modifier.width(2.dp))
-            }
-            when {
-                goods.owned -> CoinTag(null, had = true, label = stringResource(R.string.shop_owned), onClick = null)
-                goods.price != null -> CoinTag(goods.price, had = false, label = stringResource(R.string.shop_price, goods.price), onClick = onExchange)
-            }
-        }
-    }
-}
-
 /** The counter's lotus: itself, still, with flowers already open, so what is had is what is seen; its price or that it is had. */
 @Composable
 private fun LotusRow(goods: Goods, onExchange: () -> Unit) {
@@ -465,6 +399,8 @@ private fun kindLabel(kind: String, delta: Int): Int = when (kind) {
     "member" -> R.string.shop_kind_member
     "moved" -> if (delta > 0) R.string.shop_kind_moved_in else R.string.shop_kind_moved_out
     "asking" -> R.string.shop_kind_asking
+    "pond_pail", "pond_fish", "pond_food" -> R.string.shop_kind_pond
+    "pond_set_refund" -> R.string.shop_kind_pond_refund
     else -> R.string.shop_kind_other
 }
 

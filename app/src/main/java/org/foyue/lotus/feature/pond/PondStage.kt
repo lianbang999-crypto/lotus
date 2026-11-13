@@ -41,6 +41,9 @@ enum class Kind(val cruise: Float, val length: Float, val fleet: Float = 1f, val
 
     /** Drawn as a fish is, round a spine. */
     val finned: Boolean get() = !shelled && this != Snail
+
+    /** Comes up to the surface now and then: a fish to mouth at it, a turtle to breathe; a loach and a snail keep to the bed. */
+    val rises: Boolean get() = this != Snail && this != Loach
 }
 
 /**
@@ -237,8 +240,20 @@ class Leaf(val x: Float, val y: Float, val rx: Float, val ry: Float, val turned:
     }
 }
 
+/**
+ * A clump of reeds standing in the shallows at the water's edge, its foot at ([x], [y]): it sways a little of itself,
+ * and rustles when touched. [lean] is the way it leans, -1 left to 1 right; [size] how tall it stands.
+ */
+class Reed(val x: Float, val y: Float, val seed: Int, val size: Float, val lean: Float) {
+    /** How far it is shaken by a touch, coming back to rest by itself. */
+    var rock = 0f
+    internal var rockSpeed = 0f
+
+    fun holds(px: Float, py: Float): Boolean = abs(px - x) <= REED_REACH * size && py in y - REED_TALL * size..y + 8f
+}
+
 /** What a tap met. */
-enum class Touched { Pail, Jar, Leaf, Water, Bank }
+enum class Touched { Pail, Jar, Leaf, Reed, Water, Bank }
 
 class PondStage(private val random: Random = Random.Default) {
     var width = 360f
@@ -255,6 +270,10 @@ class PondStage(private val random: Random = Random.Default) {
     val pellets = ArrayList<Pellet>()
     val floaters = ArrayList<Floater>()
     var leaves: List<Leaf> = emptyList()
+        private set
+
+    /** The reeds at the water's edge, at either side of the shore: by a pond, a lake, a stream or a river, never by the sea or the 七寶池. */
+    var reeds: List<Reed> = emptyList()
         private set
 
     /** Where the water is; the page is laid out again when it changes. */
@@ -325,6 +344,7 @@ class PondStage(private val random: Random = Random.Default) {
     private var holdY = 0f
     private var holdBeat = 0f
     private var nextPetal = 4f
+    private var nextRise = RISE_EVERY * 0.5f
 
     /** The page's size. Leaves lie where they always lie on a page of that size, and nothing is left outside it. */
     fun resize(width: Float, height: Float, bank: Float = BANK) {
@@ -404,6 +424,12 @@ class PondStage(private val random: Random = Random.Default) {
             )
             Place.Stream, Place.River, Place.Sea -> emptyList()
         }
+        // Where the water meets the shore, at both ends, standing in the shallows; low and short-bladed by a stream.
+        reeds = when (place) {
+            Place.Sea, Place.Jewel -> emptyList()
+            Place.Stream -> listOf(Reed(w * 0.07f, foot + 3f, 1, 0.62f, 1f), Reed(w * 0.93f, foot + 2f, 2, 0.58f, -1f))
+            else -> listOf(Reed(w * 0.065f, foot + 4f, 1, 1f, 1f), Reed(w * 0.94f, foot + 3f, 2, 0.86f, -1f))
+        }
         floaters.clear()
         if (season == Season.Autumn && place != Place.Jewel && place != Place.Sea) {
             repeat(3) { i -> floaters += Floater(w * (0.25f + 0.25f * i), foot * (0.2f + 0.27f * i), autumn = true, seed = i + 1f) }
@@ -436,6 +462,16 @@ class PondStage(private val random: Random = Random.Default) {
         // A pail given of one set: its looks that this water holds, or all of them if it holds none.
         val pool = only?.let { set -> FishLook.ofSet(set).let { looks -> looks.filter(place::holds).ifEmpty { looks } } } ?: pool()
         repeat(n) { fish += newFish(pool[random.nextInt(pool.size)]) }
+    }
+
+    /**
+     * One creature of [look], chosen and bought at the market, into the pail if it has room and this water holds it:
+     * whether it went in. Its size is its own, as any pail's are.
+     */
+    fun addToPail(look: FishLook): Boolean {
+        if (inPail >= PAIL_HOLDS || !place.holds(look)) return false
+        fish += newFish(look)
+        return true
     }
 
     /** The pail emptied, as when a pail given only to try a set is taken back. */
@@ -489,8 +525,11 @@ class PondStage(private val random: Random = Random.Default) {
         return inPail
     }
 
-    /** Whether a fish of this look is kept: those every pond has, and the sets this phone has or was given a pail of; never one only tried. */
-    private fun keeps(look: FishLook) = look.set == null || look.set in owned || look.set in gifted
+    /**
+     * Whether a fish of this look is kept once let go. Since each creature is chosen and bought on its own (11-13),
+     * every one is, but for one of a set only being tried (no longer offered).
+     */
+    private fun keeps(look: FishLook) = trying == null || look.set != trying
 
     /** The fish the pond was keeping, as [kept] wrote them; anything unreadable is left out. */
     fun restore(saved: String) {
@@ -568,6 +607,12 @@ class PondStage(private val random: Random = Random.Default) {
         if (onJar(x, y)) {
             toss()
             return Touched.Jar
+        }
+        val reed = reeds.firstOrNull { it.holds(x, y) }
+        if (reed != null) {
+            reed.rockSpeed += REED_KICK * (if (x < reed.x) 1f else -1f)
+            if (y < waterFoot) ring(reed.x, reed.y - 6f, 26f)
+            return Touched.Reed
         }
         if (y >= waterFoot) return Touched.Bank
         val leaf = leaves.lastOrNull { it.holds(x, y) }
@@ -675,11 +720,21 @@ class PondStage(private val random: Random = Random.Default) {
             if (l.rock == 0f && l.rockSpeed == 0f) continue
             l.rockSpeed += (-ROCK_STIFF * l.rock - ROCK_DAMP * l.rockSpeed) * h
             l.rock += l.rockSpeed * h
-            if (kotlin.math.abs(l.rock) < 0.001f && kotlin.math.abs(l.rockSpeed) < 0.01f) {
+            if (abs(l.rock) < 0.001f && abs(l.rockSpeed) < 0.01f) {
                 l.rock = 0f
                 l.rockSpeed = 0f
             }
         }
+        for (r in reeds) {
+            if (r.rock == 0f && r.rockSpeed == 0f) continue
+            r.rockSpeed += (-REED_STIFF * r.rock - REED_DAMP * r.rockSpeed) * h
+            r.rock += r.rockSpeed * h
+            if (abs(r.rock) < 0.001f && abs(r.rockSpeed) < 0.01f) {
+                r.rock = 0f
+                r.rockSpeed = 0f
+            }
+        }
+        rise(h)
         val flow = place.flow
         if (pellets.isNotEmpty()) {
             for (p in pellets) {
@@ -712,6 +767,30 @@ class PondStage(private val random: Random = Random.Default) {
             i++
         }
     }
+
+    /**
+     * Now and then one that swims comes up under the surface, and a small ring spreads from its mouth; a turtle puts
+     * its head up to breathe. Nothing is asked of anyone: the water is simply alive.
+     */
+    private fun rise(h: Float) {
+        nextRise -= h
+        if (nextRise > 0f) return
+        nextRise = RISE_EVERY * (0.6f + random.nextFloat() * 0.9f) * (if (night) 1.6f else 1f)
+        val swimming = fish.count { it.where == Where.Water && it.kind.rises && it.rest <= 0f && it.dart <= 0f }
+        if (swimming == 0) return
+        var k = random.nextInt(swimming)
+        val f = fish.first { it.where == Where.Water && it.kind.rises && it.rest <= 0f && it.dart <= 0f && k-- == 0 }
+        val nose = f.length * (if (f.kind.shelled) 0.62f else 0.5f)
+        val x = f.x + cos(f.heading) * nose
+        val y = f.y + sin(f.heading) * nose
+        ring(x, y, RISE_REACH)
+        if (!still) ripples += Ripple(x, y, RISE_REACH * 0.6f, -0.35f)
+        risen++
+    }
+
+    /** How many times one has come up to the surface: for tests. */
+    internal var risen = 0
+        private set
 
     /** Petals come down now and then at dawn, and in spring; autumn's leaves go round and round. */
     private fun drift(h: Float, flow: Float) {
@@ -988,6 +1067,13 @@ private const val ROCK_KICK = 5f
 private const val ROCK_STIFF = 60f
 private const val ROCK_DAMP = 5f
 private const val MAX_RIPPLES = 24
+private const val RISE_EVERY = 7f
+private const val RISE_REACH = 15f
+private const val REED_REACH = 26f
+private const val REED_TALL = 104f
+private const val REED_KICK = 3.2f
+private const val REED_STIFF = 34f
+private const val REED_DAMP = 3.2f
 private const val MAX_PELLETS = 40
 private const val PELLET_SECONDS = 40f
 private const val FOOD_REACH = 200f

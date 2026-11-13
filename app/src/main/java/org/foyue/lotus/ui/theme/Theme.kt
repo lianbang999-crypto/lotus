@@ -98,7 +98,7 @@ private val DarkLotus = LotusColors(
     saturday = Color(0xFF8FB6D6),
 )
 
-private fun scheme(c: LotusColors, dark: Boolean): ColorScheme {
+internal fun scheme(c: LotusColors, dark: Boolean): ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = c.accent,

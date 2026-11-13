@@ -76,12 +76,6 @@ internal fun placeName(place: Place): Int = when (place) {
     Place.Jewel -> R.string.pond_place_jewel
 }
 
-/** How a set of fish is pictured in the shop: the small pond with that set in it. */
-internal fun stillOf(id: String): Pair<Place, String> {
-    val looks = FishLook.ofSet(id)
-    return Place.Pond to looks.take(4).mapIndexed { i, look -> "${look.key}:${i * 7 + 3}:${if (look.kind == Kind.Goldfish) 140 else 115}" }.joinToString(",")
-}
-
 /** Exchanges [id] once, from what was bought; it is this phone's from then, and the account's. */
 suspend fun exchangePondNow(c: AppContainer, id: String): ExchangeState = try {
     if (c.service.unlock(id) == Unlocked.Done) {

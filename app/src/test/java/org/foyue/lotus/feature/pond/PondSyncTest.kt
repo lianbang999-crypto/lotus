@@ -33,12 +33,11 @@ class PondSyncTest {
     fun theServicesAnswerIsRead() {
         val reply = parsePondReply(
             """{"day":"2026-11-13","pails":1,"feeds":2,"boughtPails":3,"boughtFood":0,"released":42,"free":3,""" +
-                """"results":{"a":"ok","b":"not_enough"},"prices":{"pail":5,"food":1}}""",
+                """"waiting":["r","st"],"results":{"a":"ok","b":"not_enough"},"prices":{"pail":5,"food":1,"fish":{"r":2,"st":5}}}""",
         )!!
-        assertEquals(PondDay("2026-11-13", 1, 2, 3, 0, 42), reply.state)
+        assertEquals(PondDay("2026-11-13", 1, 2, 3, 0, 42, waiting = listOf("r", "st")), reply.state)
         assertEquals(mapOf("a" to "ok", "b" to "not_enough"), reply.results)
-        assertEquals(5, reply.pailPrice)
-        assertEquals(1, reply.foodPrice)
+        assertEquals(PondPrices(pail = 5, food = 1, fish = mapOf("r" to 2, "st" to 5)), reply.prices)
         assertNull(parsePondReply("""{"pails":1}"""))
     }
 
@@ -47,5 +46,16 @@ class PondSyncTest {
         // 16:30 UTC is already the next day at UTC+8.
         assertEquals("2026-11-14", pondDayOf(Instant.parse("2026-11-13T16:30:00Z")))
         assertEquals("2026-11-13", pondDayOf(Instant.parse("2026-11-13T15:59:00Z")))
+    }
+
+    @Test
+    fun aCreatureBoughtWaitsForThePailAndIsTakenOnce() {
+        val ops = listOf(PondOp("a", "buy_fish", look = "st"), PondOp("b", "take_fish", look = "r"), PondOp("c", "pail"))
+        assertEquals(ops, decodeOps(encodeOps(ops)))
+        val day = PondDay("2026-11-13", waiting = listOf("r", "st", "r"))
+        val shown = applyPending(day, listOf(PondOp("b", "take_fish", look = "r")))
+        assertEquals(listOf("st", "r"), shown.waiting)
+        // A purchase is not shown as waiting before the service says so.
+        assertEquals(day.waiting, applyPending(day, listOf(PondOp("a", "buy_fish", look = "st"))).waiting)
     }
 }

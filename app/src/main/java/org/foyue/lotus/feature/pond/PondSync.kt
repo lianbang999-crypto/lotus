@@ -15,11 +15,14 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.LenientJson
 
-/** One thing done at the pond, as the service is told of it: done once by its [id], however often it is sent. */
-data class PondOp(val id: String, val kind: String, val n: Int = 0)
+/** One thing done at the pond, as the service is told of it: done once by its [id], however often it is sent. [look] is a creature's. */
+data class PondOp(val id: String, val kind: String, val n: Int = 0, val look: String = "")
 
-/** The pond as the service keeps it, how each op went ("ok", "none", "not_enough", "bad"), and what a pail and a handful cost. */
-data class PondReply(val state: PondDay, val results: Map<String, String>, val pailPrice: Int, val foodPrice: Int)
+/** What things cost at the pond, once the service has said: a handful of food, and each creature by its look's key. */
+data class PondPrices(val pail: Int = 0, val food: Int = 0, val fish: Map<String, Int> = emptyMap())
+
+/** The pond as the service keeps it, how each op went ("ok", "none", "not_enough", "full", "bad"), and what things cost. */
+data class PondReply(val state: PondDay, val results: Map<String, String>, val prices: PondPrices)
 
 internal fun parsePondReply(text: String): PondReply? {
     val o = LenientJson.parseToJsonElement(text) as? JsonObject ?: return null
@@ -31,21 +34,23 @@ internal fun parsePondReply(text: String): PondReply? {
         boughtPails = int("boughtPails"),
         boughtFood = int("boughtFood"),
         released = int("released"),
+        waiting = (o["waiting"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty(),
     )
     val results = (o["results"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
     val prices = o["prices"] as? JsonObject
-    return PondReply(state, results, prices?.let { int("pail", it) } ?: 0, prices?.let { int("food", it) } ?: 0)
+    val fish = (prices?.get("fish") as? JsonObject)?.mapNotNull { (k, v) -> v.jsonPrimitive.intOrNull?.let { k to it } }?.toMap().orEmpty()
+    return PondReply(state, results, PondPrices(prices?.let { int("pail", it) } ?: 0, prices?.let { int("food", it) } ?: 0, fish))
 }
 
 /** The pond's day, as the service reckons it (China's day, UTC+8), so that the phone and the service agree. */
 fun pondDayOf(at: Instant): String = at.atOffset(ZoneOffset.ofHours(8)).toLocalDate().toString()
 
 /** The pending ops as kept in settings, and back. */
-internal fun encodeOps(ops: List<PondOp>): String = ops.joinToString(",") { "${it.id}:${it.kind}:${it.n}" }
+internal fun encodeOps(ops: List<PondOp>): String = ops.joinToString(",") { "${it.id}:${it.kind}:${it.n}" + if (it.look.isNotEmpty()) ":${it.look}" else "" }
 
 internal fun decodeOps(text: String): List<PondOp> = text.split(',').mapNotNull { part ->
     val bits = part.split(':')
-    if (bits.size != 3 || bits[0].isBlank()) null else PondOp(bits[0], bits[1], bits[2].toIntOrNull() ?: 0)
+    if (bits.size !in 3..4 || bits[0].isBlank()) null else PondOp(bits[0], bits[1], bits[2].toIntOrNull() ?: 0, bits.getOrNull(3).orEmpty())
 }
 
 /** What [ops] still waiting do to [state], as the service will do them: what the phone shows until it hears back. */
@@ -54,6 +59,7 @@ internal fun applyPending(state: PondDay, ops: List<PondOp>): PondDay = ops.fold
         "pail" -> s.takePail() ?: s
         "feed" -> s.takeFeed() ?: s
         "released" -> s.copy(released = s.released + op.n)
+        "take_fish" -> s.takeFish(op.look) ?: s
         else -> s
     }
 }
@@ -68,10 +74,13 @@ internal fun applyPending(state: PondDay, ops: List<PondOp>): PondDay = ops.fold
 class PondSync(private val c: AppContainer) {
     private val lock = Mutex()
 
-    private val _prices = MutableStateFlow(0 to 0)
+    private val _prices = MutableStateFlow(PondPrices())
 
-    /** A pail's price and a handful's, once the service has said; 0 before. */
-    val prices: StateFlow<Pair<Int, Int>> = _prices
+    /** How each purchase went, as the service answered it, until [buy] reads it. */
+    private val answered = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** What things cost, once the service has said; nothing before. */
+    val prices: StateFlow<PondPrices> = _prices
 
     fun today(): String = pondDayOf(c.time.now().toInstant())
 
@@ -87,6 +96,14 @@ class PondSync(private val c: AppContainer) {
         return taken
     }
 
+    /** A creature bought at the market, of [look], taken from those waiting into the pail: whether it was waiting. */
+    suspend fun takeFish(look: String): Boolean {
+        val op = PondOp(UUID.randomUUID().toString(), "take_fish", look = look)
+        val taken = c.settings.changePondDay({ d -> d.takeFish(look) }, add = op) != null
+        if (taken) c.appScope.launch { runCatching { push() } }
+        return taken
+    }
+
     /** [n] creatures let go, toward the places further off. */
     suspend fun released(n: Int) {
         if (n <= 0) return
@@ -96,26 +113,34 @@ class PondSync(private val c: AppContainer) {
     }
 
     /**
-     * One more pail ("buy_pail") or handful ("buy_food"), paid from credits: "ok", "not_enough", or "failed" when the
-     * service could not be reached (the purchase then waits, and goes when it can, never twice).
+     * One more pail ("buy_pail") or handful ("buy_food"), paid from credits, under [id]: "ok", "not_enough", or
+     * "failed" when the service could not be reached. A failed purchase is not kept to be sent later, so nothing is
+     * ever paid for that the user saw fail; asked again with the same [id] (再試一次), the service answers it as it did
+     * if it had in fact heard it, so it is never paid twice.
      */
-    suspend fun buy(kind: String): String {
-        // One of the same kind still waiting to be heard of is that purchase: asked again, it is sent again, not made twice.
-        val op = c.settings.pondPending().firstOrNull { it.kind == kind } ?: PondOp(UUID.randomUUID().toString(), kind).also {
-            c.settings.changePondDay({ d -> d }, add = it)
-        }
-        return try {
-            push()?.results?.get(op.id) ?: "failed"
+    suspend fun buy(kind: String, id: String, look: String = ""): String {
+        val op = PondOp(id, kind, look = look)
+        c.settings.changePondDay({ d -> d }, add = op)
+        val went = try {
+            push()
+            // Answered by this push, or by another that went out meanwhile and took it along.
+            answered.remove(op.id) ?: "failed"
         } catch (e: AskFailure) {
-            "failed"
+            answered.remove(op.id) ?: "failed"
         }
+        if (went == "failed") c.settings.dropPondOp(op.id)
+        return went
     }
+
+    /** A new purchase's id. */
+    fun newId(): String = UUID.randomUUID().toString()
 
     /** Sends what waits and takes the service's word for the pond; null from a service with no pond yet. */
     suspend fun push(): PondReply? = lock.withLock {
         val pending = c.settings.pondPending()
         val reply = c.service.pond(pending) ?: return@withLock null
-        _prices.value = reply.pailPrice to reply.foodPrice
+        _prices.value = reply.prices
+        for ((id, result) in reply.results) if (pending.any { it.id == id && it.kind.startsWith("buy_") }) answered[id] = result
         c.settings.settlePond(reply.state, reply.results.keys)
         reply
     }

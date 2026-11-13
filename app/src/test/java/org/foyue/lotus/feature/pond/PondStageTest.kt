@@ -179,6 +179,44 @@ class PondStageTest {
     }
 
     @Test
+    fun reedsStandAtTheShoreAndATouchRustlesThemBackToRest() {
+        val p = pond()
+        assertEquals(2, p.reeds.size)
+        for (r in p.reeds) assertTrue(kotlin.math.abs(r.y - p.waterFoot) < 8f)
+        val reed = p.reeds.first()
+        assertEquals(Touched.Reed, p.tap(reed.x, reed.y - 40f))
+        p.run(0.1f)
+        assertTrue(reed.rock != 0f)
+        p.run(12f)
+        assertEquals(0f, reed.rock)
+        // None by the sea, and none in the 七寶池.
+        p.setScene(Place.Sea, month = 7, hour = 12)
+        assertTrue(p.reeds.isEmpty())
+        p.setScene(Place.Jewel, month = 7, hour = 12)
+        assertTrue(p.reeds.isEmpty())
+    }
+
+    @Test
+    fun nowAndThenOneComesUpToTheSurfaceButNotUnderRemovedAnimations() {
+        val p = pond()
+        p.restore("r:1:100,k:2:110,g:3:90")
+        p.run(60f)
+        assertTrue(p.risen >= 3)
+        val still = pond()
+        still.restore("r:1:100,k:2:110,g:3:90")
+        still.holdStill(true)
+        still.run(60f)
+        assertEquals(0, still.risen)
+        assertTrue(still.ripples.isEmpty())
+        // A snail keeps to the bed.
+        val snails = pond()
+        snails.restore("sn:1:100,sn:2:100")
+        assertEquals(2, snails.inWater)
+        snails.run(60f)
+        assertEquals(0, snails.risen)
+    }
+
+    @Test
     fun theSamePondDoesTheSameEveryTime() {
         fun once(): List<Float> {
             val p = pond(11)
@@ -264,13 +302,20 @@ class PondStageTest {
     }
 
     @Test
-    fun aFishNotHadIsNotBroughtBackFromWhatWasKept() {
+    fun whatWasLetGoIsBroughtBackWhateverItIs() {
+        // Each creature is bought on its own now, so every one let go stays, of any kind.
         val p = pond()
-        p.restore("r:1:100,kt:2:100,sc:3:100")
-        assertEquals("r:1:100", p.kept())
-        p.setGoods(setOf(PondGoods.KOI, PondGoods.STREAM), null)
-        p.restore("r:1:100,kt:2:100,sc:3:100")
+        p.restore("r:1:100,kt:2:100,sc:3:100,zz:4:100")
         assertEquals("r:1:100,kt:2:100,sc:3:100", p.kept())
+    }
+
+    @Test
+    fun aCreatureBoughtGoesIntoThePailOnlyForItsOwnWaterAndWhileThereIsRoom() {
+        val p = pond(4)
+        assertTrue(p.addToPail(FishLook.of("gr")!!))
+        assertFalse(p.addToPail(FishLook.of("sg")!!))
+        while (p.inPail < PondStage.PAIL_HOLDS) assertTrue(p.addToPail(FishLook.of("r")!!))
+        assertFalse(p.addToPail(FishLook.of("k")!!))
     }
 
     @Test
@@ -421,9 +466,11 @@ class PondStageTest {
         val q = pond(3)
         assertEquals(PondStage.PAIL_HOLDS - 1, q.restorePail(kept))
         assertEquals(kept, q.pailKept())
-        // What cannot be read or is not this phone's is another of the usual kind in its place, never fewer.
+        // What cannot be read is another of the usual kind in its place, never fewer; what was bought stays as it is.
         assertEquals(3, q.restorePail("kt:1:100,zz:2:100,r:3:100"))
-        assertTrue(q.fish.filter { it.where == Where.Pail }.all { it.look.set == null })
+        val keys = q.fish.filter { it.where == Where.Pail }.map { it.look.key }
+        assertEquals("kt", keys[0])
+        assertEquals("r", keys[2])
         assertEquals(0, q.restorePail(""))
     }
 

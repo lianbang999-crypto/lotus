@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -42,16 +43,20 @@ data class ListenState(
     val speed: Float = 1f,
     /** When the sleep timer ends, on the elapsed-time clock; null while it is off. */
     val sleepEnds: Long? = null,
+    /** It stops when the recording that is on comes to its end. */
+    val stopAtEnd: Boolean = false,
     val failed: Boolean = false,
     val ended: Boolean = false,
+    /** The round-the-clock channel is on, in this watch (0 晨朝 … 5 後夜); null while a series the user chose is. */
+    val live: Int? = null,
 ) {
     val episode: ListenEpisode? get() = series?.episodes?.getOrNull(index)
-    val hasNext: Boolean get() = series != null && index < series.episodes.lastIndex
-    val hasPrevious: Boolean get() = series != null && index > 0
+    val hasNext: Boolean get() = series != null && live == null && index < series.episodes.lastIndex
+    val hasPrevious: Boolean get() = series != null && live == null && index > 0
 }
 
 /** About to play over mobile data: asked once a run, with how much the recording is. */
-data class MeteredAsk(val series: ListenSeries, val index: Int, val startAtMs: Long, val size: Long)
+data class MeteredAsk(val series: ListenSeries, val index: Int, val startAtMs: Long, val size: Long, val live: LiveSchedule? = null)
 
 /** The speeds offered. */
 val LISTEN_SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -61,7 +66,10 @@ val LISTEN_SLEEP = listOf(15, 30, 60)
 
 /** A place kept near the end of a recording is its start: the next time, it begins again. */
 internal fun placeToKeep(positionMs: Long, durationMs: Long): Long =
-    if (durationMs > 0 && positionMs >= durationMs - NEAR_END_MS) 0 else positionMs.coerceAtLeast(0)
+    if (nearEnd(positionMs, durationMs)) 0 else positionMs.coerceAtLeast(0)
+
+/** Within the last seconds of a recording: heard to its end. */
+internal fun nearEnd(positionMs: Long, durationMs: Long): Boolean = durationMs > 0 && positionMs >= durationMs - NEAR_END_MS
 
 /** Going back to a place, a few seconds before it, so the sentence is heard whole. */
 internal fun resumeFrom(placeMs: Long): Long = (placeMs - RESUME_BACK_MS).coerceAtLeast(0)
@@ -72,11 +80,15 @@ private const val KEEP_EVERY_TICKS = 15
 private const val FADE_STEPS = 15
 private const val FADE_STEP_MS = 1_000L
 
+/** How many recordings of the channel are lined up after the one that is on. */
+private const val LIVE_AHEAD = 8
+
 /**
  * The one player of the 聽 tab, for the whole run of the app: it speaks to [ListenService], which
  * holds the real player and keeps playing with the screen off or the app in the background. Its
  * place in each series is kept in [Settings]. Listening is never counted as recitation: nothing
- * here touches `RecitationCounter`, and no totals or percentages are kept.
+ * here touches `RecitationCounter`, and no totals or percentages are kept. The round-the-clock channel
+ * ([playLive]) plays what its timetable says is on now; it keeps no place and moves none.
  */
 class ListenPlayer(
     private val context: Context,
@@ -97,6 +109,13 @@ class ListenPlayer(
     private var ticking: Job? = null
     private var sleeping: Job? = null
 
+    /** The channel's timetable and what of it is lined up in the player, while it is on. */
+    private var schedule: LiveSchedule? = null
+    private var liveQueue: List<LiveSpot> = emptyList()
+
+    /** The one disc of the app, turning while something plays: the bar's small one and the player's large one are it. */
+    internal val spin = DiscStage()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = sync(player)
 
@@ -104,9 +123,31 @@ class ListenPlayer(
             if (isPlaying) onPlaying() else keepPlace()
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // It stopped at the end of the recording as asked: once only, so the next play goes on as usual.
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                markHeard()
+                keepPlace()
+                setStopAtEnd(false)
+            }
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            sync(controller ?: return)
-            keepPlace()
+            val c = controller ?: return
+            sync(c)
+            when {
+                // The channel cannot be skipped: the notification's or a headset's next or previous is let go,
+                // and it is taken up again where the programme has got to.
+                _state.value.live != null && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> schedule?.let { scope.launch { tune(it) } }
+                _state.value.live != null -> liveOn(c)
+                else -> {
+                    // Gone on to the next by itself: the one before was heard to its end.
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && c.currentMediaItemIndex > 0) {
+                        markHeard(c.getMediaItemAt(c.currentMediaItemIndex - 1).mediaId)
+                    }
+                    keepPlace()
+                }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -128,7 +169,70 @@ class ListenPlayer(
         val ask = _metered.value ?: return
         _metered.value = null
         meteredAllowed = true
-        play(ask.series, ask.index, ask.startAtMs)
+        if (ask.live != null) playLive(ask.live) else play(ask.series, ask.index, ask.startAtMs)
+    }
+
+    /** Tunes in to the round-the-clock channel: whatever [schedule] says is on at this moment, from where it has got to. */
+    fun playLive(schedule: LiveSchedule) {
+        val spot = schedule.at(System.currentTimeMillis()) ?: return
+        if (!meteredAllowed && onMobileData()) {
+            _metered.value = MeteredAsk(spot.series, spot.index, spot.offsetMs, spot.episode.size, schedule)
+            return
+        }
+        scope.launch { tune(schedule) }
+    }
+
+    private suspend fun tune(schedule: LiveSchedule) {
+        val queue = schedule.from(System.currentTimeMillis(), LIVE_AHEAD)
+        val first = queue.firstOrNull() ?: return
+        val c = connect()
+        if (c == null) {
+            _state.update { it.copy(series = first.series, index = first.index, live = first.watch, failed = true) }
+            return
+        }
+        // A series left for the channel keeps its place first; the channel itself keeps none.
+        if (_state.value.live == null) keepPlace()
+        val letters = script()
+        this.schedule = schedule
+        liveQueue = queue
+        c.setMediaItems(queue.map { item(it.series, it.episode, letters, LIVE_RECORD) }, 0, first.offsetMs)
+        _state.update {
+            it.copy(
+                series = first.series,
+                index = first.index,
+                live = first.watch,
+                failed = false,
+                ended = false,
+                positionMs = first.offsetMs,
+                durationMs = first.episode.dur * 1_000,
+                speed = 1f,
+            )
+        }
+        c.setPlaybackSpeed(1f)
+        c.prepare()
+        c.play()
+    }
+
+    /**
+     * A recording of the channel has ended and the next begun. Within a watch the tape simply runs on, more
+     * of it lined up when little is left; once the clock has gone into another watch, the channel is taken up
+     * again from the timetable, as anyone tuning in then would find it.
+     */
+    private fun liveOn(c: MediaController) {
+        val schedule = schedule ?: return
+        val watch = watchOf(chinaHour(System.currentTimeMillis()))
+        val last = liveQueue.lastOrNull() ?: return
+        when {
+            !sameLane(watch, last.watch) -> scope.launch { tune(schedule) }
+            c.currentMediaItemIndex >= liveQueue.lastIndex - 1 -> scope.launch {
+                val more = schedule.after(last, LIVE_AHEAD)
+                val letters = script()
+                if (controller === c && this@ListenPlayer.schedule === schedule && liveQueue.lastOrNull() === last) {
+                    liveQueue = liveQueue + more
+                    c.addMediaItems(more.map { item(it.series, it.episode, letters, LIVE_RECORD) })
+                }
+            }
+        }
     }
 
     fun meteredNo() {
@@ -144,7 +248,9 @@ class ListenPlayer(
             _state.update { it.copy(series = series, index = index, failed = true) }
             return
         }
-        val same = _state.value.series?.id == series.id && c.mediaItemCount == series.episodes.size
+        val same = _state.value.live == null && _state.value.series?.id == series.id && c.mediaItemCount == series.episodes.size
+        schedule = null
+        liveQueue = emptyList()
         if (same) {
             c.seekTo(index, startAtMs)
         } else {
@@ -155,6 +261,7 @@ class ListenPlayer(
             it.copy(
                 series = series,
                 index = index,
+                live = null,
                 failed = false,
                 ended = false,
                 positionMs = startAtMs,
@@ -166,7 +273,14 @@ class ListenPlayer(
         c.play()
     }
 
-    private fun item(series: ListenSeries, episode: ListenEpisode, letters: ScriptDisplay): MediaItem =
+    /** A label's painting as it lies in the APK, read once, for the lock screen and the playing note. */
+    private val artwork = HashMap<Label, ByteArray>()
+
+    private fun artworkOf(record: RecordDesign): ByteArray? = artwork.getOrPut(record.label) {
+        runCatching { context.resources.openRawResource(record.label.res).use { it.readBytes() } }.getOrNull() ?: return null
+    }
+
+    private fun item(series: ListenSeries, episode: ListenEpisode, letters: ScriptDisplay, record: RecordDesign = series.record()): MediaItem =
         MediaItem.Builder()
             .setMediaId(episode.key)
             .setUri(audioUrl(series.bucket, episode.key))
@@ -175,6 +289,7 @@ class ListenPlayer(
                     .setTitle(letters(episode.title))
                     .setArtist(letters(series.title))
                     .setAlbumTitle(letters(series.title))
+                    .apply { artworkOf(record)?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) } }
                     .build(),
             )
             .build()
@@ -197,6 +312,7 @@ class ListenPlayer(
                 delay(1_000)
                 val now = controller ?: break
                 sync(now)
+                if (nearEnd(now.currentPosition, now.duration)) markHeard()
                 if (++ticks % KEEP_EVERY_TICKS == 0 && now.isPlaying) keepPlace()
             }
         }
@@ -206,6 +322,22 @@ class ListenPlayer(
     private fun sync(c: Player) {
         _state.update {
             if (it.series == null) return@update it
+            if (it.live != null) {
+                // The channel's recordings come from several series: what is on is read from its own line-up.
+                val spot = liveQueue.getOrNull(c.currentMediaItemIndex)
+                return@update it.copy(
+                    series = spot?.series ?: it.series,
+                    index = spot?.index ?: it.index,
+                    live = watchOf(chinaHour(System.currentTimeMillis())),
+                    playing = c.isPlaying,
+                    buffering = c.playbackState == Player.STATE_BUFFERING,
+                    positionMs = c.currentPosition.coerceAtLeast(0),
+                    durationMs = c.duration.takeIf { d -> d > 0 } ?: spot?.let { s -> s.episode.dur * 1_000 } ?: it.durationMs,
+                    speed = 1f,
+                    ended = c.playbackState == Player.STATE_ENDED,
+                    failed = it.failed && c.playerError != null,
+                )
+            }
             it.copy(
                 index = c.currentMediaItemIndex.coerceIn(0, it.series.episodes.lastIndex),
                 playing = c.isPlaying,
@@ -222,15 +354,52 @@ class ListenPlayer(
     private fun keepPlace() {
         val c = controller ?: return
         val s = _state.value
+        if (s.live != null) return
         val series = s.series ?: return
         // The player's own item, since a move to the next recording may not have reached the state yet.
         val key = c.currentMediaItem?.mediaId ?: return
+        val next = c.currentMediaItemIndex + 1
+        // Heard to its end, the place is the next recording's start, where listening goes on.
+        if (nearEnd(c.currentPosition, c.duration) && next < c.mediaItemCount) {
+            val following = c.getMediaItemAt(next).mediaId
+            scope.launch { settings.setListenPlace(series.id, following, 0) }
+            return
+        }
         val at = placeToKeep(c.currentPosition, c.duration)
         scope.launch { settings.setListenPlace(series.id, key, at) }
     }
 
+    /** Recordings already marked this run, so a mark is written once. */
+    private val marked = HashSet<String>()
+
+    /**
+     * The recording [key] (the one on, if null) was heard to its end: a pale mark by it in its series. The channel
+     * marks nothing, as it keeps no place.
+     */
+    private fun markHeard(key: String? = null) {
+        val c = controller ?: return
+        val s = _state.value
+        if (s.live != null) return
+        val series = s.series ?: return
+        val k = key ?: c.currentMediaItem?.mediaId ?: return
+        if (!marked.add(series.id + "/" + k)) return
+        scope.launch { settings.setListenHeard(series.id, k) }
+    }
+
     fun toggle() {
         val c = controller ?: return
+        val live = schedule
+        if (_state.value.live != null && live != null) {
+            // The channel does not wait: stopped, it is taken up again at whatever is on by then.
+            if (c.isPlaying) {
+                c.pause()
+                setSleep(null)
+            } else {
+                _state.update { it.copy(failed = false) }
+                playLive(live)
+            }
+            return
+        }
         when {
             c.isPlaying -> {
                 c.pause()
@@ -258,12 +427,14 @@ class ListenPlayer(
     }
 
     fun seekTo(ms: Long) {
+        if (_state.value.live != null) return
         val c = controller ?: return
         c.seekTo(ms.coerceAtLeast(0))
         sync(c)
     }
 
     fun seekBy(ms: Long) {
+        if (_state.value.live != null) return
         val c = controller ?: return
         val end = c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         c.seekTo((c.currentPosition + ms).coerceIn(0, end))
@@ -271,22 +442,38 @@ class ListenPlayer(
     }
 
     fun next() {
-        controller?.seekToNextMediaItem()
+        if (_state.value.live == null) controller?.seekToNextMediaItem()
     }
 
     fun previous() {
-        controller?.seekToPreviousMediaItem()
+        if (_state.value.live == null) controller?.seekToPreviousMediaItem()
     }
 
     fun setSpeed(speed: Float) {
+        if (_state.value.live != null) return
         controller?.setPlaybackSpeed(speed)
         _state.update { it.copy(speed = speed) }
         scope.launch { settings.setListenSpeed(speed) }
     }
 
+    /**
+     * Stops when the recording that is on comes to its end ([on]), or goes on through the series as usual. It
+     * takes the place of a sleep timer, as either one is how it ends.
+     */
+    fun setStopAtEnd(on: Boolean) {
+        val c = controller
+        if (on) {
+            sleeping?.cancel()
+            c?.volume = 1f
+        }
+        _state.update { it.copy(stopAtEnd = on, sleepEnds = if (on) null else it.sleepEnds) }
+        c?.sendCustomCommand(STOP_AT_END, Bundle().apply { putBoolean(STOP_AT_END_ON, on) })
+    }
+
     /** Stops after [minutes], the last seconds fading out; null turns it off. */
     fun setSleep(minutes: Int?) {
         sleeping?.cancel()
+        if (_state.value.stopAtEnd) setStopAtEnd(false)
         if (minutes == null) {
             _state.update { it.copy(sleepEnds = null) }
             return
@@ -326,6 +513,8 @@ class ListenPlayer(
         sleeping?.cancel()
         ticking?.cancel()
         controller = null
+        schedule = null
+        liveQueue = emptyList()
         _state.value = ListenState()
     }
 }

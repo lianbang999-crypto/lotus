@@ -111,7 +111,7 @@ private const val TAU = (2 * PI).toFloat()
  * Small pictures, each in a 48 by 48 box, its centre at (24, 24).
  */
 
-/** 市場: a little stall, its striped awning over a counter. */
+/** 市場: a little stall, its striped awning over a counter, basins on it with a fish in each, and a sack of food. */
 internal fun DrawScope.pictureMarket(t: Tones, @Suppress("UNUSED_PARAMETER") on: Boolean) {
     translate(4f, 8f) {
         scale(0.5f, 0.5f, Offset.Zero) {
@@ -120,8 +120,18 @@ internal fun DrawScope.pictureMarket(t: Tones, @Suppress("UNUSED_PARAMETER") on:
             paintCounter(t, 80f, 56f, 14f)
         }
     }
-    translate(16f, 30f) { scale(0.2f, 0.2f, Offset.Zero) { paintPail(t) } }
-    translate(33f, 35f) { paintSack(t, 15f) }
+    // Two shallow basins on the counter, seen from the side, a fish's tail flicked up out of one; then the sack of food.
+    for ((x, w) in listOf(10.5f to 6.4f, 22.5f to 5.4f)) {
+        val body = listOf(Offset(x - w, 34f), Offset(x - w * 0.8f, 37.4f), Offset(x, 38.4f), Offset(x + w * 0.8f, 37.4f), Offset(x + w, 34f))
+        wash(body, t.clay(0xFFC9D6CE))
+        brush(body, 0.8f, t.line, alpha = 0.8f, taper = 20f)
+        val top = oval(x, 34f, w, 1.6f, n = 24)
+        wash(top, t.water(0xFFDCEBE9))
+        brush(top, 0.7f, t.line, closed = true, alpha = 0.8f)
+    }
+    brush(listOf(Offset(9.6f, 33.6f), Offset(10.4f, 31f), Offset(9.2f, 29.4f)), 1.3f, t.clay(0xFFD9744A), taper = 30f)
+    brush(listOf(Offset(10.4f, 31f), Offset(12f, 29.6f)), 1.1f, t.clay(0xFFD9744A), taper = 30f)
+    translate(34f, 35f) { paintSack(t, 13f) }
 }
 
 /** 為牠們念佛: a mala, its beads round a ring with the guru bead below. */

@@ -130,6 +130,9 @@ internal class FishShape {
     val tail = Path()
     val fins = Path()
     val back = Path()
+
+    /** The rays of the tail fin, from its root toward its edge. */
+    val rays = Path()
     private val sx = FloatArray(JOINTS + 1)
     private val sy = FloatArray(JOINTS + 1)
     private val nx = FloatArray(JOINTS + 1)
@@ -160,6 +163,18 @@ internal class FishShape {
     }
 
     private fun width(u: Float) = halfWidth(u, half, profile)
+
+    private var strokeFor = -1f
+    private var stroke = Stroke(1f)
+
+    /** A stroke as wide as the body is, for its light and shade: made again only when the fish drawn here changes size. */
+    fun roundStroke(): Stroke {
+        if (kotlin.math.abs(half - strokeFor) > 0.3f) {
+            strokeFor = half
+            stroke = Stroke(width = half * 0.84f, join = StrokeJoin.Round)
+        }
+        return stroke
+    }
 
     fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, kind: Kind = Kind.Koi) {
         val p = profileOf(kind)
@@ -222,6 +237,14 @@ internal class FishShape {
         tail.quadraticTo(tx + fx * reach * 0.8f + px * spread * 0.3f, ty + fy * reach * 0.8f + py * spread * 0.3f, tx + fx * reach + px * spread, ty + fy * reach + py * spread)
         tail.quadraticTo(tx + fx * reach * 0.5f + px * spread * 0.9f, ty + fy * reach * 0.5f + py * spread * 0.9f, rx[JOINTS], ry[JOINTS])
         tail.close()
+        // Its rays, fanning from the root and stopping short of the edge.
+        rays.rewind()
+        for (k in 0 until RAYS) {
+            val v = k / (RAYS - 1f) * 2f - 1f
+            val out = 0.88f - 0.22f * (1f - kotlin.math.abs(v))
+            rays.moveTo(tx + fx * reach * 0.06f, ty + fy * reach * 0.06f)
+            rays.lineTo(tx + fx * reach * out - px * spread * v * 0.86f, ty + fy * reach * out - py * spread * v * 0.86f)
+        }
 
         // The two fins at its shoulders, rowing gently.
         fins.rewind()
@@ -252,6 +275,7 @@ internal class FishShape {
 
     companion object {
         const val JOINTS = 12
+        private const val RAYS = 5
         private val SIDES = floatArrayOf(-1f, 1f)
 
         /** Half the body's width at [u] along it: a round head, broadest at the shoulders, narrowing to the tail. */
@@ -264,6 +288,7 @@ internal class FishShape {
 private val THIN = Stroke(width = 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val BACK = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val BAR = Stroke(width = 1.6f, cap = StrokeCap.Round)
+private val RAY = Stroke(width = 0.6f, cap = StrokeCap.Round)
 
 /** A number from 0 to 1 that is always the same for the same fish and [k]. */
 internal fun chance(seed: Int, k: Int): Float {
@@ -355,7 +380,15 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
         if (look == FishLook.Platinum || look == FishLook.Gold) {
             drawPath(shape.back, t.shine, alpha * 0.55f, style = BACK)
         }
+        // A body, not a cut-out: the light from where it always is, so the side away from it is a little shaded and
+        // the side toward it a little lit, whichever way the fish is turned (as the beans are).
+        val d = shape.half * 0.42f
+        val round = shape.roundStroke()
+        translate(-d, -d) { drawPath(shape.body, t.shadow, alpha * 0.16f, style = round) }
+        translate(d, d) { drawPath(shape.body, t.shine, alpha * if (dark) 0.22f else 0.3f, style = round) }
     }
+    // The tail's rays, faint, so that it reads as fin and not as a flat shape.
+    drawPath(shape.rays, line, alpha * 0.2f, style = RAY)
     // The ridge of its back, a shade darker, which gives it a body; a ranchu has no fin there, so no ridge.
     if (look != FishLook.Ranchu) drawPath(shape.back, line, alpha * 0.11f, style = BACK)
     drawPath(shape.body, line, alpha * 0.72f, style = THIN)
@@ -397,7 +430,8 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
                 val len = length * (if (front) (if (sea) 0.36f else 0.22f) else 0.17f)
                 val ox = cos(a + corner.second * (if (front) -0.25f else 0.3f))
                 val oy = sin(a + corner.second * (if (front) -0.25f else 0.3f))
-                val leg = Path().apply {
+                val leg = LEG.apply {
+                    rewind()
                     moveTo(bx - oy * len * 0.25f, by + ox * len * 0.25f)
                     quadraticTo(bx + ox * len * 0.6f, by + oy * len * 0.6f, bx + ox * len, by + oy * len)
                     quadraticTo(bx + ox * len * 0.6f + oy * len * 0.3f, by + oy * len * 0.6f - ox * len * 0.3f, bx + oy * len * 0.25f, by - ox * len * 0.25f)
@@ -407,7 +441,8 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
                 drawPath(leg, t.line, alpha * 0.6f, style = THIN)
             }
             // The tail and the head.
-            val tail = Path().apply {
+            val tail = TAIL.apply {
+                rewind()
                 moveTo(-rx * 0.9f, -length * 0.04f)
                 lineTo(-rx - length * 0.12f, 0f)
                 lineTo(-rx * 0.9f, length * 0.04f)
@@ -422,12 +457,12 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
             // The shell: its rim, then the plates of its back.
             drawOval(shellRim, Offset(-rx, -ry), androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f), alpha)
             drawOval(shell, Offset(-rx * 0.86f, -ry * 0.84f), androidx.compose.ui.geometry.Size(rx * 1.72f, ry * 1.68f), alpha)
-            val plates = Stroke(width = 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             for (k in -1..1) {
                 val cx = k * rx * 0.48f
                 val w = rx * 0.24f
                 val h = ry * 0.32f
-                val hex = Path().apply {
+                val hex = PLATE.apply {
+                    rewind()
                     moveTo(cx - w, 0f)
                     lineTo(cx - w * 0.5f, -h)
                     lineTo(cx + w * 0.5f, -h)
@@ -436,7 +471,7 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
                     lineTo(cx - w * 0.5f, h)
                     close()
                 }
-                drawPath(hex, shellDark, alpha * 0.55f, style = plates)
+                drawPath(hex, shellDark, alpha * 0.55f, style = PLATES)
                 drawLine(shellDark, Offset(cx - w * 0.5f, -h), Offset(cx - w * 0.6f, -ry * 0.82f), 1.1f, alpha = alpha * 0.45f)
                 drawLine(shellDark, Offset(cx - w * 0.5f, h), Offset(cx - w * 0.6f, ry * 0.82f), 1.1f, alpha = alpha * 0.45f)
             }
@@ -447,6 +482,13 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
 }
 
 private val CORNERS = listOf(1f to 1f, 1f to -1f, -1f to 1f, -1f to -1f)
+
+// Kept from frame to frame and filled in again, as the fish's are: drawing is only ever done on the main thread.
+private val LEG = Path()
+private val TAIL = Path()
+private val PLATE = Path()
+private val COIL = Path()
+private val PLATES = Stroke(width = 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
 /** A snail on the bed: its coiled shell, and, unless it has drawn in, its foot and two horns ahead of it. */
 internal fun DrawScope.drawSnail(x: Float, y: Float, heading: Float, length: Float, phase: Float, tucked: Boolean, t: FishTones, alpha: Float) {
@@ -466,7 +508,8 @@ internal fun DrawScope.drawSnail(x: Float, y: Float, heading: Float, length: Flo
             drawCircle(t.shadow, r, Offset(2f, 3f), alpha * 0.3f)
             drawCircle(t.snailShell, r, Offset.Zero, alpha)
             // The coil, turning in to its point.
-            val coil = Path()
+            val coil = COIL
+            coil.rewind()
             for (i in 0..40) {
                 val u = i / 40f
                 val a = u * 4.4f * PI.toFloat()

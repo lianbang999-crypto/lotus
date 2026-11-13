@@ -31,4 +31,12 @@ class PondDayTest {
         assertEquals(1, taken.boughtFood)
         assertEquals(1, taken.feeds)
     }
+
+    @Test
+    fun whatWaitsForThePailOutlastsTheDay() {
+        val d = PondDay("2026-11-13", pails = 2, waiting = listOf("k", "st"))
+        assertEquals(listOf("k", "st"), d.on("2026-11-14").waiting)
+        assertEquals(listOf("st"), d.takeFish("k")!!.waiting)
+        assertEquals(null, d.takeFish("r"))
+    }
 }

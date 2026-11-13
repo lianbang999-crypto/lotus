@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
-  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState,
 } from "./rules";
 import {
   CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, loginOf, newEmailCode,
@@ -417,11 +417,22 @@ export class Quota extends DurableObject<Env> {
    * The 放生池's [ops] for [owner], each once by its id (one sent again answers as it did the first time), in order;
    * what the pond then is, and how each went.
    */
-  pond(owner: string, day: string, now: number, rules: CreditRules, ops: PondOp[], prices: { pail: number; food: number }): { state: PondState; results: Record<string, PondResult> } {
+  pond(owner: string, day: string, now: number, rules: CreditRules, ops: PondOp[], prices: { pail: number; food: number }, setPrice: number): { state: PondState; results: Record<string, PondResult> } {
     const row = this.ctx.storage.sql.exec<{ state: string }>("SELECT state FROM pond WHERE owner = ?", owner).toArray()[0];
     let state = pondOn(row ? { ...emptyPond(day), ...JSON.parse(row.state) } : emptyPond(day), day);
     const results: Record<string, PondResult> = {};
     let wallet: Wallet | null = null;
+    // A set of fish exchanged before creatures were sold one by one: what was paid for it given back, once.
+    const sets = this.unlocks(owner).filter((f) => POND_GOODS.includes(f));
+    if (sets.length > 0) {
+      wallet = this.wallet(owner, day, now, rules);
+      for (const set of sets) {
+        this.ctx.storage.sql.exec("DELETE FROM unlocks WHERE owner = ? AND feature = ?", owner, set);
+        wallet = { ...wallet, paid: wallet.paid + setPrice };
+        this.note(owner, now, setPrice, "pond_set_refund");
+      }
+      this.store(owner, wallet);
+    }
     for (const op of ops) {
       const seen = this.ctx.storage.sql.exec<{ result: string }>("SELECT result FROM pond_ops WHERE owner = ? AND id = ?", owner, op.id).toArray()[0];
       if (seen) {
@@ -435,7 +446,7 @@ export class Quota extends DurableObject<Env> {
       results[op.id] = step.result;
       if (step.charged > 0) {
         this.store(owner, wallet);
-        this.note(owner, now, -step.charged, op.kind === "buy_pail" ? "pond_pail" : "pond_food");
+        this.note(owner, now, -step.charged, op.kind === "buy_pail" ? "pond_pail" : op.kind === "buy_fish" ? "pond_fish" : "pond_food");
       }
       this.ctx.storage.sql.exec("INSERT INTO pond_ops (owner, id, result, at) VALUES (?, ?, ?, ?)", owner, op.id, step.result, now);
     }
@@ -916,13 +927,12 @@ async function quota(env: Env, device: string): Promise<Response> {
     },
     perYuan: Number(env.CREDITS_PER_YUAN ?? "50"),
     unlocks: await quotaOf(env).unlocks(device),
-    unlockPrices: { lotus: lotusPrice(env), lotus_bibs: bibsPrice(env), ...Object.fromEntries(POND_GOODS.map((id) => [id, pondPrice(env)])) },
+    unlockPrices: { lotus: lotusPrice(env), lotus_bibs: bibsPrice(env) },
   });
 }
 
 /** What an item costs in credits. */
 function priceOf(env: Env, id: string): number {
-  if (POND_GOODS.includes(id)) return pondPrice(env);
   return id === "lotus_bibs" ? bibsPrice(env) : lotusPrice(env);
 }
 
@@ -944,15 +954,16 @@ async function pond(request: Request, env: Env, device: string): Promise<Respons
   for (const o of raw) {
     const r = o as Record<string, unknown>;
     if (typeof r?.id !== "string" || !r.id || r.id.length > 64 || typeof r.kind !== "string") return failure(400, "bad_request", "沒有這一項");
-    ops.push({ id: r.id, kind: r.kind, n: typeof r.n === "number" ? r.n : undefined });
+    if (r.look !== undefined && (typeof r.look !== "string" || r.look.length > 8)) return failure(400, "bad_request", "沒有這一項");
+    ops.push({ id: r.id, kind: r.kind, n: typeof r.n === "number" ? r.n : undefined, look: typeof r.look === "string" ? r.look : undefined });
   }
   const day = dayOf(Date.now());
   const prices = { pail: pondBuyPrice(env, "pail"), food: pondBuyPrice(env, "food") };
-  const r = await quotaOf(env).pond(device, day, Date.now(), creditRules(env), ops, prices);
-  return json({ ...r.state, day, free: POND_FREE, results: r.results, prices });
+  const r = await quotaOf(env).pond(device, day, Date.now(), creditRules(env), ops, prices, pondPrice(env));
+  return json({ ...r.state, day, free: POND_FREE, results: r.results, prices: { ...prices, fish: POND_FISH_PRICES } });
 }
 
-/** A set of the pond's fish: all the same price, so that no life is priced above another. */
+/** What a set of the pond's fish was exchanged for, while sets were sold: what is given back for one (`refundSets`). */
 function pondPrice(env: Env): number {
   return Number(env.PRICE_POND_GOODS ?? "300");
 }

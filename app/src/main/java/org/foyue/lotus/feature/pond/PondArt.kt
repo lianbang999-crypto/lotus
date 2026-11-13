@@ -57,6 +57,7 @@ internal class PondArt(
     leaves: List<Leaf>,
     val place: Place = Place.Pond,
     val season: Season = Season.Summer,
+    reeds: List<Reed> = emptyList(),
 ) {
     val tones = Tones(dark)
     val fishTones = FishTones(tones)
@@ -109,6 +110,11 @@ internal class PondArt(
         }
     }
 
+    /** Each clump of reeds on the stage, in its order, painted with its foot at the sprite's origin, so that it sways from there. */
+    val reeds: List<Sprite> = reeds.map { r ->
+        sprite(Rect(-REED_BOX_W * r.size, -REED_BOX_H * r.size, REED_BOX_W * r.size, 14f)) { paintReeds(tones, place, season, r) }
+    }
+
     val pail: Sprite = sprite(PAIL_BOX) { paintPail(tones) }
     val jar: Sprite = sprite(JAR_BOX) { paintJar(tones) }
     val sign: Sprite = sprite(SIGN_BOX) { paintSignpost(tones) }
@@ -135,6 +141,8 @@ internal class PondArt(
         private const val J = PondStage.JAR_RADIUS
         val JAR_BOX = Rect(-J - 8f, -J - 8f, J + 8f, J + 12f)
         val SIGN_BOX = Rect(-30f, -68f, 30f, 8f)
+        private const val REED_BOX_W = 52f
+        private const val REED_BOX_H = 150f
 
         /** 青 黃 赤 白: each a petal's fill, its tip and its heart. */
         private val BLOOM_COLOURS = listOf(
@@ -292,6 +300,117 @@ internal fun DrawScope.paintJar(t: Tones) {
         }
     }
     brush(mouth, 1.4f, t.line, closed = true, phase = 4f, breath = 5f)
+}
+
+/** A blade from its foot along [points] to its point: [w] wide at the foot, narrowing all the way. */
+private fun blade(points: List<Offset>, w: Float): List<Offset> {
+    val n = points.size
+    val left = ArrayList<Offset>(n)
+    val right = ArrayList<Offset>(n)
+    for (i in 0 until n) {
+        val a = points[max(0, i - 1)]
+        val b = points[minOf(n - 1, i + 1)]
+        val d = hypot(b.x - a.x, b.y - a.y).let { if (it == 0f) 1f else it }
+        val h = w / 2f * (1f - i / (n - 1f)).pow(0.7f)
+        left += Offset(points[i].x - (b.y - a.y) / d * h, points[i].y + (b.x - a.x) / d * h)
+        right += Offset(points[i].x + (b.y - a.y) / d * h, points[i].y - (b.x - a.x) / d * h)
+    }
+    return left + right.asReversed()
+}
+
+/**
+ * A clump of reeds at the water's edge, its foot at the origin, in the pond's hand: blades from one foot, each a
+ * wash that narrows to its point with a hair of line round it, and the year on them. In spring the blades are young
+ * and short; in summer full green, and by a pond two 香蒲 stand among them with their brown heads (still there in
+ * autumn); by a lake or a river the reeds carry plumes, purple-brown in summer and white in autumn and winter. In
+ * autumn the blades turn ochre; in winter they are pale and some are broken over.
+ */
+private fun DrawScope.paintReeds(t: Tones, place: Place, season: Season, reed: Reed) {
+    val r = kotlin.random.Random(reed.seed * 31 + place.ordinal)
+    val z = reed.size
+    val s = z * when (season) {
+        Season.Spring -> 0.68f
+        Season.Winter -> 0.9f
+        else -> 1f
+    }
+    val greens = when (season) {
+        Season.Spring -> longArrayOf(0xFFB7CD90, 0xFF9DB97A)
+        Season.Summer -> longArrayOf(0xFF97B076, 0xFF7C9862)
+        Season.Autumn -> longArrayOf(0xFFD2B46F, 0xFFB59858)
+        Season.Winter -> longArrayOf(0xFFD6CAAA, 0xFFBCAD8C)
+    }
+    val side = if (reed.lean < 0f) -1f else 1f
+    // Its shade on the wet earth at its foot.
+    wash(oval(5f * side, 4f, 22f * z, 5f, n = 30, wob = 0.6f, p = reed.seed.toFloat()), t.footShadowNear, if (t.dark) 0.12f else 0.22f)
+
+    // The tall stems first, so that the blades stand before them.
+    val plumes = place == Place.Lake || place == Place.River
+    val cattails = place == Place.Pond && (season == Season.Summer || season == Season.Autumn)
+    if ((plumes && season != Season.Spring) || cattails) {
+        repeat(if (cattails) 2 else 3) { k ->
+            val bx = (k - 0.8f) * 7f * z
+            val h = (90f + 12f * k + r.nextFloat() * 8f) * s
+            val lean = side * (4f + 8f * k + r.nextFloat() * 6f) * z
+            val top = Offset(bx + lean, -h)
+            val stem = curve(Offset(bx, 0f), Offset(bx + lean * 0.1f, -h * 0.4f), Offset(bx + lean * 0.6f, -h * 0.8f), top, 14)
+            brush(stem, 2f * z, t.plant(greens[1]), taper = 2f, breath = 3f)
+            if (cattails) {
+                // 香蒲: a brown head on the stem below its point, and the bare spike above it.
+                val dir = Offset((top.x - stem[10].x), (top.y - stem[10].y)).let { val d = hypot(it.x, it.y); Offset(it.x / d, it.y / d) }
+                val a = Offset(top.x - dir.x * 30f * z, top.y - dir.y * 30f * z)
+                val b = Offset(top.x - dir.x * 7f * z, top.y - dir.y * 7f * z)
+                brush(listOf(b, top, Offset(top.x + dir.x * 7f * z, top.y + dir.y * 7f * z)), 1.2f * z, t.plant(0xFF8C7A55), taper = 3f)
+                val head = capsule(a, b, 3.6f * z)
+                wash(head, t.clay(0xFF7C5236))
+                inside(head) { wash(capsule(Offset(a.x - 1.2f, a.y), Offset(b.x - 1.2f, b.y), 1.2f * z), t.clay(0xFF9A6A47), 0.8f) }
+                brush(head, 1.1f, t.line, closed = true, alpha = 0.8f, breath = 3f)
+            } else {
+                // A reed's plume, hanging to the side it leans: purple-brown in summer, white once the year turns.
+                val plume = t.plant(if (season == Season.Summer) 0xFFA38672 else if (season == Season.Autumn) 0xFFF0E7D4 else 0xFFE3D9C5)
+                // Its axis arches over from the top of the stem, and fine hairs hang from it, longer toward the middle.
+                val axis = curve(top, Offset(top.x + side * 6f * z, top.y - 6f * z), Offset(top.x + side * 14f * z, top.y - 2f * z), Offset(top.x + side * 18f * z, top.y + 12f * z), 12)
+                wash(oval(top.x + side * 11f * z, top.y + 6f * z, 9f * z, 10f * z, n = 24, wob = 1f, p = k.toFloat()), plume, 0.5f)
+                for (j in 1 until axis.size) {
+                    val p = axis[j]
+                    val u = j / (axis.size - 1f)
+                    val hang = (5f + 6f * kotlin.math.sin(u * PI.toFloat())) * z
+                    for (q in listOf(-1f, 1f)) {
+                        brush(listOf(p, Offset(p.x + side * (1.5f + q * 2.2f) * z, p.y + hang * 0.55f), Offset(p.x + side * (2.5f + q * 3f) * z, p.y + hang)), 1.6f * z, plume, taper = 2.5f, breath = 3f, phase = j + q)
+                    }
+                }
+                brush(axis, 1.1f * z, t.plant(0xFF8C7A55), alpha = 0.8f, taper = 3f)
+            }
+        }
+    }
+
+    // The blades: those at the back a shade darker, then the front ones over them.
+    val n = if (place == Place.Stream) 11 else 10
+    for (i in 0 until n) {
+        val back = i < n / 2
+        val bx = (r.nextFloat() - 0.5f) * 18f * z
+        val h = (58f + r.nextFloat() * 48f) * s * (if (back) 1f else 0.84f)
+        val lean = (side * (6f + r.nextFloat() * 14f) + (r.nextFloat() - 0.5f) * 34f) * z
+        val brokenOver = (season == Season.Winter && r.nextFloat() < 0.32f) || (season == Season.Autumn && r.nextFloat() < 0.12f)
+        val points = if (brokenOver) {
+            // Up most of the way, then bent over at a knee and hanging.
+            val knee = Offset(bx + lean * 0.4f, -h * 0.64f)
+            val turn = if (lean >= 0f) 1f else -1f
+            curve(Offset(bx, 0f), Offset(bx + lean * 0.08f, -h * 0.3f), Offset(knee.x - lean * 0.06f, -h * 0.5f), knee, 10) +
+                curve(knee, Offset(knee.x + turn * 8f * z, knee.y - 5f * z), Offset(knee.x + turn * 15f * z, knee.y + 2f * z), Offset(knee.x + turn * 19f * z, knee.y + 20f * z), 8).drop(1)
+        } else {
+            curve(Offset(bx, 0f), Offset(bx + lean * 0.08f, -h * 0.4f), Offset(bx + lean * 0.55f, -h * 0.8f), Offset(bx + lean, -h), 16)
+        }
+        val shape = blade(points, (5.2f + r.nextFloat() * 1.8f) * z)
+        wash(shape, t.plant(greens[if (back) 1 else 0]))
+        brush(shape, 0.8f, t.line, closed = true, alpha = if (back) 0.4f else 0.6f, phase = i.toFloat(), breath = 3f)
+    }
+}
+
+/** A long round shape from [a] to [b], [r] wide each side: a 香蒲's head. */
+private fun capsule(a: Offset, b: Offset, r: Float): List<Offset> {
+    val angle = kotlin.math.atan2(b.y - a.y, b.x - a.x)
+    val half = PI.toFloat() / 2f
+    return oval(b.x, b.y, r, r, angle - half, angle + half, 10) + oval(a.x, a.y, r, r, angle + half, angle + 3f * half, 10)
 }
 
 /** A leaf fallen on the water in autumn: a willow's, ochre, with its middle vein. */

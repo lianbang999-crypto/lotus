@@ -15,6 +15,8 @@ data class PondDay(
     val boughtPails: Int = 0,
     val boughtFood: Int = 0,
     val released: Int = 0,
+    /** Creatures bought at the market, by their looks' keys, not yet in the pail: they go in as it has room. */
+    val waiting: List<String> = emptyList(),
 ) {
     /** As it stands on [today]: a new day's free ones are all there again; what was bought stays. */
     fun on(today: String): PondDay = if (day == today) this else copy(day = today, pails = 0, feeds = 0)
@@ -36,6 +38,12 @@ data class PondDay(
         freeFeeds > 0 -> copy(feeds = feeds + 1)
         boughtFood > 0 -> copy(boughtFood = boughtFood - 1)
         else -> null
+    }
+
+    /** One creature of [look] out of those waiting, into the pail; null when none of it waits. */
+    fun takeFish(look: String): PondDay? {
+        val at = waiting.indexOf(look)
+        return if (at < 0) null else copy(waiting = waiting.filterIndexed { i, _ -> i != at })
     }
 
     companion object {

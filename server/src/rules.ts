@@ -258,11 +258,15 @@ export function spend(w: Wallet, price: number): { wallet: Wallet; fromFree: num
   return { wallet: { ...w, free: w.free - fromFree, paid: w.paid - fromPaid }, fromFree, fromPaid };
 }
 
-/** What can be unlocked with credits, each once and then for good. */
-/** The 放生池's sets of fish, each once; its places come of themselves as fish are let go, and are never sold. */
+/**
+ * The 放生池's sets of fish, once exchanged for credits (11-12 to 11-13); since the user's word of 11-13 each creature
+ * is chosen and bought at the pond's market on its own, so a set is sold no more and what was paid for one is given
+ * back once (`refundSets`). Its places come of themselves as fish are let go, and are never sold.
+ */
 export const POND_GOODS = ["fish_gold", "fish_koi", "fish_stream"];
 
-export const UNLOCKABLE = ["lotus", "lotus_bibs", ...POND_GOODS];
+/** What can be unlocked with credits, each once and then for good. */
+export const UNLOCKABLE = ["lotus", "lotus_bibs"];
 
 /**
  * Paying to unlock something: only from credits bought or redeemed, as the free ones are given for questions and
@@ -282,9 +286,27 @@ export function payUnlock(w: Wallet, price: number, already: boolean): { wallet:
  * bought and how far the places have opened follow the person to another phone, and the day is the service's own.
  * [pails] and [feeds] are what was used of [day]'s free ones.
  */
-export type PondState = { day: string; pails: number; feeds: number; boughtPails: number; boughtFood: number; released: number };
-export type PondOp = { id: string; kind: string; n?: number };
-export type PondResult = "ok" | "none" | "not_enough" | "bad";
+export type PondState = { day: string; pails: number; feeds: number; boughtPails: number; boughtFood: number; released: number; waiting: string[] };
+export type PondOp = { id: string; kind: string; n?: number; look?: string };
+export type PondResult = "ok" | "none" | "not_enough" | "full" | "bad";
+
+/**
+ * What one creature costs at the pond's market, by its look's key (the app's `FishLook.key`, which never changes), in
+ * credits: each kind its own, as the user asked (11-13). One not listed is not sold (an invasive kind never is).
+ */
+export const POND_FISH_PRICES: Record<string, number> = {
+  // 田螺, 泥鰍, 麥穗魚, 鯽魚
+  sn: 1, lo: 1, sm: 1, sc: 1,
+  // 鯉魚 in all its colours, 鯿魚, 鱤魚
+  r: 2, k: 2, i: 2, g: 2, a: 2, w: 2, t: 2, kt: 2, ks: 2, kp: 2, ka: 2, sb: 2, ss: 2,
+  // 金魚, 中華草龜, the sea's fish
+  gr: 3, go: 3, gb: 3, gc: 3, tu: 3, sg: 3, sk: 3, sr: 3,
+  // 綠蠵龜
+  st: 5,
+};
+
+/** Creatures bought and not yet in the pail: no more than a pail holds. */
+export const POND_WAITING_MAX = 5;
 
 /** Pails and handfuls given each day. */
 export const POND_FREE = 3;
@@ -292,7 +314,7 @@ export const POND_FREE = 3;
 export const POND_MAX_RELEASED = 20;
 
 export function emptyPond(day: string): PondState {
-  return { day, pails: 0, feeds: 0, boughtPails: 0, boughtFood: 0, released: 0 };
+  return { day, pails: 0, feeds: 0, boughtPails: 0, boughtFood: 0, released: 0, waiting: [] };
 }
 
 /** As it stands on [day]: a new day's free ones are all there again; what was bought stays. */
@@ -302,7 +324,9 @@ export function pondOn(s: PondState, day: string): PondState {
 
 /**
  * One thing done at the pond. "pail" and "feed" take one of the day's free ones, then one bought; "buy_pail" and
- * "buy_food" pay [prices] from the wallet, free credits first, and keep one until used; "released" counts [n] let go.
+ * "buy_food" pay [prices] from the wallet, free credits first, and keep one until used; "buy_fish" buys one creature
+ * of [look] at its own price (`POND_FISH_PRICES`), kept waiting until "take_fish" puts it in the pail; "released"
+ * counts [n] let go.
  */
 export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: number; food: number }): { state: PondState; wallet: Wallet; result: PondResult; charged: number } {
   const same = (result: PondResult) => ({ state: s, wallet: w, result, charged: 0 });
@@ -322,6 +346,21 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
       if (!paid) return same("not_enough");
       const state = op.kind === "buy_pail" ? { ...s, boughtPails: s.boughtPails + 1 } : { ...s, boughtFood: s.boughtFood + 1 };
       return { state, wallet: paid.wallet, result: "ok", charged: price };
+    }
+    case "buy_fish": {
+      const price = POND_FISH_PRICES[op.look ?? ""];
+      if (price === undefined) return same("bad");
+      const waiting = s.waiting ?? [];
+      if (waiting.length >= POND_WAITING_MAX) return same("full");
+      const paid = spend(w, price);
+      if (!paid) return same("not_enough");
+      return { state: { ...s, waiting: [...waiting, op.look!] }, wallet: paid.wallet, result: "ok", charged: price };
+    }
+    case "take_fish": {
+      const waiting = s.waiting ?? [];
+      const at = waiting.indexOf(op.look ?? "");
+      if (at < 0) return same("none");
+      return { state: { ...s, waiting: waiting.filter((_, i) => i !== at) }, wallet: w, result: "ok", charged: 0 };
     }
     case "released": {
       const n = Math.floor(Number(op.n));
@@ -568,7 +607,7 @@ export async function stripeSigned(header: string | null, payload: string, secre
 
 /** The items on sale for credits, from a list of ids ("lotus,fish_gold"); only what can be unlocked, each once. */
 export function shopItems(list: string | undefined): string[] {
-  return [...new Set((list ?? ["lotus", ...POND_GOODS].join(",")).split(",").map((s) => s.trim()).filter((id) => UNLOCKABLE.includes(id)))];
+  return [...new Set((list ?? "lotus").split(",").map((s) => s.trim()).filter((id) => UNLOCKABLE.includes(id)))];
 }
 
 /**

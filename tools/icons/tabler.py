@@ -131,6 +131,10 @@ OWN = {
     "SkipBack": dict(lines=["M20 5v14l-12 -7z", "M4 5l0 14"]),
     "SkipForward": dict(lines=["M4 5v14l12 -7z", "M20 5l0 14"]),
     "Sleep": dict(lines=["M4 12h6l-6 8h6", "M14 4h6l-6 8h6"]),
+    # A look to choose: a round fan (團扇) on its handle, as a painting is mounted.
+    "Fan": dict(lines=[("M12 2.8a7 7 0 1 1 0 14a7 7 0 1 1 0 -14z", 1, UP_RIGHT), ("M12 16.8v4.6", .9), ("M8.6 9.8c1.6 -1.9 5.2 -1.9 6.8 0", .8)]),
+    # What a record holds: its recordings as lines, the one playing marked.
+    "Playlist": dict(lines=["M4 6h16", "M4 12h9", "M4 18h9", ("M16 13v6l5 -3z", .9)]),
     "Moon": dict(lines=[("M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z", 1, (20, 16))]),
     "Lotus": dict(lines=[LOTUS_LINE]),
     "Chat": dict(lines=[(BUBBLE, 1, (16.6, 18.6))]),

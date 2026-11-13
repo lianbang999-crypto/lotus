@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, POND_FREE, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -240,7 +240,8 @@ test("an unlock is paid once, from any credits, today's free ones first, and ask
   assert.equal(payUnlock({ ...w, paid: 419 }, 450, false), null);
   assert.ok(UNLOCKABLE.includes("lotus"));
   assert.ok(UNLOCKABLE.includes("lotus_bibs"));
-  assert.ok(UNLOCKABLE.includes("fish_koi") && !UNLOCKABLE.includes("place_jewel"));
+  // Neither a set of fish (sold one by one at the pond's market since 11-13) nor a place.
+  assert.ok(!UNLOCKABLE.includes("fish_koi") && !UNLOCKABLE.includes("place_jewel"));
   // The pond itself is never sold.
   assert.ok(!UNLOCKABLE.includes("pond"));
 });
@@ -278,8 +279,8 @@ test("a refund takes back what that part bought, once, whatever Stripe sends", (
 });
 
 test("only what can be unlocked is on sale, each once", () => {
-  assert.deepEqual(shopItems(undefined), ["lotus", "fish_gold", "fish_koi", "fish_stream"]);
-  assert.deepEqual(shopItems("lotus"), ["lotus"]);
+  assert.deepEqual(shopItems(undefined), ["lotus"]);
+  assert.deepEqual(shopItems("lotus,fish_koi"), ["lotus"]);
   assert.deepEqual(shopItems(" lotus, nonsense ,lotus,lotus_bibs"), ["lotus", "lotus_bibs"]);
   assert.deepEqual(shopItems(""), []);
 });
@@ -394,7 +395,41 @@ test("the pond gives three pails and three handfuls a day, then what was bought,
   assert.equal(pondStep(s, { id: "c", kind: "buy_food" }, { ...w, free: 0 }, prices).result, "not_enough");
   // A new day: the free ones again, what was bought kept.
   const next = pondOn({ ...s, boughtFood: 2, released: 40 }, "2026-11-14");
-  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40 });
+  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40, waiting: [] });
+});
+
+test("one creature is bought at its own price, waits for the pail, and a pail holds no more than five", () => {
+  const w = { free: 3, freeDay: "2026-11-13", paid: 10, memberLeft: 0, memberNext: 0 };
+  const prices = { pail: 5, food: 1 };
+  let s = emptyPond("2026-11-13");
+  const snail = pondStep(s, { id: "a", kind: "buy_fish", look: "sn" }, w, prices);
+  assert.equal(snail.result, "ok");
+  assert.equal(snail.charged, POND_FISH_PRICES.sn);
+  assert.deepEqual(snail.state.waiting, ["sn"]);
+  const turtle = pondStep(snail.state, { id: "b", kind: "buy_fish", look: "st" }, snail.wallet, prices);
+  assert.equal(turtle.charged, 5);
+  // Free credits first, then bought ones.
+  assert.equal(turtle.wallet.free, 0);
+  assert.equal(turtle.wallet.paid, 7);
+  // Each kind its own price: a sea turtle above a snail.
+  assert.ok(POND_FISH_PRICES.st > POND_FISH_PRICES.sn);
+  // An invasive kind, or anything not listed, is never sold.
+  assert.equal(pondStep(s, { id: "c", kind: "buy_fish", look: "brazil" }, w, prices).result, "bad");
+  assert.equal(pondStep(s, { id: "c", kind: "buy_fish" }, w, prices).result, "bad");
+  // Too few credits takes nothing.
+  assert.equal(pondStep(s, { id: "d", kind: "buy_fish", look: "st" }, { ...w, free: 0, paid: 4 }, prices).result, "not_enough");
+  // Taken into the pail, it waits no more; one not waiting cannot be taken.
+  const taken = pondStep(turtle.state, { id: "e", kind: "take_fish", look: "sn" }, turtle.wallet, prices);
+  assert.deepEqual(taken.state.waiting, ["st"]);
+  assert.equal(pondStep(taken.state, { id: "f", kind: "take_fish", look: "sn" }, w, prices).result, "none");
+  // Five waiting is a full pail.
+  s = { ...s, waiting: ["sn", "sn", "sn", "sn", "sn"] };
+  assert.equal(pondStep(s, { id: "g", kind: "buy_fish", look: "sn" }, { ...w, paid: 99 }, prices).result, "full");
+});
+
+test("a set of fish is sold no more", () => {
+  for (const set of POND_GOODS) assert.ok(!UNLOCKABLE.includes(set));
+  assert.deepEqual(shopItems(undefined), ["lotus"]);
 });
 
 test("what was let go is counted only in believable amounts", () => {

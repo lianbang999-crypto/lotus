@@ -29,13 +29,19 @@ enum class ReadingMode { Original, Paired, Translation }
 @Serializable
 data class ListenPlace(val key: String, val at: Long = 0)
 
-/** What 聽 remembers. Only places: no totals, no time listened, nothing counted. */
+/**
+ * What 聽 remembers. Places, and which recordings were heard to their end (a pale mark on each, by series):
+ * no totals, no time listened, nothing counted.
+ */
 @Serializable
 data class ListenMemory(
     val last: String? = null,
     val speed: Float = 1f,
     val places: Map<String, ListenPlace> = emptyMap(),
+    val heard: Map<String, Set<String>> = emptyMap(),
 ) {
+    fun heard(series: String, key: String): Boolean = heard[series]?.contains(key) == true
+
     fun write(): String = listenJson.encodeToString(serializer(), this)
 
     companion object {
@@ -317,7 +323,16 @@ class Settings(context: Context) {
     suspend fun setPondSeen(open: Int) = store.edit { it[POND_SEEN] = open }
     suspend fun setPondShown() = store.edit { it[POND_SHOWN] = true }
 
+    /** Whether the market has been opened before: the first time, one basin is tapped by itself, so it is seen to open. */
+    val pondMarketShown: Flow<Boolean> = store.data.map { it[POND_MARKET_SHOWN] ?: false }.distinctUntilChanged()
+    suspend fun setPondMarketShown() = store.edit { it[POND_MARKET_SHOWN] = true }
+
     /** A set's one free pail given. */
+    /** An op that will not be sent after all: a purchase that could not reach the service is not made later behind the user's back. */
+    suspend fun dropPondOp(id: String) = store.edit {
+        it[POND_PENDING] = org.foyue.lotus.feature.pond.encodeOps(org.foyue.lotus.feature.pond.decodeOps(it[POND_PENDING].orEmpty()).filter { op -> op.id != id })
+    }
+
     suspend fun addPondGifted(id: String) = store.edit {
         val had = it[POND_GIFTED]?.split(',')?.filter { s -> s.isNotBlank() }?.toSet().orEmpty()
         it[POND_GIFTED] = (had + id).sorted().joinToString(",")
@@ -362,6 +377,7 @@ class Settings(context: Context) {
         boughtPails = p[POND_BOUGHT_PAILS] ?: 0,
         boughtFood = p[POND_BOUGHT_FOOD] ?: 0,
         released = p[POND_RELEASED] ?: 0,
+        waiting = p[POND_WAITING]?.split(',')?.filter { it.isNotBlank() }.orEmpty(),
     )
 
     private fun putPondDay(p: androidx.datastore.preferences.core.MutablePreferences, d: org.foyue.lotus.feature.pond.PondDay) {
@@ -371,6 +387,7 @@ class Settings(context: Context) {
         p[POND_BOUGHT_PAILS] = d.boughtPails
         p[POND_BOUGHT_FOOD] = d.boughtFood
         p[POND_RELEASED] = d.released
+        p[POND_WAITING] = d.waiting.joinToString(",")
     }
 
     /** What of the pond was exchanged; the service's word brings it back on another phone of the account. */
@@ -462,10 +479,22 @@ class Settings(context: Context) {
         p[LISTEN] = now.copy(last = series, places = now.places + (series to ListenPlace(key, at))).write()
     }
 
+    /** The recording [key] of [series] was heard to its end. */
+    suspend fun setListenHeard(series: String, key: String) = store.edit { p ->
+        val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
+        if (now.heard(series, key)) return@edit
+        p[LISTEN] = now.copy(heard = now.heard + (series to (now.heard[series].orEmpty() + key))).write()
+    }
+
     suspend fun setListenSpeed(speed: Float) = store.edit { p ->
         val now = p[LISTEN]?.let { ListenMemory.read(it) } ?: ListenMemory()
         p[LISTEN] = now.copy(speed = speed).write()
     }
+
+    /** 聽's look (`ListenLook`'s key): 敦煌 until the user chooses another. */
+    val listenLook: Flow<String> = store.data.map { it[LISTEN_LOOK] ?: "dunhuang" }.distinctUntilChanged()
+
+    suspend fun setListenLook(key: String) = store.edit { it[LISTEN_LOOK] = key }
 
     /** The journal's view when last left (`JournalView`); it opens there again, on today. */
     val journalView: Flow<String> = store.data.map { it[JOURNAL_VIEW] ?: "month" }.distinctUntilChanged()
@@ -618,7 +647,10 @@ class Settings(context: Context) {
         val POND_PAIL = stringPreferencesKey("pond.pail")
         val POND_SEEN = intPreferencesKey("pond.seen_open")
         val POND_GIFTED = stringPreferencesKey("pond.gifted")
+        /** Creatures bought at the market and not yet in the pail, by their looks' keys. */
+        val POND_WAITING = stringPreferencesKey("pond.waiting")
         val POND_SHOWN = booleanPreferencesKey("pond.shown")
+        val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
         val POND_PENDING = stringPreferencesKey("pond.pending")
         val POND_DAY = stringPreferencesKey("pond.day")
@@ -664,6 +696,7 @@ class Settings(context: Context) {
         val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
         val FAST = stringPreferencesKey("journal.fastDays")
         val LISTEN = stringPreferencesKey("listen.memory")
+        val LISTEN_LOOK = stringPreferencesKey("listen.look")
         val FAST_EVE = intPreferencesKey("journal.fastEveAt")
     }
 }

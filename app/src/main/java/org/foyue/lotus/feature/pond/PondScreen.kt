@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -102,9 +104,10 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
             stage.restore(kept.fish[place.key].orEmpty())
             if (gift in kept.owned || gift in kept.gifted) gift = null
             when {
-                stage.restorePail(kept.pail) > 0 -> Unit
+                stage.restorePail(kept.pail) > 0 -> bringWaiting()
                 gift != null -> giveGift()
-                // The day's first opening finds a pail waiting, the first of its three.
+                // What was bought at the market comes first, then the day's first pail, the first of its three.
+                bringWaiting() -> Unit
                 _day.value.pails == 0 -> takePail()
             }
             _ready.value = true
@@ -113,7 +116,9 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
                 stage.setGoods(s.owned, null, s.gifted)
                 val was = _day.value
                 _day.value = s.day.on(today)
-                // A pail bought at the market, with this one empty, is in it as the pond comes back.
+                // What was bought at the market goes into the pail as it has room.
+                bringWaiting()
+                // A pail bought at the market (an older app's way), with this one empty, is in it as the pond comes back.
                 if (_day.value.boughtPails > was.boughtPails && stage.inPail == 0) takePail()
                 // The map took the water elsewhere.
                 Place.of(s.place).takeIf { it != _place.value && it.open(_day.value.released) }?.let(::moveTo)
@@ -139,6 +144,8 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
             c.settings.setPondPail(pail)
             c.pondSync.released(let)
         }
+        // Room in the pail: what was bought at the market goes in at once.
+        if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
         // The pail emptied: the next comes by itself after a moment, while today has one.
         if (stage.inPail == 0 && !fetching && (gift != null || _day.value.pailsLeft > 0)) {
             fetching = true
@@ -150,10 +157,38 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         }
     }
 
-    /** An empty pail tapped: the next, or the market when today has none. */
+    /** An empty pail tapped: what was bought, the next of today's, or the market when there is nothing. */
     fun emptyPail() {
         if (fetching) return
-        if (gift != null) giveGift() else if (!takePail()) _market.value = true
+        if (gift != null) giveGift() else if (!bringWaiting() && !takePail()) _market.value = true
+    }
+
+    /** Looks being taken from those waiting into the pail, until the write is done, so that none goes in twice. */
+    private val taking = ArrayList<String>()
+
+    /**
+     * Creatures bought at the market into the pail, as many as it has room for and this water holds (one of another
+     * water waits until the pond is there). Whether any went in.
+     */
+    private fun bringWaiting(): Boolean {
+        val left = _day.value.waiting.toMutableList()
+        for (k in taking) left.remove(k)
+        var any = false
+        for (key in left) {
+            val look = FishLook.of(key) ?: continue
+            if (!stage.addToPail(look)) continue
+            any = true
+            taking += key
+            c.appScope.launch {
+                c.pondSync.takeFish(key)
+                withContext(Dispatchers.Main) { taking.remove(key) }
+            }
+        }
+        if (any) {
+            val pail = stage.pailKept()
+            c.appScope.launch { c.settings.setPondPail(pail) }
+        }
+        return any
     }
 
     /** A pinch of food asked for: whether there is one today, taken at once; if not, the market. */
@@ -217,6 +252,7 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         stage.restore(s.fish[place.key].orEmpty())
         val pail = stage.pailKept()
         c.appScope.launch { c.settings.setPondPail(pail) }
+        bringWaiting()
     }
 
     fun setSound(on: Boolean) = viewModelScope.launch { c.settings.setPondSound(on) }
