@@ -25,15 +25,15 @@ html, body { margin: 0; height: 100%; background: #E9E4DA; overflow: hidden; }
   transform-origin: 0 0; overflow: hidden; font-family: var(--sans); color: var(--ink); }
 .abs { position: absolute; }
 .scene { position: absolute; inset: 0; opacity: 0; }
-.cap { position: absolute; left: 0; right: 0; top: 190px; text-align: center; font: 600 76px/1.32 var(--serif); letter-spacing: .06em; }
+.cap { position: absolute; left: 0; right: 0; top: 130px; text-align: center; font: 600 76px/1.32 var(--serif); letter-spacing: .06em; }
 .sub { position: absolute; left: 80px; right: 80px; text-align: center; font: 500 40px/1.6 var(--serif); color: var(--ink-2); letter-spacing: .08em; }
 .petal { position: absolute; width: 26px; height: 15px; border-radius: 50%; }
 
-/* the device the recordings play in: the screen 600 wide, the status bar and the gesture bar cropped off */
-.device { position: absolute; left: 226px; top: 440px; width: 600px; padding: 14px; border-radius: 70px; background: #fff;
+/* the device the recordings play in: the screen 680 wide (2250 of the 2400 recorded rows), the status bar and the gesture bar cropped off */
+.device { position: absolute; left: 186px; top: 380px; width: 680px; padding: 14px; border-radius: 70px; background: #fff;
   box-shadow: 0 0 0 2px var(--line), 0 40px 90px rgba(60, 45, 30, .16); opacity: 0; }
-.screen { width: 600px; height: 1267px; border-radius: 56px; overflow: hidden; position: relative; background: #fafafa; }
-.screen img { position: absolute; left: 0; top: -44px; width: 600px; display: block; }
+.screen { width: 680px; height: 1417px; border-radius: 56px; overflow: hidden; position: relative; background: #fafafa; }
+.screen img { position: absolute; left: 0; top: -69px; width: 680px; display: block; }
 
 /* the end */
 .word { font: 700 150px/1 var(--kai); letter-spacing: .14em; margin-right: -.14em; }
@@ -56,22 +56,22 @@ html, body { margin: 0; height: 100%; background: #E9E4DA; overflow: hidden; }
   <!-- 2–5. The app itself, as recorded on an emulator (clips.json) -->
   <div class="scene" id="s2">
     <div class="cap" id="s2cap">說一句話，<br>蓮寶幫你記下。</div>
-    <div class="sub" id="s2sub" style="top:1775px">記之前，先給你看一張卡片</div>
+    <div class="sub" id="s2sub" style="top:1838px">記之前，先給你看一張卡片</div>
   </div>
   <div class="scene" id="s3">
     <div class="cap" id="s3cap">念佛計數</div>
-    <div class="sub" id="s3sub0" style="top:300px">每一聲都記下，不多也不少</div>
-    <div class="sub" id="s3sub" style="top:1775px">音量鍵、藍牙指環也能計數</div>
+    <div class="sub" id="s3sub0" style="top:240px">每一聲都記下，不多也不少</div>
+    <div class="sub" id="s3sub" style="top:1838px">音量鍵、藍牙指環也能計數</div>
   </div>
   <div class="scene" id="s4">
     <div class="cap" id="s4cap">手帳</div>
-    <div class="sub" id="s4sub0" style="top:300px">標著農曆和佛菩薩聖誕</div>
-    <div class="sub" id="s4sub" style="top:1775px">記下的事，就在它的那一天</div>
+    <div class="sub" id="s4sub0" style="top:240px">標著農曆和佛菩薩聖誕</div>
+    <div class="sub" id="s4sub" style="top:1838px">記下的事，就在它的那一天</div>
   </div>
   <div class="scene" id="s5">
     <div class="cap" id="s5cap">讀經書</div>
-    <div class="sub" id="s5sub0" style="top:300px">印光大師文鈔、淨土五經、大安法師文庫</div>
-    <div class="sub" id="s5sub" style="top:1775px">選一句，劃線、記筆記，也可以問</div>
+    <div class="sub" id="s5sub0" style="top:240px">印光大師文鈔、淨土五經、大安法師文庫</div>
+    <div class="sub" id="s5sub" style="top:1838px">選一句，劃線、記筆記，也可以問</div>
   </div>
   <div class="device" id="device"><div class="screen"><img id="screen" alt=""></div></div>
 
@@ -180,7 +180,10 @@ function render(t) {
 
   // 2–5 · the recordings, in one device that stays while the words change round it
   const device = life(t, 5.4, 41.0, .7);
-  $("device").style.opacity = device;
+  // a soft dip to the paper as one recording gives way to the next
+  let dip = 0;
+  for (const c of Object.values(window.CLIPS.clips).slice(1)) dip = Math.max(dip, 1 - Math.abs(t - (c.at - 1.2)) / .3);
+  $("device").style.opacity = device * (1 - .9 * clamp(dip));
   $("device").style.transform = `translateY(${(1 - ease(span(t, 5.4, 6.1))) * 70}px)`;
   const f = clipFrame(t);
   const src = `assets/clips/${f.name}/${String(f.index).padStart(5, "0")}.jpg`;

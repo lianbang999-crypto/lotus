@@ -155,6 +155,10 @@ section.decorated { position: relative; overflow: hidden; }
 .card .ok { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }
 .card .ok span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 14px; font-size: 13px; }
 .card .ok span.yes { background: var(--button); color: var(--on-button); border-color: var(--button); }
+/* The film, a phone's height, its poster a frame of it */
+.film { display: block; width: 100%; max-width: 340px; height: auto; aspect-ratio: 9 / 16; justify-self: center;
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: 28px; }
+#film .head { margin-bottom: 0; }
 .points { list-style: none; padding: 0; margin: 0; display: grid; gap: 22px; }
 .points li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; color: var(--ink-2); }
 .points li::before { content: ""; width: 7px; height: 7px; margin-top: .72em; border-radius: 50%; background: var(--zhusha); }

@@ -3,7 +3,8 @@
 Static pages (no build): `index.html` for the APK download, with 常見問題; `feedback.html`, a form that posts to the
 service's `/v1/feedback`; `pricing.html` (what is free, the daily credits, what each thing costs and the packs, as in `docs/PRICING.md`; Waffo asks that prices be shown before sign-up; change both together); `privacy.html` and `terms.html` (Stripe asks for both, and for the refund terms in the latter);
 `paid.html`, where Stripe's page returns. Pictures and favicons are in `assets/`
-(see its README).
+(see its README). The film on the home page, `assets/film/` (720×1280 with its poster), is made from
+`tools/promo`'s film by `swift tools/promo/web.swift <film.mp4> site/assets/film`.
 
 Laid out as Kelivo's site is (bar, a picture with the title in its empty half, what it does, the
 assistant at work, the books, your data, download), dressed 敦煌極簡 in Lifebear's hand: ink on warm

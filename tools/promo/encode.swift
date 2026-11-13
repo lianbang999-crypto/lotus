@@ -65,7 +65,7 @@ writer.finishWriting { done.signal() }
 done.wait()
 guard writer.status == .completed else { fatalError("writing failed: \(String(describing: writer.error))") }
 
-// 2. The sounds laid in where the cues say, each on a track of its own so none moves another.
+// 2. The sounds laid in where the cues say, each on a track of its own so none moves another, then mixed to one.
 let composition = AVMutableComposition()
 let picture = AVURLAsset(url: silent)
 let pictureTrack = try await picture.loadTracks(withMediaType: .video)[0]
@@ -85,6 +85,10 @@ for cue in cues["cues"] as! [[String: Any]] {
 try? FileManager.default.removeItem(at: out)
 // The sounds are mixed to AAC; the picture is encoded once more at the highest quality.
 guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else { fatalError("no export") }
+// Mixed down to one track: a browser or a phone plays only a file's first.
+let mix = AVMutableAudioMix()
+mix.inputParameters = composition.tracks(withMediaType: .audio).map { AVMutableAudioMixInputParameters(track: $0) }
+export.audioMix = mix
 try await export.export(to: out, as: .mp4)
 try? FileManager.default.removeItem(at: silent)
 print("written \(out.path): \(frames.count) frames at \(fps) fps, \(width)×\(height)")
