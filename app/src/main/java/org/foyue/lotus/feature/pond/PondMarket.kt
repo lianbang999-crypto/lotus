@@ -272,7 +272,14 @@ private fun Stall(tones: Tones, pailPrice: Int, foodPrice: Int, buying: Buying, 
                 Modifier
                     .offset(x = (w * x - 60f).dp, y = 30.dp)
                     .size(120.dp, (COUNTER_TOP + 70f - 30f).dp)
-                    .clickable(enabled = price > 0 && buying !is Buying.Working, role = Role.Button, onClickLabel = said) {
+                    // No grey square under the finger: the tag turning and the item lifting are the answer.
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        enabled = price > 0 && buying !is Buying.Working,
+                        role = Role.Button,
+                        onClickLabel = said,
+                    ) {
                         if (turned) onBuy(what) else armed = what
                     }
                     .semantics { contentDescription = said },

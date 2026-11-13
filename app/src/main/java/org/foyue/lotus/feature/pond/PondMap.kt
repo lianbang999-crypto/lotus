@@ -204,7 +204,7 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                             Modifier
                                 .offset((w * 0.62f).dp, (c.y - 66f).dp)
                                 .size(112.dp, 112.dp)
-                                .clickable(role = Role.Button, onClickLabel = market, onClick = onMarket)
+                                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = market, onClick = onMarket)
                                 .semantics { contentDescription = market },
                         ) {
                             Canvas(Modifier.fillMaxSize()) { scale(density * 2.2f, density * 2.2f, Offset.Zero) { translate(1f, 0f) { pictureMarket(tones, true) } } }
