@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
-  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState,
 } from "./rules";
 import {
   CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, loginOf, newEmailCode,
@@ -62,6 +62,10 @@ export interface Env {
   /** The lotus on the counter, once and for good. */
   PRICE_LOTUS: string;
   PRICE_LOTUS_BIBS: string;
+  /** Each of the 放生池's sets of fish and places, one price for all; 300 unless set. */
+  PRICE_POND_GOODS?: string;
+  PRICE_POND_PAIL?: string;
+  PRICE_POND_FOOD?: string;
   SEARCH_COST_MICRO: string;
   /** Pages read for 蓮寶, per install per day; free, since only this Worker does the work. */
   DAILY_READS: string;
@@ -91,7 +95,7 @@ export interface Env {
   WAFFO_API?: string;
   /** The packs on sale, in 元 ("6,30,100,300"); each adds CREDITS_PER_YUAN credits a 元. */
   SHOP_YUAN?: string;
-  /** What credits are exchanged for in the shop ("lotus"); each must be in UNLOCKABLE. */
+  /** What credits are exchanged for in the shop (default: the lotus and the pond's goods); each must be in UNLOCKABLE. */
   SHOP_ITEMS?: string;
   /** Where Stripe's page returns to when paying is done (its /paid page). */
   SITE?: string;
@@ -163,6 +167,8 @@ export class Quota extends DurableObject<Env> {
         memberLeft INTEGER NOT NULL, memberNext INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS unlocks (owner TEXT NOT NULL, feature TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, feature));
+      CREATE TABLE IF NOT EXISTS pond (owner TEXT PRIMARY KEY, state TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS pond_ops (owner TEXT NOT NULL, id TEXT NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, id));
       CREATE TABLE IF NOT EXISTS ledger (
         id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, at INTEGER NOT NULL, delta INTEGER NOT NULL, kind TEXT NOT NULL
       );
@@ -405,6 +411,36 @@ export class Quota extends DurableObject<Env> {
       this.note(owner, now, -paid.charged, "unlock");
     }
     return { ok: true, charged: paid.charged, paid: paid.wallet.paid };
+  }
+
+  /**
+   * The 放生池's [ops] for [owner], each once by its id (one sent again answers as it did the first time), in order;
+   * what the pond then is, and how each went.
+   */
+  pond(owner: string, day: string, now: number, rules: CreditRules, ops: PondOp[], prices: { pail: number; food: number }): { state: PondState; results: Record<string, PondResult> } {
+    const row = this.ctx.storage.sql.exec<{ state: string }>("SELECT state FROM pond WHERE owner = ?", owner).toArray()[0];
+    let state = pondOn(row ? { ...emptyPond(day), ...JSON.parse(row.state) } : emptyPond(day), day);
+    const results: Record<string, PondResult> = {};
+    let wallet: Wallet | null = null;
+    for (const op of ops) {
+      const seen = this.ctx.storage.sql.exec<{ result: string }>("SELECT result FROM pond_ops WHERE owner = ? AND id = ?", owner, op.id).toArray()[0];
+      if (seen) {
+        results[op.id] = seen.result as PondResult;
+        continue;
+      }
+      wallet ??= this.wallet(owner, day, now, rules);
+      const step = pondStep(state, op, wallet, prices);
+      state = step.state;
+      wallet = step.wallet;
+      results[op.id] = step.result;
+      if (step.charged > 0) {
+        this.store(owner, wallet);
+        this.note(owner, now, -step.charged, op.kind === "buy_pail" ? "pond_pail" : "pond_food");
+      }
+      this.ctx.storage.sql.exec("INSERT INTO pond_ops (owner, id, result, at) VALUES (?, ?, ?, ?)", owner, op.id, step.result, now);
+    }
+    this.ctx.storage.sql.exec("INSERT INTO pond (owner, state) VALUES (?, ?) ON CONFLICT (owner) DO UPDATE SET state = excluded.state", owner, JSON.stringify(state));
+    return { state, results };
   }
 
   issue(codes: { hash: string; credits: number; months: number }[], batch: string, now: number): void {
@@ -874,16 +910,51 @@ async function quota(env: Env, device: string): Promise<Response> {
     paid: w.paid,
     memberLeft: w.memberLeft,
     memberNext: w.memberLeft > 0 ? w.memberNext : null,
-    prices: { question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "1"), search: Number(env.PRICE_SEARCH ?? "4") },
+    prices: {
+      question: Number(env.PRICE_QUESTION ?? "3"), scripture: Number(env.PRICE_SCRIPTURE ?? "1"), search: Number(env.PRICE_SEARCH ?? "4"),
+      pondPail: pondBuyPrice(env, "pail"), pondFood: pondBuyPrice(env, "food"),
+    },
     perYuan: Number(env.CREDITS_PER_YUAN ?? "50"),
     unlocks: await quotaOf(env).unlocks(device),
-    unlockPrices: { lotus: lotusPrice(env), lotus_bibs: bibsPrice(env) },
+    unlockPrices: { lotus: lotusPrice(env), lotus_bibs: bibsPrice(env), ...Object.fromEntries(POND_GOODS.map((id) => [id, pondPrice(env)])) },
   });
 }
 
 /** What an item costs in credits. */
 function priceOf(env: Env, id: string): number {
+  if (POND_GOODS.includes(id)) return pondPrice(env);
   return id === "lotus_bibs" ? bibsPrice(env) : lotusPrice(env);
+}
+
+/** One more of the 放生池's pails, or handfuls of food, beyond the day's free three; the same for every creature. */
+function pondBuyPrice(env: Env, item: string): number {
+  return Number(item === "pail" ? env.PRICE_POND_PAIL ?? "5" : env.PRICE_POND_FOOD ?? "1");
+}
+
+/**
+ * The 放生池, kept here per owner: `{ops: [{id, kind, n?}]}` (kinds "pail", "feed", "buy_pail", "buy_food",
+ * "released"), each done once by its id, in order; an empty list only reads. Answers with the pond as it now is, the
+ * service's day, how each op went, and the prices. The phone keeps ops it has not heard back on and sends them again.
+ */
+async function pond(request: Request, env: Env, device: string): Promise<Response> {
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  const raw = Array.isArray(body?.ops) ? body.ops : [];
+  if (raw.length > 50) return failure(400, "bad_request", "太多了");
+  const ops: PondOp[] = [];
+  for (const o of raw) {
+    const r = o as Record<string, unknown>;
+    if (typeof r?.id !== "string" || !r.id || r.id.length > 64 || typeof r.kind !== "string") return failure(400, "bad_request", "沒有這一項");
+    ops.push({ id: r.id, kind: r.kind, n: typeof r.n === "number" ? r.n : undefined });
+  }
+  const day = dayOf(Date.now());
+  const prices = { pail: pondBuyPrice(env, "pail"), food: pondBuyPrice(env, "food") };
+  const r = await quotaOf(env).pond(device, day, Date.now(), creditRules(env), ops, prices);
+  return json({ ...r.state, day, free: POND_FREE, results: r.results, prices });
+}
+
+/** A set of the pond's fish: all the same price, so that no life is priced above another. */
+function pondPrice(env: Env): number {
+  return Number(env.PRICE_POND_GOODS ?? "300");
 }
 
 function lotusPrice(env: Env): number {
@@ -1301,7 +1372,7 @@ export default {
       return account(request, env, device, accountPath[1]);
     }
 
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
+    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
       pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
@@ -1312,6 +1383,7 @@ export default {
       if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
       if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
       if (method === "POST" && pathname === "/v1/unlock") return unlock(request, env, device);
+      if (method === "POST" && pathname === "/v1/pond") return pond(request, env, device);
       if (method === "GET" && pathname === "/v1/shop") return shop(env);
       if (method === "POST" && pathname === "/v1/shop/checkout") return checkout(request, env, device);
       if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });

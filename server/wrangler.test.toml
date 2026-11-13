@@ -32,6 +32,11 @@ PRICE_SEARCH = "4"
 PRICE_LOTUS = "450"
 # 蓮寶's one set of embroidered bibs, once and for good; the nine lotuses and the plain bibs are free.
 PRICE_LOTUS_BIBS = "450"
+# Each of the 放生池's sets of fish, once and for good, one price for all; the pond itself is free.
+PRICE_POND_GOODS = "300"
+# One more pail let go, or handful of food thrown, beyond the 放生池's free three a day; places are never sold.
+PRICE_POND_PAIL = "5"
+PRICE_POND_FOOD = "1"
 SEARCH_COST_MICRO = "36000"
 # Pages read for 蓮寶 per install per day; free, only this Worker's own time.
 DAILY_READS = "40"

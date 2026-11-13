@@ -153,22 +153,56 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `feature/shop/` 商店, a section of its own since 11-12 (it was a page among the settings): `Route.Shop`, opened from the bag
   beside settings at the side panel's foot, from its row in 設定 (which only leads there, saying what is held), and from anything
   that is exchanged (the counter's lotus). It holds 小遊戲 (free for good, each a row that opens it: today the 放生池), then 兌換
-  (`goodsOf`: the lotus once the service lists it or it is had; a price is only ever the service's, `/v1/shop`), the packs, a redeem
+  (`goodsOf`: the lotus once the service lists it or it is had; `pondGoodsOf`: the pond's sets of fish, each, until had,
+  with one pail given free from its row, a drawn pail tied with a red cord; a price is only ever the service's, `/v1/shop`), the packs, a redeem
   code and the record. Nothing there says to buy, is marked better, or is put up for a while only.
-- `feature/pond/` the 放生池, the shop's small game, a toy as 蓮寶's page is and in the 功過格's hand (`LedgerArt`'s brush, washes and
-  leaves): a wooden pail of five fish at the water's edge. A tap on the pail lets one go over its rim; a finger drawn from the pail
-  carries one in a handful of water to where it is let go (over the bank it goes back in the pail). A tap on the water rings it and
-  the fish near start away; a finger resting there brings them to it, as carp come to a hand; a finger drawn through leaves a wake; a
-  leaf tapped rocks. `PondStage` is all that moves (plain arithmetic at a fixed step, no clock read, JVM tested); `PondArt` paints the
-  water, bank, pail and leaves once and draws each fish every frame, its body curving with its turn; `PondCanvas` draws it and reads
-  the frame only in drawing. **Nothing is counted and nothing is said of merit**: no number of fish let go, on the screen or kept, no
-  reward, no daily pail to come back for (a pail is five each time the page is opened, and empty stays empty for that visit). The pond
-  holds sixteen (`HOLDS`); one more, and the one longest there goes out by the water gate at the top, to the river, so more is never
-  gained by letting go more. It is free for good (the user, 11-12: 免費就好), nothing in it is bought, and the fish in the
-  water are kept from one opening to the next (`PondStage.kept`, `Settings.pond`, so in a backup). 念佛 (the counter) and 回向 (`VowSheet`), which go
-  with letting a life go, are in its menu for whoever wants them, never offered by themselves; a drop's sound is off until turned on
-  there, 震動 has its switch. Under "remove animations" a fish let go is simply in the water. The earlier plan (不做成遊戲) feared
-  tapping for fun and counting merit; those two it still keeps to.
+- `feature/pond/` the 放生池, the shop's small game (the user, 11-12), a toy as 蓮寶's page is and in the 功過格's hand
+  (`LedgerArt`'s brush, washes and leaves), with a bar of its own and as little of it as can be (`PondChrome`: back a
+  paper disc with a brush arrow, and on the right only the sound, a drop with its rings or pale; the market's and the
+  map's wear the same, the market's coins on the right; the user, 11-13: no menu, what it held lives in the picture): a
+  wooden pail at the water's edge and a celadon jar of food beside it. A tap on the
+  pail lets one go over its rim; a finger drawn from it carries one in a handful of water; a finger held on it opens what is
+  said over them (`ReciteSheet`: 南無阿彌陀佛 and 皈依佛 皈依法 皈依僧, read by the user, never counted, with where 大安法師 says
+  to, da-qa-618; under them three drawn rounds: the beads open the counter, a lotus 回向, a bound book 開示). A wooden
+  signpost on the bank, right of the pail, opens the map. A tap on the jar throws a pinch of food, a finger drawn from it lets the pinch go where it lifts; the fish near
+  come and eat (`Pellet`), and what is not eaten soaks away. A tap on the water rings it and the fish near start away; a finger
+  resting there brings them to it; a finger drawn through leaves a wake; a leaf tapped rocks. **A day gives three pails of five
+  and three handfuls** (`PondDay`, kept in `Settings`, the user's own wish of 11-13: a gentle stop against playing without end);
+  small pails and jars under the pail and the jar show what is left. The day's first opening finds a pail waiting, and an
+  emptied pail is followed by the next by itself a moment later; the very first opening lets one fish go by itself and rocks the
+  jar, so both are seen to be touched (`showOnce`). The pond is kept with the service per owner (`PondSync`, `/v1/pond`: the
+  day is China's, every pail, handful, purchase and release an op with an id, written on the phone first, shown at once and
+  sent until answered, the service's state then standing), so what was bought and how far the places have opened follow
+  the account. With none left, the pail or the jar opens the **market** (`PondMarketScreen`, `Route.PondMarket`, also from its
+  stall at the start of the map's path), a page drawn as a stall (`MarketArt`: awning, counter, a pail of fish and a sack of food on it, each over a wooden tag
+  with a copper coin and its price; the coins one has at the top right; what today still gives as small pails and jars under the
+  counter): the pail stands seen from the side, a tail flicked out of it; a first tap on it or the sack turns its tag over
+  to a tick, and a second, while it shows, buys one more (5 credits, 1) through `PondSync` (a purchase not heard back from
+  waits and is asked again with the same id, so it is never paid twice); what is bought keeps until used, and a pail bought goes
+  straight back to the pond, in the pail. Too few coins and the purse shakes, with the shop's bag beside it. Below the stall,
+  every kind of creature in its own basin (`Species`; one not yet in the pail pale, with a lock), a tap opening its card: the
+  creature large, the places it goes as small pictures (under mist till open), and its story (what it is, where it lives, and
+  what must not be let go, 巴西龜 and 福壽螺; our own words). The user wants pictures, not words, wherever a picture can say it
+  (11-13). The pail is kept
+  between openings (`pailKept`, `restorePail`), never emptied or filled again by closing the page. Every pail is of the water it
+  goes into (`Place.holds`): the pond's own koi, now and then a turtle, a snail or a loach, the sets this phone has; a goldfish only
+  into a pond; the sea's own (綠蠵龜, 石斑, 黑鯛, 真鯛) only into the sea. Each place keeps its own fish (`Settings.setPondFish`
+  by place), at most sixteen; one more, and the one longest there goes out by the water gate. The places open in turn as
+  creatures are let go (`Place.opensAt`, counted in `PondDay.released`: 河 30, 湖 80, 江 150, 海 250, 七寶池 400), never sold, and are
+  chosen on the **map** (`PondMapScreen`, `Route.PondMap`, the signpost on the bank): each place a round picture of its own water along a
+  winding path of earth, beads on the path filling as creatures are let go, a place not yet reached under mist with a lock, the
+  next one with a small pail and how many more, the pail standing by the place in use; a tap on an open place takes the pond
+  there. A place opened comes up under the pond's bar as a small round of its water (`NewPlace`), and on the map its mist lifts
+  once (`Settings.setPondSeen`). It keeps the month and hour (`setScene`): mist at dawn and petals, the
+  moon at night with the fish slower, more flowers in summer, none in winter, autumn's leaves. Nothing is said of merit, no reward,
+  nothing on a holy day. Exchanged once each, at one price (`PRICE_POND_GOODS`, 300), are three sets of fish
+  (`PondGoods`: 金魚, 錦鯉, 溪魚); before, each gives one pail free from its row in the shop (`Route.Pond(gift)`, the user's
+  wish of 11-13: a gift, not a trial), whose fish, let go, stay in the water (`PondSettings.gifted`, `setGoods(gifted)`),
+  while later pails bring that set only once it is had. No collection count, no rarity, no draws.
+  開示 (`TalksSheet`) lists 大安法師's answers on 放生 and 印光大師's 放生池疏, whole in the reader. Touch follows the
+  phone's own touch-feedback setting; the pond keeps no switch of its own. `PondStage` is all that moves (plain arithmetic at a fixed step, no clock read, JVM tested); `PondArt` paints each
+  place once; `PondCreatures` draws each creature every frame; `PondCanvas` reads the frame only in drawing. Under "remove
+  animations" a fish let go is simply in the water.
 - Feedback: 設定 › 意見回饋 (`FeedbackPage`: 問題, 建議 or 其他, the words, a contact if the user likes, and plainly what goes
   with it, the version, Android's and the phone's model) posts to the service's `/v1/feedback`, as the site's
   feedback.html does. When the app closed by itself, `core/CrashNote` keeps the trace on the phone and the next open shows one
@@ -239,7 +273,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   善友 (a friend who keeps the ten) in conduct only.
 - **Agents never impersonate a master.** They answer "according to the 文鈔 …", not as 印光大師.
   No karma diagnoses, fortune-telling, rankings or guilt mechanics (no streak penalties).
-- **What the app has today is free.** Only value-added services added later are bought with credits, each tried first and paid once (`/v1/unlock`, kept for then). Credits are bought in 商店 (`feature/shop/ShopScreen`, a section of its own, as Lifebear keeps its coins: what is held; 兌換, what credits are exchanged for once, each drawn as it is (today the 念佛蓮花; stickers and looks may come), only from bought credits, never the daily free ones; the packs, one row each with its price on a button; a redeem code; 積分記錄, a day's questions as one line, `creditLines`), every pack at the one rate so none is marked better, paid on Waffo's page in the browser (Alipay, WeChat Pay; Stripe's while Waffo is not set) and added by its webhook once (`/v1/shop`, `/v1/shop/checkout`, `/v1/waffo/webhook`, `/v1/stripe/webhook`, which also take back what a refund paid for, once, from what is left); until either is set it says it cannot be bought yet. Everything that costs the project is priced in credits from one table on the service (`docs/PRICING.md`: 50 free a day, topped up; a 蓮寶 question 3, a question to a book 1, a search 4; packs of 6 (WeChat Pay alone, `wechatOnly`), 30, 100 and 300 元; no monthly or yearly plans). Reciting, reading, dedication, the 功過格 and backups are never sold; practice never earns anything.
+- **What the app has today is free.** Only value-added services added later are bought with credits, each tried first and paid once (`/v1/unlock`, kept for then). Credits are bought in 商店 (`feature/shop/ShopScreen`, a section of its own, as Lifebear keeps its coins: what is held; 兌換, what credits are exchanged for once, each drawn as it is (today the 念佛蓮花 and the 放生池's sets of fish; stickers and looks may come), from any credits, the day's first: credits are one kind everywhere, shown as one total with a copper coin, given or bought alike (the user, 11-13); the packs, one row each with its price on a button; a redeem code; 積分記錄, a day's questions as one line, `creditLines`), every pack at the one rate so none is marked better, paid on Waffo's page in the browser (Alipay, WeChat Pay; Stripe's while Waffo is not set) and added by its webhook once (`/v1/shop`, `/v1/shop/checkout`, `/v1/waffo/webhook`, `/v1/stripe/webhook`, which also take back what a refund paid for, once, from what is left); until either is set it says it cannot be bought yet. Everything that costs the project is priced in credits from one table on the service (`docs/PRICING.md`: 50 free a day, topped up; a 蓮寶 question 3, a question to a book 1, a search 4; packs of 6 (WeChat Pay alone, `wechatOnly`), 30, 100 and 300 元; no monthly or yearly plans). Reciting, reading, dedication, the 功過格 and backups are never sold; practice never earns anything.
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
 - UI copy is in `res/values/strings.xml` (Traditional Chinese default). The simplified interface,
   `values-b+zh+Hans` (mainland phones, or 系統設定 › 語言 for the app on Android 13+), is generated from it:

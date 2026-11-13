@@ -1,0 +1,51 @@
+package org.foyue.lotus.feature.pond
+
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PondSyncTest {
+    @Test
+    fun pendingOpsAreWrittenAndReadBackAsTheyWere() {
+        val ops = listOf(PondOp("a1", "pail"), PondOp("b2", "released", 5), PondOp("c3", "buy_food"))
+        assertEquals(ops, decodeOps(encodeOps(ops)))
+        assertEquals(emptyList<PondOp>(), decodeOps(""))
+        // Anything unreadable is left out, not guessed at.
+        assertEquals(listOf(PondOp("x", "feed", 0)), decodeOps("x:feed:0,broken,:pail:0"))
+    }
+
+    @Test
+    fun whatWaitsIsShownAsTheServiceWillDoIt() {
+        val day = PondDay().on("2026-11-13")
+        val shown = applyPending(day, listOf(PondOp("1", "pail"), PondOp("2", "feed"), PondOp("3", "released", 4), PondOp("4", "buy_pail")))
+        assertEquals(PondDay.FREE - 1, shown.pailsLeft)
+        assertEquals(PondDay.FREE - 1, shown.feedsLeft)
+        assertEquals(4, shown.released)
+        // A purchase waits for the service: nothing is shown as bought before it says so.
+        assertEquals(0, shown.boughtPails)
+        // More taken than there are: the rest simply change nothing.
+        val emptied = applyPending(day, List(5) { PondOp("p$it", "pail") })
+        assertEquals(0, emptied.pailsLeft)
+    }
+
+    @Test
+    fun theServicesAnswerIsRead() {
+        val reply = parsePondReply(
+            """{"day":"2026-11-13","pails":1,"feeds":2,"boughtPails":3,"boughtFood":0,"released":42,"free":3,""" +
+                """"results":{"a":"ok","b":"not_enough"},"prices":{"pail":5,"food":1}}""",
+        )!!
+        assertEquals(PondDay("2026-11-13", 1, 2, 3, 0, 42), reply.state)
+        assertEquals(mapOf("a" to "ok", "b" to "not_enough"), reply.results)
+        assertEquals(5, reply.pailPrice)
+        assertEquals(1, reply.foodPrice)
+        assertNull(parsePondReply("""{"pails":1}"""))
+    }
+
+    @Test
+    fun thePondsDayIsChinasDay() {
+        // 16:30 UTC is already the next day at UTC+8.
+        assertEquals("2026-11-14", pondDayOf(Instant.parse("2026-11-13T16:30:00Z")))
+        assertEquals("2026-11-13", pondDayOf(Instant.parse("2026-11-13T15:59:00Z")))
+    }
+}

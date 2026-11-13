@@ -42,7 +42,11 @@ class LotusApp : Application() {
         container.appScope.launch { runCatching { container.settings.keepLotusGivenFree() } }
         // Exchanged on another phone of the same account, or before a reinstall: the service's word brings it back.
         container.appScope.launch {
-            container.service.quota.collect { q -> if (q?.unlocks?.contains("lotus") == true) runCatching { container.settings.setLotusOwned(true) } }
+            container.service.quota.collect { q ->
+                if (q?.unlocks?.contains("lotus") == true) runCatching { container.settings.setLotusOwned(true) }
+                val pond = q?.unlocks.orEmpty().filter { it in org.foyue.lotus.feature.pond.PondGoods.ALL }
+                if (pond.isNotEmpty()) runCatching { container.settings.addPondOwned(pond) }
+            }
         }
         Reminders.createChannel(this)
         Briefing.createChannel(this)

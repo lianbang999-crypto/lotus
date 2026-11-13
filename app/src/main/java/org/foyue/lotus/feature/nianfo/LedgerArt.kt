@@ -408,7 +408,7 @@ internal fun DrawScope.paintBloom(t: Tones, cx: Float, cy: Float, s: Float) {
 }
 
 /** A petal of the flowers that rain there: round and light, so that it is not taken for a leaf. */
-private fun DrawScope.paintPetal(t: Tones, s: Float) {
+internal fun DrawScope.paintPetal(t: Tones, s: Float) {
     val p = petal(0f, s, 0f, -s, s * 0.74f)
     wash(p, t.plant(0xFFF7DDD2))
     inside(p) { wash(oval(0f, -s * 0.72f, s * 0.6f, s * 0.42f, n = 16), t.plant(0xFFEFBFB0), 0.55f) }

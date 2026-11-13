@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.pond
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -14,32 +15,165 @@ import kotlin.random.Random
  * the page, in plain arithmetic at a fixed step with no clock read, so that it can be tested on the JVM; the
  * page only draws it (`PondCanvas`).
  *
- * Nothing here counts. The pond holds what swims in it, at most [PondStage.HOLDS]; let one more in and the one
- * that has been there longest goes out by the water gate at the top, to the river. So there is never a number of
- * fish let go, on the screen or kept, and no more is gained by letting go more.
+ * The pond holds what swims in it, at most [PondStage.HOLDS]; let one more in and the one that has been there
+ * longest goes out by the water gate at the top, to the river. What has been let go is counted only so that the
+ * places further off open in turn (`Place.opensAt`); a day's pails and handfuls are the page's to give (`PondDay`).
  *
  * Everything is in dp, the page's own size.
  */
 
-/** How a fish is coloured, in the mineral colours of the app's other pictures. Saved under [key], which never changes. */
-enum class FishLook(val key: String) {
+/**
+ * What a creature is, which is how it is shaped and how it moves. [length] is nose to tail's root, in dp, at size 1;
+ * [fleet] how fast it goes off at a fright, beside a koi's.
+ */
+enum class Kind(val cruise: Float, val length: Float, val fleet: Float = 1f, val eats: Boolean = true) {
+    Koi(17f, 50f),
+    Goldfish(11f, 34f, fleet = 0.7f),
+    Stream(25f, 42f, fleet = 1.15f),
+    Loach(14f, 54f, fleet = 1.15f),
+    Turtle(8f, 40f, fleet = 0.45f),
+    Snail(2.4f, 15f, fleet = 0f, eats = false),
+    Sea(20f, 46f, fleet = 1.1f),
+    SeaTurtle(9f, 62f, fleet = 0.5f);
+
+    /** A turtle of either water, drawn with its shell and legs, not as a fish. */
+    val shelled: Boolean get() = this == Turtle || this == SeaTurtle
+
+    /** Drawn as a fish is, round a spine. */
+    val finned: Boolean get() = !shelled && this != Snail
+}
+
+/**
+ * The things of the pond that are exchanged once and for good (`/v1/unlock`): three sets of fish. Their ids never
+ * change; the service prices each the same. The places are never sold: they open as fish are let go.
+ */
+object PondGoods {
+    const val GOLDFISH = "fish_gold"
+    const val KOI = "fish_koi"
+    const val STREAM = "fish_stream"
+    val FISH = listOf(GOLDFISH, KOI, STREAM)
+    val ALL get() = FISH
+}
+
+/**
+ * How a creature looks, in the mineral colours of the app's other pictures. Saved under [key], which never changes.
+ * [set] is the set it comes in, null for those every pond has.
+ */
+enum class FishLook(val key: String, val kind: Kind = Kind.Koi, val set: String? = null) {
     Vermilion("r"),
     Kohaku("k"),
     Ink("i"),
     Gold("g"),
     Azure("a"),
     White("w"),
-    Tricolour("t");
+    Tricolour("t"),
+
+    // What is let go most often, free with the pond.
+    Turtle("tu", Kind.Turtle),
+    Snail("sn", Kind.Snail),
+    Loach("lo", Kind.Loach),
+
+    // 金魚
+    Ryukin("gr", Kind.Goldfish, PondGoods.GOLDFISH),
+    Ranchu("go", Kind.Goldfish, PondGoods.GOLDFISH),
+    Moor("gb", Kind.Goldfish, PondGoods.GOLDFISH),
+    Calico("gc", Kind.Goldfish, PondGoods.GOLDFISH),
+
+    // 錦鯉
+    Tancho("kt", Kind.Koi, PondGoods.KOI),
+    Showa("ks", Kind.Koi, PondGoods.KOI),
+    Platinum("kp", Kind.Koi, PondGoods.KOI),
+    Asagi("ka", Kind.Koi, PondGoods.KOI),
+
+    // 溪魚
+    Crucian("sc", Kind.Stream, PondGoods.STREAM),
+    Bream("sb", Kind.Stream, PondGoods.STREAM),
+    Barbel("ss", Kind.Stream, PondGoods.STREAM),
+    Minnow("sm", Kind.Stream, PondGoods.STREAM),
+
+    // The sea's, every pond's once the sea is open.
+    SeaTurtle("st", Kind.SeaTurtle),
+    Grouper("sg", Kind.Sea),
+    BlackBream("sk", Kind.Sea),
+    RedBream("sr", Kind.Sea);
+
+    /** Of the sea, and let go only there; everything else only into fresh water. */
+    val sea: Boolean get() = kind == Kind.Sea || kind == Kind.SeaTurtle
 
     companion object {
         fun of(key: String): FishLook? = entries.firstOrNull { it.key == key }
+        fun ofSet(set: String): List<FishLook> = entries.filter { it.set == set }
     }
+}
+
+/**
+ * Where the water is. The small pond is every pond's; the others open in turn once [opensAt] creatures have been
+ * let go, and are never sold. [flow] is how fast the water itself goes by, to the right, in dp a second. Saved
+ * under [key], which never changes.
+ */
+enum class Place(val key: String, val opensAt: Int, val flow: Float = 0f) {
+    Pond("pond", 0),
+    Stream("stream", 30, flow = 9f),
+    Lake("lake", 80),
+    River("river", 150, flow = 6f),
+    Sea("sea", 250),
+    Jewel("jewel", 400);
+
+    fun open(released: Int): Boolean = released >= opensAt
+
+    /**
+     * Whether a creature of [look] is let go here: the sea's only into the sea, and a goldfish, bred by people and
+     * lost in the wild, only into a pond.
+     */
+    fun holds(look: FishLook): Boolean = when (this) {
+        Sea -> look.sea
+        Pond, Jewel -> !look.sea
+        else -> !look.sea && look.kind != Kind.Goldfish
+    }
+
+    companion object {
+        fun of(key: String?): Place = entries.firstOrNull { it.key == key } ?: Pond
+
+        /** The next place still to open, if any, after [released] let go. */
+        fun next(released: Int): Place? = entries.firstOrNull { !it.open(released) }
+    }
+}
+
+/** The time of year, from the month alone. */
+enum class Season {
+    Spring, Summer, Autumn, Winter;
+
+    companion object {
+        fun of(month: Int): Season = when (month) {
+            3, 4, 5 -> Spring
+            6, 7, 8 -> Summer
+            9, 10, 11 -> Autumn
+            else -> Winter
+        }
+    }
+}
+
+/** A pinch of food on the water, there until eaten or soaked away. */
+class Pellet(var x: Float, var y: Float, var age: Float) {
+    val shown: Boolean get() = age >= 0f
+}
+
+/** What floats by and rests on the water: a petal falling at dawn or in spring, a fallen leaf in autumn. */
+class Floater(var x: Float, var y: Float, val autumn: Boolean, val seed: Float) {
+    var rot = seed * 6f
+    var age = 0f
+
+    /** 1 while it is still coming down from above, falling to nothing as it settles. */
+    var fall = if (autumn) 0f else 1f
+    val fade: Float get() = if (autumn) 1f else (1f - (age - PETAL_STAYS) / PETAL_FADES).coerceIn(0f, 1f)
 }
 
 /** Where a fish is. */
 enum class Where { Pail, Carried, Air, Water, Leaving }
 
 class Fish(val look: FishLook, val seed: Int, val size: Float) {
+    val kind: Kind get() = look.kind
+
     var where = Where.Pail
     var x = 0f
     var y = 0f
@@ -68,11 +202,17 @@ class Fish(val look: FishLook, val seed: Int, val size: Float) {
     internal var turn = 0f
     internal var think = 0f
     internal var dart = 0f
-    internal var cruise = CRUISE
+    internal var cruise = look.kind.cruise
     internal var entered = 0L
 
+    /** Lying still for a while: a turtle resting, a loach on the bed, a snail going nowhere. */
+    internal var rest = 0f
+
+    /** A snail drawn into its shell, for a moment after a fright. */
+    var tucked = 0f
+
     /** How long it is, nose to the root of the tail. */
-    val length: Float get() = FISH_LENGTH * size
+    val length: Float get() = kind.length * size
 }
 
 /** A ring on the water. [age] below nothing is one still to come. */
@@ -81,8 +221,11 @@ class Ripple(val x: Float, val y: Float, val reach: Float, var age: Float) {
     val progress: Float get() = (age / RIPPLE_SECONDS).coerceIn(0f, 1f)
 }
 
-/** A lotus leaf lying on the water; fish pass under it. */
-class Leaf(val x: Float, val y: Float, val rx: Float, val ry: Float, val turned: Float, val seed: Float) {
+/**
+ * A lotus leaf lying on the water; fish pass under it. [bloom] is the flower standing by it: -1 none, 0 the pond's
+ * pink, 1 to 4 the 阿彌陀經's 青 黃 赤 白.
+ */
+class Leaf(val x: Float, val y: Float, val rx: Float, val ry: Float, val turned: Float, val seed: Float, val bloom: Int = -1) {
     /** How far it is tipped by a touch, coming back to rest by itself. */
     var rock = 0f
     internal var rockSpeed = 0f
@@ -95,7 +238,7 @@ class Leaf(val x: Float, val y: Float, val rx: Float, val ry: Float, val turned:
 }
 
 /** What a tap met. */
-enum class Touched { Pail, Leaf, Water, Bank }
+enum class Touched { Pail, Jar, Leaf, Water, Bank }
 
 class PondStage(private val random: Random = Random.Default) {
     var width = 360f
@@ -109,8 +252,45 @@ class PondStage(private val random: Random = Random.Default) {
 
     val fish = ArrayList<Fish>()
     val ripples = ArrayList<Ripple>()
+    val pellets = ArrayList<Pellet>()
+    val floaters = ArrayList<Floater>()
     var leaves: List<Leaf> = emptyList()
         private set
+
+    /** Where the water is; the page is laid out again when it changes. */
+    var place = Place.Pond
+        private set
+    var season = Season.Summer
+        private set
+
+    /** Night and dawn, from the hour the page was given: fish go slower at night, and petals fall at dawn. */
+    var night = false
+        private set
+    var dawn = false
+        private set
+
+    /** Creatures let go that this pond keeps, since last asked: they count toward the places further off. */
+    private var released = 0
+
+    /** The sets of fish this phone has, which come in the pail mixed with the rest. */
+    var owned: Set<String> = emptySet()
+        private set
+
+    /** The sets given one pail each, whose fish let go are kept. */
+    var gifted: Set<String> = emptySet()
+        private set
+
+    /** A set being tried: the pail brings only those, and nothing of it is kept until it is had. */
+    var trying: String? = null
+        private set
+
+    /** The jar rocking a moment, 1 falling to nothing: a hint that it can be touched. */
+    var jarNudge = 0f
+        private set
+
+    fun nudgeJar() {
+        if (!still) jarNudge = 1f
+    }
 
     /** Seconds gone by on the stage, for what only sways. */
     var time = 0f
@@ -120,6 +300,14 @@ class PondStage(private val random: Random = Random.Default) {
     val waterFoot: Float get() = height - bank
     val pailX: Float get() = width / 2f
     val pailY: Float get() = waterFoot + PAIL_DROP
+
+    /** The jar of food on the bank, to the left of the pail. */
+    val jarX: Float get() = width * 0.17f
+    val jarY: Float get() = waterFoot + PAIL_DROP + 6f
+
+    /** The signpost on the bank, to the right of the pail, its foot here: a tap opens the map of places. */
+    val signX: Float get() = width * 0.84f
+    val signY: Float get() = waterFoot + PAIL_DROP + 18f
 
     /** Fish still waiting in the pail. */
     val inPail: Int get() = fish.count { it.where == Where.Pail }
@@ -136,6 +324,7 @@ class PondStage(private val random: Random = Random.Default) {
     private var holdX = 0f
     private var holdY = 0f
     private var holdBeat = 0f
+    private var nextPetal = 4f
 
     /** The page's size. Leaves lie where they always lie on a page of that size, and nothing is left outside it. */
     fun resize(width: Float, height: Float, bank: Float = BANK) {
@@ -151,14 +340,74 @@ class PondStage(private val random: Random = Random.Default) {
         this.width = width
         this.height = height
         this.bank = bank
-        val foot = waterFoot
-        leaves = listOf(
-            Leaf(width * 0.17f, foot * 0.27f, 46f, 40f, 0.5f, 1f),
-            Leaf(width * 0.85f, foot * 0.4f, 38f, 33f, 2.5f, 2f),
-            Leaf(width * 0.2f, foot * 0.66f, 34f, 29f, 4.1f, 3f),
-            Leaf(width * 0.8f, foot * 0.79f, 42f, 36f, 5.4f, 4f),
-        )
+        layOut()
         for (f in fish) if (f.where == Where.Water) keepInside(f)
+    }
+
+    /** Where the water is, and the time of year and day: the leaves and what floats are laid out again. */
+    fun setScene(place: Place, month: Int, hour: Int) {
+        val season = Season.of(month)
+        night = hour >= 19 || hour < 5
+        dawn = hour in 5..6
+        if (place == this.place && season == this.season && leaves.isNotEmpty()) return
+        val moved = place != this.place
+        this.place = place
+        this.season = season
+        layOut()
+        // What waits in the pail is of the water it is to go into; as many as there were.
+        if (moved && inPail > 0 && fish.any { it.where == Where.Pail && !place.holds(it.look) }) fillPail(inPail)
+        for (f in fish) if (f.where == Where.Water) keepInside(f)
+    }
+
+    /** The sets this phone has, and the one being tried, if any. A set had at last makes its fish worth keeping. */
+    /**
+     * The sets this phone has ([owned], which come in its pails) and those given once ([gifted], whose fish, once let
+     * go, stay in the water as the owned do, though the pails bring them no more).
+     */
+    fun setGoods(owned: Set<String>, trying: String?, gifted: Set<String> = emptySet()) {
+        if (owned != this.owned || gifted != this.gifted) changed = true
+        val wasTrying = this.trying
+        this.owned = owned
+        this.gifted = gifted
+        this.trying = trying?.takeIf { it !in owned }
+        // The pail's fish become the set being tried, or the usual once the trying is over; as many as were in it.
+        if (this.trying != wasTrying && inPail > 0) fillPail(inPail)
+    }
+
+    private fun layOut() {
+        val w = width
+        val foot = waterFoot
+        // Flowers by the season: more in summer, none in winter.
+        val first = if (season == Season.Winter) -1 else 0
+        val more = season == Season.Summer
+        leaves = when (place) {
+            Place.Pond -> listOf(
+                Leaf(w * 0.17f, foot * 0.27f, 46f, 40f, 0.5f, 1f, first),
+                Leaf(w * 0.85f, foot * 0.4f, 38f, 33f, 2.5f, 2f, if (more) 0 else -1),
+                Leaf(w * 0.2f, foot * 0.66f, 34f, 29f, 4.1f, 3f),
+                Leaf(w * 0.8f, foot * 0.79f, 42f, 36f, 5.4f, 4f),
+            )
+            Place.Lake -> listOf(
+                Leaf(w * 0.12f, foot * 0.32f, 30f, 26f, 0.5f, 1f, first),
+                Leaf(w * 0.26f, foot * 0.38f, 24f, 21f, 3.2f, 2f),
+                Leaf(w * 0.09f, foot * 0.46f, 22f, 19f, 1.6f, 3f),
+                Leaf(w * 0.88f, foot * 0.6f, 32f, 27f, 5.1f, 4f, if (more) 0 else -1),
+                Leaf(w * 0.75f, foot * 0.67f, 24f, 20f, 2.2f, 5f),
+                Leaf(w * 0.9f, foot * 0.74f, 20f, 17f, 4.4f, 6f),
+            )
+            Place.Jewel -> listOf(
+                // The 阿彌陀經's lotuses, 青 黃 赤 白, as large as cartwheels; in every season, as there are no seasons there.
+                Leaf(w * 0.2f, foot * 0.28f, 50f, 43f, 0.5f, 1f, 1),
+                Leaf(w * 0.82f, foot * 0.42f, 46f, 40f, 2.5f, 2f, 2),
+                Leaf(w * 0.22f, foot * 0.67f, 44f, 38f, 4.1f, 3f, 3),
+                Leaf(w * 0.8f, foot * 0.8f, 48f, 41f, 5.4f, 4f, 4),
+            )
+            Place.Stream, Place.River, Place.Sea -> emptyList()
+        }
+        floaters.clear()
+        if (season == Season.Autumn && place != Place.Jewel && place != Place.Sea) {
+            repeat(3) { i -> floaters += Floater(w * (0.25f + 0.25f * i), foot * (0.2f + 0.27f * i), autumn = true, seed = i + 1f) }
+        }
     }
 
     /** Under "remove animations" nothing swims or flies: a fish let go is simply in the water. */
@@ -166,6 +415,8 @@ class PondStage(private val random: Random = Random.Default) {
         still = on
         if (on) {
             ripples.clear()
+            pellets.clear()
+            floaters.removeAll { !it.autumn }
             for (f in fish.toList()) {
                 when (f.where) {
                     Where.Air -> land(f, f.toX, f.toY)
@@ -176,13 +427,70 @@ class PondStage(private val random: Random = Random.Default) {
         }
     }
 
-    /** A pail of [n] fish, each its own colour and size. What was in the pail before is no longer there. */
-    fun fillPail(n: Int = PAIL_HOLDS) {
+    /**
+     * A pail of [n], each its own colour and size: the set being tried if there is one; otherwise the pond's own
+     * fish, now and then a turtle, a snail or a loach, and the sets this phone has. What was in it before is gone.
+     */
+    fun fillPail(n: Int = PAIL_HOLDS, only: String? = null) {
         fish.removeAll { it.where == Where.Pail }
-        repeat(n) {
-            fish += Fish(FishLook.entries[random.nextInt(FishLook.entries.size)], random.nextInt(1000), 0.8f + random.nextFloat() * 0.45f)
+        // A pail given of one set: its looks that this water holds, or all of them if it holds none.
+        val pool = only?.let { set -> FishLook.ofSet(set).let { looks -> looks.filter(place::holds).ifEmpty { looks } } } ?: pool()
+        repeat(n) { fish += newFish(pool[random.nextInt(pool.size)]) }
+    }
+
+    /** The pail emptied, as when a pail given only to try a set is taken back. */
+    fun emptyPail() {
+        fish.removeAll { it.where == Where.Pail }
+    }
+
+    /** What a pail is filled from here, each look as often as it comes. */
+    private fun pool(): List<FishLook> {
+        trying?.let { set ->
+            val looks = FishLook.ofSet(set)
+            return looks.filter(place::holds).ifEmpty { looks }
+        }
+        return buildList {
+            for (look in FishLook.entries) {
+                if (!place.holds(look)) continue
+                val weight = when {
+                    look.set != null -> if (look.set in owned) 3 else 0
+                    look.kind == Kind.Koi || look.kind == Kind.Sea -> 3
+                    look.kind == Kind.SeaTurtle -> 1
+                    else -> 2
+                }
+                repeat(weight) { add(look) }
+            }
         }
     }
+
+    private fun newFish(look: FishLook): Fish {
+        val size = if (look.kind == Kind.Koi) 0.8f + random.nextFloat() * 0.45f else 0.85f + random.nextFloat() * 0.3f
+        return Fish(look, random.nextInt(1000), size)
+    }
+
+    /** What waits in the pail, to be kept so that closing the page neither empties it nor fills it again. */
+    fun pailKept(): String = fish.filter { it.where == Where.Pail }.joinToString(",") { "${it.look.key}:${it.seed}:${(it.size * 100).toInt()}" }
+
+    /**
+     * The pail as [pailKept] wrote it. One that is not of this water, or not this phone's, is another of the pail's
+     * usual kind in its place, so a pail is never more or less than it was. How many are in it.
+     */
+    fun restorePail(saved: String): Int {
+        fish.removeAll { it.where == Where.Pail }
+        if (saved.isBlank()) return 0
+        val pool = pool()
+        for (part in saved.split(',').take(PAIL_HOLDS)) {
+            val bits = part.split(':')
+            val look = FishLook.of(bits.getOrNull(0) ?: "")?.takeIf { keeps(it) && place.holds(it) }
+            val seed = bits.getOrNull(1)?.toIntOrNull()
+            val size = bits.getOrNull(2)?.toIntOrNull()?.takeIf { it in 50..160 }
+            fish += if (look != null && seed != null && size != null) Fish(look, seed, size / 100f) else newFish(pool[random.nextInt(pool.size)])
+        }
+        return inPail
+    }
+
+    /** Whether a fish of this look is kept: those every pond has, and the sets this phone has or was given a pail of; never one only tried. */
+    private fun keeps(look: FishLook) = look.set == null || look.set in owned || look.set in gifted
 
     /** The fish the pond was keeping, as [kept] wrote them; anything unreadable is left out. */
     fun restore(saved: String) {
@@ -191,7 +499,7 @@ class PondStage(private val random: Random = Random.Default) {
             if (inWater >= HOLDS) break
             val bits = part.split(':')
             if (bits.size != 3) continue
-            val look = FishLook.of(bits[0]) ?: continue
+            val look = FishLook.of(bits[0])?.takeIf { keeps(it) && place.holds(it) } ?: continue
             val seed = bits[1].toIntOrNull() ?: continue
             val size = bits[2].toIntOrNull()?.takeIf { it in 50..160 } ?: continue
             val f = Fish(look, seed, size / 100f)
@@ -199,7 +507,7 @@ class PondStage(private val random: Random = Random.Default) {
             f.x = MARGIN + random.nextFloat() * max(1f, width - 2 * MARGIN)
             f.y = TOP + random.nextFloat() * max(1f, waterFoot - FOOT_MARGIN - TOP)
             f.heading = random.nextFloat() * TAU
-            f.cruise = CRUISE * (0.7f + random.nextFloat() * 0.6f)
+            f.cruise = f.kind.cruise * (0.7f + random.nextFloat() * 0.6f)
             f.speed = f.cruise
             f.phase = random.nextFloat() * TAU
             f.entered = ++entered
@@ -210,9 +518,12 @@ class PondStage(private val random: Random = Random.Default) {
 
     /** The fish living in the water, oldest first, to be kept; never how many were ever let go. */
     fun kept(): String = fish
-        .filter { it.where == Where.Water || it.where == Where.Air }
+        .filter { (it.where == Where.Water || it.where == Where.Air) && keeps(it.look) }
         .sortedBy { if (it.where == Where.Air) Long.MAX_VALUE else it.entered }
         .joinToString(",") { "${it.look.key}:${it.seed}:${(it.size * 100).toInt()}" }
+
+    /** Creatures let go and kept since this was last asked, toward the places further off; one only tried is not. */
+    fun drainReleased(): Int = released.also { released = 0 }
 
     /** Whether the water's fish have changed since this was last asked. */
     fun takeChanged(): Boolean = changed.also { changed = false }
@@ -222,11 +533,41 @@ class PondStage(private val random: Random = Random.Default) {
 
     fun onPail(x: Float, y: Float): Boolean = hypot(x - pailX, y - pailY) <= PAIL_RADIUS + 10f
 
+    fun onJar(x: Float, y: Float): Boolean = hypot(x - jarX, y - jarY) <= JAR_RADIUS + 12f
+
+    fun onSign(x: Float, y: Float): Boolean = bank > 0f && abs(x - signX) <= 28f && y in signY - 70f..signY + 8f
+
+    /** A pinch of food from the jar, thrown a little way out onto the water. */
+    fun toss() {
+        feed(
+            (jarX + 30f + random.nextFloat() * 70f).coerceIn(MARGIN, width - MARGIN),
+            waterFoot - 50f - random.nextFloat() * 70f,
+        )
+    }
+
+    /** A pinch of food let go at ([x], [y]): the fish near come to it. Nothing is counted, and no one is ever hungry. */
+    fun feed(x: Float, y: Float) {
+        if (y >= waterFoot - 8f) return
+        val k = 6 + random.nextInt(3)
+        repeat(k) { i ->
+            if (pellets.size >= MAX_PELLETS) pellets.removeAt(0)
+            val a = random.nextFloat() * TAU
+            val r = 4f + random.nextFloat() * 18f
+            // One after another, as a pinch falls.
+            pellets += Pellet(x + cos(a) * r, y + sin(a) * r, if (still) 0f else -i * 0.05f)
+        }
+        ring(x, y, 24f)
+    }
+
     /** A tap at ([x], [y]): the pail lets one fish go, a leaf rocks, the water rings and the fish near start away. */
     fun tap(x: Float, y: Float): Touched {
         if (onPail(x, y)) {
             release()
             return Touched.Pail
+        }
+        if (onJar(x, y)) {
+            toss()
+            return Touched.Jar
         }
         if (y >= waterFoot) return Touched.Bank
         val leaf = leaves.lastOrNull { it.holds(x, y) }
@@ -325,6 +666,7 @@ class PondStage(private val random: Random = Random.Default) {
 
     private fun step(h: Float) {
         time += h
+        if (jarNudge > 0f) jarNudge = max(0f, jarNudge - h * 0.9f)
         if (ripples.isNotEmpty()) {
             for (r in ripples) r.age += h
             ripples.removeAll { it.age >= RIPPLE_SECONDS }
@@ -338,6 +680,15 @@ class PondStage(private val random: Random = Random.Default) {
                 l.rockSpeed = 0f
             }
         }
+        val flow = place.flow
+        if (pellets.isNotEmpty()) {
+            for (p in pellets) {
+                p.age += h
+                p.x += flow * h
+            }
+            pellets.removeAll { it.age >= PELLET_SECONDS || it.x > width + 10f }
+        }
+        drift(h, flow)
         if (holding) {
             holdBeat += h
             if (holdBeat >= HOLD_RING_EVERY) {
@@ -362,6 +713,36 @@ class PondStage(private val random: Random = Random.Default) {
         }
     }
 
+    /** Petals come down now and then at dawn, and in spring; autumn's leaves go round and round. */
+    private fun drift(h: Float, flow: Float) {
+        val petals = place != Place.Jewel && (dawn || season == Season.Spring)
+        if (petals) {
+            nextPetal -= h
+            if (nextPetal <= 0f) {
+                nextPetal = if (dawn) 5f + random.nextFloat() * 7f else 12f + random.nextFloat() * 12f
+                if (floaters.count { !it.autumn } < MAX_PETALS) {
+                    floaters += Floater(MARGIN + random.nextFloat() * (width - 2 * MARGIN), TOP + random.nextFloat() * (waterFoot - TOP - 60f), autumn = false, seed = random.nextFloat())
+                }
+            }
+        }
+        if (floaters.isEmpty()) return
+        for (f in floaters) {
+            f.age += h
+            if (f.fall > 0f) {
+                f.fall = max(0f, f.fall - h / PETAL_FALL)
+                f.rot += h * 2f
+                if (f.fall == 0f) ring(f.x, f.y, 14f)
+                continue
+            }
+            // Turning slowly where it lies, carried by whatever the water does.
+            f.rot += h * 0.08f
+            f.x += (flow * 0.6f + sin(time * 0.2f + f.seed * 5f) * 1.5f) * h
+            f.y += cos(time * 0.17f + f.seed * 3f) * 1.2f * h
+            if (f.x > width + 20f) f.x = -20f
+        }
+        floaters.removeAll { !it.autumn && it.fade <= 0f }
+    }
+
     private fun fly(f: Fish, h: Float) {
         f.t += h / LEAP_SECONDS
         val t = min(f.t, 1f)
@@ -380,13 +761,15 @@ class PondStage(private val random: Random = Random.Default) {
         f.lift = 0f
         f.fade = 1f
         f.heading = -HALF_PI + (random.nextFloat() * 2f - 1f) * 0.7f
-        f.cruise = CRUISE * (0.7f + random.nextFloat() * 0.6f)
-        f.speed = if (still) f.cruise else ENTER_SPEED
+        f.cruise = f.kind.cruise * (0.7f + random.nextFloat() * 0.6f)
+        f.speed = if (still) f.cruise else min(ENTER_SPEED, f.kind.cruise * 7f)
+        f.rest = 0f
         f.think = 0.6f
         f.turn = 0f
         f.entered = ++entered
         splashes++
         changed = true
+        if (keeps(f.look)) released++
         if (!still) {
             ring(x, y, 52f)
             ripples += Ripple(x, y, 34f, -0.16f)
@@ -399,15 +782,60 @@ class PondStage(private val random: Random = Random.Default) {
     }
 
     private fun swim(f: Fish, h: Float) {
+        val kind = f.kind
         f.think -= h
+        if (f.tucked > 0f) f.tucked = max(0f, f.tucked - h)
+        if (f.rest > 0f) f.rest -= h
         if (f.think <= 0f) {
             f.turn = (random.nextFloat() * 2f - 1f) * WANDER
             f.think = 0.8f + random.nextFloat() * 2.2f
-            f.cruise = CRUISE * (0.7f + random.nextFloat() * 0.6f)
+            f.cruise = kind.cruise * (0.7f + random.nextFloat() * 0.6f)
+            // Some lie still now and then.
+            val (chance, longest) = when (kind) {
+                Kind.Turtle, Kind.SeaTurtle -> 0.35f to 4f
+                Kind.Snail -> 0.5f to 6f
+                Kind.Loach -> 0.3f to 3f
+                Kind.Goldfish -> 0.1f to 2f
+                else -> 0f to 0f
+            }
+            if (random.nextFloat() < chance) f.rest = longest * (0.5f + random.nextFloat() * 0.5f)
         }
         var want = f.turn
-        var pace = f.cruise
-        var limit = MAX_TURN
+        var pace = if (night) f.cruise * NIGHT_PACE else f.cruise
+        var limit = if (kind == Kind.Snail || kind.shelled) MAX_TURN * 0.5f else MAX_TURN
+
+        // Food on the water: the nearest within reach, and a mouthful once the head is at it.
+        var eating = false
+        if (kind.eats && pellets.isNotEmpty() && f.dart <= 0f) {
+            val hx = f.x + cos(f.heading) * f.length * 0.45f
+            val hy = f.y + sin(f.heading) * f.length * 0.45f
+            var best: Pellet? = null
+            var near = FOOD_REACH
+            for (p in pellets) {
+                if (!p.shown) continue
+                val d = hypot(p.x - hx, p.y - hy)
+                if (d < near) {
+                    near = d
+                    best = p
+                }
+            }
+            if (best != null) {
+                eating = true
+                f.rest = 0f
+                if (near < MOUTH) {
+                    pellets.remove(best)
+                    ring(best.x, best.y, 14f)
+                } else {
+                    want = angleTo(f.heading, atan2(best.y - hy, best.x - hx)) * 2.6f
+                    pace = max(pace, kind.cruise * if (kind.shelled) 1.6f else 2.2f)
+                    limit = MAX_TURN * 1.6f
+                }
+            }
+        }
+        if (f.rest > 0f && !eating) {
+            pace = 0f
+            want = 0f
+        }
 
         // The pond's edges: what lies ahead is looked at, and it turns back toward the middle in good time.
         val aheadX = f.x + cos(f.heading) * LOOK_AHEAD
@@ -417,8 +845,8 @@ class PondStage(private val random: Random = Random.Default) {
             want = angleTo(f.heading, atan2((TOP + bottom) / 2f - f.y, width / 2f - f.x)) * 2.4f
         }
 
-        // A finger resting on the water: come near, then slow and face it.
-        if (holding && f.dart <= 0f) {
+        // A finger resting on the water: come near, then slow and face it. A snail has its own business.
+        if (holding && f.dart <= 0f && !eating && kind != Kind.Snail) {
             val d = hypot(holdX - f.x, holdY - f.y)
             if (d < GATHER_REACH) {
                 val to = angleTo(f.heading, atan2(holdY - f.y, holdX - f.x))
@@ -436,8 +864,9 @@ class PondStage(private val random: Random = Random.Default) {
         // so that fish gathered at a finger lie round it and not on one another.
         var asideX = 0f
         var asideY = 0f
-        for (o in fish) {
-            if (o === f || o.where != Where.Water) continue
+        // A snail keeps to the bed, under whatever swims over it, and makes no room nor is made room for.
+        if (kind != Kind.Snail) for (o in fish) {
+            if (o === f || o.where != Where.Water || o.kind == Kind.Snail) continue
             val dx = f.x - o.x
             val dy = f.y - o.y
             val d = hypot(dx, dy)
@@ -451,7 +880,7 @@ class PondStage(private val random: Random = Random.Default) {
 
         if (f.dart > 0f) {
             f.dart -= h
-            pace = max(pace, DART_SPEED * (f.dart / DART_SECONDS).coerceIn(0f, 1f))
+            pace = max(pace, DART_SPEED * kind.fleet * (f.dart / DART_SECONDS).coerceIn(0f, 1f))
             limit = MAX_TURN * 2.5f
         }
 
@@ -460,9 +889,11 @@ class PondStage(private val random: Random = Random.Default) {
         f.bend += (turning / MAX_TURN - f.bend).coerceIn(-1f, 1f) * min(1f, 6f * h)
         f.bend = f.bend.coerceIn(-1f, 1f)
         f.speed += (pace - f.speed) * min(1f, (if (pace > f.speed) 5f else 1.6f) * h)
-        f.x += (cos(f.heading) * f.speed + asideX * ASIDE) * h
+        // What lies on the bed is not carried, what swims is a little.
+        val carried = if (f.rest > 0f || kind == Kind.Snail) 0f else place.flow * 0.5f
+        f.x += (cos(f.heading) * f.speed + asideX * ASIDE + carried) * h
         f.y += (sin(f.heading) * f.speed + asideY * ASIDE) * h
-        f.phase += (2.4f + f.speed * 0.13f) * h
+        f.phase += (if (f.rest > 0f && !eating) 0.6f else 2.4f + f.speed * 0.13f) * h
         keepInside(f)
     }
 
@@ -473,7 +904,7 @@ class PondStage(private val random: Random = Random.Default) {
         val turning = (to * 2.4f).coerceIn(-MAX_TURN, MAX_TURN)
         f.heading = wrap(f.heading + turning * h)
         f.bend += (turning / MAX_TURN - f.bend) * min(1f, 6f * h)
-        f.speed += (f.cruise * 2f - f.speed) * min(1f, 2f * h)
+        f.speed += (max(f.cruise * 2f, 14f) - f.speed) * min(1f, 2f * h)
         f.x += cos(f.heading) * f.speed * h
         f.y += sin(f.heading) * f.speed * h
         f.phase += (2.4f + f.speed * 0.13f) * h
@@ -491,9 +922,16 @@ class PondStage(private val random: Random = Random.Default) {
             if (f.where != Where.Water) continue
             val d = hypot(f.x - x, f.y - y)
             if (d >= reach) continue
+            // A snail goes into its shell and stays where it is.
+            if (f.kind == Kind.Snail) {
+                f.tucked = 2.5f
+                f.rest = max(f.rest, 2.5f)
+                continue
+            }
+            f.rest = 0f
             f.dart = DART_SECONDS * strength
             f.heading = turnToward(f.heading, atan2(f.y - y, f.x - x), 0.8f)
-            f.speed = max(f.speed, (DART_SPEED * (1f - d / reach) + 40f) * strength)
+            f.speed = max(f.speed, (DART_SPEED * (1f - d / reach) + 40f) * strength * f.kind.fleet)
             f.think = 0.5f
         }
     }
@@ -514,18 +952,17 @@ class PondStage(private val random: Random = Random.Default) {
         const val BANK = 150f
         const val PAIL_RADIUS = 44f
         const val PAIL_DROP = 66f
+        const val JAR_RADIUS = 20f
 
         /** Where along the top the water gate is. */
         const val GATE = 0.7f
     }
 }
 
-internal const val FISH_LENGTH = 50f
 internal const val RIPPLE_SECONDS = 1.5f
 private const val STEP = 1f / 120f
 private const val TAU = (2 * PI).toFloat()
 private const val HALF_PI = (PI / 2).toFloat()
-private const val CRUISE = 17f
 private const val ENTER_SPEED = 120f
 private const val DART_SPEED = 170f
 private const val DART_SECONDS = 0.9f
@@ -551,6 +988,15 @@ private const val ROCK_KICK = 5f
 private const val ROCK_STIFF = 60f
 private const val ROCK_DAMP = 5f
 private const val MAX_RIPPLES = 24
+private const val MAX_PELLETS = 40
+private const val PELLET_SECONDS = 40f
+private const val FOOD_REACH = 200f
+private const val MOUTH = 8f
+private const val NIGHT_PACE = 0.6f
+private const val MAX_PETALS = 6
+private const val PETAL_FALL = 1.6f
+internal const val PETAL_STAYS = 26f
+internal const val PETAL_FADES = 4f
 
 /** The shortest way round from [from] to [to], between a half turn left and a half turn right. */
 internal fun angleTo(from: Float, to: Float): Float = wrap(to - from)

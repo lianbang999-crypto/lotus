@@ -259,7 +259,10 @@ export function spend(w: Wallet, price: number): { wallet: Wallet; fromFree: num
 }
 
 /** What can be unlocked with credits, each once and then for good. */
-export const UNLOCKABLE = ["lotus", "lotus_bibs"];
+/** The 放生池's sets of fish, each once; its places come of themselves as fish are let go, and are never sold. */
+export const POND_GOODS = ["fish_gold", "fish_koi", "fish_stream"];
+
+export const UNLOCKABLE = ["lotus", "lotus_bibs", ...POND_GOODS];
 
 /**
  * Paying to unlock something: only from credits bought or redeemed, as the free ones are given for questions and
@@ -268,8 +271,66 @@ export const UNLOCKABLE = ["lotus", "lotus_bibs"];
  */
 export function payUnlock(w: Wallet, price: number, already: boolean): { wallet: Wallet; charged: number } | null {
   if (already) return { wallet: w, charged: 0 };
-  if (w.paid < price) return null;
-  return { wallet: { ...w, paid: w.paid - price }, charged: price };
+  // Credits are one kind, given or bought (the user, 2026-11-13): today's free ones first, as for a question.
+  const paid = spend(w, price);
+  if (!paid) return null;
+  return { wallet: paid.wallet, charged: price };
+}
+
+/**
+ * The 放生池 as the service keeps it for one owner (an install, or the account it is linked to), so that what was
+ * bought and how far the places have opened follow the person to another phone, and the day is the service's own.
+ * [pails] and [feeds] are what was used of [day]'s free ones.
+ */
+export type PondState = { day: string; pails: number; feeds: number; boughtPails: number; boughtFood: number; released: number };
+export type PondOp = { id: string; kind: string; n?: number };
+export type PondResult = "ok" | "none" | "not_enough" | "bad";
+
+/** Pails and handfuls given each day. */
+export const POND_FREE = 3;
+/** The most creatures one op may say were let go: more than a pail's worth at once is not believed. */
+export const POND_MAX_RELEASED = 20;
+
+export function emptyPond(day: string): PondState {
+  return { day, pails: 0, feeds: 0, boughtPails: 0, boughtFood: 0, released: 0 };
+}
+
+/** As it stands on [day]: a new day's free ones are all there again; what was bought stays. */
+export function pondOn(s: PondState, day: string): PondState {
+  return s.day === day ? s : { ...s, day, pails: 0, feeds: 0 };
+}
+
+/**
+ * One thing done at the pond. "pail" and "feed" take one of the day's free ones, then one bought; "buy_pail" and
+ * "buy_food" pay [prices] from the wallet, free credits first, and keep one until used; "released" counts [n] let go.
+ */
+export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: number; food: number }): { state: PondState; wallet: Wallet; result: PondResult; charged: number } {
+  const same = (result: PondResult) => ({ state: s, wallet: w, result, charged: 0 });
+  switch (op.kind) {
+    case "pail":
+      if (s.pails < POND_FREE) return { state: { ...s, pails: s.pails + 1 }, wallet: w, result: "ok", charged: 0 };
+      if (s.boughtPails > 0) return { state: { ...s, boughtPails: s.boughtPails - 1 }, wallet: w, result: "ok", charged: 0 };
+      return same("none");
+    case "feed":
+      if (s.feeds < POND_FREE) return { state: { ...s, feeds: s.feeds + 1 }, wallet: w, result: "ok", charged: 0 };
+      if (s.boughtFood > 0) return { state: { ...s, boughtFood: s.boughtFood - 1 }, wallet: w, result: "ok", charged: 0 };
+      return same("none");
+    case "buy_pail":
+    case "buy_food": {
+      const price = op.kind === "buy_pail" ? prices.pail : prices.food;
+      const paid = spend(w, price);
+      if (!paid) return same("not_enough");
+      const state = op.kind === "buy_pail" ? { ...s, boughtPails: s.boughtPails + 1 } : { ...s, boughtFood: s.boughtFood + 1 };
+      return { state, wallet: paid.wallet, result: "ok", charged: price };
+    }
+    case "released": {
+      const n = Math.floor(Number(op.n));
+      if (!(n >= 1 && n <= POND_MAX_RELEASED)) return same("bad");
+      return { state: { ...s, released: s.released + n }, wallet: w, result: "ok", charged: 0 };
+    }
+    default:
+      return same("bad");
+  }
 }
 
 /** A membership of [months] starts now, or follows the months already bought. */
@@ -505,9 +566,9 @@ export async function stripeSigned(header: string | null, payload: string, secre
   return sigs.some((s) => s.length === hex.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ hex.charCodeAt(i)), 0) === 0);
 }
 
-/** The items on sale for credits, from a list of ids ("lotus"); only what can be unlocked, each once. */
+/** The items on sale for credits, from a list of ids ("lotus,fish_gold"); only what can be unlocked, each once. */
 export function shopItems(list: string | undefined): string[] {
-  return [...new Set((list ?? "lotus").split(",").map((s) => s.trim()).filter((id) => UNLOCKABLE.includes(id)))];
+  return [...new Set((list ?? ["lotus", ...POND_GOODS].join(",")).split(",").map((s) => s.trim()).filter((id) => UNLOCKABLE.includes(id)))];
 }
 
 /**

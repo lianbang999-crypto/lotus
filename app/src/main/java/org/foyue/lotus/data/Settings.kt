@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -106,8 +107,25 @@ fun toggled(list: List<Bookmark>, b: Bookmark): List<Bookmark> =
     if (list.any { it.articleId == b.articleId && it.paragraph == b.paragraph }) list.filterNot { it.articleId == b.articleId && it.paragraph == b.paragraph }
     else listOf(b) + list
 
-/** The 放生池 as kept on the phone: free, so nothing says whether it is had. */
-data class PondSettings(val fish: String = "", val sound: Boolean = false, val haptics: Boolean = true)
+/**
+ * The 放生池 as kept on the phone. [owned] is what of it was exchanged (`PondGoods`: sets of fish), [place] where its
+ * water is (`Place.key`), [fish] what swims in each place (`PondStage.kept`, by `Place.key`), [pail] what waits in
+ * the pail (`PondStage.pailKept`), and [day] the day's free pails and handfuls with what was bought (`PondDay`).
+ */
+data class PondSettings(
+    val fish: Map<String, String> = emptyMap(),
+    val pail: String = "",
+    val day: org.foyue.lotus.feature.pond.PondDay = org.foyue.lotus.feature.pond.PondDay(),
+    /** How many places had been seen open on the map: one opened since lifts its mist there once. */
+    val seenOpen: Int = 1,
+    /** Sets of fish whose one free pail was given: their fish are kept as the pond's own. */
+    val gifted: Set<String> = emptySet(),
+    /** Whether the pond has once shown, by itself, that a fish goes from the pail and the jar can be touched. */
+    val shown: Boolean = false,
+    val sound: Boolean = false,
+    val owned: Set<String> = emptySet(),
+    val place: String = "pond",
+)
 
 /** What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations. */
 enum class PracticeUnit(val key: String) {
@@ -272,15 +290,98 @@ class Settings(context: Context) {
     /** The 放生池: the fish its water holds (`PondStage.kept`), and whether a fish meeting the water is heard and felt. */
     val pond: Flow<PondSettings> = store.data.map { p ->
         PondSettings(
-            fish = p[POND_FISH].orEmpty(),
+            fish = p.asMap().entries.mapNotNull { (k, v) ->
+                when {
+                    k.name == POND_FISH.name -> "pond" to (v as? String).orEmpty()
+                    k.name.startsWith(POND_FISH_IN) -> k.name.removePrefix(POND_FISH_IN) to (v as? String).orEmpty()
+                    else -> null
+                }
+            }.toMap(),
+            pail = p[POND_PAIL].orEmpty(),
+            seenOpen = p[POND_SEEN] ?: 1,
+            gifted = p[POND_GIFTED]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+            shown = p[POND_SHOWN] ?: false,
+            day = pondDayIn(p),
+            owned = p[POND_OWNED]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+            place = p[POND_PLACE] ?: "pond",
             sound = p[POND_SOUND] ?: false,
-            haptics = p[POND_HAPTICS] ?: true,
         )
     }.distinctUntilChanged()
 
-    suspend fun setPondFish(fish: String) = store.edit { it[POND_FISH] = fish }
+    /** What swims in [place] (`Place.key`); the small pond keeps its first key, as it always has. */
+    suspend fun setPondFish(place: String, fish: String) = store.edit {
+        if (place == "pond") it[POND_FISH] = fish else it[stringPreferencesKey(POND_FISH_IN + place)] = fish
+    }
+
+    suspend fun setPondPail(pail: String) = store.edit { it[POND_PAIL] = pail }
+    suspend fun setPondSeen(open: Int) = store.edit { it[POND_SEEN] = open }
+    suspend fun setPondShown() = store.edit { it[POND_SHOWN] = true }
+
+    /** A set's one free pail given. */
+    suspend fun addPondGifted(id: String) = store.edit {
+        val had = it[POND_GIFTED]?.split(',')?.filter { s -> s.isNotBlank() }?.toSet().orEmpty()
+        it[POND_GIFTED] = (had + id).sorted().joinToString(",")
+    }
+
+    /**
+     * The day's pails and handfuls changed by [change], read and written at once so that nothing is lost between two
+     * touches, with [add] put among the ops waiting to be sent to the service in the same write; what it came to, or
+     * null where [change] gave nothing (none left), and then nothing is added.
+     */
+    suspend fun changePondDay(
+        change: (org.foyue.lotus.feature.pond.PondDay) -> org.foyue.lotus.feature.pond.PondDay?,
+        add: org.foyue.lotus.feature.pond.PondOp? = null,
+    ): org.foyue.lotus.feature.pond.PondDay? {
+        var result: org.foyue.lotus.feature.pond.PondDay? = null
+        store.edit {
+            val now = change(pondDayIn(it)) ?: return@edit
+            putPondDay(it, now)
+            if (add != null) it[POND_PENDING] = org.foyue.lotus.feature.pond.encodeOps(org.foyue.lotus.feature.pond.decodeOps(it[POND_PENDING].orEmpty()) + add)
+            result = now
+        }
+        return result
+    }
+
+    /** The pond's ops not yet answered by the service, oldest first. */
+    suspend fun pondPending(): List<org.foyue.lotus.feature.pond.PondOp> = org.foyue.lotus.feature.pond.decodeOps(store.data.first()[POND_PENDING].orEmpty())
+
+    /**
+     * The service's word for the pond: [state] as it keeps it, the ops it answered ([answered]) no longer waiting,
+     * and those still waiting done again over it, so the phone shows what the service will come to.
+     */
+    suspend fun settlePond(state: org.foyue.lotus.feature.pond.PondDay, answered: Set<String>) = store.edit {
+        val left = org.foyue.lotus.feature.pond.decodeOps(it[POND_PENDING].orEmpty()).filter { op -> op.id !in answered }
+        putPondDay(it, org.foyue.lotus.feature.pond.applyPending(state, left))
+        it[POND_PENDING] = org.foyue.lotus.feature.pond.encodeOps(left)
+    }
+
+    private fun pondDayIn(p: Preferences) = org.foyue.lotus.feature.pond.PondDay(
+        day = p[POND_DAY].orEmpty(),
+        pails = p[POND_PAILS] ?: 0,
+        feeds = p[POND_FEEDS] ?: 0,
+        boughtPails = p[POND_BOUGHT_PAILS] ?: 0,
+        boughtFood = p[POND_BOUGHT_FOOD] ?: 0,
+        released = p[POND_RELEASED] ?: 0,
+    )
+
+    private fun putPondDay(p: androidx.datastore.preferences.core.MutablePreferences, d: org.foyue.lotus.feature.pond.PondDay) {
+        p[POND_DAY] = d.day
+        p[POND_PAILS] = d.pails
+        p[POND_FEEDS] = d.feeds
+        p[POND_BOUGHT_PAILS] = d.boughtPails
+        p[POND_BOUGHT_FOOD] = d.boughtFood
+        p[POND_RELEASED] = d.released
+    }
+
+    /** What of the pond was exchanged; the service's word brings it back on another phone of the account. */
+    suspend fun addPondOwned(ids: Collection<String>) = store.edit {
+        val had = it[POND_OWNED]?.split(',')?.filter { s -> s.isNotBlank() }?.toSet().orEmpty()
+        val now = had + ids
+        if (now != had) it[POND_OWNED] = now.sorted().joinToString(",")
+    }
+
+    suspend fun setPondPlace(key: String) = store.edit { it[POND_PLACE] = key }
     suspend fun setPondSound(on: Boolean) = store.edit { it[POND_SOUND] = on }
-    suspend fun setPondHaptics(on: Boolean) = store.edit { it[POND_HAPTICS] = on }
 
     /** Whether touching the 功過格's page answers under the finger. */
     val ledgerHaptics: Flow<Boolean> = store.data.map { it[LEDGER_HAPTICS] ?: true }.distinctUntilChanged()
@@ -512,8 +613,23 @@ class Settings(context: Context) {
         val LOTUS_KEPT = booleanPreferencesKey("counter.lotusKept")
         val COUNTER_SOUND = booleanPreferencesKey("counter.sound")
         val POND_FISH = stringPreferencesKey("pond.fish")
+        /** Followed by a place's key: what swims there, for every place but the small pond. */
+        const val POND_FISH_IN = "pond.fish."
+        val POND_PAIL = stringPreferencesKey("pond.pail")
+        val POND_SEEN = intPreferencesKey("pond.seen_open")
+        val POND_GIFTED = stringPreferencesKey("pond.gifted")
+        val POND_SHOWN = booleanPreferencesKey("pond.shown")
+        /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
+        val POND_PENDING = stringPreferencesKey("pond.pending")
+        val POND_DAY = stringPreferencesKey("pond.day")
+        val POND_PAILS = intPreferencesKey("pond.pails")
+        val POND_FEEDS = intPreferencesKey("pond.feeds")
+        val POND_BOUGHT_PAILS = intPreferencesKey("pond.bought_pails")
+        val POND_BOUGHT_FOOD = intPreferencesKey("pond.bought_food")
+        val POND_RELEASED = intPreferencesKey("pond.released")
+        val POND_OWNED = stringPreferencesKey("pond.owned")
+        val POND_PLACE = stringPreferencesKey("pond.place")
         val POND_SOUND = booleanPreferencesKey("pond.sound")
-        val POND_HAPTICS = booleanPreferencesKey("pond.haptics")
         val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
         val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
         val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")

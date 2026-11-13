@@ -34,6 +34,8 @@ import org.foyue.lotus.feature.nianfo.inside
 import org.foyue.lotus.feature.nianfo.oval
 import org.foyue.lotus.feature.nianfo.paintBloom
 import org.foyue.lotus.feature.nianfo.paintLeaf
+import org.foyue.lotus.feature.nianfo.paintPetal
+import org.foyue.lotus.feature.nianfo.petal
 import org.foyue.lotus.feature.nianfo.wash
 import org.foyue.lotus.feature.nianfo.wobble
 
@@ -46,7 +48,16 @@ import org.foyue.lotus.feature.nianfo.wobble
 private const val TAU = 6.2831855f
 
 /** The still pieces, painted for [scale] pixels to the dp. Heavy to make, so made off the main thread. */
-internal class PondArt(val width: Float, val height: Float, val bank: Float, val scale: Float, dark: Boolean, leaves: List<Leaf>) {
+internal class PondArt(
+    val width: Float,
+    val height: Float,
+    val bank: Float,
+    val scale: Float,
+    dark: Boolean,
+    leaves: List<Leaf>,
+    val place: Place = Place.Pond,
+    val season: Season = Season.Summer,
+) {
     val tones = Tones(dark)
     val fishTones = FishTones(tones)
     private val foot = height - bank
@@ -54,9 +65,26 @@ internal class PondArt(val width: Float, val height: Float, val bank: Float, val
     val backdrop: ImageBitmap = ImageBitmap(max(1, ceil(width * scale).toInt()), max(1, ceil(height * scale).toInt())).also { image ->
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) {
             scale(scale, scale, Offset.Zero) {
-                paintWater(tones, width, foot)
+                when (place) {
+                    Place.Pond -> paintWater(tones, width, foot)
+                    Place.Lake -> paintLake(tones, width, foot)
+                    Place.Stream -> paintStream(tones, width, foot)
+                    Place.River -> paintRiver(tones, width, foot)
+                    Place.Sea -> paintSea(tones, width, foot)
+                    Place.Jewel -> paintJewel(tones, width, foot)
+                }
+                // The year on the water: winter's paler, autumn's a little warm. 極樂 has no seasons.
+                if (place != Place.Jewel) {
+                    when (season) {
+                        Season.Winter -> drawRect(tones.shine, size = Size(width, foot + 16f), alpha = if (tones.dark) 0.05f else 0.22f)
+                        Season.Autumn -> drawRect(tones.clay(0xFFE9C98F), size = Size(width, foot + 16f), alpha = if (tones.dark) 0.05f else 0.1f)
+                        else -> Unit
+                    }
+                }
                 for (l in leaves) wash(oval(l.x + 5f, l.y + 8f, l.rx, l.ry, n = 40, wob = 1f, p = l.seed), tones.leafShadow, 0.3f)
-                if (bank > 0f) paintBank(tones, width, height, foot)
+                if (bank > 0f) {
+                    if (place == Place.Jewel) paintSteps(tones, width, height, foot) else paintBank(tones, width, height, foot, place)
+                }
             }
         }
     }
@@ -66,10 +94,19 @@ internal class PondArt(val width: Float, val height: Float, val bank: Float, val
         sprite(Rect(-r, -r, r, r)) { paintLeaf(tones, 0f, 0f, l.rx, l.ry, l.turned, l.seed) }
     }
 
-    /** One flower standing by the first leaf. */
-    val bloom: Sprite = sprite(Rect(-38f, -40f, 38f, 12f)) { paintBloom(tones, 0f, 0f, BLOOM) }
+    /** The flowers standing by the leaves, by colour: 0 the pond's pink, then the 阿彌陀經's 青 黃 赤 白. */
+    val blooms: Map<Int, Sprite> = leaves.map { it.bloom }.filter { it >= 0 }.distinct().associateWith { c ->
+        val s = if (place == Place.Jewel) JEWEL_BLOOM else BLOOM
+        sprite(Rect(-44f * s, -46f * s, 44f * s, 14f * s)) {
+            if (c == 0) paintBloom(tones, 0f, 0f, s) else paintColouredBloom(tones, s, BLOOM_COLOURS[c - 1])
+        }
+    }
 
     val pail: Sprite = sprite(PAIL_BOX) { paintPail(tones) }
+    val jar: Sprite = sprite(JAR_BOX) { paintJar(tones) }
+    val sign: Sprite = sprite(SIGN_BOX) { paintSignpost(tones) }
+    val petal: Sprite = sprite(Rect(-8f, -8f, 8f, 8f)) { paintPetal(tones, 6f) }
+    val fallenLeaf: Sprite = sprite(Rect(-12f, -12f, 12f, 12f)) { paintFallenLeaf(tones) }
 
     private fun sprite(box: Rect, paint: DrawScope.() -> Unit): Sprite {
         val image = ImageBitmap(max(1, ceil(box.width * scale).toInt()), max(1, ceil(box.height * scale).toInt()))
@@ -84,8 +121,20 @@ internal class PondArt(val width: Float, val height: Float, val bank: Float, val
 
     companion object {
         const val BLOOM = 0.86f
+        const val JEWEL_BLOOM = 1.15f
         private const val R = PondStage.PAIL_RADIUS
         val PAIL_BOX = Rect(-R - 10f, -R - 10f, R + 10f, R * 1.42f + 10f)
+        private const val J = PondStage.JAR_RADIUS
+        val JAR_BOX = Rect(-J - 8f, -J - 8f, J + 8f, J + 12f)
+        val SIGN_BOX = Rect(-30f, -68f, 30f, 8f)
+
+        /** 青 黃 赤 白: each a petal's fill, its tip and its heart. */
+        private val BLOOM_COLOURS = listOf(
+            longArrayOf(0xFFBFD3E0, 0xFF7E9FBA, 0xFFEFF5F8),
+            longArrayOf(0xFFF3DFA2, 0xFFE0B65A, 0xFFFBF3DC),
+            longArrayOf(0xFFF0B9A6, 0xFFDA7F67, 0xFFFBEAE2),
+            longArrayOf(0xFFF6F1E8, 0xFFDCD3C4, 0xFFFFFFFF),
+        )
 
         /** The water inside the pail's rim, where its fish show. */
         const val PAIL_WATER = R - 8f
@@ -121,13 +170,13 @@ private fun DrawScope.paintWater(t: Tones, w: Float, foot: Float) {
     ripple(w * 0.74f, foot * 0.92f, 40f, 2, 2f)
 }
 
-private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float) {
+private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float, place: Place) {
     val edge = List(49) { i ->
         val u = i / 48f
         Offset(-8f + (w + 16f) * u, foot + wobble(u * TAU, 2f, 1.3f) * 3.2f)
     }
     val shape = edge + Offset(w + 8f, h + 8f) + Offset(-8f, h + 8f)
-    wash(shape, t.earth(0xFFF2E8D7))
+    wash(shape, t.earth(if (place == Place.Sea) 0xFFF1E6CC else 0xFFF2E8D7))
     inside(shape) {
         // Wet earth where the water laps.
         wash(edge + edge.asReversed().map { Offset(it.x, it.y + 13f) }, t.earth(0xFFE0D1B9), 0.75f)
@@ -145,13 +194,50 @@ private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float) {
     pebble(w * 0.18f, foot + 52f, 7f, 5f, 2f)
     pebble(w * 0.87f, foot + 42f, 11f, 7f, 3f)
     pebble(w * 0.92f, foot + 24f, 6f, 4f, 4f)
+    // By running water the bank is gravel.
+    if (place == Place.Stream || place == Place.River) {
+        val r = kotlin.random.Random(11)
+        repeat(22) { i ->
+            val x = r.nextFloat() * w
+            val y = foot + 18f + r.nextFloat() * (h - foot - 30f)
+            if (kotlin.math.abs(x - w / 2f) < PondStage.PAIL_RADIUS + 14f && y < foot + PondStage.PAIL_DROP + 60f) return@repeat
+            if (kotlin.math.abs(x - w * 0.17f) < 34f && y < foot + PondStage.PAIL_DROP + 40f) return@repeat
+            pebble(x, y, 3f + r.nextFloat() * 6f, 2.5f + r.nextFloat() * 4f, i.toFloat())
+        }
+    }
+    // On the shore, a few shells the sea has left.
+    if (place == Place.Sea) {
+        val r = kotlin.random.Random(23)
+        repeat(9) { i ->
+            val x = r.nextFloat() * w
+            val y = foot + 22f + r.nextFloat() * (h - foot - 40f)
+            if (kotlin.math.abs(x - w / 2f) < PondStage.PAIL_RADIUS + 16f && y < foot + PondStage.PAIL_DROP + 60f) return@repeat
+            if (kotlin.math.abs(x - w * 0.17f) < 36f && y < foot + PondStage.PAIL_DROP + 40f) return@repeat
+            val s = 4f + r.nextFloat() * 4f
+            val a = r.nextFloat() * TAU
+            // A cockle: a fan of ribs from its hinge.
+            val shell = List(13) { k ->
+                val u = k / 12f
+                val t2 = a + (u - 0.5f) * 2.2f
+                Offset(x + cos(t2) * s, y + sin(t2) * s * 0.85f)
+            } + Offset(x - cos(a) * s * 0.35f, y - sin(a) * s * 0.3f)
+            wash(shell, t.earth(if (i % 3 == 0) 0xFFEBC9B4 else 0xFFF6EEE2), 0.95f)
+            brush(shell, 1.1f, t.line, closed = true, alpha = 0.7f, phase = i.toFloat(), breath = 3f)
+            for (k in 1..3) {
+                val t2 = a + (k / 4f - 0.5f) * 2.2f
+                brush(listOf(Offset(x - cos(a) * s * 0.3f, y - sin(a) * s * 0.25f), Offset(x + cos(t2) * s * 0.9f, y + sin(t2) * s * 0.8f)), 0.7f, t.line, alpha = 0.45f)
+            }
+        }
+    }
+    // The jar's shadow too.
+    wash(oval(w * 0.17f + 3f, foot + PondStage.PAIL_DROP + 12f, PondStage.JAR_RADIUS + 2f, PondStage.JAR_RADIUS, n = 30), t.footShadowNear, 0.32f * t.footShadowStrength.coerceAtMost(1.6f))
     // The pail's shadow on the earth.
     val r = PondStage.PAIL_RADIUS
     wash(oval(w / 2f + 5f, foot + PondStage.PAIL_DROP + 8f, r + 3f, r + 1f, n = 50), t.footShadowNear, 0.38f * t.footShadowStrength.coerceAtMost(1.6f))
 }
 
 /** A wooden pail seen from above: staves round a ring of water, its rope handle laid down toward us. */
-private fun DrawScope.paintPail(t: Tones) {
+internal fun DrawScope.paintPail(t: Tones) {
     val r = PondStage.PAIL_RADIUS
     val inner = PondArt.PAIL_WATER
     // The handle first, so the rim lies over its ends.
@@ -180,207 +266,207 @@ private fun DrawScope.paintPail(t: Tones) {
     for (side in listOf(-1f, 1f)) wash(oval(side * (r - 3.5f), 3f, 2.6f, 2.6f, n = 16), t.line, 0.9f)
 }
 
-/** A fish's colours, dimmed with everything else on a dark page. */
-internal class FishTones(private val t: Tones) {
-    val line = t.line
-    val inkLine = t.blackRing
-    val eye = if (t.dark) Color(0xFF1B1613) else Color(0xFF2A221D)
-    val shadow = t.leafShadow
-    val red = t.clay(0xFFD86A4A)
-    val ink = t.clay(0xFF4A423C)
-    val white = t.clay(0xFFFAF4EA)
-
-    fun body(look: FishLook): Color = when (look) {
-        FishLook.Vermilion -> red
-        FishLook.Kohaku, FishLook.White, FishLook.Tricolour -> white
-        FishLook.Ink -> ink
-        FishLook.Gold -> t.clay(0xFFE2B24C)
-        FishLook.Azure -> t.clay(0xFF7397B0)
+/** A celadon jar of food from above: its glazed shoulder, its mouth, and the food inside. */
+internal fun DrawScope.paintJar(t: Tones) {
+    val r = PondStage.JAR_RADIUS
+    val body = oval(0f, 0f, r, r, n = 60, wob = 0.5f, p = 3f)
+    wash(body, t.clay(0xFFB9CBBE))
+    inside(body) { wash(oval(-r * 0.35f, -r * 0.4f, r * 0.7f, r * 0.55f, n = 30), t.clay(0xFFD3E0D5), 0.8f) }
+    brush(body, 1.9f, t.line, closed = true, phase = 2f, breath = 6f)
+    val mouth = oval(0f, 0f, r * 0.55f, r * 0.55f, n = 40, wob = 0.3f, p = 1f)
+    wash(mouth, t.clay(0xFF7A6A52))
+    val food = kotlin.random.Random(4)
+    inside(mouth) {
+        repeat(14) {
+            val a = food.nextFloat() * TAU
+            val d = food.nextFloat() * r * 0.42f
+            wash(oval(cos(a) * d, sin(a) * d, 2.2f, 2f, n = 10), t.clay(0xFFC9925A))
+        }
     }
+    brush(mouth, 1.4f, t.line, closed = true, phase = 4f, breath = 5f)
+}
 
-    fun fin(look: FishLook): Color = when (look) {
-        FishLook.Vermilion -> t.clay(0xFFE99C7F)
-        FishLook.Kohaku, FishLook.White, FishLook.Tricolour -> t.clay(0xFFF3E7D6)
-        FishLook.Ink -> t.clay(0xFF6E655D)
-        FishLook.Gold -> t.clay(0xFFEFD08A)
-        FishLook.Azure -> t.clay(0xFFA9C2D2)
+/** A leaf fallen on the water in autumn: a willow's, ochre, with its middle vein. */
+private fun DrawScope.paintFallenLeaf(t: Tones) {
+    val shape = petal(-1f, 9f, 1f, -10f, 4.2f)
+    wash(shape, t.plant(0xFFE0B15E))
+    inside(shape) { wash(oval(1f, 4f, 4f, 6f, n = 16), t.plant(0xFFC98B45), 0.6f) }
+    brush(listOf(Offset(-1f, 9f), Offset(0f, 0f), Offset(1f, -9f)), 0.9f, t.line, alpha = 0.6f, taper = 4f)
+    brush(shape, 1.1f, t.line, closed = true, alpha = 0.8f, breath = 4f)
+}
+
+/** A lotus of another colour, as the pond's own is drawn: petals round a heart, [c] its fill, tip and heart. */
+private fun DrawScope.paintColouredBloom(t: Tones, s: Float, c: LongArray) {
+    fun one(a: Float, length: Float, w: Float, lighter: Float) {
+        val tx = sin(a) * length * s
+        val ty = -cos(a) * length * s
+        val bx = sin(a) * 3f * s
+        val by = 2f * s
+        val p = petal(bx, by, tx, ty, w * s)
+        wash(p, lerp(t.plant(c[0]), t.plant(c[2]), lighter))
+        inside(p) {
+            wash(oval(tx, ty, w * s * 1.1f, length * s * 0.34f, n = 20), t.plant(c[1]), 0.5f)
+            wash(oval(bx, by, w * s * 0.8f, length * s * 0.26f, n = 20), t.plant(c[2]), 0.85f)
+        }
+        brush(p, 2.1f, t.line, closed = true, phase = a * 5f, breath = 5f)
+    }
+    for (a in listOf(-1.35f, 1.35f, -0.92f, 0.92f)) one(a, 27f, 10f, 0f)
+    for (a in listOf(-0.48f, 0.48f)) one(a, 33f, 11f, 0.1f)
+    one(0f, 36f, 11.5f, 0.2f)
+    for (a in listOf(-0.78f, 0.78f)) one(a, 21f, 10f, 0.15f)
+    for (a in listOf(-0.32f, 0.32f)) one(a, 20f, 9.5f, 0.3f)
+}
+
+private fun DrawScope.flowLines(t: Tones, w: Float, foot: Float, rows: Int, seed: Int, alpha: Float) {
+    val r = kotlin.random.Random(seed)
+    repeat(rows) { k ->
+        val y = foot * (0.08f + 0.86f * (k + r.nextFloat() * 0.6f) / rows)
+        val x = -20f + r.nextFloat() * w * 0.5f
+        val len = w * (0.35f + r.nextFloat() * 0.4f)
+        val points = List(31) { i ->
+            val u = i / 30f
+            Offset(x + len * u, y + sin(u * TAU * 1.4f + k) * 2.2f)
+        }
+        brush(points, 1.4f, t.waterLine, alpha = alpha * (0.6f + 0.4f * r.nextFloat()), phase = k.toFloat(), taper = 3f)
     }
 }
 
-/**
- * One fish as it is this frame, seen from above: its outline round a spine that curves with its turning and
- * beats at the tail. Kept and filled in again each frame, so that drawing a pond of fish makes nothing new.
- */
-internal class FishShape {
-    val body = Path()
-    val tail = Path()
-    val fins = Path()
-    val back = Path()
-    private val sx = FloatArray(JOINTS + 1)
-    private val sy = FloatArray(JOINTS + 1)
-    private val nx = FloatArray(JOINTS + 1)
-    private val ny = FloatArray(JOINTS + 1)
-    private val lx = FloatArray(JOINTS + 1)
-    private val ly = FloatArray(JOINTS + 1)
-    private val rx = FloatArray(JOINTS + 1)
-    private val ry = FloatArray(JOINTS + 1)
-    var eyeAX = 0f
-    var eyeAY = 0f
-    var eyeBX = 0f
-    var eyeBY = 0f
-    var eyeR = 0f
-    var half = 0f
-
-    /** Where along the spine, 0 at the nose to 1 at the tail's root, and how far to one side: for a patch of colour. */
-    fun at(s: Float, side: Float): Offset {
-        val i = (s * JOINTS).toInt().coerceIn(0, JOINTS)
-        val w = halfWidth(i / JOINTS.toFloat(), half)
-        return Offset(sx[i] + nx[i] * w * side, sy[i] + ny[i] * w * side)
-    }
-
-    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float) {
-        val c = cos(heading)
-        val s = sin(heading)
-        half = length * 0.15f
-        for (i in 0..JOINTS) {
-            val u = i / JOINTS.toFloat()
-            val along = length * (0.5f - u)
-            val side = length * (0.085f * u.pow(1.6f) * sin(phase - 5.2f * u) + bend * 0.3f * u * u)
-            sx[i] = x + along * c - side * s
-            sy[i] = y + along * s + side * c
+/** A lake: the far shore and its hills at the top, reeds at either side, and wider water. */
+private fun DrawScope.paintLake(t: Tones, w: Float, foot: Float) {
+    drawRect(t.water(0xFFD3E4E5), size = Size(w, foot + 16f))
+    wash(oval(w * 0.5f, foot * 0.45f, w * 0.6f, foot * 0.22f, n = 80, wob = 10f, p = 4f), t.water(0xFFE1EDED), 0.7f)
+    wash(oval(w * 0.6f, foot * 0.75f, w * 0.45f, foot * 0.12f, n = 80, wob = 8f, p = 7f), t.water(0xFFC8DDDE), 0.6f)
+    // The far shore: two ridges of hill, washed as ink is, and the water's edge under them.
+    val top = foot * 0.13f
+    val far = List(41) { i -> val u = i / 40f; Offset(-10f + (w + 20f) * u, top * 0.35f + wobble(u * TAU, 1.3f, 2f) * top * 0.3f) }
+    wash(far + Offset(w + 10f, top) + Offset(-10f, top), t.water(0xFFB9CBCB), 0.8f)
+    val near = List(41) { i -> val u = i / 40f; Offset(-10f + (w + 20f) * u, top * 0.65f + wobble(u * TAU, 2.2f, 5f) * top * 0.22f) }
+    wash(near + Offset(w + 10f, top * 1.05f) + Offset(-10f, top * 1.05f), t.plant(0xFFAFC0A6), 0.75f)
+    brush(near, 1.3f, t.line, alpha = 0.45f, taper = 6f)
+    brush(List(31) { i -> Offset(-10f + (w + 20f) * i / 30f, top + wobble(i / 30f * TAU, 3f, 1f) * 1.5f) }, 1.5f, t.waterLine, alpha = 0.7f, taper = 6f)
+    flowLines(t, w, foot, 7, 3, 0.4f)
+    // Reeds at the sides, leaning a little, with their heads.
+    val r = kotlin.random.Random(8)
+    for (side in listOf(0f, 1f)) {
+        repeat(13) {
+            val x = if (side == 0f) r.nextFloat() * 34f else w - r.nextFloat() * 34f
+            val y0 = foot * (0.3f + r.nextFloat() * 0.5f)
+            val len = 40f + r.nextFloat() * 50f
+            val lean = (if (side == 0f) 1f else -1f) * (6f + r.nextFloat() * 10f)
+            brush(curve(Offset(x, y0), Offset(x + lean * 0.3f, y0 - len * 0.4f), Offset(x + lean * 0.7f, y0 - len * 0.75f), Offset(x + lean, y0 - len), 12), 1.6f, t.plant(0xFF8FA06E), taper = 3f)
+            if (r.nextFloat() < 0.5f) wash(oval(x + lean, y0 - len - 5f, 2.4f, 6f, n = 14), t.plant(0xFF9C7D57), 0.9f)
         }
-        for (i in 0..JOINTS) {
-            val a = max(0, i - 1)
-            val b = minOf(JOINTS, i + 1)
-            // From the tail toward the nose; its normal is the fish's own right.
-            val dx = sx[a] - sx[b]
-            val dy = sy[a] - sy[b]
-            val d = hypot(dx, dy).let { if (it == 0f) 1f else it }
-            nx[i] = -dy / d
-            ny[i] = dx / d
-            val w = halfWidth(i / JOINTS.toFloat(), half)
-            lx[i] = sx[i] - nx[i] * w
-            ly[i] = sy[i] - ny[i] * w
-            rx[i] = sx[i] + nx[i] * w
-            ry[i] = sy[i] + ny[i] * w
-        }
-
-        body.rewind()
-        body.moveTo(sx[0], sy[0])
-        for (i in 1 until JOINTS) body.quadraticTo(lx[i], ly[i], (lx[i] + lx[i + 1]) / 2f, (ly[i] + ly[i + 1]) / 2f)
-        body.lineTo(lx[JOINTS], ly[JOINTS])
-        body.lineTo(rx[JOINTS], ry[JOINTS])
-        for (i in JOINTS - 1 downTo 1) body.quadraticTo(rx[i], ry[i], (rx[i] + rx[i - 1]) / 2f, (ry[i] + ry[i - 1]) / 2f)
-        body.close()
-
-        back.rewind()
-        val from = JOINTS / 4
-        back.moveTo(sx[from], sy[from])
-        for (i in from + 1..JOINTS * 3 / 4) back.lineTo(sx[i], sy[i])
-
-        // The tail fin: forked, swinging a little behind the body's own beat.
-        val tx = sx[JOINTS]
-        val ty = sy[JOINTS]
-        val backward = kotlin.math.atan2(sy[JOINTS] - sy[JOINTS - 1], sx[JOINTS] - sx[JOINTS - 1])
-        val swing = backward + 0.5f * sin(phase - 6.1f) + bend * 0.45f
-        val fx = cos(swing)
-        val fy = sin(swing)
-        val reach = length * 0.36f
-        val spread = length * 0.21f
-        // Across the fin, toward the fish's right.
-        val px = fy
-        val py = -fx
-        tail.rewind()
-        tail.moveTo(lx[JOINTS], ly[JOINTS])
-        tail.quadraticTo(tx + fx * reach * 0.5f - px * spread * 0.9f, ty + fy * reach * 0.5f - py * spread * 0.9f, tx + fx * reach - px * spread, ty + fy * reach - py * spread)
-        tail.quadraticTo(tx + fx * reach * 0.8f - px * spread * 0.3f, ty + fy * reach * 0.8f - py * spread * 0.3f, tx + fx * reach * 0.6f, ty + fy * reach * 0.6f)
-        tail.quadraticTo(tx + fx * reach * 0.8f + px * spread * 0.3f, ty + fy * reach * 0.8f + py * spread * 0.3f, tx + fx * reach + px * spread, ty + fy * reach + py * spread)
-        tail.quadraticTo(tx + fx * reach * 0.5f + px * spread * 0.9f, ty + fy * reach * 0.5f + py * spread * 0.9f, rx[JOINTS], ry[JOINTS])
-        tail.close()
-
-        // The two fins at its shoulders, rowing gently.
-        fins.rewind()
-        val j = JOINTS * 3 / 10
-        val row = 0.22f * sin(phase * 0.5f)
-        for (side in SIDES) {
-            val bx = sx[j] + nx[j] * half * 0.8f * side
-            val by = sy[j] + ny[j] * half * 0.8f * side
-            // Out and back from the body.
-            val out = heading + PI.toFloat() - side * (0.95f + row)
-            val ox = cos(out)
-            val oy = sin(out)
-            val len = length * 0.24f
-            val wide = length * 0.07f
-            fins.moveTo(bx, by)
-            fins.quadraticTo(bx + ox * len * 0.5f - oy * wide, by + oy * len * 0.5f + ox * wide, bx + ox * len, by + oy * len)
-            fins.quadraticTo(bx + ox * len * 0.5f + oy * wide, by + oy * len * 0.5f - ox * wide, bx, by)
-            fins.close()
-        }
-
-        val e = 1
-        val ew = halfWidth(e / JOINTS.toFloat(), half) * 0.72f
-        eyeAX = sx[e] + nx[e] * ew
-        eyeAY = sy[e] + ny[e] * ew
-        eyeBX = sx[e] - nx[e] * ew
-        eyeBY = sy[e] - ny[e] * ew
-        eyeR = length * 0.024f
-    }
-
-    companion object {
-        const val JOINTS = 12
-        private val SIDES = floatArrayOf(-1f, 1f)
-
-        /** Half the body's width at [u] along it: a round head, broadest at the shoulders, narrowing to the tail. */
-        fun halfWidth(u: Float, half: Float): Float =
-            if (u < 0.24f) half * sin(PI.toFloat() / 2f * u / 0.24f).pow(0.62f)
-            else half * (1f - 0.86f * ((u - 0.24f) / 0.76f).pow(1.25f))
     }
 }
 
-private val THIN = Stroke(width = 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-private val BACK = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-/** A number from 0 to 1 that is always the same for the same fish and [k]. */
-private fun chance(seed: Int, k: Int): Float {
-    var h = seed * 374761393 + k * 668265263
-    h = (h xor (h ushr 13)) * 1274126177
-    return ((h xor (h ushr 16)) and 0xFFFF) / 65535f
-}
-
-/** The shadow a fish casts on the bed of the pond, [depth] below it. */
-internal fun DrawScope.drawFishShadow(shape: FishShape, t: FishTones, depth: Float, alpha: Float) {
-    translate(depth * 0.55f, depth) {
-        drawPath(shape.body, t.shadow, alpha)
-        drawPath(shape.tail, t.shadow, alpha * 0.7f)
+/** A mountain stream: clear water over its stones, rocks along both sides, and the water going by. */
+private fun DrawScope.paintStream(t: Tones, w: Float, foot: Float) {
+    drawRect(t.water(0xFFD2E6E1), size = Size(w, foot + 16f))
+    val r = kotlin.random.Random(5)
+    // The bed, seen through the water.
+    repeat(34) { i ->
+        val x = r.nextFloat() * w
+        val y = r.nextFloat() * foot
+        val rx = 6f + r.nextFloat() * 16f
+        val ry = rx * (0.55f + r.nextFloat() * 0.3f)
+        val stone = oval(x, y, rx, ry, n = 24, wob = 1.2f, p = i.toFloat())
+        wash(stone, t.water(0xFFBFD3CB), 0.6f)
+        brush(stone, 1f, t.waterLine, closed = true, alpha = 0.3f, phase = i.toFloat(), breath = 4f)
+    }
+    flowLines(t, w, foot, 14, 9, 0.5f)
+    // Rocks at either side, out of the water, with moss on them.
+    for ((x, y, s) in listOf(Triple(-6f, foot * 0.18f, 34f), Triple(w + 4f, foot * 0.33f, 30f), Triple(-10f, foot * 0.58f, 40f), Triple(w + 8f, foot * 0.72f, 38f))) {
+        val rock = oval(x, y, s, s * 0.78f, n = 40, wob = 3f, p = x + y)
+        wash(oval(x + 4f, y + 6f, s, s * 0.78f, n = 30), t.leafShadow, 0.35f)
+        wash(rock, t.clay(0xFFD8D1C4))
+        inside(rock) {
+            wash(oval(x - s * 0.2f, y - s * 0.3f, s * 0.7f, s * 0.4f, n = 24), t.clay(0xFFE7E1D6), 0.8f)
+            wash(oval(x + s * 0.2f, y - s * 0.5f, s * 0.5f, s * 0.3f, n = 24, wob = 2f), t.plant(0xFFB9C69B), 0.75f)
+        }
+        brush(rock, 2f, t.line, closed = true, phase = y, breath = 6f)
+        // White water where the stream meets it.
+        brush(oval(x, y, s + 5f, s * 0.78f + 4f, 4.4f, 5.4f, 20), 1.4f, t.shine, alpha = 0.7f, taper = 5f)
     }
 }
 
-/** The fish itself: fins under the body, its markings kept inside its outline, one thin line round it. */
-internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, length: Float, t: FishTones, alpha: Float) {
-    val fin = t.fin(look)
-    val line = if (look == FishLook.Ink) t.inkLine else t.line
-    drawPath(shape.fins, fin, alpha * 0.82f)
-    drawPath(shape.tail, fin, alpha * 0.86f)
-    drawPath(shape.tail, line, alpha * 0.5f, style = THIN)
-    drawPath(shape.body, t.body(look), alpha)
-    if (look == FishLook.Kohaku || look == FishLook.Tricolour) {
-        clipPath(shape.body) {
-            val patches = 2 + (chance(seed, 0) * 2f).toInt()
-            for (k in 0 until patches) {
-                val at = shape.at(0.1f + 0.68f * (k + chance(seed, 10 + k) * 0.7f) / patches, (chance(seed, 20 + k) - 0.5f) * 0.9f)
-                drawCircle(t.red, length * (0.09f + 0.07f * chance(seed, 30 + k)), at, alpha)
-            }
-            if (look == FishLook.Tricolour) {
-                for (k in 0 until 3) {
-                    val at = shape.at(0.2f + 0.6f * chance(seed, 40 + k), (chance(seed, 50 + k) - 0.5f) * 1.5f)
-                    drawCircle(t.ink, length * (0.035f + 0.03f * chance(seed, 60 + k)), at, alpha * 0.9f)
-                }
-            }
+/** A great river: the far bank and its mountains, water broad and slow and a little yellow, going by. */
+private fun DrawScope.paintRiver(t: Tones, w: Float, foot: Float) {
+    drawRect(t.water(0xFFD9E1D2), size = Size(w, foot + 16f))
+    wash(oval(w * 0.4f, foot * 0.55f, w * 0.7f, foot * 0.25f, n = 80, wob = 12f, p = 2f), t.water(0xFFE3E9DD), 0.7f)
+    val top = foot * 0.16f
+    // Mountains, far and pale, then nearer and greener, as a landscape is washed.
+    val far = List(51) { i -> val u = i / 50f; Offset(-10f + (w + 20f) * u, top * 0.15f + (1f - kotlin.math.abs(sin(u * 3.3f + 0.4f))) * top * 0.45f) }
+    wash(far + Offset(w + 10f, top) + Offset(-10f, top), t.water(0xFFC5CEC9), 0.85f)
+    brush(far, 1.1f, t.line, alpha = 0.3f, taper = 8f)
+    val near = List(51) { i -> val u = i / 50f; Offset(-10f + (w + 20f) * u, top * 0.55f + (1f - kotlin.math.abs(sin(u * 2.1f + 1.3f))) * top * 0.35f) }
+    wash(near + Offset(w + 10f, top * 1.05f) + Offset(-10f, top * 1.05f), t.plant(0xFFA9B99C), 0.8f)
+    brush(near, 1.4f, t.line, alpha = 0.45f, taper = 8f)
+    brush(List(31) { i -> Offset(-10f + (w + 20f) * i / 30f, top + wobble(i / 30f * TAU, 2f, 3f) * 2f) }, 1.6f, t.waterLine, alpha = 0.7f, taper = 6f)
+    flowLines(t, w, foot, 16, 13, 0.45f)
+}
+
+/** The sea: a band of sky at the top over the far line of the water, deeper water below, and its swell in long lines. */
+private fun DrawScope.paintSea(t: Tones, w: Float, foot: Float) {
+    drawRect(t.water(0xFFBFD6DA), size = Size(w, foot + 16f))
+    val top = foot * 0.1f
+    // The sky over the far water, and the horizon drawn once with the brush.
+    drawRect(t.water(0xFFE9F0EE), size = Size(w, top))
+    wash(oval(w * 0.3f, top * 0.45f, w * 0.3f, top * 0.18f, n = 40, wob = 4f, p = 2f), t.shine, if (t.dark) 0.08f else 0.6f)
+    brush(List(31) { i -> Offset(-10f + (w + 20f) * i / 30f, top + wobble(i / 30f * TAU, 1f, 1f) * 0.6f) }, 1.4f, t.line, alpha = 0.4f, taper = 8f)
+    // Deeper further out, paler toward the shore where it shoals over sand.
+    wash(oval(w * 0.5f, foot * 0.3f, w * 0.8f, foot * 0.16f, n = 80, wob = 10f, p = 3f), t.water(0xFFB2CCD2), 0.7f)
+    wash(oval(w * 0.5f, foot * 0.95f, w * 0.75f, foot * 0.14f, n = 80, wob = 10f, p = 6f), t.water(0xFFD7E6DF), 0.8f)
+    wash(oval(w * 0.3f, foot * 1.0f, w * 0.4f, foot * 0.06f, n = 60, wob = 6f, p = 9f), t.earth(0xFFEADFC4), 0.35f)
+    // The swell: long low curves, nearer ones a little wider apart.
+    val r = kotlin.random.Random(17)
+    repeat(13) { k ->
+        val y = top + 12f + (foot - top) * (k + r.nextFloat() * 0.5f) / 13f
+        val x = -30f + r.nextFloat() * w * 0.4f
+        val len = w * (0.45f + r.nextFloat() * 0.4f)
+        val points = List(31) { i ->
+            val u = i / 30f
+            Offset(x + len * u, y - sin(u * PI.toFloat()) * (2.5f + k * 0.35f))
+        }
+        brush(points, 1.4f, t.waterLine, alpha = 0.55f * (0.6f + 0.4f * r.nextFloat()), phase = k.toFloat(), taper = 4f)
+    }
+    // Foam where the last wave runs up the sand.
+    brush(List(41) { i -> val u = i / 40f; Offset(-10f + (w + 20f) * u, foot - 8f + wobble(u * TAU, 3f, 4f) * 3f) }, 2f, t.shine, alpha = 0.85f, taper = 6f)
+}
+
+/** The pond of the seven treasures: water clear as nothing, a bed of gold sand that glints, and lotuses of four colours. */
+private fun DrawScope.paintJewel(t: Tones, w: Float, foot: Float) {
+    drawRect(t.water(0xFFE4F0EC), size = Size(w, foot + 16f))
+    drawRect(t.clay(0xFFEFDDA6), size = Size(w, foot + 16f), alpha = if (t.dark) 0.25f else 0.5f)
+    wash(oval(w * 0.35f, foot * 0.3f, w * 0.5f, foot * 0.18f, n = 80, wob = 9f, p = 3f), t.clay(0xFFF6E9C0), 0.6f)
+    wash(oval(w * 0.7f, foot * 0.7f, w * 0.45f, foot * 0.15f, n = 80, wob = 9f, p = 6f), t.clay(0xFFE6CF8C), 0.45f)
+    val r = kotlin.random.Random(21)
+    // The gold sand catching the light.
+    repeat(160) {
+        val x = r.nextFloat() * w
+        val y = r.nextFloat() * foot
+        drawCircle(if (r.nextFloat() < 0.5f) t.shine else t.clay(0xFFE8C468), 0.6f + r.nextFloat() * 1.1f, Offset(x, y), alpha = 0.5f + r.nextFloat() * 0.4f)
+    }
+    flowLines(t, w, foot, 6, 4, 0.3f)
+}
+
+/** Steps down to the 七寶池's water, in gold, silver and 琉璃, with a jewel at each corner. */
+private fun DrawScope.paintSteps(t: Tones, w: Float, h: Float, foot: Float) {
+    val bands = listOf(0xFFEBD597, 0xFFDDE0E2, 0xFFB7D0DC)
+    val each = (h - foot) / 3f
+    for ((k, c) in bands.withIndex()) {
+        val y = foot + k * each
+        val edge = List(31) { i -> val u = i / 30f; Offset(-8f + (w + 16f) * u, y + wobble(u * TAU, 2f, k + 1f) * 1.2f) }
+        wash(edge + Offset(w + 8f, h + 8f) + Offset(-8f, h + 8f), t.clay(c))
+        // The lip of each step catches the light.
+        brush(edge.map { Offset(it.x, it.y + 3f) }, 2f, t.shine, alpha = 0.6f, taper = 8f)
+        brush(edge, 2.1f, t.line, phase = k.toFloat(), taper = 8f)
+        for (x in listOf(w * 0.06f, w * 0.94f)) {
+            val gem = oval(x, y + each * 0.45f, 5f, 5f, n = 16)
+            wash(gem, t.clay(listOf(0xFFD98C7A, 0xFF8FB5CC, 0xFF9BC59F)[k]))
+            brush(gem, 1f, t.line, closed = true, alpha = 0.8f)
         }
     }
-    // The ridge of its back, a shade darker, which gives it a body.
-    drawPath(shape.back, line, alpha * 0.11f, style = BACK)
-    drawPath(shape.body, line, alpha * 0.72f, style = THIN)
-    drawCircle(t.eye, shape.eyeR, Offset(shape.eyeAX, shape.eyeAY), alpha)
-    drawCircle(t.eye, shape.eyeR, Offset(shape.eyeBX, shape.eyeBY), alpha)
+    val r = PondStage.PAIL_RADIUS
+    wash(oval(w / 2f + 5f, foot + PondStage.PAIL_DROP + 8f, r + 3f, r + 1f, n = 50), t.footShadowNear, 0.3f)
+    wash(oval(w * 0.17f + 3f, foot + PondStage.PAIL_DROP + 12f, PondStage.JAR_RADIUS + 2f, PondStage.JAR_RADIUS, n = 30), t.footShadowNear, 0.28f)
 }

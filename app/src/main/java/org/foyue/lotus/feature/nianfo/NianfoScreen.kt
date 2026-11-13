@@ -700,7 +700,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         ExchangeDialog(
             state = state,
             price = lotusPrice,
-            paid = quota?.paid,
+            have = quota?.total,
             onExchange = { vm.exchangeLotus { askExchange = false } },
             onCredits = { askExchange = false; onCredits() },
             onDismiss = { askExchange = false },
@@ -1089,16 +1089,27 @@ private fun ToggleRow(title: String, hint: String?, checked: Boolean, onChange: 
 
 /** What it costs, what there is, and nothing to hurry anyone. Paying needs this yes, every time. */
 @Composable
-internal fun ExchangeDialog(state: ExchangeState, price: Int, paid: Int?, onExchange: () -> Unit, onCredits: (() -> Unit)?, onDismiss: () -> Unit) {
+internal fun ExchangeDialog(
+    state: ExchangeState,
+    price: Int,
+    /** All the credits there are; any of them pay. */
+    have: Int?,
+    onExchange: () -> Unit,
+    onCredits: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    /** What is exchanged, in its own words; the lotus's where not said. */
+    title: String? = null,
+    text: String? = null,
+) {
     // Known too little, the service decides; known too little to pay, it is said at once.
-    val short = state == ExchangeState.NotEnough || (state != ExchangeState.Failed && paid != null && paid < price)
+    val short = state == ExchangeState.NotEnough || (state != ExchangeState.Failed && have != null && have < price)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.lotus_exchange_title)) },
+        title = { Text(title ?: stringResource(R.string.lotus_exchange_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.lotus_exchange_text, price))
-                if (paid != null) Text(stringResource(R.string.lotus_exchange_have, paid), color = Lotus.colors.inkSoft)
+                Text(text ?: stringResource(R.string.lotus_exchange_text, price))
+                if (have != null) Text(stringResource(R.string.lotus_exchange_have, have), color = Lotus.colors.inkSoft)
                 if (short) Text(stringResource(R.string.lotus_exchange_short), color = Lotus.colors.inkSoft)
                 if (state == ExchangeState.Failed) Text(stringResource(R.string.lotus_exchange_failed), color = Lotus.colors.fault)
             }

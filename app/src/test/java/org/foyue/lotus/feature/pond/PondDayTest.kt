@@ -1,0 +1,34 @@
+package org.foyue.lotus.feature.pond
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PondDayTest {
+    @Test
+    fun aDayGivesThreePailsAndThreeHandfulsAndThenNoMore() {
+        var d = PondDay().on("2026-11-13")
+        assertEquals(PondDay.FREE, d.pailsLeft)
+        repeat(PondDay.FREE) { d = d.takePail()!! }
+        assertNull(d.takePail())
+        repeat(PondDay.FREE) { d = d.takeFeed()!! }
+        assertNull(d.takeFeed())
+    }
+
+    @Test
+    fun aNewDayGivesThemAgainAndWhatWasBoughtKeeps() {
+        var d = PondDay().on("2026-11-13")
+        repeat(PondDay.FREE) { d = d.takePail()!! }
+        d = d.copy(boughtPails = 2, boughtFood = 1, released = 40)
+        // Bought ones are used only once the free ones are.
+        d = d.takePail()!!
+        assertEquals(1, d.boughtPails)
+        val next = d.on("2026-11-14")
+        assertEquals(PondDay.FREE + 1, next.pailsLeft)
+        assertEquals(PondDay.FREE + 1, next.feedsLeft)
+        assertEquals(40, next.released)
+        val taken = next.takeFeed()!!
+        assertEquals(1, taken.boughtFood)
+        assertEquals(1, taken.feeds)
+    }
+}

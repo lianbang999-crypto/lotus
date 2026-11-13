@@ -202,4 +202,251 @@ class PondStageTest {
         }
         assertEquals(4, p.leaves.size)
     }
+
+    @Test
+    fun foodOnTheWaterIsEatenAndNothingIsCounted() {
+        val p = pond(4)
+        p.setScene(Place.Pond, month = 7, hour = 12)
+        p.restore("r:1:100,k:2:110,g:3:90,a:4:100")
+        p.run(1f)
+        p.feed(180f, 300f)
+        val given = p.pellets.size
+        assertTrue(given in 6..8)
+        p.run(30f)
+        assertTrue("left ${p.pellets.size} of $given", p.pellets.size < given)
+        // Whatever is not eaten soaks away; no one goes hungry for want of it.
+        p.run(60f)
+        assertTrue(p.pellets.isEmpty())
+        assertEquals(4, p.inWater)
+    }
+
+    @Test
+    fun aTapOnTheJarThrowsAPinchOntoTheWater() {
+        val p = pond()
+        assertEquals(Touched.Jar, p.tap(p.jarX, p.jarY))
+        assertTrue(p.pellets.isNotEmpty())
+        assertTrue(p.pellets.all { it.y < p.waterFoot })
+        // Food let go over the bank goes nowhere.
+        val before = p.pellets.size
+        p.feed(100f, p.waterFoot + 30f)
+        assertEquals(before, p.pellets.size)
+    }
+
+    @Test
+    fun aSetBeingTriedFillsThePailAndIsNotKeptUntilItIsHad() {
+        val p = pond()
+        p.setGoods(emptySet(), PondGoods.KOI)
+        p.fillPail()
+        assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.set == PondGoods.KOI })
+        repeat(PondStage.PAIL_HOLDS) { p.release() }
+        p.run(1f)
+        assertEquals("", p.kept())
+        // Had at last: what is in the water is the pond's, and is kept.
+        p.setGoods(setOf(PondGoods.KOI), null)
+        assertTrue(p.takeChanged())
+        assertEquals(PondStage.PAIL_HOLDS, p.kept().split(',').size)
+    }
+
+    @Test
+    fun thePailBringsOnlyWhatThisPhoneHas() {
+        val p = pond(9)
+        repeat(20) {
+            p.fillPail()
+            assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.set == null })
+        }
+        p.setGoods(setOf(PondGoods.GOLDFISH), null)
+        val seen = HashSet<String?>()
+        repeat(30) {
+            p.fillPail()
+            p.fish.filter { it.where == Where.Pail }.forEach { seen += it.look.set }
+        }
+        assertEquals(setOf(null, PondGoods.GOLDFISH), seen)
+    }
+
+    @Test
+    fun aFishNotHadIsNotBroughtBackFromWhatWasKept() {
+        val p = pond()
+        p.restore("r:1:100,kt:2:100,sc:3:100")
+        assertEquals("r:1:100", p.kept())
+        p.setGoods(setOf(PondGoods.KOI, PondGoods.STREAM), null)
+        p.restore("r:1:100,kt:2:100,sc:3:100")
+        assertEquals("r:1:100,kt:2:100,sc:3:100", p.kept())
+    }
+
+    @Test
+    fun aSnailDrawsInAtAFrightAndATurtleIsSlowerToFlee() {
+        val p = pond(2)
+        p.restore("sn:1:100,tu:2:100,r:3:100")
+        val snail = p.fish.first { it.kind == Kind.Snail }
+        val turtle = p.fish.first { it.kind == Kind.Turtle }
+        val koi = p.fish.first { it.kind == Kind.Koi }
+        for (f in listOf(snail, turtle, koi)) {
+            f.x = 180f
+            f.y = 300f
+        }
+        val at = snail.x to snail.y
+        p.tap(182f, 302f)
+        assertTrue(snail.tucked > 0f)
+        p.run(0.3f)
+        assertTrue(kotlin.math.hypot(snail.x - at.first, snail.y - at.second) < 3f)
+        assertTrue(koi.speed > turtle.speed)
+    }
+
+    @Test
+    fun eachPlaceLaysOutItsOwnWaterAndTheSeasonItsFlowers() {
+        val p = pond()
+        p.setScene(Place.Pond, month = 7, hour = 12)
+        assertEquals(2, p.leaves.count { it.bloom == 0 })
+        p.setScene(Place.Pond, month = 1, hour = 12)
+        assertTrue(p.leaves.none { it.bloom >= 0 })
+        p.setScene(Place.Jewel, month = 1, hour = 12)
+        assertEquals(listOf(1, 2, 3, 4), p.leaves.map { it.bloom })
+        p.setScene(Place.River, month = 10, hour = 12)
+        assertTrue(p.leaves.isEmpty())
+        assertEquals(3, p.floaters.count { it.autumn })
+    }
+
+    @Test
+    fun runningWaterCarriesWhatFloatsButNoFishLeavesIt() {
+        val p = pond(6)
+        p.setScene(Place.Stream, month = 7, hour = 12)
+        p.restore("r:1:100,k:2:110,lo:3:100,tu:4:100")
+        p.feed(60f, 300f)
+        val x = p.pellets.map { it.x }.average()
+        p.run(0.5f)
+        assertTrue(p.pellets.isEmpty() || p.pellets.map { it.x }.average() > x)
+        p.run(60f)
+        for (f in p.fish) {
+            assertTrue(f.x in 0f..p.width)
+            assertTrue(f.y in 0f..p.waterFoot)
+        }
+        assertEquals(4, p.inWater)
+    }
+
+    @Test
+    fun petalsComeDownAtDawnAndGoAgain() {
+        val p = pond(8)
+        p.setScene(Place.Pond, month = 7, hour = 6)
+        assertTrue(p.dawn)
+        p.run(40f)
+        assertTrue(p.floaters.any { !it.autumn })
+        p.setScene(Place.Pond, month = 7, hour = 12)
+        // At noon in summer none come; those that came fade and go.
+        p.run(60f)
+        assertTrue(p.floaters.none { !it.autumn })
+    }
+
+    @Test
+    fun atNightTheFishGoSlower() {
+        fun distance(hour: Int): Float {
+            val p = PondStage(Random(3)).apply { resize(360f, 760f) }
+            p.setScene(Place.Pond, month = 7, hour = hour)
+            p.restore("r:1:100,k:2:100,g:3:100")
+            var d = 0f
+            repeat(600) {
+                val before = p.fish.map { it.x to it.y }
+                p.advance(1f / 60f)
+                d += p.fish.zip(before).sumOf { (f, b) -> kotlin.math.hypot(f.x - b.first, f.y - b.second).toDouble() }.toFloat()
+            }
+            return d
+        }
+        assertTrue(distance(23) < distance(12) * 0.85f)
+    }
+
+    @Test
+    fun aGiftedPailIsOfItsSetAndItsFishStayButLaterPailsBringNoMore() {
+        val p = pond(5)
+        p.setGoods(emptySet(), null, setOf(PondGoods.GOLDFISH))
+        p.fillPail(only = PondGoods.GOLDFISH)
+        assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.set == PondGoods.GOLDFISH })
+        // Kept once let go: written and read back, they are still there.
+        repeat(PondStage.PAIL_HOLDS) { p.release() }
+        p.run(4f)
+        val saved = p.kept()
+        val again = pond(6).apply { setGoods(emptySet(), null, setOf(PondGoods.GOLDFISH)); restore(saved) }
+        assertTrue(again.fish.count { it.look.set == PondGoods.GOLDFISH } >= PondStage.PAIL_HOLDS)
+        // The usual pails never bring that set.
+        repeat(30) {
+            p.fillPail()
+            assertTrue(p.fish.filter { it.where == Where.Pail }.none { it.look.set != null })
+        }
+    }
+
+    @Test
+    fun eachCreatureIsLetGoOnlyIntoItsOwnWater() {
+        val p = pond(4)
+        p.setGoods(PondGoods.FISH.toSet(), null)
+        for (place in Place.entries) {
+            p.setScene(place, month = 7, hour = 12)
+            repeat(12) {
+                p.fillPail()
+                val pail = p.fish.filter { it.where == Where.Pail }
+                assertTrue(place.name, pail.all { place.holds(it.look) })
+            }
+        }
+        // A goldfish only into a pond; the sea's only into the sea.
+        assertFalse(Place.River.holds(FishLook.Ryukin))
+        assertTrue(Place.Jewel.holds(FishLook.Ryukin))
+        assertFalse(Place.Pond.holds(FishLook.Grouper))
+        assertTrue(Place.Sea.holds(FishLook.SeaTurtle))
+        assertFalse(Place.Sea.holds(FishLook.Vermilion))
+    }
+
+    @Test
+    fun aPailMovedToAnotherWaterKeepsItsNumberAndBecomesOfThatWater() {
+        val p = pond(6)
+        p.fillPail()
+        p.release()
+        assertEquals(PondStage.PAIL_HOLDS - 1, p.inPail)
+        p.setScene(Place.Sea, month = 7, hour = 12)
+        assertEquals(PondStage.PAIL_HOLDS - 1, p.inPail)
+        assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.sea })
+    }
+
+    @Test
+    fun thePailIsKeptAsItWasNeitherEmptiedNorFilledAgain() {
+        val p = pond(2)
+        p.fillPail()
+        p.release()
+        val kept = p.pailKept()
+        val q = pond(3)
+        assertEquals(PondStage.PAIL_HOLDS - 1, q.restorePail(kept))
+        assertEquals(kept, q.pailKept())
+        // What cannot be read or is not this phone's is another of the usual kind in its place, never fewer.
+        assertEquals(3, q.restorePail("kt:1:100,zz:2:100,r:3:100"))
+        assertTrue(q.fish.filter { it.where == Where.Pail }.all { it.look.set == null })
+        assertEquals(0, q.restorePail(""))
+    }
+
+    @Test
+    fun whatIsLetGoIsCountedTowardThePlacesButNotWhatIsOnlyTried() {
+        val p = pond()
+        p.fillPail()
+        repeat(PondStage.PAIL_HOLDS) { p.release() }
+        p.run(1f)
+        assertEquals(PondStage.PAIL_HOLDS, p.drainReleased())
+        assertEquals(0, p.drainReleased())
+        p.setGoods(emptySet(), PondGoods.KOI)
+        p.fillPail()
+        repeat(PondStage.PAIL_HOLDS) { p.release() }
+        p.run(1f)
+        assertEquals(0, p.drainReleased())
+    }
+
+    @Test
+    fun placesOpenInTurnAsFishAreLetGo() {
+        assertEquals(listOf(Place.Pond), Place.entries.filter { it.open(0) })
+        assertEquals(Place.Stream, Place.next(0))
+        assertEquals(Place.Lake, Place.next(Place.Stream.opensAt))
+        assertTrue(Place.entries.zipWithNext().all { (a, b) -> a.opensAt < b.opensAt })
+        assertNull(Place.next(Place.Jewel.opensAt))
+    }
+
+    @Test
+    fun everyCreatureIsToldOfOnceAndHasWaterToGoInto() {
+        for (look in FishLook.entries) assertEquals(look.name, 1, Species.entries.count { look in it.looks })
+        for (sp in Species.entries) assertTrue(sp.name, sp.places.isNotEmpty())
+        assertEquals(PondGoods.GOLDFISH, Species.Goldfish.set)
+        assertNull(Species.Carp.set)
+    }
 }

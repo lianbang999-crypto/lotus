@@ -1,17 +1,15 @@
 package org.foyue.lotus.feature.settings
 
-import org.foyue.lotus.update.UpdateState
-import org.foyue.lotus.assistant.AccountInfo
-import org.foyue.lotus.assistant.AccountResult
-import org.foyue.lotus.assistant.Accounts
-import org.foyue.lotus.data.AnswerLength
-import org.foyue.lotus.data.SpeakingStyle
-import org.foyue.lotus.ui.components.LotusIcons
+import android.Manifest
+import android.app.TimePickerDialog
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -21,59 +19,50 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import org.foyue.lotus.feature.journal.label
-import org.foyue.lotus.core.FastDays
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import org.foyue.lotus.ui.components.LotusMenu
-import org.foyue.lotus.ui.components.LotusMenuItem
-import org.foyue.lotus.ui.components.menuPress
-import org.foyue.lotus.ui.components.rememberMenuPress
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -88,30 +77,32 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.BuildConfig
 import org.foyue.lotus.R
 import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.assistant.AccountInfo
+import org.foyue.lotus.assistant.AccountResult
+import org.foyue.lotus.assistant.Accounts
+import org.foyue.lotus.assistant.FeedbackAbout
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Quota
-import org.foyue.lotus.assistant.FeedbackAbout
-import org.foyue.lotus.BuildConfig
+import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.SecretStore
+import org.foyue.lotus.data.AnswerLength
 import org.foyue.lotus.data.ScriptMode
+import org.foyue.lotus.data.SpeakingStyle
+import org.foyue.lotus.feature.journal.label
 import org.foyue.lotus.feature.reader.label
+import org.foyue.lotus.reminder.Briefing
 import org.foyue.lotus.ui.components.Choice
 import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
-import android.app.TimePickerDialog
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
-import androidx.compose.ui.semantics.Role
-import org.foyue.lotus.reminder.Briefing
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import org.foyue.lotus.update.UpdateState
 
 /**
  * Where to sign up with SiliconFlow for a key of one's own: the project's invite link. After the
@@ -439,7 +430,7 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
     Hairline()
     // 商店 is a section of its own (`feature/shop`); this row only leads there, saying what is held.
-    SettingRow(stringResource(R.string.shop_title), value = quota?.paid?.takeIf { it > 0 }?.let { stringResource(R.string.shop_have_short, it) }, onClick = onShop)
+    SettingRow(stringResource(R.string.shop_title), value = quota?.let { stringResource(R.string.shop_have_short, it.total) }, onClick = onShop)
     Hairline()
     // What 蓮寶 keeps in mind of the user, as Muse keeps its memory among its settings.
     SettingRow(stringResource(R.string.about_me), onClick = onAboutMe)
@@ -517,7 +508,7 @@ private fun TimedNoteRow(title: Int, on: Int, off: Int, default: Int, at: Int?, 
 }
 
 /**
- * Today's free questions: how many are used, a thin bar, when they come back. With a key of
+ * The credits there are, one kind, and how many questions they still make. With a key of
  * one's own there is no count to show. Nothing here urges anyone to ask more or to pay.
  */
 @Composable
@@ -535,36 +526,22 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_usage_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (!ownKey && quota != null) {
-                Text(stringResource(R.string.settings_usage_count, quota.used, quota.limit), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                Text(quota.total.toString(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
             }
         }
         if (ownKey || quota == null) {
             Text(stringResource(R.string.settings_usage_own_key), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp))
             return@Column
         }
-        val f = if (quota.limit > 0) (quota.used.toFloat() / quota.limit).coerceIn(0f, 1f) else 0f
-        Box(
-            Modifier
-                .padding(vertical = 10.dp)
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(Lotus.colors.hairline)
-                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(f, 0f..1f) },
-        ) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(Lotus.colors.accent))
-        }
         Text(
             if (quota.usedUp) stringResource(R.string.settings_usage_done) else stringResource(R.string.settings_usage_left, quota.left),
             style = MaterialTheme.typography.bodySmall,
             color = Lotus.colors.inkFaint,
+            modifier = Modifier.padding(top = 6.dp),
         )
-        if (quota.paid > 0 || quota.memberLeft > 0) {
+        if (quota.memberLeft > 0) {
             Text(
-                listOfNotNull(
-                    quota.paid.takeIf { it > 0 }?.let { p -> stringResource(R.string.settings_usage_paid, p) },
-                    quota.memberLeft.takeIf { it > 0 }?.let { stringResource(R.string.settings_usage_member, it) },
-                ).joinToString(" · "),
+                stringResource(R.string.settings_usage_member, quota.memberLeft),
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier.padding(top = 2.dp),

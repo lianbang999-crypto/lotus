@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, POND_FREE, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -227,18 +227,22 @@ test("the small model reads the words, not the pictures", () => {
   assert.deepEqual(memoryBody({ messages }).messages, [{ role: "user", content: "謝謝" }]);
 });
 
-test("an unlock is paid once, only from what was bought, and asking again charges nothing", () => {
+test("an unlock is paid once, from any credits, today's free ones first, and asking again charges nothing", () => {
   const w = { free: 30, freeDay: "2026-11-06", paid: 500, memberLeft: 0, memberNext: 0 };
   const first = payUnlock(w, 450, false)!;
   assert.equal(first.charged, 450);
-  assert.deepEqual(first.wallet, { ...w, paid: 50 });
+  assert.deepEqual(first.wallet, { ...w, free: 0, paid: 80 });
   const again = payUnlock(first.wallet, 450, true)!;
   assert.equal(again.charged, 0);
   assert.deepEqual(again.wallet, first.wallet);
-  // Today's free credits are for questions: thirty of them make up nothing here.
-  assert.equal(payUnlock({ ...w, paid: 449 }, 450, false), null);
+  // Credits are one kind: thirty given today make up what was bought short.
+  assert.deepEqual(payUnlock({ ...w, paid: 420 }, 450, false)!.wallet, { ...w, free: 0, paid: 0 });
+  assert.equal(payUnlock({ ...w, paid: 419 }, 450, false), null);
   assert.ok(UNLOCKABLE.includes("lotus"));
   assert.ok(UNLOCKABLE.includes("lotus_bibs"));
+  assert.ok(UNLOCKABLE.includes("fish_koi") && !UNLOCKABLE.includes("place_jewel"));
+  // The pond itself is never sold.
+  assert.ok(!UNLOCKABLE.includes("pond"));
 });
 
 test("every pack is the same rate, smallest first, nonsense left out", () => {
@@ -274,7 +278,8 @@ test("a refund takes back what that part bought, once, whatever Stripe sends", (
 });
 
 test("only what can be unlocked is on sale, each once", () => {
-  assert.deepEqual(shopItems(undefined), ["lotus"]);
+  assert.deepEqual(shopItems(undefined), ["lotus", "fish_gold", "fish_koi", "fish_stream"]);
+  assert.deepEqual(shopItems("lotus"), ["lotus"]);
   assert.deepEqual(shopItems(" lotus, nonsense ,lotus,lotus_bibs"), ["lotus", "lotus_bibs"]);
   assert.deepEqual(shopItems(""), []);
 });
@@ -371,4 +376,31 @@ test("a pack under 10 元 is paid by WeChat Pay alone, at the same rate as the r
   const s = waffoSession(packs[0], "PROD_1", "dev1", "https://lotus.foyue.org", "o") as Record<string, any>;
   assert.deepEqual(s.includePaymentMethods, ["wechat"]);
   assert.deepEqual(s.priceSnapshot, { amount: "6.00", taxCategory: "digital_goods" });
+});
+
+test("the pond gives three pails and three handfuls a day, then what was bought, and a new day gives them again", () => {
+  const w = { free: 50, freeDay: "2026-11-13", paid: 0, memberLeft: 0, memberNext: 0 };
+  const prices = { pail: 5, food: 1 };
+  let s = emptyPond("2026-11-13");
+  for (let k = 0; k < POND_FREE; k++) s = pondStep(s, { id: `p${k}`, kind: "pail" }, w, prices).state;
+  assert.equal(pondStep(s, { id: "x", kind: "pail" }, w, prices).result, "none");
+  const bought = pondStep(s, { id: "b", kind: "buy_pail" }, w, prices);
+  assert.equal(bought.result, "ok");
+  assert.equal(bought.wallet.free, 45);
+  assert.equal(bought.state.boughtPails, 1);
+  const used = pondStep(bought.state, { id: "u", kind: "pail" }, bought.wallet, prices);
+  assert.equal(used.state.boughtPails, 0);
+  // Too little to buy with.
+  assert.equal(pondStep(s, { id: "c", kind: "buy_food" }, { ...w, free: 0 }, prices).result, "not_enough");
+  // A new day: the free ones again, what was bought kept.
+  const next = pondOn({ ...s, boughtFood: 2, released: 40 }, "2026-11-14");
+  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40 });
+});
+
+test("what was let go is counted only in believable amounts", () => {
+  const w = { free: 0, freeDay: "2026-11-13", paid: 0, memberLeft: 0, memberNext: 0 };
+  const s = emptyPond("2026-11-13");
+  assert.equal(pondStep(s, { id: "r", kind: "released", n: 5 }, w, { pail: 5, food: 1 }).state.released, 5);
+  assert.equal(pondStep(s, { id: "r", kind: "released", n: 500 }, w, { pail: 5, food: 1 }).result, "bad");
+  assert.equal(pondStep(s, { id: "r", kind: "launch" }, w, { pail: 5, food: 1 }).result, "bad");
 });

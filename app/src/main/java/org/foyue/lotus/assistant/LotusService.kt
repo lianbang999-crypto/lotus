@@ -56,6 +56,9 @@ data class Quota(
     val lotusPrice: Int = 0,
     /** The set of 蓮寶's bibs, likewise; 0 before the service said. */
     val lotusBibsPrice: Int = 0,
+    /** One more pail let go at the 放生池, or handful of food, beyond the day's free three; 0 before the service said. */
+    val pondPailPrice: Int = 0,
+    val pondFoodPrice: Int = 0,
 ) {
     /** [credits] in 元 at the fixed rate, as "12" or "0.4"; null before the service said the rate. */
     fun yuan(credits: Int): String? = perYuan.takeIf { it > 0 }?.let {
@@ -64,6 +67,9 @@ data class Quota(
 
     /** Today's free credits left. */
     val freeLeft: Int get() = (limit - used).coerceAtLeast(0)
+
+    /** All the credits there are, given today and bought alike: one kind, spent the same way everywhere. */
+    val total: Int get() = freeLeft + paid
 
     /** Questions that can still be asked, free and bought together. */
     val left: Int get() = (freeLeft + paid) / price.coerceAtLeast(1)
@@ -205,6 +211,8 @@ class LotusService(
                         unlocks = (o["unlocks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet(),
                         lotusPrice = (unlockPrices?.get("lotus") as? JsonPrimitive)?.intOrNull ?: 0,
                         lotusBibsPrice = (unlockPrices?.get("lotus_bibs") as? JsonPrimitive)?.intOrNull ?: 0,
+                        pondPailPrice = (prices?.get("pondPail") as? JsonPrimitive)?.intOrNull ?: 0,
+                        pondFoodPrice = (prices?.get("pondFood") as? JsonPrimitive)?.intOrNull ?: 0,
                     )
                 }
             }.getOrNull()?.let { _quota.value = it }
@@ -366,6 +374,39 @@ class LotusService(
             }
         }
         refreshQuota()
+        return result
+    }
+
+    /**
+     * The 放生池 as the service keeps it for this install or account, after doing [ops] ("pail", "feed",
+     * "buy_pail", "buy_food", "released"), each once by its id; an empty list only reads. Null from a service
+     * that has no pond yet. Thrown as [AskFailure].
+     */
+    suspend fun pond(ops: List<org.foyue.lotus.feature.pond.PondOp>): org.foyue.lotus.feature.pond.PondReply? {
+        val token = token()
+        val result = withContext(io) {
+            val body = buildJsonObject {
+                put("ops", kotlinx.serialization.json.buildJsonArray {
+                    for (op in ops) add(buildJsonObject { put("id", op.id); put("kind", op.kind); if (op.n > 0) put("n", op.n) })
+                })
+            }
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/pond")
+                .header("Authorization", "Bearer $token")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                if (r.code == 404) return@use null
+                if (!r.isSuccessful) throw failureFor(r)
+                org.foyue.lotus.feature.pond.parsePondReply(r.body.string())
+            }
+        }
+        if (ops.any { it.kind.startsWith("buy_") }) refreshQuota()
         return result
     }
 

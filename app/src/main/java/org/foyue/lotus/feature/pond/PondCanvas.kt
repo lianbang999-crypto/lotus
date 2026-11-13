@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -19,6 +20,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -34,8 +37,10 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -55,9 +60,15 @@ import org.foyue.lotus.ui.theme.Lotus
 
 /**
  * The pond, to be touched. A tap on the pail lets one fish go over its rim; a finger drawn from the pail carries
- * one to where it is let go. A tap on the water rings it and the fish near start away; a finger resting there
- * brings them to it; a finger drawn through leaves a wake. A leaf tapped rocks. [onSplash] is each fish meeting
- * the water (for a sound), [onChanged] the fish the water now holds, as they are to be kept.
+ * one to where it is let go; a finger held on the pail is [onHoldPail] (念佛 and the three refuges, to say over
+ * them). A tap on the jar throws a pinch of food; a finger drawn from it lets the food go where it is lifted. A tap
+ * on the water rings it and the fish near start away; a finger resting there brings them to it; a finger drawn
+ * through leaves a wake. A leaf tapped rocks. [onSplash] is each fish meeting the water (for a sound), [onChanged]
+ * the fish the water now holds, as they are to be kept.
+ *
+ * A day gives so many pails and handfuls ([pailsLeft], [feedsLeft], drawn as small pails and jars under the pail and the jar): an
+ * empty pail tapped is [onEmptyPail] (the next pail, or the market), and every pinch of food asks [onFeed] first,
+ * which says whether there is one to throw.
  */
 @Composable
 internal fun PondCanvas(
@@ -66,16 +77,35 @@ internal fun PondCanvas(
     bank: Dp,
     label: String,
     releaseLabel: String,
+    feedLabel: String,
+    reciteLabel: String,
+    mapLabel: String = "",
+    /** Where the water is, and the month and hour it is there: the leaves, the season, dawn and night follow them. */
+    place: Place,
+    month: Int,
+    hour: Int,
     modifier: Modifier = Modifier,
     haptics: Boolean = true,
     onSplash: () -> Unit = {},
     onChanged: (String) -> Unit = {},
+    onHoldPail: () -> Unit = {},
+    pailsLeft: Int = 0,
+    feedsLeft: Int = 0,
+    onEmptyPail: () -> Unit = {},
+    onFeed: () -> Boolean = { true },
+    onSign: () -> Unit = {},
 ) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val feel = LocalHapticFeedback.current
     val feeling by rememberUpdatedState(haptics)
     val splashNow by rememberUpdatedState(onSplash)
     val changedNow by rememberUpdatedState(onChanged)
+    val holdPailNow by rememberUpdatedState(onHoldPail)
+    val emptyPailNow by rememberUpdatedState(onEmptyPail)
+    val feedNow by rememberUpdatedState(onFeed)
+    val signNow by rememberUpdatedState(onSign)
+    val pailDots by rememberUpdatedState(pailsLeft)
+    val feedDots by rememberUpdatedState(feedsLeft)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var frame by remember { mutableLongStateOf(0L) }
 
@@ -110,13 +140,17 @@ internal fun PondCanvas(
         val width = maxWidth.value
         val height = maxHeight.value
         remember(width, height, bank) { stage.resize(width, height, bank.value) }
-        val art by produceState<PondArt?>(null, width, height, bank, density, dark) {
+        remember(place, month, hour, width, height, bank) { stage.setScene(place, month, hour) }
+        val season = Season.of(month)
+        val art by produceState<PondArt?>(null, width, height, bank, density, dark, place, season) {
             val leaves = stage.leaves
-            value = withContext(Dispatchers.Default) { PondArt(width, height, bank.value, density, dark, leaves) }
+            value = withContext(Dispatchers.Default) { PondArt(width, height, bank.value, density, dark, leaves, place, season) }
         }
         val shown by animateFloatAsState(if (art != null) 1f else 0f, tween(if (animate) 180 else 0), label = "pond")
         val shapes = remember { ArrayList<FishShape>() }
         val pailWater = remember { Path() }
+        // Where a pinch of food is being carried from the jar, while it is.
+        var pinch by remember { mutableStateOf<Offset?>(null) }
 
         Canvas(
             Modifier
@@ -126,10 +160,25 @@ internal fun PondCanvas(
                     contentDescription = label
                     role = Role.Button
                     onClick(releaseLabel) {
-                        stage.release()
+                        if (stage.inPail == 0) emptyPailNow() else stage.release()
                         answer()
                         true
                     }
+                    customActions = listOf(
+                        CustomAccessibilityAction(feedLabel) {
+                            if (feedNow()) stage.toss()
+                            answer()
+                            true
+                        },
+                        CustomAccessibilityAction(reciteLabel) {
+                            holdPailNow()
+                            true
+                        },
+                        CustomAccessibilityAction(mapLabel) {
+                            signNow()
+                            true
+                        },
+                    )
                 }
                 .pointerInput(stage) {
                     val slop = SLOP * density
@@ -137,11 +186,30 @@ internal fun PondCanvas(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val start = down.position / density
                         if (stage.onPail(start.x, start.y)) {
-                            // From the pail: a tap lets one go, a finger drawn away carries one.
+                            // From the pail: a tap lets one go, a finger drawn away carries one, a finger held says the words.
                             var carried: Fish? = null
-                            val ended = follow(down.id) { at ->
+                            var moved = false
+                            val quick = withTimeoutOrNull(PAIL_HOLD_MS) {
+                                follow(down.id) { at ->
+                                    if ((at - down.position).getDistance() > slop) moved = true
+                                    if (moved && carried == null) {
+                                        val p = at / density
+                                        carried = stage.carry(p.x, p.y - CARRY_ABOVE)
+                                        if (carried != null && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    }
+                                    carried?.let { val p = at / density; stage.carryTo(it, p.x, p.y - CARRY_ABOVE) }
+                                    if (!animate) frame++
+                                }
+                            }
+                            if (quick == null && !moved) {
+                                if (feeling) feel.performHapticFeedback(HapticFeedbackType.LongPress)
+                                holdPailNow()
+                                follow(down.id) {}
+                                return@awaitEachGesture
+                            }
+                            val ended = quick ?: follow(down.id) { at ->
                                 val p = at / density
-                                if (carried == null && (at - down.position).getDistance() > slop) {
+                                if (carried == null) {
                                     carried = stage.carry(p.x, p.y - CARRY_ABOVE)
                                     if (carried != null && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 }
@@ -151,7 +219,35 @@ internal fun PondCanvas(
                             val f = carried
                             when {
                                 f != null -> stage.carryEnd(f)
-                                ended -> stage.tap(start.x, start.y)
+                                ended && !moved && stage.inPail == 0 -> emptyPailNow()
+                                ended && !moved -> stage.tap(start.x, start.y)
+                            }
+                            answer()
+                            return@awaitEachGesture
+                        }
+                        if (stage.onSign(start.x, start.y)) {
+                            // The signpost: a tap opens the map of places.
+                            var moved = false
+                            val ended = follow(down.id) { at -> if ((at - down.position).getDistance() > slop) moved = true }
+                            if (ended && !moved) {
+                                if (feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                signNow()
+                            }
+                            return@awaitEachGesture
+                        }
+                        if (stage.onJar(start.x, start.y)) {
+                            // From the jar: a tap throws a pinch; drawn away, the pinch goes where the finger lifts.
+                            var moved = false
+                            val ended = follow(down.id) { at ->
+                                if ((at - down.position).getDistance() > slop) moved = true
+                                if (moved) pinch = at / density - Offset(0f, CARRY_ABOVE * 0.6f)
+                                if (!animate) frame++
+                            }
+                            val at = pinch
+                            pinch = null
+                            when {
+                                at != null -> if (at.y < stage.waterFoot - 8f && feedNow()) stage.feed(at.x, at.y)
+                                ended && !moved -> if (feedNow()) stage.toss()
                             }
                             answer()
                             return@awaitEachGesture
@@ -189,23 +285,49 @@ internal fun PondCanvas(
             // Reading the frame here means only drawing is done again as the fish move, never the page laid out.
             frame
             val a = art ?: return@Canvas
-            drawPond(stage, a, shapes, pailWater)
+            drawPond(stage, a, shapes, pailWater, pinch)
+            if (stage.bank > 0f) {
+                drawLeft(a, a.pail, PAIL_SMALL, stage.pailX, stage.pailY + PondStage.PAIL_RADIUS + 24f, pailDots)
+                drawLeft(a, a.jar, JAR_SMALL, stage.jarX, stage.jarY + PondStage.JAR_RADIUS + 14f, feedDots)
+            }
         }
     }
 }
 
-/** The pond as a small still picture of itself, for the shop: a few fish under the leaves, nothing to touch. */
+/**
+ * What is left today, drawn as itself under the pail or the jar: a small pail for each pail still to come, a small
+ * jar for each handful, at most [MAX_LEFT] (more simply stand as six).
+ */
+private fun DrawScope.drawLeft(art: PondArt, sprite: Sprite, small: Float, x: Float, y: Float, left: Int) {
+    val n = left.coerceIn(0, MAX_LEFT)
+    if (n == 0) return
+    val unit = art.scale
+    val gap = 21f
+    val from = x - gap * (n - 1) / 2f
+    for (k in 0 until n) piece(sprite, unit, from + k * gap, y, wide = small, tall = small)
+}
+
+private const val MAX_LEFT = 6
+private const val PAIL_SMALL = 0.2f
+private const val JAR_SMALL = 0.42f
+
+/**
+ * The pond as a small still picture of itself, for the shop: [place]'s water with [fish] under its leaves, as
+ * [kept] writes them, laid where they always lie. Nothing to touch.
+ */
 @Composable
-internal fun PondStill(modifier: Modifier = Modifier) {
+internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond, fish: String = STILL_FISH) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current.density
         val zoom = maxWidth.value / STILL_SIZE
-        val stage = remember {
+        val stage = remember(place, fish) {
             PondStage(Random(7)).also {
                 it.resize(STILL_SIZE, STILL_SIZE, 0f)
+                it.setScene(place, month = 7, hour = 12)
+                it.setGoods(PondGoods.FISH.toSet(), null)
                 it.holdStill(true)
-                it.restore(STILL_FISH)
+                it.restore(fish)
                 STILL_PLACES.forEachIndexed { i, p ->
                     val f = it.fish.getOrNull(i) ?: return@forEachIndexed
                     f.x = p[0]
@@ -215,21 +337,21 @@ internal fun PondStill(modifier: Modifier = Modifier) {
                 }
             }
         }
-        val art by produceState<PondArt?>(null, zoom, density, dark) {
+        val art by produceState<PondArt?>(null, zoom, density, dark, stage) {
             val leaves = stage.leaves
-            value = withContext(Dispatchers.Default) { PondArt(STILL_SIZE, STILL_SIZE, 0f, density * zoom, dark, leaves) }
+            value = withContext(Dispatchers.Default) { PondArt(STILL_SIZE, STILL_SIZE, 0f, density * zoom, dark, leaves, place, Season.Summer) }
         }
         val shapes = remember { ArrayList<FishShape>() }
         val pailWater = remember { Path() }
         Canvas(Modifier.fillMaxSize()) {
             val a = art ?: return@Canvas
-            drawPond(stage, a, shapes, pailWater)
+            drawPond(stage, a, shapes, pailWater, null)
         }
     }
 }
 
+internal const val STILL_FISH = "r:3:120,k:11:130,g:5:100,a:8:95"
 private const val STILL_SIZE = 250f
-private const val STILL_FISH = "r:3:120,k:11:130,g:5:100,a:8:95"
 private val STILL_PLACES = listOf(
     floatArrayOf(138f, 84f, -2.5f, 0.35f),
     floatArrayOf(112f, 136f, -0.5f, -0.3f),
@@ -239,6 +361,7 @@ private val STILL_PLACES = listOf(
 
 private const val SLOP = 10f
 private const val HOLD_MS = 320L
+private const val PAIL_HOLD_MS = 520L
 private const val WAKE_EVERY = 26f
 private const val CARRY_ABOVE = 46f
 private const val TAU = (2 * PI).toFloat()
@@ -272,25 +395,32 @@ private fun shapeAt(shapes: ArrayList<FishShape>, i: Int): FishShape {
     return shapes[i]
 }
 
-private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList<FishShape>, pailWater: Path) {
+private val FOOD = Color(0xFFC9925A)
+
+private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList<FishShape>, pailWater: Path, pinch: Offset?) {
     val unit = art.scale
     val t = art.fishTones
     drawImage(art.backdrop)
 
     val fish = stage.fish
     scale(unit, unit, Offset.Zero) {
-        // The fish in the water: every shadow first, so that none falls on another's back.
+        // What keeps to the bed first, under everything that swims: snails, and whatever lies still.
         for (i in fish.indices) {
             val f = fish[i]
-            if (f.where != Where.Water && f.where != Where.Leaving) continue
-            val shape = shapeAt(shapes, i)
-            shape.set(f.x, f.y, f.heading, f.length, f.phase, f.bend)
-            drawFishShadow(shape, t, 5f, 0.34f * f.fade)
+            if (f.where != Where.Water || f.kind != Kind.Snail) continue
+            drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0f)
         }
         for (i in fish.indices) {
             val f = fish[i]
-            if (f.where != Where.Water && f.where != Where.Leaving) continue
-            drawFish(shapes[i], f.look, f.seed, f.length, t, f.fade)
+            if ((f.where != Where.Water && f.where != Where.Leaving) || f.kind == Kind.Snail) continue
+            drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0.34f)
+        }
+        // Food floating, soaking away at the last.
+        for (p in stage.pellets) {
+            if (!p.shown) continue
+            val fade = ((40f - p.age) / 6f).coerceIn(0f, 1f)
+            drawCircle(FOOD, 2.3f, Offset(p.x, p.y), alpha = 0.95f * fade)
+            drawCircle(art.tones.line, 2.3f, Offset(p.x, p.y), alpha = 0.4f * fade, style = Stroke(0.6f))
         }
         for (r in stage.ripples) {
             if (!r.shown) continue
@@ -302,7 +432,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
             drawArc(
                 art.tones.rippleShine, 200f, 70f, false,
                 topLeft = Offset(r.x - radius + 2f, r.y - radius + 2f),
-                size = androidx.compose.ui.geometry.Size((radius - 2f) * 2f, (radius - 2f) * 2f),
+                size = Size((radius - 2f) * 2f, (radius - 2f) * 2f),
                 alpha = 0.8f * fade, style = Stroke(1.2f, cap = StrokeCap.Round),
             )
         }
@@ -315,10 +445,26 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
         val sprite = art.leaves.getOrNull(i) ?: continue
         piece(sprite, unit, l.x, l.y, turn = l.rock * 5f, wide = 1f + l.rock * 0.05f, tall = 1f - l.rock * 0.05f)
     }
-    leaves.firstOrNull()?.let { l -> piece(art.bloom, unit, l.x + l.rx * 0.72f, l.y - l.ry * 0.2f) }
+    for (l in leaves) {
+        val bloom = art.blooms[l.bloom] ?: continue
+        piece(bloom, unit, l.x + l.rx * 0.72f, l.y - l.ry * 0.2f, turn = l.rock * 3f)
+    }
+    for (f in stage.floaters) {
+        val sprite = if (f.autumn) art.fallenLeaf else art.petal
+        // Coming down from above it is a little larger, and its shadow lies apart from it.
+        val grown = 1f + f.fall * 0.8f
+        piece(sprite, unit, f.x, f.y - f.fall * 60f, turn = f.rot * 57.3f, wide = grown, tall = grown, alpha = f.fade)
+    }
+
+    // The hour: mist at dawn, and at night the dark on the water with the moon in it.
+    if (stage.dawn) drawMist(stage, art, unit)
+    if (stage.night) drawMoon(stage, art, unit)
 
     if (stage.bank <= 0f) return
+    piece(art.sign, unit, stage.signX, stage.signY)
     piece(art.pail, unit, stage.pailX, stage.pailY)
+    // Rocking a moment when it is first shown, to say it can be touched.
+    piece(art.jar, unit, stage.jarX, stage.jarY, turn = if (stage.jarNudge > 0f) sin(stage.time * 19f) * 10f * stage.jarNudge else 0f)
     scale(unit, unit, Offset.Zero) {
         // The fish still in the pail, going round in what room they have.
         val waiting = stage.inPail
@@ -337,13 +483,20 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                     if (f.where != Where.Pail) continue
                     val round = stage.time * 0.45f + TAU * k / waiting
                     val reach = if (waiting == 1) 9f else 19f
+                    val x = stage.pailX + cos(round) * reach
+                    val y = stage.pailY + sin(round) * reach
+                    val heading = round + PI.toFloat() / 2f
                     val shape = shapeAt(shapes, i)
-                    shape.set(
-                        stage.pailX + cos(round) * reach, stage.pailY + sin(round) * reach,
-                        round + PI.toFloat() / 2f, f.length * PAIL_FISH, stage.time * 5f + k * 1.7f, 0.6f,
-                    )
-                    drawFishShadow(shape, t, 2f, 0.3f)
-                    drawFish(shape, f.look, f.seed, f.length * PAIL_FISH, t, 1f)
+                    val length = f.length * PAIL_FISH
+                    when (f.kind) {
+                        Kind.Turtle, Kind.SeaTurtle -> drawTurtle(x, y, heading, length, stage.time * 4f + k, true, t, 1f, 0.3f, sea = f.kind == Kind.SeaTurtle)
+                        Kind.Snail -> drawSnail(x, y, heading, length, stage.time, true, t, 1f)
+                        else -> {
+                            shape.set(x, y, heading, length, stage.time * 5f + k * 1.7f, 0.6f, f.kind)
+                            drawFishShadow(shape, t, 2f, 0.3f)
+                            drawFish(shape, f.look, f.seed, length, t, 1f)
+                        }
+                    }
                     k++
                 }
             }
@@ -355,9 +508,13 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                 Where.Air -> {
                     val shape = shapeAt(shapes, i)
                     val grown = 1f + 0.16f * (f.lift / 46f)
-                    shape.set(f.x, f.y - f.lift, f.heading, f.length * grown, f.phase, f.bend)
-                    withTransform({ translate(f.lift * 0.3f, f.lift) }) { drawFishShadow(shape, t, 4f, 0.22f) }
-                    drawFish(shape, f.look, f.seed, f.length * grown, t, 1f)
+                    withTransform({ translate(f.lift * 0.3f, f.lift) }) {
+                        if (f.kind.finned) {
+                            shape.set(f.x, f.y - f.lift, f.heading, f.length * grown, f.phase, f.bend, f.kind)
+                            drawFishShadow(shape, t, 4f, 0.22f)
+                        }
+                    }
+                    drawCreature(f, shape, t, f.length * grown, f.x, f.y - f.lift, 1f, 0f)
                 }
                 Where.Carried -> {
                     val shape = shapeAt(shapes, i)
@@ -365,11 +522,52 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                     drawCircle(art.tones.shadow, HANDFUL + 1f, Offset(f.x + 3f, f.y + 9f), alpha = 0.12f)
                     drawCircle(art.tones.water(0xFFDCEBE9), HANDFUL, centre, alpha = 0.94f)
                     drawCircle(art.tones.waterLine, HANDFUL, centre, alpha = 0.9f, style = Stroke(1.6f))
-                    shape.set(f.x, f.y, f.heading, f.length * 0.82f, f.phase, 0.5f * sin(f.phase * 0.5f))
-                    drawFish(shape, f.look, f.seed, f.length * 0.82f, t, 1f)
+                    drawCreature(f, shape, t, f.length * 0.82f, f.x, f.y, 1f, 0f)
                 }
                 else -> Unit
             }
+        }
+        // A pinch of food between the fingers, on its way to the water.
+        if (pinch != null) {
+            for (k in 0 until 6) {
+                val a = TAU * k / 6f
+                drawCircle(FOOD, 2.3f, Offset(pinch.x + cos(a) * 4f, pinch.y + sin(a) * 4f))
+            }
+        }
+    }
+}
+
+/** Two bands of mist going slowly across the water at dawn. */
+private fun DrawScope.drawMist(stage: PondStage, art: PondArt, unit: Float) {
+    scale(unit, unit, Offset.Zero) {
+        val foot = stage.waterFoot
+        val w = stage.width
+        for (k in 0..1) {
+            val x = ((stage.time * (4f + k * 2f) + k * w * 0.5f) % (w * 1.6f)) - w * 0.3f
+            val y = foot * (0.3f + k * 0.35f)
+            drawOval(art.tones.shine, Offset(x - w * 0.5f, y - 26f), Size(w, 52f), alpha = if (art.tones.dark) 0.06f else 0.32f)
+            drawOval(art.tones.shine, Offset(x - w * 0.3f, y - 14f), Size(w * 0.6f, 28f), alpha = if (art.tones.dark) 0.05f else 0.28f)
+        }
+    }
+}
+
+/** Night on the water: a little dark over it, and the moon's light broken on its surface. */
+private fun DrawScope.drawMoon(stage: PondStage, art: PondArt, unit: Float) {
+    scale(unit, unit, Offset.Zero) {
+        val foot = stage.waterFoot
+        val w = stage.width
+        if (!art.tones.dark) drawRect(Color(0xFF203040), size = Size(w, foot), alpha = 0.16f)
+        val cx = w * 0.7f
+        val cy = foot * 0.22f
+        val moon = Color(0xFFF6EFD6)
+        drawCircle(moon, 30f, Offset(cx, cy), alpha = 0.18f)
+        drawCircle(moon, 18f, Offset(cx, cy), alpha = 0.55f)
+        // The reflection trembles a little, in thin bands.
+        for (k in -4..4) {
+            val y = cy + k * 6f
+            val sway = sin(stage.time * 1.3f + k) * 3f
+            val half = (22f - kotlin.math.abs(k) * 4f).coerceAtLeast(4f)
+            drawLine(moon, Offset(cx - half + sway, y), Offset(cx + half + sway, y), 1.4f, StrokeCap.Round, alpha = 0.35f)
         }
     }
 }
