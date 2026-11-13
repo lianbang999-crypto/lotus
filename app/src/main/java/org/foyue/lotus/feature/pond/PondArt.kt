@@ -62,6 +62,13 @@ internal class PondArt(
     val fishTones = FishTones(tones)
     private val foot = height - bank
 
+    /** Kept for what moves on the water every frame (the sea's waves), so that a frame allocates nothing. */
+    val swash = Path()
+    val swell = Path()
+
+    /** Where the 七寶池's gold sand glints now and then: x, y and a phase of its own, three to a grain. */
+    val glints: FloatArray = kotlin.random.Random(31).let { r -> FloatArray(GLINTS * 3) { i -> when (i % 3) { 0 -> r.nextFloat() * width; 1 -> 40f + r.nextFloat() * (foot - 60f); else -> r.nextFloat() * 6.28f } } }
+
     val backdrop: ImageBitmap = ImageBitmap(max(1, ceil(width * scale).toInt()), max(1, ceil(height * scale).toInt())).also { image ->
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) {
             scale(scale, scale, Offset.Zero) {
@@ -120,6 +127,7 @@ internal class PondArt(
     }
 
     companion object {
+        const val GLINTS = 22
         const val BLOOM = 0.86f
         const val JEWEL_BLOOM = 1.15f
         private const val R = PondStage.PAIL_RADIUS
@@ -408,7 +416,8 @@ private fun DrawScope.paintRiver(t: Tones, w: Float, foot: Float) {
 /** The sea: a band of sky at the top over the far line of the water, deeper water below, and its swell in long lines. */
 private fun DrawScope.paintSea(t: Tones, w: Float, foot: Float) {
     drawRect(t.water(0xFFBFD6DA), size = Size(w, foot + 16f))
-    val top = foot * 0.1f
+    // Low enough that the pond's bar never hides the horizon.
+    val top = SEA_SKY.coerceAtMost(foot * 0.3f)
     // The sky over the far water, and the horizon drawn once with the brush.
     drawRect(t.water(0xFFE9F0EE), size = Size(w, top))
     wash(oval(w * 0.3f, top * 0.45f, w * 0.3f, top * 0.18f, n = 40, wob = 4f, p = 2f), t.shine, if (t.dark) 0.08f else 0.6f)
@@ -437,14 +446,24 @@ private fun DrawScope.paintSea(t: Tones, w: Float, foot: Float) {
 private fun DrawScope.paintJewel(t: Tones, w: Float, foot: Float) {
     drawRect(t.water(0xFFE4F0EC), size = Size(w, foot + 16f))
     drawRect(t.clay(0xFFEFDDA6), size = Size(w, foot + 16f), alpha = if (t.dark) 0.25f else 0.5f)
-    wash(oval(w * 0.35f, foot * 0.3f, w * 0.5f, foot * 0.18f, n = 80, wob = 9f, p = 3f), t.clay(0xFFF6E9C0), 0.6f)
-    wash(oval(w * 0.7f, foot * 0.7f, w * 0.45f, foot * 0.15f, n = 80, wob = 9f, p = 6f), t.clay(0xFFE6CF8C), 0.45f)
+    // The bed in soft drifts, many and faint, laid one over another, so no one of them reads as a patch.
+    val drift = kotlin.random.Random(19)
+    repeat(9) { k ->
+        val light = k % 2 == 0
+        wash(
+            oval(drift.nextFloat() * w, foot * (0.1f + 0.8f * drift.nextFloat()), w * (0.2f + 0.2f * drift.nextFloat()), foot * (0.05f + 0.05f * drift.nextFloat()), n = 60, wob = 7f, p = k.toFloat()),
+            t.clay(if (light) 0xFFF6E9C0 else 0xFFE6CF8C),
+            if (t.dark) 0.12f else if (light) 0.22f else 0.16f,
+        )
+    }
     val r = kotlin.random.Random(21)
     // The gold sand catching the light.
-    repeat(160) {
+    repeat(300) {
         val x = r.nextFloat() * w
         val y = r.nextFloat() * foot
-        drawCircle(if (r.nextFloat() < 0.5f) t.shine else t.clay(0xFFE8C468), 0.6f + r.nextFloat() * 1.1f, Offset(x, y), alpha = 0.5f + r.nextFloat() * 0.4f)
+        // Gold stays gold at night and in the dark theme: these grains are not darkened with the rest.
+        val gold = if (r.nextFloat() < 0.5f) androidx.compose.ui.graphics.Color(0xFFFFF1C4) else androidx.compose.ui.graphics.Color(0xFFE8C468)
+        drawCircle(gold, 0.6f + r.nextFloat() * 1.1f, Offset(x, y), alpha = (0.5f + r.nextFloat() * 0.4f) * if (t.dark) 0.75f else 1f)
     }
     flowLines(t, w, foot, 6, 4, 0.3f)
 }
@@ -457,12 +476,17 @@ private fun DrawScope.paintSteps(t: Tones, w: Float, h: Float, foot: Float) {
         val y = foot + k * each
         val edge = List(31) { i -> val u = i / 30f; Offset(-8f + (w + 16f) * u, y + wobble(u * TAU, 2f, k + 1f) * 1.2f) }
         wash(edge + Offset(w + 8f, h + 8f) + Offset(-8f, h + 8f), t.clay(c))
-        // The lip of each step catches the light.
+        // The lip of each step catches the light, and its glaze a long slant of it.
         brush(edge.map { Offset(it.x, it.y + 3f) }, 2f, t.shine, alpha = 0.6f, taper = 8f)
+        for (x0 in listOf(w * 0.28f, w * 0.7f)) {
+            wash(listOf(Offset(x0, y + 5f), Offset(x0 + 26f, y + 5f), Offset(x0 + 10f, y + each - 3f), Offset(x0 - 16f, y + each - 3f)), androidx.compose.ui.graphics.Color.White, if (t.dark) 0.1f else 0.32f)
+            wash(listOf(Offset(x0 + 32f, y + 5f), Offset(x0 + 38f, y + 5f), Offset(x0 + 22f, y + each - 3f), Offset(x0 + 16f, y + each - 3f)), androidx.compose.ui.graphics.Color.White, if (t.dark) 0.08f else 0.25f)
+        }
         brush(edge, 2.1f, t.line, phase = k.toFloat(), taper = 8f)
         for (x in listOf(w * 0.06f, w * 0.94f)) {
             val gem = oval(x, y + each * 0.45f, 5f, 5f, n = 16)
             wash(gem, t.clay(listOf(0xFFD98C7A, 0xFF8FB5CC, 0xFF9BC59F)[k]))
+            drawCircle(androidx.compose.ui.graphics.Color.White, 1.6f, Offset(x - 1.6f, y + each * 0.45f - 1.8f), alpha = 0.8f)
             brush(gem, 1f, t.line, closed = true, alpha = 0.8f)
         }
     }
@@ -470,3 +494,6 @@ private fun DrawScope.paintSteps(t: Tones, w: Float, h: Float, foot: Float) {
     wash(oval(w / 2f + 5f, foot + PondStage.PAIL_DROP + 8f, r + 3f, r + 1f, n = 50), t.footShadowNear, 0.3f)
     wash(oval(w * 0.17f + 3f, foot + PondStage.PAIL_DROP + 12f, PondStage.JAR_RADIUS + 2f, PondStage.JAR_RADIUS, n = 30), t.footShadowNear, 0.28f)
 }
+
+/** How deep the sea's sky is: below the pond's bar, so the horizon is seen. */
+private const val SEA_SKY = 118f

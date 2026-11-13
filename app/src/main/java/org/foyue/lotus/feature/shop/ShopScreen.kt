@@ -71,7 +71,10 @@ import org.foyue.lotus.feature.nianfo.CounterStage
 import org.foyue.lotus.feature.nianfo.ExchangeDialog
 import org.foyue.lotus.feature.nianfo.ExchangeState
 import org.foyue.lotus.feature.nianfo.exchangeLotusNow
+import org.foyue.lotus.feature.pond.CoinTag
+import org.foyue.lotus.feature.pond.CreatureStill
 import org.foyue.lotus.feature.pond.DrawnButton
+import org.foyue.lotus.feature.pond.FishLook
 import org.foyue.lotus.feature.pond.PondGoods
 import org.foyue.lotus.feature.pond.PondStill
 import org.foyue.lotus.feature.pond.exchangePondNow
@@ -326,7 +329,16 @@ private fun ShopHeading(text: String) {
 
 /** A picture, a name and a line of what it is, as every row in the shop is; [end] is what stands at its right. */
 @Composable
-private fun ShopRow(name: String, hint: String, picture: @Composable () -> Unit, onClick: (() -> Unit)?, onClickLabel: String? = null, end: @Composable () -> Unit) {
+private fun ShopRow(
+    name: String,
+    hint: String,
+    picture: @Composable () -> Unit,
+    onClick: (() -> Unit)?,
+    onClickLabel: String? = null,
+    /** Drawn in place of [hint], which TalkBack still reads. */
+    under: (@Composable () -> Unit)? = null,
+    end: @Composable () -> Unit,
+) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
@@ -341,7 +353,8 @@ private fun ShopRow(name: String, hint: String, picture: @Composable () -> Unit,
             ) { picture() }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                if (under != null) Box(Modifier.semantics { contentDescription = hint }) { under() }
+                else Text(hint, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             }
         }
         end()
@@ -378,15 +391,21 @@ private fun PondGoodsRow(goods: Goods, gift: Boolean, onGift: () -> Unit, onOpen
         picture = { PondStill(Modifier.fillMaxSize(), place, fish) },
         onClick = if (gift) onGift else onOpen,
         onClickLabel = if (gift) giftLabel else stringResource(R.string.shop_open),
+        // The set's fish themselves, going round, in place of their names.
+        under = {
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FishLook.ofSet(goods.id).forEachIndexed { i, look -> CreatureStill(look, Modifier.size(30.dp), swim = true, seed = i * 3 + goods.id.length) }
+            }
+        },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (gift) {
                 DrawnButton(giftLabel, onGift) { paintGiftPail(tones) }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(2.dp))
             }
             when {
-                goods.owned -> Text(stringResource(R.string.shop_owned), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkSoft)
-                goods.price != null -> OutlinedButton(onClick = onExchange) { Text(stringResource(R.string.shop_price, goods.price)) }
+                goods.owned -> CoinTag(null, had = true, label = stringResource(R.string.shop_owned), onClick = null)
+                goods.price != null -> CoinTag(goods.price, had = false, label = stringResource(R.string.shop_price, goods.price), onClick = onExchange)
             }
         }
     }
@@ -405,8 +424,8 @@ private fun LotusRow(goods: Goods, onExchange: () -> Unit) {
         onClick = null,
     ) {
         when {
-            goods.owned -> Text(stringResource(R.string.shop_owned), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkSoft)
-            goods.price != null -> OutlinedButton(onClick = onExchange) { Text(stringResource(R.string.shop_price, goods.price)) }
+            goods.owned -> CoinTag(null, had = true, label = stringResource(R.string.shop_owned), onClick = null)
+            goods.price != null -> CoinTag(goods.price, had = false, label = stringResource(R.string.shop_price, goods.price), onClick = onExchange)
         }
     }
 }

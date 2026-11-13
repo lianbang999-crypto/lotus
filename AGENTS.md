@@ -153,8 +153,9 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
 - `feature/shop/` 商店, a section of its own since 11-12 (it was a page among the settings): `Route.Shop`, opened from the bag
   beside settings at the side panel's foot, from its row in 設定 (which only leads there, saying what is held), and from anything
   that is exchanged (the counter's lotus). It holds 小遊戲 (free for good, each a row that opens it: today the 放生池), then 兌換
-  (`goodsOf`: the lotus once the service lists it or it is had; `pondGoodsOf`: the pond's sets of fish, each, until had,
-  with one pail given free from its row, a drawn pail tied with a red cord; a price is only ever the service's, `/v1/shop`), the packs, a redeem
+  (`goodsOf`: the lotus once the service lists it or it is had; `pondGoodsOf`: the pond's sets of fish, each its fish
+  swimming in small rounds in place of their names, and, until had, one pail given free from its row, a drawn pail tied with
+  a red cord; each price on a wooden tag with a copper coin, a tick once had, `CoinTag`; a price is only ever the service's, `/v1/shop`), the packs, a redeem
   code and the record. Nothing there says to buy, is marked better, or is put up for a while only.
 - `feature/pond/` the 放生池, the shop's small game (the user, 11-12), a toy as 蓮寶's page is and in the 功過格's hand
   (`LedgerArt`'s brush, washes and leaves), with a bar of its own and as little of it as can be (`PondChrome`: back a
@@ -180,8 +181,8 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   to a tick, and a second, while it shows, buys one more (5 credits, 1) through `PondSync` (a purchase not heard back from
   waits and is asked again with the same id, so it is never paid twice); what is bought keeps until used, and a pail bought goes
   straight back to the pond, in the pail. Too few coins and the purse shakes, with the shop's bag beside it. Below the stall,
-  every kind of creature in its own basin (`Species`; one not yet in the pail pale, with a lock), a tap opening its card: the
-  creature large, the places it goes as small pictures (under mist till open), and its story (what it is, where it lives, and
+  every kind of creature in its own basin, going slowly round it at its own pace (`CreatureStill(swim)`; one not yet in the pail
+  pale, with a lock), a tap opening its card: the creature large, coming nearer as it opens, the places it goes as small pictures (under mist till open), and its story (what it is, where it lives, and
   what must not be let go, 巴西龜 and 福壽螺; our own words). The user wants pictures, not words, wherever a picture can say it
   (11-13). The pail is kept
   between openings (`pailKept`, `restorePail`), never emptied or filled again by closing the page. Every pail is of the water it
@@ -190,11 +191,14 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   by place), at most sixteen; one more, and the one longest there goes out by the water gate. The places open in turn as
   creatures are let go (`Place.opensAt`, counted in `PondDay.released`: 河 30, 湖 80, 江 150, 海 250, 七寶池 400), never sold, and are
   chosen on the **map** (`PondMapScreen`, `Route.PondMap`, the signpost on the bank): each place a round picture of its own water along a
-  winding path of earth, beads on the path filling as creatures are let go, a place not yet reached under mist with a lock, the
-  next one with a small pail and how many more, the pail standing by the place in use; a tap on an open place takes the pond
+  winding path of earth, beads on the path filling as creatures are let go, beside each place a small round with the creature
+  that lives there (`heraldOf`, always one every pond has, never a set's, so the map sells nothing), a place not yet reached
+  under mist with a lock, the next one with a small pail and how many more, the pail standing by the place in use; a tap on an open place takes the pond
   there. A place opened comes up under the pond's bar as a small round of its water (`NewPlace`), and on the map its mist lifts
   once (`Settings.setPondSeen`). It keeps the month and hour (`setScene`): mist at dawn and petals, the
-  moon at night with the fish slower, more flowers in summer, none in winter, autumn's leaves. Nothing is said of merit, no reward,
+  moon at night with the fish slower, more flowers in summer, none in winter, autumn's leaves. The sea moves: its swell rolls in
+  and each wave runs up the sand and draws back (`drawSea`, every 7 s), its horizon below the bar; the 七寶池's gold sand
+  glints a grain at a time, day and night (`drawGlints`), over steps glazed with a slant of light. Nothing is said of merit, no reward,
   nothing on a holy day. Exchanged once each, at one price (`PRICE_POND_GOODS`, 300), are three sets of fish
   (`PondGoods`: 金魚, 錦鯉, 溪魚); before, each gives one pail free from its row in the shop (`Route.Pond(gift)`, the user's
   wish of 11-13: a gift, not a trial), whose fish, let go, stay in the water (`PondSettings.gifted`, `setGoods(gifted)`),

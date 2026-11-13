@@ -34,10 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -368,7 +372,7 @@ private fun Basin(tones: Tones, sp: Species, ready: Boolean, modifier: Modifier,
     ) {
         Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(46f, 46f) { paintBasin(tones, 42f) } } }
-            CreatureStill(sp.sample, Modifier.size(70.dp), plain = true, alpha = if (ready) 1f else 0.35f)
+            CreatureStill(sp.sample, Modifier.size(70.dp), plain = true, alpha = if (ready) 1f else 0.35f, swim = true, seed = sp.ordinal)
             if (!ready) Icon(LotusIcons.Lock, contentDescription = null, tint = Lotus.colors.inkFaint, modifier = Modifier.align(Alignment.BottomEnd).size(18.dp))
         }
         Text(name, style = MaterialTheme.typography.bodySmall, color = if (ready) Lotus.colors.ink else Lotus.colors.inkFaint)
@@ -379,11 +383,21 @@ private fun Basin(tones: Tones, sp: Species, ready: Boolean, modifier: Modifier,
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpeciesCard(tones: Tones, sp: Species, day: PondDay, owned: Set<String>, onShop: () -> Unit, onDismiss: () -> Unit) {
+    val still = rememberAnimationsOff()
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(85f, 85f) { paintBasin(tones, 80f) } } }
-                CreatureStill(sp.sample, Modifier.size(134.dp), plain = true)
+                // It comes up nearer as the card opens, and goes on round its water.
+                val near = remember { Animatable(if (still) 1f else 0.6f) }
+                LaunchedEffect(Unit) { near.animateTo(1f, tween(700)) }
+                CreatureStill(
+                    sp.sample,
+                    Modifier.size(134.dp).graphicsLayer { scaleX = near.value; scaleY = near.value; alpha = 0.4f + 0.6f * near.value },
+                    plain = true,
+                    swim = true,
+                    seed = sp.ordinal,
+                )
             }
             Spacer(Modifier.height(8.dp))
             Text(stringResource(sp.title), style = MaterialTheme.typography.titleLarge, fontFamily = ReadingFont)
@@ -414,10 +428,11 @@ private fun SpeciesCard(tones: Tones, sp: Species, day: PondDay, owned: Set<Stri
 
 /**
  * One creature as the pond draws it. [plain] leaves out the round of water behind it (for one shown in a basin);
- * [alpha] pales one not yet to be had.
+ * [alpha] pales one not yet to be had. [swim] has it go slowly round its water, each kind at its own pace (a snail
+ * hardly at all), [seed] where on its round it starts; still under "remove animations".
  */
 @Composable
-internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain: Boolean = false, alpha: Float = 1f) {
+internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain: Boolean = false, alpha: Float = 1f, swim: Boolean = false, seed: Int = 0) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val tones = remember(dark) { Tones(dark) }
     val fishTones = remember(tones) { FishTones(tones) }
@@ -429,6 +444,14 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
             it.heading = -0.6f
             it.bend = 0.2f
             it.phase = 1f
+        }
+    }
+    val moving = swim && !rememberAnimationsOff()
+    val clock = remember { mutableFloatStateOf(0f) }
+    if (moving) {
+        LaunchedEffect(Unit) {
+            val start = withFrameNanos { it }
+            while (true) withFrameNanos { clock.floatValue = (it - start) / 1e9f }
         }
     }
     Canvas(modifier) {
@@ -447,15 +470,66 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
                     look.kind.shelled -> 0.62f
                     look.kind == Kind.Goldfish -> 0.4f
                     else -> 0.5f
+                } * if (moving) 0.86f else 1f
+                if (moving) {
+                    // Read here, in drawing, so only drawing is done again as it goes round.
+                    val time = clock.floatValue
+                    val (pace, tail) = when {
+                        look.kind == Kind.Snail -> 0.06f to 1f
+                        look.kind.shelled -> 0.16f to 2f
+                        else -> 0.42f to 6f
+                    }
+                    val a = seed * 1.7f + time * pace
+                    val orbit = r * 0.17f
+                    fish.heading = a + HALF_TURN
+                    fish.phase = time * tail + seed
+                    fish.bend = 0.18f + sin(time * 1.1f + seed) * 0.08f
+                    drawCreature(fish, shape, fishTones, length, w / 2f + cos(a) * orbit, h / 2f + sin(a) * orbit * 0.8f, alpha, 0.3f * alpha)
+                } else {
+                    drawCreature(fish, shape, fishTones, length, w / 2f + length * 0.08f, h / 2f, alpha, 0.3f * alpha)
                 }
-                drawCreature(fish, shape, fishTones, length, w / 2f + length * 0.08f, h / 2f, alpha, 0.3f * alpha)
             }
         }
     }
 }
+
+private const val HALF_TURN = 1.5708f
 
 private const val STALL = 300f
 private const val COUNTER_TOP = 214f
 private const val TAG_W = 64f
 private const val TAG_H = 34f
 private const val ARMED_MS = 3500L
+
+/**
+ * A wooden tag for the shop's rows, as the stall's are: a copper coin and the price, a tap exchanging ([onClick]); or,
+ * once had, a tick and no tap. [label] is what TalkBack and a long press say.
+ */
+@Composable
+internal fun CoinTag(price: Int?, had: Boolean, label: String, onClick: (() -> Unit)?) {
+    val tones = rememberTones()
+    Tip(label) {
+        Box(
+            Modifier
+                .padding(top = 10.dp)
+                .size(COIN_TAG_W.dp, COIN_TAG_H.dp)
+                .then(if (onClick != null && !had) Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick) else Modifier)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { paintTag(tones, COIN_TAG_W, COIN_TAG_H) } }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                if (had) {
+                    Canvas(Modifier.size(20.dp)) { scale(density, density, Offset.Zero) { translate(1f, 1f) { paintTick(tones) } } }
+                } else {
+                    Canvas(Modifier.size(15.dp)) { scale(density, density, Offset.Zero) { translate(7.5f, 7.5f) { paintCoin(tones, 6.5f) } } }
+                    Spacer(Modifier.width(4.dp))
+                    Text(price?.toString() ?: "…", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = TAG_INK)
+                }
+            }
+        }
+    }
+}
+
+private const val COIN_TAG_W = 72f
+private const val COIN_TAG_H = 38f

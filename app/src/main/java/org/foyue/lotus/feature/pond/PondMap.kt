@@ -197,6 +197,24 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                             }
                         }
                     }
+                    // Who lives there, at the place's upper outer side, going round in its own round of water: pale
+                    // until the place opens, so it is known before it is reached whom one will meet.
+                    val who = heraldOf(p)
+                    val side = if (p.ordinal % 2 == 0) -1f else 1f
+                    Box(
+                        Modifier
+                            .offset((c.x + side * VIGNETTE * 0.43f - HERALD / 2f).dp, (c.y - VIGNETTE * 0.38f - HERALD / 2f).dp)
+                            .size(HERALD.dp),
+                    ) {
+                        CreatureStill(who, Modifier.fillMaxSize(), alpha = if (open) 1f else 0.4f, swim = true, seed = p.ordinal)
+                        Canvas(Modifier.fillMaxSize()) {
+                            scale(density, density, Offset.Zero) {
+                                translate(HERALD / 2f, HERALD / 2f) {
+                                    brush(oval(0f, 0f, HERALD / 2f - 1f, HERALD / 2f - 1f, n = 40, wob = 0.3f, p = p.ordinal + 3f), 1.6f, tones.line, closed = true, breath = 5f, alpha = if (open) 0.9f else 0.4f)
+                                }
+                            }
+                        }
+                    }
                     // The market stands by the first water, at the start of the path: a tap goes there.
                     if (p == Place.Pond) {
                         val market = stringResource(R.string.pond_market)
@@ -229,6 +247,20 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
 /** What swims in a place's picture on the map: the sea's own in the sea, the pond's koi elsewhere. */
 internal fun stillFishOf(place: Place): String = if (place == Place.Sea) "st:3:100,sg:5:110,sr:8:100,sk:4:100" else STILL_FISH
 
+/**
+ * The creature that belongs to each place, shown beside it on the map: always one every pond has, never one of a set
+ * that is exchanged, so the map shows no one what to buy.
+ */
+internal fun heraldOf(place: Place): FishLook = when (place) {
+    Place.Pond -> FishLook.Vermilion
+    Place.Stream -> FishLook.Loach
+    Place.Lake -> FishLook.Snail
+    Place.River -> FishLook.Turtle
+    Place.Sea -> FishLook.SeaTurtle
+    Place.Jewel -> FishLook.Gold
+}
+
+private const val HERALD = 54f
 private const val STEP = 230f
 private const val FIRST = 100f
 private const val VIGNETTE = 136f

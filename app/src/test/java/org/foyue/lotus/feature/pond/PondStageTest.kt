@@ -373,6 +373,15 @@ class PondStageTest {
     }
 
     @Test
+    fun theCreatureShownByEachPlaceOnTheMapLivesThereAndNeedsNoSet() {
+        for (place in Place.entries) {
+            val who = heraldOf(place)
+            assertTrue(place.name, place.holds(who))
+            assertNull(place.name, who.set)
+        }
+    }
+
+    @Test
     fun eachCreatureIsLetGoOnlyIntoItsOwnWater() {
         val p = pond(4)
         p.setGoods(PondGoods.FISH.toSet(), null)

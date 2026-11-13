@@ -401,6 +401,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
     val unit = art.scale
     val t = art.fishTones
     drawImage(art.backdrop)
+    if (stage.place == Place.Sea) drawSea(stage, art, unit)
 
     val fish = stage.fish
     scale(unit, unit, Offset.Zero) {
@@ -459,6 +460,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
     // The hour: mist at dawn, and at night the dark on the water with the moon in it.
     if (stage.dawn) drawMist(stage, art, unit)
     if (stage.night) drawMoon(stage, art, unit)
+    if (stage.place == Place.Jewel) drawGlints(stage, art, unit)
 
     if (stage.bank <= 0f) return
     piece(art.sign, unit, stage.signX, stage.signY)
@@ -571,6 +573,83 @@ private fun DrawScope.drawMoon(stage: PondStage, art: PondArt, unit: Float) {
         }
     }
 }
+
+/**
+ * The sea moving: the swell rolling in toward the shore in long low lines, fading as it comes, and the last of each
+ * wave running up over the sand, foam at its edge, and drawing back. One wave every [WAVE_SECONDS]; still under
+ * "remove animations", as the stage's time then stands.
+ */
+private fun DrawScope.drawSea(stage: PondStage, art: PondArt, unit: Float) {
+    val t = art.tones
+    val foot = stage.waterFoot
+    val w = stage.width
+    val time = stage.time
+    scale(unit, unit, Offset.Zero) {
+        // The swell: three lines coming in, each born far out and gone at the shore.
+        for (k in 0 until 3) {
+            val u = ((time / SWELL_SECONDS + k / 3f) % 1f)
+            val y = foot - 190f + u * 175f
+            val fade = sin(u * PI.toFloat())
+            val x0 = w * (0.08f + 0.27f * k)
+            val len = w * 0.55f
+            art.swell.rewind()
+            for (i in 0..24) {
+                val v = i / 24f
+                val x = x0 + len * v
+                val yy = y - sin(v * PI.toFloat()) * (2f + u * 3f)
+                if (i == 0) art.swell.moveTo(x, yy) else art.swell.lineTo(x, yy)
+            }
+            drawPath(art.swell, t.waterLine, alpha = 0.5f * fade, style = Stroke(1.3f + u * 0.6f, cap = StrokeCap.Round))
+        }
+        // The wash: quick up the sand, slow back.
+        val p = (time / WAVE_SECONDS) % 1f
+        val reach = if (p < 0.3f) 1f - (1f - p / 0.3f).let { it * it } else (1f - (p - 0.3f) / 0.7f).let { it * it * (3f - 2f * it) }
+        val run = 4f + reach * 30f
+        art.swash.rewind()
+        art.swash.moveTo(-10f, foot - 6f)
+        art.swash.lineTo(w + 10f, foot - 6f)
+        for (i in 24 downTo 0) {
+            val v = i / 24f
+            val x = -10f + (w + 20f) * v
+            art.swash.lineTo(x, foot + run + sin(v * 9f + p * 2f) * 3f + sin(v * 23f) * 1.2f)
+        }
+        art.swash.close()
+        drawPath(art.swash, t.water(0xFFD7E6DF), alpha = 0.7f)
+        // Its foam edge, brightest as it runs up.
+        art.swell.rewind()
+        for (i in 0..24) {
+            val v = i / 24f
+            val x = -10f + (w + 20f) * v
+            val y = foot + run + sin(v * 9f + p * 2f) * 3f + sin(v * 23f) * 1.2f
+            if (i == 0) art.swell.moveTo(x, y) else art.swell.lineTo(x, y)
+        }
+        drawPath(art.swell, t.shine, alpha = 0.55f + 0.35f * reach, style = Stroke(2.2f, cap = StrokeCap.Round))
+        drawPath(art.swell, t.line, alpha = 0.18f, style = Stroke(0.8f, cap = StrokeCap.Round))
+    }
+}
+
+/** The 七寶池's gold sand glinting, a grain here and there for a moment, by day and night alike. */
+private fun DrawScope.drawGlints(stage: PondStage, art: PondArt, unit: Float) {
+    val g = art.glints
+    scale(unit, unit, Offset.Zero) {
+        for (i in 0 until PondArt.GLINTS) {
+            val x = g[i * 3]
+            val y = g[i * 3 + 1]
+            if (y >= stage.waterFoot - 10f) continue
+            val s = sin(stage.time * 0.9f + g[i * 3 + 2] * 3f)
+            if (s <= 0.6f) continue
+            val a = ((s - 0.6f) / 0.4f)
+            val r = 1.5f + 3.5f * a
+            drawLine(GLINT, Offset(x - r, y), Offset(x + r, y), 1f, StrokeCap.Round, alpha = a)
+            drawLine(GLINT, Offset(x, y - r), Offset(x, y + r), 1f, StrokeCap.Round, alpha = a)
+            drawCircle(GLINT, 1.3f, Offset(x, y), alpha = a)
+        }
+    }
+}
+
+private val GLINT = Color(0xFFFFF4CF)
+private const val WAVE_SECONDS = 7f
+private const val SWELL_SECONDS = 11f
 
 private const val PAIL_FISH = 0.62f
 private const val HANDFUL = 30f
