@@ -102,7 +102,7 @@
     <string name="own_added">已加入《%1$s》，共 %2$d 篇</string>
     <string name="own_unsupported">只能加入 .txt、.epub 或 .docx 档</string>
     <string name="own_remove_title">移除《%1$s》？</string>
-    <string name="own_remove_text">这是您自己加入的书，不能重新下载。移除后，只有之前导出的备份文件里还有它；在书里写的笔记会留著。</string>
+    <string name="own_remove_text">这是您自己加入的书，不能重新下载。移除后，只有之前导出的备份文件里还有它；在书里写的笔记会留着。</string>
     <string name="own_remove">移除</string>
     <string name="own_empty">这个文件里没有读得出的文字</string>
     <string name="own_unreadable">这个文件读不出来，可能已损坏或太大（上限 30 MB）</string>
@@ -687,7 +687,7 @@
     <string name="chat_suggest_night_3">明天有什么安排？</string>
     <string name="chat_suggest_night_4">心里不安的时候，文钞里怎么说？</string>
     <string name="tab_listen">听</string>
-    <string name="listen_continue">接著听</string>
+    <string name="listen_continue">接着听</string>
     <string name="listen_series_meta">%1$d 集 · %2$s</string>
     <string name="listen_hours">%1$d 小时</string>
     <string name="listen_minutes">%1$d 分钟</string>
@@ -864,7 +864,7 @@
     <string name="settings_usage_left">还可以问 %1$d 题 · 免费积分午夜补上</string>
     <string name="settings_usage_done">积分用完了 · 免费积分午夜补上</string>
     <string name="settings_usage_paid">另有 %1$d 积分，用完为止，不会过期</string>
-    <string name="shop_title">积分</string>
+    <string name="shop_title">商店</string>
     <string name="feedback_title">意见反馈</string>
     <string name="feedback_bug">问题</string>
     <string name="feedback_idea">建议</string>
@@ -905,6 +905,12 @@
     <string name="shop_owned">已有</string>
     <string name="shop_item_lotus">念佛莲花</string>
     <string name="shop_item_lotus_hint">每念一百零八声，开一朵</string>
+    <string name="shop_item_pond">放生池</string>
+    <string name="shop_item_pond_hint">把桶里的鱼放回水里</string>
+    <string name="shop_games">小游戏</string>
+    <string name="shop_open">打开</string>
+    <string name="pond_title">放生池</string>
+    <string name="pond_release">放一条鱼到水里</string>
     <string name="shop_history">积分记录</string>
     <string name="shop_history_none">还没有记录。</string>
     <string name="shop_kind_purchase">购买</string>
@@ -951,7 +957,7 @@
     <string name="settings_model_failed">连接失败，请检查服务地址。</string>
     <!-- Updates from the site: one row in 设置 while a newer version waits; Android's installer asks first. -->
     <string name="update_title">新版本 %1$s</string>
-    <string name="update_hint">从莲宝的网站下载，数据都会留著</string>
+    <string name="update_hint">从莲宝的网站下载，数据都会留着</string>
     <string name="update_aside">这次不更新</string>
     <string name="update_action">更新</string>
     <string name="update_downloading">下载中 %1$d%%</string>

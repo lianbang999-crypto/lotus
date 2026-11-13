@@ -386,7 +386,7 @@ internal fun DrawScope.paintLeaf(t: Tones, cx: Float, cy: Float, rx: Float, ry: 
     }
 }
 
-private fun DrawScope.paintBloom(t: Tones, cx: Float, cy: Float, s: Float) {
+internal fun DrawScope.paintBloom(t: Tones, cx: Float, cy: Float, s: Float) {
     fun one(a: Float, length: Float, w: Float, fill: Long) {
         val tx = cx + sin(a) * length * s
         val ty = cy - cos(a) * length * s

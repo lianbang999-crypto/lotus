@@ -42,7 +42,6 @@ class LedgerTest {
                         animate = false,
                         onPut = { w, from, to, floor -> puts += Put(w, from, to, floor) },
                         onTouched = {},
-                        onTurn = {},
                         onCloseJar = {},
                     )
                 }

@@ -106,6 +106,9 @@ fun toggled(list: List<Bookmark>, b: Bookmark): List<Bookmark> =
     if (list.any { it.articleId == b.articleId && it.paragraph == b.paragraph }) list.filterNot { it.articleId == b.articleId && it.paragraph == b.paragraph }
     else listOf(b) + list
 
+/** The 放生池 as kept on the phone: free, so nothing says whether it is had. */
+data class PondSettings(val fish: String = "", val sound: Boolean = false, val haptics: Boolean = true)
+
 /** What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations. */
 enum class PracticeUnit(val key: String) {
     Sheng("sheng"), Bian("bian"), Bai("bai");
@@ -265,6 +268,19 @@ class Settings(context: Context) {
     /** What holds the 功過格's beans (`Vessel.key`): the user turns between the two on its page, and it stays. */
     /** A sound when a bean lands, off until asked for, as the page may be used in company. */
     val ledgerSound: Flow<Boolean> = store.data.map { it[LEDGER_SOUND] ?: false }.distinctUntilChanged()
+
+    /** The 放生池: the fish its water holds (`PondStage.kept`), and whether a fish meeting the water is heard and felt. */
+    val pond: Flow<PondSettings> = store.data.map { p ->
+        PondSettings(
+            fish = p[POND_FISH].orEmpty(),
+            sound = p[POND_SOUND] ?: false,
+            haptics = p[POND_HAPTICS] ?: true,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setPondFish(fish: String) = store.edit { it[POND_FISH] = fish }
+    suspend fun setPondSound(on: Boolean) = store.edit { it[POND_SOUND] = on }
+    suspend fun setPondHaptics(on: Boolean) = store.edit { it[POND_HAPTICS] = on }
 
     /** Whether touching the 功過格's page answers under the finger. */
     val ledgerHaptics: Flow<Boolean> = store.data.map { it[LEDGER_HAPTICS] ?: true }.distinctUntilChanged()
@@ -495,6 +511,9 @@ class Settings(context: Context) {
         val LOTUS_UNLOCKED = booleanPreferencesKey("counter.lotusUnlocked")
         val LOTUS_KEPT = booleanPreferencesKey("counter.lotusKept")
         val COUNTER_SOUND = booleanPreferencesKey("counter.sound")
+        val POND_FISH = stringPreferencesKey("pond.fish")
+        val POND_SOUND = booleanPreferencesKey("pond.sound")
+        val POND_HAPTICS = booleanPreferencesKey("pond.haptics")
         val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
         val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
         val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")

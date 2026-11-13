@@ -89,8 +89,12 @@ sealed interface Route {
         /** Text chosen or shared in another app, put in the input to ask about. */
         val shared: String? = null,
     ) : Route
-    /** Settings; [credits] opens it at 積分, as from the counter's lotus, [feedback] at 意見回饋, as after a crash. */
-    data class Settings(override val tab: Tab = Tab.Home, val credits: Boolean = false, val feedback: Boolean = false) : Route
+    /** Settings; [feedback] opens it at 意見回饋, as after a crash. */
+    data class Settings(override val tab: Tab = Tab.Home, val feedback: Boolean = false) : Route
+    /** 商店, a section of its own: the credits held, what they are exchanged for, the packs, a redeem code and the record. */
+    data class Shop(override val tab: Tab = Tab.Home) : Route
+    /** The 放生池, opened from the shop: one picture to be touched, full-screen as the counter is. */
+    data class Pond(override val tab: Tab = Tab.Home) : Route
     data class AboutMe(override val tab: Tab = Tab.Home) : Route
 
     companion object {

@@ -147,6 +147,8 @@ import org.foyue.lotus.feature.reader.ReaderScreen
 import org.foyue.lotus.feature.reader.SearchScreen
 import org.foyue.lotus.feature.reader.ShelfScreen
 import org.foyue.lotus.feature.settings.AboutMeScreen
+import org.foyue.lotus.feature.pond.PondScreen
+import org.foyue.lotus.feature.shop.ShopScreen
 import org.foyue.lotus.feature.settings.SettingsScreen
 import org.foyue.lotus.ui.nav.NavEntry
 import org.foyue.lotus.ui.nav.Navigator
@@ -322,6 +324,7 @@ fun LotusRoot(
                     onTab = { settle(false); nav.select(it) },
                     onOpen = { id, agent -> settle(false); nav.push(Route.Chat(id, agent, tab = nav.tab)) },
                     onSettings = { settle(false); nav.push(Route.Settings(nav.tab)) },
+                    onShop = { settle(false); nav.push(Route.Shop(nav.tab)) },
                     onAboutMe = { settle(false); nav.push(Route.AboutMe(nav.tab)) },
                     modifier = Modifier
                         .width(panelWidth)
@@ -554,14 +557,20 @@ private fun Screen(
             onOpenDay = { open(Route.JournalDay(it)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
-        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, credits = r.credits, feedback = r.feedback)
+        is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, onShop = { nav.push(Route.Shop(r.tab)) }, feedback = r.feedback)
+        is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab)) })
+        is Route.Pond -> PondScreen(
+            onBack = { nav.back() },
+            onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
+            onOpenCounter = { nav.push(Route.Counter(tab = r.tab)) },
+        )
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)
         is Route.Counter -> NianfoScreen(
             onBack = { nav.back() },
             onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
-            onCredits = { nav.push(Route.Settings(r.tab, credits = true)) },
+            onCredits = { nav.push(Route.Shop(r.tab)) },
         )
         Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
         Route.Journal -> JournalScreen(

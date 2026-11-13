@@ -248,6 +248,7 @@ fun SidePanel(
     onTab: (Tab) -> Unit,
     onOpen: (threadId: String?, agent: Agent) -> Unit,
     onSettings: () -> Unit,
+    onShop: () -> Unit,
     onAboutMe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -359,11 +360,16 @@ fun SidePanel(
             }
         }
         // As in Muse: settings, the search as a pill between, a new side chat. 關於我 is among the settings.
+        // 商店 stands beside settings, a section of its own; it gives way while the search box is open.
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val updateWaiting by vm.updateWaiting.collectAsStateWithLifecycle()
             Box {
                 RoundButton(LotusIcons.Settings, stringResource(R.string.settings_title), onSettings)
                 if (updateWaiting) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(8.dp).clip(CircleShape).background(Lotus.colors.lotus))
+            }
+            if (!searching) {
+                Spacer(Modifier.width(8.dp))
+                RoundButton(LotusIcons.Bag, stringResource(R.string.shop_title), onShop)
             }
             val between = Modifier.weight(1f).padding(horizontal = 8.dp)
             when {

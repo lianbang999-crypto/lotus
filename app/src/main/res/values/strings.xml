@@ -864,7 +864,7 @@
     <string name="settings_usage_left">還可以問 %1$d 題 · 免費積分午夜補上</string>
     <string name="settings_usage_done">積分用完了 · 免費積分午夜補上</string>
     <string name="settings_usage_paid">另有 %1$d 積分，用完為止，不會過期</string>
-    <string name="shop_title">積分</string>
+    <string name="shop_title">商店</string>
     <string name="feedback_title">意見回饋</string>
     <string name="feedback_bug">問題</string>
     <string name="feedback_idea">建議</string>
@@ -905,6 +905,12 @@
     <string name="shop_owned">已有</string>
     <string name="shop_item_lotus">念佛蓮花</string>
     <string name="shop_item_lotus_hint">每念一百零八聲，開一朵</string>
+    <string name="shop_item_pond">放生池</string>
+    <string name="shop_item_pond_hint">把桶裡的魚放回水裡</string>
+    <string name="shop_games">小遊戲</string>
+    <string name="shop_open">打開</string>
+    <string name="pond_title">放生池</string>
+    <string name="pond_release">放一條魚到水裡</string>
     <string name="shop_history">積分記錄</string>
     <string name="shop_history_none">還沒有記錄。</string>
     <string name="shop_kind_purchase">購買</string>

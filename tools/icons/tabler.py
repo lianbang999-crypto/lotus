@@ -155,6 +155,8 @@ OWN = {
     "FilePencil": dict(lines=NOTE, solid=[NOTE_TIP]),
     "Compose": dict(lines=NOTE, solid=[NOTE_TIP]),
     "Highlight": dict(lines=["M20 3.4L12.6 10.8", ("M11.2 9.6l2.6 2.6", .86), "M3.5 20.6h17"], solid=["M11.8 11c-1.7 -.1 -2.9 .9 -3.2 2.4c-.2 1.1 -.7 2 -1.7 2.6c2.3 .4 4.5 -.3 5.3 -1.8c.6 -1.1 .5 -2.3 -.4 -3.2z"]),
+    # 商店: a cloth bag with its one handle.
+    "Bag": dict(lines=[("M5.5 8.4h13l-.95 10.2a2 2 0 0 1 -2 1.8h-7.1a2 2 0 0 1 -2 -1.8z", 1, DOWN_RIGHT), "M9 11.2v-4.8a3 3 0 0 1 6 0v4.8"]),
     "Bell": dict(lines=[(BELL, 1, (18.6, 18.4)), "M12 4v-1.6", ("M7.4 13.6h9.2", .86), ("M10.4 21.3c.9 .5 2.3 .5 3.2 0", .9)]),
 }
 

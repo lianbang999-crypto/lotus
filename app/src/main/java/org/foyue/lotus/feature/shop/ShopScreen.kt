@@ -1,0 +1,409 @@
+package org.foyue.lotus.feature.shop
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.foyue.lotus.AppContainer
+import org.foyue.lotus.R
+import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.assistant.CreditLine
+import org.foyue.lotus.assistant.Quota
+import org.foyue.lotus.assistant.Redeemed
+import org.foyue.lotus.assistant.Shop
+import org.foyue.lotus.assistant.creditLines
+import org.foyue.lotus.data.CounterMode
+import org.foyue.lotus.feature.nianfo.CounterCanvas
+import org.foyue.lotus.feature.nianfo.CounterStage
+import org.foyue.lotus.feature.nianfo.ExchangeDialog
+import org.foyue.lotus.feature.nianfo.ExchangeState
+import org.foyue.lotus.feature.nianfo.exchangeLotusNow
+import org.foyue.lotus.feature.pond.PondStill
+import org.foyue.lotus.feature.settings.FoldRow
+import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.components.TopBar
+import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.theme.Lotus
+
+/*
+ * 商店, a section of its own (it was a page among the settings): the credits held, what they are exchanged for,
+ * the packs, a redeem code and where credits went. It opens from the side panel's foot, from its row in 設定, and
+ * from anything that is exchanged. Nothing here says to buy, is marked better, or is put up for a while only.
+ */
+
+/** What the app can draw for the shop; an id the service lists that is not here waits for an app that can. */
+internal const val LOTUS = "lotus"
+
+/** Something exchanged once and for good. [price] is only ever the service's, null where it lists none. */
+internal class Goods(val id: String, val price: Int?, val owned: Boolean)
+
+/** What stands under 兌換: the counter's lotus, once the service lists it or it is had. */
+internal fun goodsOf(shop: Shop?, lotusOwned: Boolean): List<Goods> {
+    val price = shop?.items?.firstOrNull { it.id == LOTUS }?.price
+    return if (price != null || lotusOwned) listOf(Goods(LOTUS, price, lotusOwned)) else emptyList()
+}
+
+class ShopViewModel(private val c: AppContainer) : ViewModel() {
+    /** Credits as the service last said; a key of one's own does not take away what was bought. */
+    val quota: StateFlow<Quota?> get() = c.service.quota
+
+    /** What the last redeem code did; null before one is tried. */
+    val redeemed = MutableStateFlow<String?>(null)
+    val redeeming = MutableStateFlow(false)
+
+    fun redeem(code: String, done: () -> Unit) {
+        if (code.isBlank() || redeeming.value) return
+        redeeming.value = true
+        viewModelScope.launch {
+            redeemed.value = try {
+                when (val r = c.service.redeem(code)) {
+                    is Redeemed.Done -> {
+                        done()
+                        listOfNotNull(
+                            r.credits.takeIf { it > 0 }?.let { c.appContext.getString(R.string.redeem_done_credits, it) },
+                            r.months.takeIf { it > 0 }?.let { c.appContext.getString(R.string.redeem_done_months, it) },
+                        ).joinToString("，")
+                    }
+                    // The service words it in traditional characters; a simplified interface reads it simplified.
+                    is Redeemed.Refused -> r.message.takeIf { it.isNotBlank() }?.let(c.interfaceScript()::invoke) ?: c.appContext.getString(R.string.redeem_failed)
+                }
+            } catch (e: AskFailure) {
+                c.appContext.getString(R.string.redeem_failed)
+            } finally {
+                redeeming.value = false
+            }
+        }
+    }
+
+    /** What the shop sells; null while it is being read or could not be. */
+    val shop = MutableStateFlow<Shop?>(null)
+    val shopFailed = MutableStateFlow(false)
+    /** The pack whose payment page is being made. */
+    val buying = MutableStateFlow<String?>(null)
+
+    fun loadShop() {
+        viewModelScope.launch {
+            shopFailed.value = false
+            shop.value = try { c.service.shop() } catch (e: AskFailure) { shopFailed.value = true; null }
+            c.service.refreshQuota()
+        }
+    }
+
+    /** Makes the payment page for [pack] and hands it to [open]; the credits come when it says it is paid. */
+    fun buy(pack: String, open: (String) -> Unit) {
+        if (buying.value != null) return
+        buying.value = pack
+        viewModelScope.launch {
+            try {
+                open(c.service.checkout(pack))
+            } catch (e: AskFailure) {
+                shopFailed.value = true
+            } finally {
+                buying.value = null
+            }
+        }
+    }
+
+    /** Whether the lotus is this phone's already. */
+    val lotusOwned: StateFlow<Boolean> = c.settings.counter.map { it.lotusOwned }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val exchanging = MutableStateFlow<ExchangeState>(ExchangeState.Asking)
+
+    fun resetExchange() {
+        exchanging.value = ExchangeState.Asking
+    }
+
+    /** Pays for the lotus once; it belongs to the app, so leaving the page does not lose what was paid for. */
+    fun exchange(onDone: () -> Unit) {
+        exchanging.value = ExchangeState.Working
+        viewModelScope.launch {
+            val went = c.appScope.async { exchangeLotusNow(c) }.await()
+            exchanging.value = went
+            if (went == ExchangeState.Done) onDone()
+        }
+    }
+
+    /** Where credits came from and went, read when asked for; null until then or when it could not be. */
+    val history = MutableStateFlow<List<CreditLine>?>(null)
+    val historyFailed = MutableStateFlow(false)
+
+    fun loadHistory() {
+        viewModelScope.launch {
+            historyFailed.value = false
+            history.value = try { creditLines(c.service.history(), c.time.now().zone) } catch (e: AskFailure) { historyFailed.value = true; null }
+        }
+    }
+}
+
+/**
+ * 積分, as Lifebear keeps its coins: what is held at the top, then what credits are exchanged for (each drawn as
+ * it is, its price on a button), then the packs, then a redeem code and where credits went. Every pack is the
+ * same rate, so none is marked better, and nothing here says to buy or is put up for a while only.
+ * Paying is on the payment page in the browser (Waffo's); the credits come when it says it is paid, read again on return.
+ */
+@Composable
+fun ShopScreen(onBack: () -> Unit, onPond: () -> Unit) {
+    val vm = lotusViewModel { ShopViewModel(it) }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+        TopBar(stringResource(R.string.shop_title), onBack = onBack)
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) { ShopPage(vm, onPond) }
+    }
+}
+
+@Composable
+private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit) {
+    val context = LocalContext.current
+    val quota by vm.quota.collectAsStateWithLifecycle()
+    val shop by vm.shop.collectAsStateWithLifecycle()
+    val failed by vm.shopFailed.collectAsStateWithLifecycle()
+    val buying by vm.buying.collectAsStateWithLifecycle()
+    val lotusOwned by vm.lotusOwned.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        vm.loadShop()
+        onPauseOrDispose {}
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(R.string.shop_have), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        Text("${quota?.paid ?: 0}", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 4.dp))
+        quota?.let { q ->
+            Text(
+                listOfNotNull(
+                    stringResource(R.string.shop_free_today, q.freeLeft),
+                    q.memberLeft.takeIf { it > 0 }?.let { stringResource(R.string.settings_usage_member, it) },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+
+    // Small games, free for good: what they are is seen on their row, and a tap opens them.
+    ShopHeading(stringResource(R.string.shop_games))
+    PondRow(onPond)
+
+    // What credits are exchanged for, each once and for good, drawn as itself.
+    val s = shop
+    val goods = goodsOf(s, lotusOwned)
+    if (goods.isNotEmpty()) {
+        ShopHeading(stringResource(R.string.shop_items))
+        var asking by remember { mutableStateOf(false) }
+        goods.forEach { LotusRow(it) { vm.resetExchange(); asking = true } }
+        if (asking) {
+            val state by vm.exchanging.collectAsStateWithLifecycle()
+            ExchangeDialog(
+                state = state,
+                price = goods.first().price ?: 0,
+                paid = quota?.paid,
+                onExchange = { vm.exchange { asking = false } },
+                onCredits = null,
+                onDismiss = { asking = false },
+            )
+        }
+    }
+
+    ShopHeading(stringResource(R.string.shop_packs))
+    when {
+        s != null && s.open -> s.packs.forEachIndexed { i, pack ->
+            if (i > 0) Hairline()
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.shop_pack, pack.credits), style = MaterialTheme.typography.titleMedium)
+                    if (pack.wechatOnly) {
+                        Text(stringResource(R.string.shop_pack_wechat_only), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { vm.buy(pack.id) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } },
+                    enabled = buying == null,
+                ) { Text(if (buying == pack.id) "…" else pack.price) }
+            }
+        }
+        s != null -> Text(stringResource(R.string.shop_closed), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        failed -> Text(stringResource(R.string.shop_failed), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        else -> Box(Modifier.fillMaxWidth().height(64.dp))
+    }
+    Hairline(Modifier.padding(top = 8.dp))
+    var redeeming by rememberSaveable { mutableStateOf(false) }
+    FoldRow(stringResource(R.string.redeem_label), redeeming) { redeeming = !redeeming }
+    if (redeeming) RedeemRow(vm)
+    Hairline()
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    FoldRow(stringResource(R.string.shop_history), showHistory) {
+        showHistory = !showHistory
+        if (showHistory) vm.loadHistory()
+    }
+    if (showHistory) HistoryList(vm)
+    Hairline()
+    Text(stringResource(R.string.shop_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun ShopHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 20.dp))
+}
+
+/** A picture, a name and a line of what it is, as every row in the shop is; [end] is what stands at its right. */
+@Composable
+private fun ShopRow(name: String, hint: String, picture: @Composable () -> Unit, onClick: (() -> Unit)?, onClickLabel: String? = null, end: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(88.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow),
+                contentAlignment = Alignment.Center,
+            ) { picture() }
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            }
+        }
+        end()
+    }
+}
+
+/** The 放生池, free: its picture and words open it, as does the button. */
+@Composable
+private fun PondRow(onOpen: () -> Unit) {
+    val open = stringResource(R.string.shop_open)
+    ShopRow(
+        stringResource(R.string.shop_item_pond),
+        stringResource(R.string.shop_item_pond_hint),
+        picture = { PondStill(Modifier.fillMaxSize()) },
+        onClick = onOpen,
+        onClickLabel = open,
+    ) { OutlinedButton(onClick = onOpen) { Text(open) } }
+}
+
+/** The counter's lotus: itself, still, with flowers already open, so what is had is what is seen; its price or that it is had. */
+@Composable
+private fun LotusRow(goods: Goods, onExchange: () -> Unit) {
+    ShopRow(
+        stringResource(R.string.shop_item_lotus),
+        stringResource(R.string.shop_item_lotus_hint),
+        picture = {
+            val still = remember { CounterStage().also { it.setCount(LOTUS_PREVIEW) } }
+            CounterCanvas(still, CounterMode.Lotus, animate = false, modifier = Modifier.fillMaxSize().padding(6.dp))
+        },
+        onClick = null,
+    ) {
+        when {
+            goods.owned -> Text(stringResource(R.string.shop_owned), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkSoft)
+            goods.price != null -> OutlinedButton(onClick = onExchange) { Text(stringResource(R.string.shop_price, goods.price)) }
+        }
+    }
+}
+
+/** How many 聲 the preview has counted: two flowers open and a third on its way. */
+private const val LOTUS_PREVIEW = 108 * 2 + 60
+
+/** Where credits came from and went, newest first; a day's questions are one line. */
+@Composable
+private fun HistoryList(vm: ShopViewModel) {
+    val lines by vm.history.collectAsStateWithLifecycle()
+    val failed by vm.historyFailed.collectAsStateWithLifecycle()
+    val l = lines
+    when {
+        failed -> Text(stringResource(R.string.shop_failed), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
+        l == null -> Box(Modifier.fillMaxWidth().height(40.dp))
+        l.isEmpty() -> Text(stringResource(R.string.shop_history_none), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        else -> Column {
+            val zone = remember { java.time.ZoneId.systemDefault() }
+            l.forEach { line ->
+                val day = java.time.Instant.ofEpochMilli(line.at).atZone(zone).toLocalDate()
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.journal_date, day.monthValue, day.dayOfMonth), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.width(64.dp))
+                    Text(stringResource(kindLabel(line.kind, line.delta)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(if (line.delta > 0) "+${line.delta}" else "${line.delta}", style = MaterialTheme.typography.bodyMedium, color = if (line.delta > 0) Lotus.colors.ink else Lotus.colors.inkSoft)
+                }
+            }
+        }
+    }
+}
+
+private fun kindLabel(kind: String, delta: Int): Int = when (kind) {
+    "purchase" -> R.string.shop_kind_purchase
+    "redeem" -> R.string.shop_kind_redeem
+    "unlock" -> R.string.shop_kind_unlock
+    "paid_back" -> R.string.shop_kind_paid_back
+    "member" -> R.string.shop_kind_member
+    "moved" -> if (delta > 0) R.string.shop_kind_moved_in else R.string.shop_kind_moved_out
+    "asking" -> R.string.shop_kind_asking
+    else -> R.string.shop_kind_other
+}
+
+/** A redeem code adds credits or a membership to this phone; what it did is said in words. */
+@Composable
+private fun RedeemRow(vm: ShopViewModel) {
+    var code by remember { mutableStateOf("") }
+    val result by vm.redeemed.collectAsStateWithLifecycle()
+    val busy by vm.redeeming.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = code,
+            onValueChange = { code = it.uppercase().take(24) },
+            label = { Text(stringResource(R.string.redeem_label)) },
+            placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalButton(onClick = { vm.redeem(code) { code = "" } }, enabled = code.isNotBlank() && !busy) {
+            Text(stringResource(R.string.redeem_action))
+        }
+    }
+    result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp)) }
+}
