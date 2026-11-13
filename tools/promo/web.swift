@@ -1,6 +1,6 @@
 // The site's copy of the promotional film: 720×1280 H.264 with its sound, small enough to stream, and a poster frame.
 //   swift tools/promo/web.swift <film.mp4> <out dir> [poster second]
-// Writes <out dir>/lotus-promo.mp4 and <out dir>/lotus-promo.jpg.
+// Writes <out dir>/lotus-promo.mp4 (for R2's film/, served by the API) and <out dir>/lotus-promo.jpg (the site's poster).
 import AVFoundation
 import CoreGraphics
 import Foundation

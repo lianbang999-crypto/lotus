@@ -832,6 +832,34 @@ async function app(env: Env, name: string): Promise<Response> {
 }
 
 /**
+ * The site's film, from R2 under film/. Answered in parts (206) when a Range is asked, as Safari will
+ * play a video no other way, which the site's own static assets do not do. Public; a name is never reused.
+ */
+async function film(env: Env, name: string, request: Request): Promise<Response> {
+  if (!/^[a-z0-9-]+\.mp4$/.test(name)) return failure(404, "not_found", "Not found");
+  const asked = request.headers.has("range");
+  const object = await env.BOOKS.get(`film/${name}`, asked ? { range: request.headers } : {});
+  if (!object) return failure(404, "not_found", "Not found");
+  const headers: Record<string, string> = {
+    "content-type": "video/mp4",
+    "accept-ranges": "bytes",
+    "cache-control": "public, max-age=86400",
+    "access-control-allow-origin": "*",
+    etag: object.httpEtag,
+  };
+  const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined;
+  if (asked && range) {
+    const offset = range.suffix !== undefined ? Math.max(0, object.size - range.suffix) : (range.offset ?? 0);
+    const length = range.suffix !== undefined ? object.size - offset : (range.length ?? object.size - offset);
+    headers["content-range"] = `bytes ${offset}-${offset + length - 1}/${object.size}`;
+    headers["content-length"] = String(length);
+    return new Response(request.method === "HEAD" ? null : object.body, { status: 206, headers });
+  }
+  headers["content-length"] = String(object.size);
+  return new Response(request.method === "HEAD" ? null : object.body, { headers });
+}
+
+/**
  * The install's credits: today's free ones as used of the day's amount (the shape the app
  * has always read), what is bought or redeemed, membership months to come, and the prices.
  */
@@ -1236,6 +1264,8 @@ export default {
     const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
     // HEAD too: some phones' download managers ask it first, and the publish script does.
     if (download && (request.method === "GET" || request.method === "HEAD")) return app(env, download[1]);
+    const movie = new URL(request.url).pathname.match(/^\/v1\/film\/([^/]+)$/);
+    if (movie && (request.method === "GET" || request.method === "HEAD")) return film(env, movie[1], request);
 
     const { pathname } = new URL(request.url);
     const method = request.method;
