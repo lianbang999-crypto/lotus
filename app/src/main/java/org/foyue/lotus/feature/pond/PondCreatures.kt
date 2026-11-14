@@ -450,8 +450,15 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
             }
             drawPath(tail, skin, alpha)
             val reach = rx + length * (if (swimming) 0.16f else 0.1f)
-            drawOval(skin, Offset(reach - length * 0.1f, -length * 0.075f), androidx.compose.ui.geometry.Size(length * 0.2f, length * 0.15f), alpha)
-            drawOval(t.line, Offset(reach - length * 0.1f, -length * 0.075f), androidx.compose.ui.geometry.Size(length * 0.2f, length * 0.15f), alpha * 0.7f, style = THIN)
+            // The neck, from under the shell to the head, so that the head is never apart from the body.
+            val neck = length * (if (sea) 0.11f else 0.09f)
+            drawOval(skin, Offset(rx * 0.7f, -neck / 2f), androidx.compose.ui.geometry.Size(reach - rx * 0.7f, neck), alpha)
+            drawOval(t.line, Offset(rx * 0.7f, -neck / 2f), androidx.compose.ui.geometry.Size(reach - rx * 0.7f, neck), alpha * 0.5f, style = THIN)
+            // A sea turtle's head is the larger.
+            val hw = length * (if (sea) 0.11f else 0.1f)
+            val hh = length * (if (sea) 0.085f else 0.075f)
+            drawOval(skin, Offset(reach - hw, -hh), androidx.compose.ui.geometry.Size(hw * 2f, hh * 2f), alpha)
+            drawOval(t.line, Offset(reach - hw, -hh), androidx.compose.ui.geometry.Size(hw * 2f, hh * 2f), alpha * 0.7f, style = THIN)
             drawCircle(t.eye, length * 0.018f, Offset(reach + length * 0.04f, -length * 0.045f), alpha)
             drawCircle(t.eye, length * 0.018f, Offset(reach + length * 0.04f, length * 0.045f), alpha)
             // The shell: its rim, then the plates of its back.

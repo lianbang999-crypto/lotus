@@ -135,6 +135,28 @@ class PondSync(private val c: AppContainer) {
         return went
     }
 
+    /**
+     * Several purchases sent together in one request, each [Pick] under its own id: what the service answered each
+     * ("ok", "not_enough", "full", "enough"), or "failed" for those it could not be reached for, which are not kept to be
+     * sent later and keep their ids so that asking again never pays twice.
+     */
+    suspend fun buyAll(picks: List<Pick>): Map<String, String> {
+        for (p in picks) {
+            val op = if (p.food) PondOp(p.id, "buy_food") else PondOp(p.id, "buy_fish", look = p.item)
+            c.settings.changePondDay({ d -> d }, add = op)
+        }
+        try {
+            push()
+        } catch (_: AskFailure) {
+        }
+        val went = picks.associate { it.id to (answered.remove(it.id) ?: "failed") }
+        for ((id, result) in went) if (result == "failed") c.settings.dropPondOp(id)
+        return went
+    }
+
+    /** What is picked into the pail at the market and not yet paid for; kept while the app runs, never charged. */
+    val cart = kotlinx.coroutines.flow.MutableStateFlow<List<Pick>>(emptyList())
+
     /** A new purchase's id. */
     fun newId(): String = UUID.randomUUID().toString()
 

@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.ui.nav.SceneOrigin
 import org.foyue.lotus.core.TapSound
 import org.foyue.lotus.data.PondSettings
 import org.foyue.lotus.feature.nianfo.VowSheet
@@ -84,6 +87,13 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
     val market: StateFlow<Boolean> = _market
 
     /** A place opened that the map has not yet shown: it waits, small, at the top of the pond. */
+    /** The last of today's pails just let go: said once, in one quiet line, that today's are done. Nothing more. */
+    private val _rested = MutableStateFlow(false)
+    val rested: StateFlow<Boolean> = _rested
+    fun restedSaid() {
+        _rested.value = false
+    }
+
     private val _newPlace = MutableStateFlow<Place?>(null)
     val newPlace: StateFlow<Place?> = _newPlace
 
@@ -158,6 +168,8 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         if (!place.keepsCreatures) return
         // Room in the pail: what was bought at the market goes in at once.
         if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
+        // The last of today's let go: the pail is set down to rest, and one line says today's are done (never the market).
+        if (let > 0 && stage.inPail == 0 && gift == null && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) _rested.value = true
         // The pail emptied: the next comes by itself after a moment, while today has one.
         if (stage.inPail == 0 && !fetching && (gift != null || _day.value.pailsLeft > 0)) {
             fetching = true
@@ -274,6 +286,7 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
     }
 
     fun setSound(on: Boolean) = viewModelScope.launch { c.settings.setPondSound(on) }
+    fun setChant(chant: Chant) = viewModelScope.launch { c.settings.setPondChant(chant.key) }
 }
 
 private const val NEXT_PAIL_MS = 1100L
@@ -302,6 +315,7 @@ fun PondScreen(
     val place by vm.place.collectAsStateWithLifecycle()
     val market by vm.market.collectAsStateWithLifecycle()
     val newPlace by vm.newPlace.collectAsStateWithLifecycle()
+    val rested by vm.rested.collectAsStateWithLifecycle()
     LaunchedEffect(market) {
         if (market) {
             vm.marketShown()
@@ -314,6 +328,7 @@ fun PondScreen(
     val soundOn = s?.sound == true
     // Only once it is asked for, so nothing is loaded for anyone else: a drop on the water.
     val sound = remember(soundOn) { if (soundOn) TapSound(context, R.raw.drop) else null }
+    HoldChant()
     DisposableEffect(sound) { onDispose { sound?.release() } }
     var dedicating by rememberSaveable { mutableStateOf(false) }
     var reciting by rememberSaveable { mutableStateOf(false) }
@@ -335,31 +350,72 @@ fun PondScreen(
                 hour = vm.now.hour,
                 modifier = Modifier.fillMaxSize(),
                 mapLabel = stringResource(R.string.pond_map),
-                onSign = onMap,
+                onSign = {
+                    // The map unfolds out of the signpost, and folds back into it.
+                    SceneOrigin.map = vm.stage.originOf(vm.stage.signX + 4f, vm.stage.mapBoardY)
+                    onMap()
+                },
+                // The lower board: the market, at any time, opening out of the board.
+                onSignMarket = {
+                    SceneOrigin.market = vm.stage.originOf(vm.stage.signX - 4f, vm.stage.marketBoardY)
+                    onMarket()
+                },
+                marketLabel = stringResource(R.string.pond_market),
                 onSplash = { sound?.play(SPLASH_VOLUME) },
                 onChanged = vm::keep,
                 onHoldPail = { reciting = true },
                 pailsLeft = day.pailsLeft,
                 feedsLeft = day.feedsLeft,
                 // By the 七寶池 the empty pail opens what is said there: 念佛, 回向, 開示.
-                onEmptyPail = { if (place.keepsCreatures) vm.emptyPail() else reciting = true },
-                onFeed = vm::feed,
+                onEmptyPail = {
+                    // With none left the market opens out of the pail.
+                    SceneOrigin.market = vm.stage.originOf(vm.stage.pailX, vm.stage.pailY)
+                    if (place.keepsCreatures) vm.emptyPail() else reciting = true
+                },
+                onFeed = {
+                    // Or out of the jar.
+                    SceneOrigin.market = vm.stage.originOf(vm.stage.jarX, vm.stage.jarY)
+                    vm.feed()
+                },
             )
         }
-        // Above the water, only back and the sound: a drop with its rings, or the drop alone and pale.
+        // Above the water, only back and the sound: a drop with its rings, or the drop alone and pale. On, the name is
+        // sung for the fish (`PondChant`); held, the other name is chosen, and one line says for a moment which it is.
         val tones = rememberTones()
+        val other = Chant.of(s?.chant).other
+        var said by remember { mutableStateOf<Chant?>(null) }
         PondBar(onBack = onBack) {
-            DrawnButton(stringResource(R.string.nianfo_sound), { vm.setSound(!soundOn) }, on = soundOn) {
+            DrawnButton(
+                stringResource(R.string.nianfo_sound),
+                {
+                    vm.setSound(!soundOn)
+                    said = if (!soundOn) chantOf(s?.copy(sound = true)) else null
+                },
+                on = soundOn,
+                longLabel = if (place.keepsCreatures) stringResource(R.string.pond_chant_switch, stringResource(other.label)) else null,
+                onLongClick = if (place.keepsCreatures) {
+                    {
+                        vm.setChant(other)
+                        said = other
+                    }
+                } else null,
+            ) {
                 translate(-24f, -24f) { pictureSound(tones, soundOn) }
             }
         }
+        QuietLine(if (rested) stringResource(R.string.pond_rested) else null, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp), vm::restedSaid)
+        QuietLine(said?.let { stringResource(it.label) }, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)) { said = null }
         // A place just opened: its water, small and round, comes up under the bar; a tap shows it on the map.
         newPlace?.let { p ->
             NewPlace(p, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 70.dp), onMap)
         }
     }
-    if (reciting) {
+    // What is said over the fish, and the masters' words, grow out of the pail as the market's cards out of a basin.
+    val pailAt = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(vm.stage.pailX.dp.toPx(), vm.stage.pailY.dp.toPx()) }
+    run {
         ReciteSheet(
+            open = reciting,
+            from = pailAt,
             onOpenArticle = { reciting = false; onOpenArticle(it) },
             onOpenCounter = { reciting = false; onOpenCounter() },
             onDedicate = { reciting = false; dedicating = true },
@@ -367,11 +423,37 @@ fun PondScreen(
             onDismiss = { reciting = false },
         )
     }
-    if (talks) TalksSheet(onOpenArticle = { talks = false; onOpenArticle(it) }, onDismiss = { talks = false })
+    TalksSheet(open = talks, from = pailAt, onOpenArticle = { talks = false; onOpenArticle(it) }, onDismiss = { talks = false })
     if (dedicating) VowSheet(onOpenArticle = onOpenArticle, onDismiss = { dedicating = false })
 }
 
-private const val SPLASH_VOLUME = 0.6f
+/** Under the chant, a drop is only a breath of water. */
+private const val SPLASH_VOLUME = 0.35f
+
+/**
+ * One quiet line under the bar for a moment: the name being sung when the sound is turned on or the other chosen, or
+ * that today's pails are done. It comes and goes on the beat and asks nothing.
+ */
+@Composable
+private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, onGone: () -> Unit) {
+    // Said in the game's one way (`PondWords`), for a while, then let go.
+    var up by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(text) {
+        if (text == null) return@LaunchedEffect
+        up = text
+        kotlinx.coroutines.delay(QUIET_LINE_MS)
+        up = null
+        kotlinx.coroutines.delay(org.foyue.lotus.ui.BEAT_MS.toLong())
+        onGone()
+    }
+    PondWords(up, modifier)
+}
+
+private const val QUIET_LINE_MS = 3200L
+
+/** Where ([x], [y]) on the water lies on the page, as a page's scale origin. */
+private fun PondStage.originOf(x: Float, y: Float) =
+    androidx.compose.ui.graphics.TransformOrigin((x / width).coerceIn(0f, 1f), (y / height).coerceIn(0f, 1f))
 
 /** A place opened and not yet seen on the map, rising into sight once: its own water in a round, nothing written. */
 @Composable

@@ -137,6 +137,11 @@ class AppContainer(context: Context) {
         ListenPlayer(appContext, settings, script = { script.display(settings.script.first()) }, onPlaying = { speaker.stop() })
     }
 
+    /** The 佛號 sung for the fish while the 放生池's pages are open; 聽 playing comes first. */
+    val pondChant: org.foyue.lotus.feature.pond.PondChant by lazy {
+        org.foyue.lotus.feature.pond.PondChant(appContext) { listenPlayer.state.value.playing }
+    }
+
     /** New versions from the project's site, in the release build only. */
     val updates: Updates by lazy {
         Updates(

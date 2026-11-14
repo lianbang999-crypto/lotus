@@ -129,6 +129,8 @@ data class PondSettings(
     /** Whether the pond has once shown, by itself, that a fish goes from the pail and the jar can be touched. */
     val shown: Boolean = false,
     val sound: Boolean = false,
+    /** Which name is sung for the fish while the sound is on (`Chant.key`, never renamed). */
+    val chant: String = "amituofo",
     val owned: Set<String> = emptySet(),
     val place: String = "pond",
 )
@@ -327,6 +329,7 @@ class Settings(context: Context) {
             owned = p[POND_OWNED]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
             place = p[POND_PLACE] ?: "pond",
             sound = p[POND_SOUND] ?: false,
+            chant = p[POND_CHANT] ?: "amituofo",
         )
     }.distinctUntilChanged()
 
@@ -421,6 +424,12 @@ class Settings(context: Context) {
 
     suspend fun setPondPlace(key: String) = store.edit { it[POND_PLACE] = key }
     suspend fun setPondSound(on: Boolean) = store.edit { it[POND_SOUND] = on }
+
+    /** The other name chosen, which turns the sound on with it. */
+    suspend fun setPondChant(key: String) = store.edit {
+        it[POND_CHANT] = key
+        it[POND_SOUND] = true
+    }
 
     /** Whether touching the 功過格's page answers under the finger. */
     val ledgerHaptics: Flow<Boolean> = store.data.map { it[LEDGER_HAPTICS] ?: true }.distinctUntilChanged()
@@ -688,6 +697,7 @@ class Settings(context: Context) {
         val POND_OWNED = stringPreferencesKey("pond.owned")
         val POND_PLACE = stringPreferencesKey("pond.place")
         val POND_SOUND = booleanPreferencesKey("pond.sound")
+        val POND_CHANT = stringPreferencesKey("pond.chant")
         val LEDGER_SOUND = booleanPreferencesKey("ledger.sound")
         val LEDGER_HAPTICS = booleanPreferencesKey("ledger.haptics")
         val COUNTER_SOUND_VOLUME = floatPreferencesKey("counter.soundVolume")

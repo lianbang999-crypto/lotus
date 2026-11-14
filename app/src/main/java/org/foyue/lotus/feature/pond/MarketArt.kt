@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.sin
 import org.foyue.lotus.feature.nianfo.Tones
 import org.foyue.lotus.feature.nianfo.brush
@@ -208,11 +209,16 @@ internal fun DrawScope.paintSignpost(t: Tones) {
     board(listOf(Offset(-14f, -60f), Offset(17f, -60f), Offset(24f, -53f), Offset(17f, -46f), Offset(-14f, -46f))) {
         brush(List(13) { i -> Offset(-8f + i * 1.8f, -53f + sin(i * 0.9f) * 1.6f) }, 1.3f, t.waterLine, taper = 4f)
     }
-    // The lower points left, back the other way: hills.
+    // The lower points left, to the market: its striped awning, scalloped at the foot.
     board(listOf(Offset(14f, -40f), Offset(-17f, -40f), Offset(-24f, -33f), Offset(-17f, -26f), Offset(14f, -26f))) {
-        val hill = List(15) { i -> val u = i / 14f; Offset(-12f + 20f * u, -29.5f - sin(u * PI.toFloat()) * 6f) }
-        wash(hill + Offset(8f, -29.5f), t.plant(0xFFAFC0A6))
-        brush(hill, 1.1f, t.line, alpha = 0.7f, taper = 4f)
+        for (k in 0 until 5) {
+            val x = -12f + k * 4.4f
+            val stripe = listOf(Offset(x, -37f), Offset(x + 4.4f, -37f), Offset(x + 4.4f, -31.5f)) +
+                List(7) { i -> val u = i / 6f; Offset(x + 4.4f - 4.4f * u, -31.5f + sin(u * PI.toFloat()) * 1.8f) }
+            wash(stripe, if (k % 2 == 0) t.clay(0xFFC9604A) else t.clay(0xFFF6EEDF))
+        }
+        brush(List(23) { i -> val u = i / 22f; Offset(-12f + 22f * u, -31.5f + abs(sin(u * PI.toFloat() * 5f)) * 1.8f) }, 1f, t.line, alpha = 0.75f, taper = 6f)
+        brush(listOf(Offset(-12f, -37f), Offset(10f, -37f)), 1f, t.line, alpha = 0.75f, taper = 6f)
     }
 }
 

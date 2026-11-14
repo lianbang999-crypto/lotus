@@ -551,4 +551,52 @@ class PondStageTest {
         assertEquals(PondGoods.GOLDFISH, Species.Goldfish.set)
         assertNull(Species.Carp.set)
     }
+
+    @Test
+    fun anEmptyPailIsSetDownToRestOnlyOnceTodaysPailsAreUsed() {
+        val p = pond()
+        p.fillPail(1)
+        p.daysPailsUsed = true
+        // Still holding one, it stands.
+        p.run(1f)
+        assertEquals(0f, p.pailLean)
+        p.tap(p.pailX, p.pailY)
+        p.run(0.25f)
+        assertTrue(p.pailLean > 0f && p.pailLean < 1f)
+        p.run(0.5f)
+        assertEquals(1f, p.pailLean)
+        // A new day's pail brings it up again.
+        p.daysPailsUsed = false
+        p.run(0.3f)
+        assertEquals(0f, p.pailLean)
+    }
+
+    @Test
+    fun withTodaysPailsLeftOrByTheJewelPondThePailNeverRests() {
+        val p = pond()
+        p.run(1f)
+        assertEquals(0f, p.pailLean)
+        p.setScene(Place.Jewel, 7, 12)
+        p.daysPailsUsed = true
+        p.run(1f)
+        assertEquals(0f, p.pailLean)
+    }
+
+    @Test
+    fun underRemovedAnimationsThePailIsSimplyAtRest() {
+        val p = pond()
+        p.holdStill(true)
+        p.daysPailsUsed = true
+        assertEquals(1f, p.pailLean)
+    }
+
+    @Test
+    fun theSignpostsLowerBoardLeadsToTheMarketAndTheRestToTheMap() {
+        val p = pond()
+        assertTrue(p.onSign(p.signX, p.mapBoardY))
+        assertFalse(p.onSignToMarket(p.signX, p.mapBoardY))
+        assertTrue(p.onSignToMarket(p.signX, p.marketBoardY))
+        assertTrue(p.onSign(p.signX, p.signY))
+        assertFalse(p.onSignToMarket(p.signX, p.signY))
+    }
 }

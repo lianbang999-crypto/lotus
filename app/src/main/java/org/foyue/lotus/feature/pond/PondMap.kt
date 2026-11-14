@@ -64,6 +64,12 @@ import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.ui.nav.SceneOrigin
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.rememberCoroutineScope
 
 class PondMapViewModel(private val c: AppContainer) : ViewModel() {
     val pond: StateFlow<PondSettings?> = c.settings.pond.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -91,6 +97,12 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
     val pond by vm.pond.collectAsStateWithLifecycle()
     val s = pond ?: return
     val still = rememberAnimationsOff()
+    // The name sung at the pond goes on here, so walking to the stall or the map does not break it.
+    HoldChant()
+    val warm = rememberPondWarmer()
+    val scope = rememberCoroutineScope()
+    var going by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var stall by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val tones = remember(dark) { Tones(dark) }
     // The places as they are at this hour and season: mist at dawn, the moon at night. Read when the page opens.
@@ -170,7 +182,12 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                                 .clickable(role = Role.Button, onClickLabel = said) {
                                     when {
                                         !open -> shaking = p
-                                        p != here -> { vm.go(p); onBack() }
+                                        // Its water is painted first, so the map folds back onto it, not onto paper.
+                                        p != here -> going = going ?: scope.launch {
+                                            withTimeoutOrNull(WARM_WAIT_MS) { warm(p) }
+                                            vm.go(p)
+                                            onBack()
+                                        }
                                         else -> onBack()
                                     }
                                 }
@@ -224,7 +241,16 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                             Modifier
                                 .offset((w * 0.62f).dp, (c.y - 66f).dp)
                                 .size(112.dp, 112.dp)
-                                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = market, onClick = onMarket)
+                                .onGloballyPositioned { stall = it }
+                                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = market) {
+                                    // The market opens out of its stall here, as at the pond out of the pail.
+                                    stall?.takeIf { it.isAttached }?.let { c ->
+                                        val at = c.boundsInRoot().center
+                                        val page = c.findRootCoordinates().size
+                                        SceneOrigin.market = androidx.compose.ui.graphics.TransformOrigin(at.x / page.width, at.y / page.height)
+                                    }
+                                    onMarket()
+                                }
                                 .semantics { contentDescription = market },
                         ) {
                             Canvas(Modifier.fillMaxSize()) { scale(density * 2.2f, density * 2.2f, Offset.Zero) { translate(1f, 0f) { pictureMarket(tones, true, night = now.hour >= 19 || now.hour < 5) } } }
@@ -271,3 +297,6 @@ private const val HERALD = 54f
 private const val STEP = 230f
 private const val FIRST = 100f
 private const val VIGNETTE = 136f
+
+/** How long a chosen place's water may take to be painted before the map folds back anyway. */
+private const val WARM_WAIT_MS = 450L

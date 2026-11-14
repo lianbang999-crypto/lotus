@@ -121,6 +121,18 @@ object StageOrigin {
     var value: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
 }
 
+/** Where in the 放生池 its market and its map were opened from (the pail or the jar; the signpost; the map's stall). */
+object SceneOrigin {
+    var market: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+    var map: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+}
+
+/** A place of the 放生池 reached by walking: it opens out of what was touched, at a breath (`BREATH_MS`). */
+val Route.opensInScene: Boolean get() = this is Route.PondMarket || this is Route.PondMap
+
+val Route.sceneOrigin: androidx.compose.ui.graphics.TransformOrigin
+    get() = if (this is Route.PondMap) SceneOrigin.map else SceneOrigin.market
+
 /** A page that opens out of a window on the 功課 tab. */
 val Route.opensFromWindow: Boolean get() = this is Route.Counter || (this is Route.Reflection && tab == Tab.Nianfo)
 
@@ -171,6 +183,9 @@ class Navigator : ViewModel() {
         private set
 
     val current: NavEntry get() = stacks.getValue(tab).last()
+
+    /** The page under this one on its tab, which a back gesture uncovers; none on a tab's first page. */
+    val beneath: NavEntry? get() = stacks.getValue(tab).let { if (it.size > 1) it[it.lastIndex - 1] else null }
 
     /** Entries of every tab that are still alive, for state holders that must outlive tab switches. */
     val liveKeys: Set<String> get() = stacks.values.flatten().mapTo(HashSet()) { it.key }

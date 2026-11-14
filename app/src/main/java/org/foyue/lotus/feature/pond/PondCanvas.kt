@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +96,9 @@ internal fun PondCanvas(
     onEmptyPail: () -> Unit = {},
     onFeed: () -> Boolean = { true },
     onSign: () -> Unit = {},
+    /** The signpost's lower board: the market, at any time, walked to. */
+    onSignMarket: () -> Unit = {},
+    marketLabel: String = "",
 ) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val feel = LocalHapticFeedback.current
@@ -104,6 +109,9 @@ internal fun PondCanvas(
     val emptyPailNow by rememberUpdatedState(onEmptyPail)
     val feedNow by rememberUpdatedState(onFeed)
     val signNow by rememberUpdatedState(onSign)
+    val marketNow by rememberUpdatedState(onSignMarket)
+    // Today's pails all used, an emptied pail is set down to rest.
+    androidx.compose.runtime.SideEffect { stage.daysPailsUsed = pailsLeft == 0 }
     val pailDots by rememberUpdatedState(pailsLeft)
     val feedDots by rememberUpdatedState(feedsLeft)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -142,10 +150,13 @@ internal fun PondCanvas(
         remember(width, height, bank) { stage.resize(width, height, bank.value) }
         remember(place, month, hour, width, height, bank) { stage.setScene(place, month, hour) }
         val season = Season.of(month)
-        val art by produceState<PondArt?>(null, width, height, bank, density, dark, place, season) {
+        val key = ArtKey(width, height, bank.value, density, dark, place, season)
+        // Painted ahead while the 功課 page showed the pond's tile (`PondArtCache.warm`), the water is there as the page
+        // opens out of it; otherwise it is painted now, off the main thread.
+        val art by produceState(PondArtCache.get(key), key) {
             val leaves = stage.leaves
             val reeds = stage.reeds
-            value = withContext(Dispatchers.Default) { PondArt(width, height, bank.value, density, dark, leaves, place, season, reeds) }
+            value = PondArtCache.of(key) { PondArt(width, height, bank.value, density, dark, leaves, place, season, reeds) }
         }
         val shown by animateFloatAsState(if (art != null) 1f else 0f, tween(if (animate) 180 else 0), label = "pond")
         val shapes = remember { ArrayList<FishShape>() }
@@ -177,6 +188,10 @@ internal fun PondCanvas(
                         },
                         CustomAccessibilityAction(mapLabel) {
                             signNow()
+                            true
+                        },
+                        CustomAccessibilityAction(marketLabel) {
+                            marketNow()
                             true
                         },
                     )
@@ -232,7 +247,7 @@ internal fun PondCanvas(
                             val ended = follow(down.id) { at -> if ((at - down.position).getDistance() > slop) moved = true }
                             if (ended && !moved) {
                                 if (feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                signNow()
+                                if (stage.onSignToMarket(start.x, start.y)) marketNow() else signNow()
                             }
                             return@awaitEachGesture
                         }
@@ -339,9 +354,12 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
                 }
             }
         }
-        val art by produceState<PondArt?>(null, zoom, density, dark, stage) {
+        val key = StillKey(place, density * zoom, dark, stage.season)
+        // Kept once painted, and painted ahead where a page knows it will show them (`warmStills`), so a small water
+        // is there with what holds it instead of coming in after.
+        val art by produceState(StillArtCache.get(key), key, stage) {
             val leaves = stage.leaves
-            value = withContext(Dispatchers.Default) { PondArt(STILL_SIZE, STILL_SIZE, 0f, density * zoom, dark, leaves, place, stage.season) }
+            value = StillArtCache.of(key) { PondArt(STILL_SIZE, STILL_SIZE, 0f, key.scale, dark, leaves, place, stage.season) }
         }
         val shapes = remember { ArrayList<FishShape>() }
         val pailWater = remember { Path() }
@@ -353,6 +371,35 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
 }
 
 internal const val STILL_FISH = "r:3:120,k:11:130,g:5:100,a:8:95"
+
+/** What a small still water's painting is made from (its fish are drawn over it, so they are not in it). */
+internal data class StillKey(val place: Place, val scale: Float, val dark: Boolean, val season: Season)
+
+/** The small waters painted so far, the most recent kept: a page's handful of them, and the map's. */
+internal object StillArtCache {
+    private val kept = object : LinkedHashMap<StillKey, PondArt>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<StillKey, PondArt>?) = size > KEEP
+    }
+
+    fun get(key: StillKey): PondArt? = synchronized(kept) { kept[key] }
+
+    suspend fun of(key: StillKey, paint: () -> PondArt): PondArt =
+        get(key) ?: withContext(Dispatchers.Default) { paint() }.also { synchronized(kept) { kept[key] = it } }
+
+    private const val KEEP = 24
+}
+
+/** Paints, ahead, the small waters of [places] at [size] as `PondStill` will show them (no month or hour given). */
+internal suspend fun warmStills(places: Collection<Place>, size: Float, density: Float, dark: Boolean) {
+    for (place in places) {
+        val stage = PondStage(Random(7)).also {
+            it.resize(STILL_SIZE, STILL_SIZE, 0f)
+            it.setScene(place, month = 7, hour = 12)
+        }
+        val key = StillKey(place, density * size / STILL_SIZE, dark, stage.season)
+        StillArtCache.of(key) { PondArt(STILL_SIZE, STILL_SIZE, 0f, key.scale, dark, stage.leaves, place, stage.season) }
+    }
+}
 private const val STILL_SIZE = 250f
 private val STILL_PLACES = listOf(
     floatArrayOf(138f, 84f, -2.5f, 0.35f),
@@ -477,7 +524,13 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
 
     if (stage.bank <= 0f) return
     piece(art.sign, unit, stage.signX, stage.signY)
-    piece(art.pail, unit, stage.pailX, stage.pailY)
+    // Set down at rest once today's pails are used and it is empty: leaning over a little, towards the jar.
+    val lean = stage.pailLean
+    if (lean > 0f) {
+        piece(art.pail, unit, stage.pailX - lean * 4f, stage.pailY + lean * 3f, turn = -lean * PAIL_REST_TURN)
+    } else {
+        piece(art.pail, unit, stage.pailX, stage.pailY)
+    }
     // Rocking a moment when it is first shown, to say it can be touched.
     piece(art.jar, unit, stage.jarX, stage.jarY, turn = if (stage.jarNudge > 0f) sin(stage.time * 19f) * 10f * stage.jarNudge else 0f)
     scale(unit, unit, Offset.Zero) {
@@ -737,3 +790,73 @@ private const val SWELL_SECONDS = 11f
 
 private const val PAIL_FISH = 0.62f
 private const val HANDFUL = 30f
+
+
+/** What the pond's large painting is made from: the same key gives the same painting. */
+internal data class ArtKey(
+    val width: Float,
+    val height: Float,
+    val bank: Float,
+    val density: Float,
+    val dark: Boolean,
+    val place: Place,
+    val season: Season,
+)
+
+/**
+ * The pond's last large painting, kept so that opening the pond again, or opening it out of its tile on the 功課 page,
+ * finds its water ready instead of a moment of bare paper. One painting only, as one pond is open at a time.
+ */
+internal object PondArtCache {
+    @Volatile private var kept: Pair<ArtKey, PondArt>? = null
+
+    fun get(key: ArtKey): PondArt? = kept?.takeIf { it.first == key }?.second
+
+    suspend fun of(key: ArtKey, paint: () -> PondArt): PondArt =
+        get(key) ?: withContext(Dispatchers.Default) { paint() }.also { kept = key to it }
+
+    /** Paints [key]'s water ahead, as the page will lay it out, unless it is kept already. */
+    suspend fun warm(key: ArtKey, month: Int, hour: Int) {
+        if (get(key) != null) return
+        val stage = PondStage(kotlin.random.Random(1))
+        stage.resize(key.width, key.height, key.bank)
+        stage.setScene(key.place, month, hour)
+        of(key) { PondArt(key.width, key.height, key.bank, key.density, key.dark, stage.leaves, key.place, key.season, stage.reeds) }
+    }
+}
+
+/**
+ * Paints the pond's water at [place] ahead, at the size its page will have (the whole window, its bank over the
+ * navigation bar), a little after the page asking for it has settled, so that nothing it shows waits for it.
+ */
+@Composable
+internal fun WarmPond(place: Place) {
+    val warm = rememberPondWarmer()
+    LaunchedEffect(place, warm) {
+        kotlinx.coroutines.delay(WARM_AFTER_MS)
+        warm(place)
+    }
+}
+
+/** Paints a place's water ahead at the pond page's size, as the map does before it folds back into the signpost. */
+@Composable
+internal fun rememberPondWarmer(): suspend (Place) -> Unit {
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current.density
+    val foot = androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dark = Lotus.colors.paper.luminance() < 0.5f
+    return remember(window, density, foot, dark) {
+        { place: Place ->
+            if (window.width > 0 && window.height > 0) {
+                val now = java.time.LocalDateTime.now()
+                val key = ArtKey(window.width / density, window.height / density, PondStage.BANK + foot.value, density, dark, place, Season.of(now.monthValue))
+                PondArtCache.warm(key, now.monthValue, now.hour)
+            }
+        }
+    }
+}
+
+private const val WARM_AFTER_MS = 400L
+
+/** How far an emptied pail leans over when it is set down at rest, in degrees. */
+private const val PAIL_REST_TURN = 18f

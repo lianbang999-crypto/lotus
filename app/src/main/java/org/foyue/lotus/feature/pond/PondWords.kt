@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -94,12 +93,12 @@ suspend fun exchangePondNow(c: AppContainer, id: String): ExchangeState = try {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReciteSheet(onOpenArticle: (String) -> Unit, onOpenCounter: () -> Unit, onDedicate: () -> Unit, onTalks: () -> Unit, onDismiss: () -> Unit) {
+internal fun ReciteSheet(open: Boolean, from: Offset, onOpenArticle: (String) -> Unit, onOpenCounter: () -> Unit, onDedicate: () -> Unit, onTalks: () -> Unit, onDismiss: () -> Unit) {
     val tones = rememberTones()
     val corpus = LocalAppContainer.current.corpus
     val script = LocalScript.current
     val source by produceState<Pair<String, String>?>(null) { value = runCatching { corpus.titles(listOf(REFUGE_SOURCE))[REFUGE_SOURCE] }.getOrNull() }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    PondCard(open, from, onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -139,13 +138,13 @@ internal fun ReciteSheet(onOpenArticle: (String) -> Unit, onOpenCounter: () -> U
 /** 開示: the masters' words on 放生, a row each, opening in the reader whole. No summary of them is made. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TalksSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun TalksSheet(open: Boolean, from: Offset, onOpenArticle: (String) -> Unit, onDismiss: () -> Unit) {
     val corpus = LocalAppContainer.current.corpus
     val script = LocalScript.current
     val titles by produceState<Map<String, Pair<String, String>>?>(null) { value = runCatching { corpus.titles(POND_TALKS) }.getOrDefault(emptyMap()) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    PondCard(open, from, onDismiss) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = 200.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             Text(stringResource(R.string.pond_talks), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))

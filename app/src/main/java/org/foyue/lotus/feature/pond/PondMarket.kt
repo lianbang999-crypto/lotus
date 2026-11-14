@@ -8,8 +8,20 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import org.foyue.lotus.ui.Decelerate
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +49,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,22 +111,25 @@ import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
-/** Where buying at the market stands. [item] is "food" or a creature's look's key; [price] what it took. */
+/** Where buying at the market stands. [items] are "food" or creatures' looks' keys; [price] what they took together. */
 sealed interface Buying {
     data object Idle : Buying
-    data class Working(val item: String) : Buying
-    data class Bought(val item: String, val price: Int) : Buying
+    data object Working : Buying
+    data class Bought(val items: List<String>, val price: Int) : Buying
     data object NotEnough : Buying
     data object Failed : Buying
 
-    /** The pail holds no more for now: five are in it or waiting for it. */
+    /** The pail holds no more for now: five are in it, waiting for it or picked into it. */
     data object Full : Buying
 
-    /** Today's ceiling of creatures, or of handfuls, is bought: no more until tomorrow. */
+    /** Today's ceiling of creatures, or of handfuls, is reached with what is picked: no more until tomorrow. */
     data object Enough : Buying
 
-    /** A tag tapped before the service has said its price: nothing can be bought, and it is asked again. */
+    /** A tag tapped before the service has said its price: nothing can be picked, and it is asked again. */
     data object NoPrice : Buying
+
+    /** Picked for other water than the pond is at now (it moved on the map since): left picked, not paid for. */
+    data class Away(val items: List<String>) : Buying
 }
 
 class MarketViewModel(private val c: AppContainer) : ViewModel() {
@@ -131,12 +145,15 @@ class MarketViewModel(private val c: AppContainer) : ViewModel() {
     val quota: StateFlow<Quota?> get() = c.service.quota
     val prices: StateFlow<PondPrices> get() = c.pondSync.prices
 
+    /** Picked into the pail and not yet paid for (`PondCart.kt`). */
+    val cart: StateFlow<List<Pick>> get() = c.pondSync.cart
+
     private val _buying = MutableStateFlow<Buying>(Buying.Idle)
     val buying: StateFlow<Buying> = _buying
 
-    /** What was last asked for, and the id it was asked under, to ask again after a failure under the same id. */
-    private var last = "food"
-    private var lastId: String? = null
+    /** Counts up with every pick, so what was picked into can hop once for it. */
+    private val _picks = MutableStateFlow(0 to "")
+    val picks: StateFlow<Pair<Int, String>> = _picks
 
     init {
         load()
@@ -159,116 +176,75 @@ class MarketViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** The tag turned over, by the item it is for; a second tap while it is turned buys. Left alone, it turns back. */
-    private val _armed = MutableStateFlow<String?>(null)
-    val armed: StateFlow<String?> = _armed
-    private var turnBack: kotlinx.coroutines.Job? = null
-
     /** What [item] costs, as the service says now: a handful of food ("food"), or a creature by its look's key. */
     fun priceOf(item: String): Int =
         if (item == FOOD) prices.value.food.takeIf { it > 0 } ?: quota.value?.pondFoodPrice ?: 0 else prices.value.fish[item] ?: 0
 
+    /** What the cart comes to now. */
+    fun total(): Int = cart.value.sumOf { priceOf(it.item) }
+
     /**
-     * A tap on [item]'s tag, decided on what holds at this moment (never on what held when a card was opened): with
-     * no price yet it is said so; a creature with the pail full is said so; a second tap on a turned tag buys; else
-     * the tag turns over, and turns back by itself a little later.
+     * A tap on [item]'s tag: picked into the pail, paid for nothing yet, unless something at this moment says no (no
+     * price, no room, today's ceiling, too few credits), which is then said and nothing is picked.
      */
-    fun tap(item: String) {
-        if (_buying.value is Buying.Working) return
-        when {
-            priceOf(item) <= 0 -> {
-                disarm()
-                noPrice()
-            }
-            item != FOOD && pail.value.size >= PondStage.PAIL_HOLDS -> {
-                disarm()
-                full()
-            }
-            // Today's ceiling bought: said at once, and nothing more until tomorrow.
-            if (item == FOOD) day.value.foodEnough else day.value.fishEnough -> {
-                disarm()
-                _buying.value = Buying.Enough
-            }
-            // Fewer credits than it costs, as last heard: said at once, rather than offering what cannot be done.
-            quota.value?.let { it.freeLeft + it.paid < priceOf(item) } == true -> {
-                disarm()
-                _buying.value = Buying.NotEnough
-            }
-            _armed.value == item -> {
-                turnBack?.cancel()
-                buy(item, priceOf(item))
-            }
-            else -> {
-                settle()
-                _armed.value = item
-            }
+    fun pick(item: String) {
+        if (_buying.value == Buying.Working) return
+        val credits = quota.value?.let { it.freeLeft + it.paid }
+        val no = refusal(item, priceOf(item), pail.value.size, cart.value, day.value, credits, total())
+        if (no != null) {
+            _buying.value = no
+            if (no == Buying.NoPrice) load()
+            return
         }
-        // A tag just turned turns back by itself a little later.
-        if (_armed.value != null && _buying.value !is Buying.Working) {
-            turnBack?.cancel()
-            turnBack = viewModelScope.launch {
-                delay(ARMED_MS)
-                _armed.value = null
-            }
-        }
+        c.pondSync.cart.value = cart.value + Pick(c.pondSync.newId(), item)
+        _picks.value = _picks.value.first + 1 to item
+        _buying.value = Buying.Idle
     }
 
-    fun disarm() {
-        turnBack?.cancel()
-        _armed.value = null
-    }
-
-    /** A tag with no price yet: said so, and the service asked again. */
-    fun noPrice() {
-        if (_buying.value is Buying.Working) return
-        _buying.value = Buying.NoPrice
-        load()
-    }
-
-    /** The pail is full: said so. */
-    fun full() {
-        if (_buying.value !is Buying.Working) _buying.value = Buying.Full
+    /** A picked one taken back out of the pail: nothing was paid for it. */
+    fun unpick(id: String) {
+        if (_buying.value == Buying.Working) return
+        c.pondSync.cart.value = cart.value.filterNot { it.id == id }
+        _buying.value = Buying.Idle
     }
 
     /**
-     * [item] for [price] credits: a handful of food ("food"), or one creature of the look [item] names, which waits
-     * for the pail. Done on the app's own scope, so that leaving the page midway loses nothing.
+     * Pays for all that is picked, in one request, on the app's own scope so that leaving the page midway loses nothing.
+     * What was paid for leaves the cart (the creatures to wait for the pail, the food to the day's handfuls); what was
+     * not stays, said why, under the same ids, so that 再試一次 never pays twice.
      */
-    fun buy(item: String, price: Int) {
-        if (_buying.value is Buying.Working) return
-        // What failed is asked again under its id, however the line has changed since.
-        val id = lastId?.takeIf { item == last } ?: c.pondSync.newId()
-        last = item
-        lastId = id
-        _buying.value = Buying.Working(item)
+    fun checkout() {
+        if (_buying.value == Buying.Working || cart.value.isEmpty()) return
+        // Only what lives in the water the pond is at now is paid for; the rest stays picked, said why.
+        val here = place.value
+        val (picks, away) = cart.value.partition { it.food || FishLook.of(it.item)?.let(here::holds) == true }
+        if (picks.isEmpty()) {
+            _buying.value = Buying.Away(away.map { it.item })
+            return
+        }
+        val prices = picks.associate { it.item to priceOf(it.item) }
+        _buying.value = Buying.Working
         viewModelScope.launch {
-            val went = c.appScope.async {
-                if (item == FOOD) c.pondSync.buy("buy_food", id) else c.pondSync.buy("buy_fish", id, look = item)
-            }.await()
-            _buying.value = when (went) {
-                "ok" -> Buying.Bought(item, price)
-                "not_enough" -> Buying.NotEnough
-                "full" -> Buying.Full
-                "enough" -> Buying.Enough
-                else -> Buying.Failed
-            }
-            if (went != "failed") lastId = null
+            val went = c.appScope.async { c.pondSync.buyAll(picks) }.await()
+            val settled = settle(picks, went) { prices[it] ?: 0 }
+            c.pondSync.cart.value = cart.value.filterNot { p -> settled.paid.any { it.id == p.id } }
+            _buying.value = settled.said
         }
     }
 
-    /** Asks again for what failed, under the same id. */
+    /** After a failure, the same picks asked again under the same ids. */
     fun again() {
-        if (_buying.value == Buying.Failed) buy(last, priceOf(last))
+        if (_buying.value == Buying.Failed) checkout()
     }
 
     /** The line goes, once it has been read. */
     fun settle() {
-        if (_buying.value !is Buying.Working) _buying.value = Buying.Idle
+        if (_buying.value != Buying.Working) _buying.value = Buying.Idle
     }
 }
 
-/** The market's item for a handful of food; anything else is a creature's look's key. */
-private const val FOOD = "food"
+/** The market's item for a handful of food. */
+private const val FOOD = FOOD_ITEM
 
 /**
  * The 放生池's market, a page to be touched as the pond is: a stall with the user's own pail on its counter (what is
@@ -293,23 +269,34 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
     val buying by vm.buying.collectAsStateWithLifecycle()
     val prices by vm.prices.collectAsStateWithLifecycle()
     val still = rememberAnimationsOff()
+    // The name sung at the pond goes on here, so walking to the stall or the map does not break it.
+    HoldChant()
     var told by rememberSaveable { mutableStateOf<String?>(null) }
+    // Where on the screen the basin tapped is, for its card to grow out of.
+    var cardFrom by remember { mutableStateOf(Offset.Unspecified) }
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val tones = remember(dark) { Tones(dark) }
     val credits = quota?.let { it.freeLeft + it.paid }
-    val armed by vm.armed.collectAsStateWithLifecycle()
+    val cart by vm.cart.collectAsStateWithLifecycle()
+    val picks by vm.picks.collectAsStateWithLifecycle()
+    val total = cart.sumOf { vm.priceOf(it.item) }
     // For what is shown; what is bought is priced in the view model at the moment of the tap.
     val foodPrice = prices.food.takeIf { it > 0 } ?: quota?.pondFoodPrice ?: 0
 
     LaunchedEffect(buying) {
-        if (buying is Buying.Bought || buying == Buying.NotEnough || buying == Buying.NoPrice || buying == Buying.Full || buying == Buying.Enough) {
-            // Every purchase is its own two taps: once one is done the tag turns back, so a stray tap takes nothing.
-            vm.disarm()
+        // What happened is said for a while, then the line goes; a failure stays, with 再試一次, until something is done.
+        if (buying is Buying.Bought || buying is Buying.Away || buying == Buying.NotEnough || buying == Buying.NoPrice || buying == Buying.Full || buying == Buying.Enough) {
             delay(NOTE_MS)
             vm.settle()
         }
-        // Failed, the tag turns back too; the line stays, with 再試一次, until something else is done.
-        if (buying == Buying.Failed) vm.disarm()
+    }
+
+    // The small waters a card shows of where each creature goes, painted while the stall is looked at, so a card
+    // opens with them in it.
+    val screenDensity = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(dark, screenDensity) {
+        delay(CARD_OPEN_MS.toLong())
+        warmStills(Place.entries, PLACE_STILL, screenDensity, dark)
     }
 
     // The first opening of all: after a moment the first basin is pressed as a finger would, twice, its water ringing.
@@ -361,9 +348,11 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
                 pail = pail,
                 day = day,
                 buying = buying,
-                armed = armed,
+                cart = cart,
+                picks = picks,
                 still = still,
-                onTap = vm::tap,
+                onPick = vm::pick,
+                onUnpick = vm::unpick,
                 onPail = onPond,
             )
             Spacer(Modifier.height(18.dp))
@@ -375,9 +364,9 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             ) {
                 for (sp in Species.entries) {
                     val ready = sp.places.any { it.open(day.released) }
-                    Basin(tones, sp, ready, prices.fish[sp.sample.key], Modifier.weight(1f), if (sp.ordinal == 0) nudge.value else 0f) {
+                    Basin(tones, sp, ready, prices.fish[sp.sample.key], Modifier.weight(1f), if (sp.ordinal == 0) nudge.value else 0f) { at ->
                         vm.settle()
-                        vm.disarm()
+                        cardFrom = at
                         told = sp.name
                     }
                 }
@@ -397,31 +386,62 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             purse()
         }
         // One line at the foot, saying what a second tap takes, or how it went.
-        if (told == null) Note(buying, armed, armed?.let { if (it == FOOD) foodPrice else prices.fish[it] } ?: 0, null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+        // With nothing turned, why one may have come: today's given pails or food are used, and tomorrow brings more.
+        // Said as it is, never as a reason to buy.
+        val why = when {
+            day.pailsLeft == 0 && day.feedsLeft == 0 -> stringResource(R.string.pond_market_why_both)
+            day.pailsLeft == 0 -> stringResource(R.string.pond_market_why_pails)
+            day.feedsLeft == 0 -> stringResource(R.string.pond_market_why_food)
+            else -> null
+        }
+        // At the foot: what happened, if anything; and what is picked, with the one tag that pays for it.
+        if (told == null) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Note(buying, null, Modifier, idle = why.takeIf { cart.isEmpty() })
+                CartRow(tones, cart, total, buying, still, onPay = vm::checkout)
+            }
+        }
     }
-    told?.let { name -> Species.entries.firstOrNull { it.name == name } }?.let { sp ->
+    // The card grows out of the basin tapped and goes back into it (`PondCard`); it stays drawn while it closes.
+    var shown by remember { mutableStateOf<String?>(null) }
+    if (told != null) shown = told
+    val closeCard = {
+        told = null
+        vm.settle()
+    }
+    shown?.let { name -> Species.entries.firstOrNull { it.name == name } }?.let { sp ->
         SpeciesCard(
+            open = told != null,
+            from = cardFrom,
             tones = tones,
             sp = sp,
             day = day,
             place = place,
             inPail = inPail,
             buying = buying,
-            armed = armed,
+            cart = cart,
+            total = total,
+            picks = picks,
             still = still,
             fishPrices = prices.fish,
             purse = purse,
-            onTap = vm::tap,
+            onPick = vm::pick,
+            onPay = vm::checkout,
             onAgain = vm::again,
             onShop = onShop,
-            onDismiss = {
-                told = null
-                vm.disarm()
-                vm.settle()
-            },
+            onDismiss = closeCard,
         )
     }
 }
+
+
+/** The size of a card's small waters, painted ahead at it. */
+private const val PLACE_STILL = 44f
+private const val CARD_CLOSE_MS = BEAT_MS
 
 /** "−5", leaving the purse, rising and fading over three beats. */
 @Composable
@@ -441,49 +461,79 @@ private fun Spent(bought: Buying.Bought, still: Boolean, modifier: Modifier) {
 }
 
 /**
- * The one line: what a second tap will take, plainly, while a tag is turned; then how it went (put in and what it
- * took, too few, a full pail, or no answer and nothing taken). It comes up and goes in a beat; nothing is there
- * otherwise. [elsewhere] is said in place of all that for a creature that cannot be put in here.
+ * The one line: how it went (put in and what it took, too few, a full pail, today's ceiling, or no answer and nothing
+ * taken), else [elsewhere] for a creature that cannot be put in here, else [idle]. Nothing is there otherwise.
  */
 @Composable
-private fun Note(buying: Buying, armed: String?, price: Int, elsewhere: String?, modifier: Modifier) {
-    @Composable fun nameOfLook(key: String): String =
-        Species.entries.firstOrNull { sp -> sp.looks.any { it.key == key } }?.let { stringResource(it.title) }.orEmpty()
+private fun Note(buying: Buying, elsewhere: String?, modifier: Modifier, idle: String? = null) {
     val text = when {
         buying is Buying.Working -> stringResource(R.string.pond_note_working)
-        buying is Buying.Bought && buying.item == FOOD -> stringResource(R.string.pond_note_bought, stringResource(R.string.pond_note_food_thing), buying.price)
-        buying is Buying.Bought -> stringResource(R.string.pond_note_put, nameOfLook(buying.item), buying.price)
+        buying is Buying.Bought -> stringResource(R.string.pond_note_paid, picksSaid(buying.items), buying.price)
+        buying is Buying.Away -> stringResource(R.string.pond_note_away, picksSaid(buying.items))
         buying == Buying.NotEnough -> stringResource(R.string.pond_note_short)
         buying == Buying.Failed -> stringResource(R.string.pond_note_failed)
         buying == Buying.NoPrice -> stringResource(R.string.pond_note_no_price)
         buying == Buying.Full -> stringResource(R.string.pond_note_full)
         buying == Buying.Enough -> stringResource(R.string.pond_note_enough)
         elsewhere != null -> elsewhere
-        armed == FOOD -> stringResource(R.string.pond_note_armed, price, stringResource(R.string.pond_note_food_thing))
-        armed != null -> stringResource(R.string.pond_note_armed_fish, price, nameOfLook(armed))
-        else -> null
+        else -> idle
     }
-    // The last words stay while the line goes, so it does not go blank on the way out.
-    var shown by remember { mutableStateOf("") }
-    if (text != null) shown = text
+    PondWords(text, modifier)
+}
+
+/** Picked things as they are said: 鯉魚 ×2、田螺、魚食. */
+@Composable
+private fun picksSaid(items: List<String>): String {
+    val names = items.groupingBy { it }.eachCount().map { (item, n) ->
+        val name = if (item == FOOD) stringResource(R.string.pond_cart_food) else Species.entries.firstOrNull { sp -> sp.looks.any { it.key == item } }?.let { stringResource(it.title) }.orEmpty()
+        if (n > 1) stringResource(R.string.pond_cart_times, name, n) else name
+    }
+    return names.joinToString(stringResource(R.string.pond_cart_and))
+}
+
+/**
+ * What is picked into the pail and not yet paid for, said in one line, beside the one tag that pays for all of it:
+ * a wooden tag with a copper coin and the total. Nothing is there while nothing is picked.
+ */
+@Composable
+private fun CartRow(tones: Tones, cart: List<Pick>, total: Int, buying: Buying, still: Boolean, onPay: () -> Unit) {
+    var kept by remember { mutableStateOf(cart) }
+    if (cart.isNotEmpty()) kept = cart
     AnimatedVisibility(
-        visible = text != null,
-        modifier = modifier,
+        visible = cart.isNotEmpty(),
         enter = fadeIn(beat()) + slideInVertically(beat()) { it / 2 },
         exit = fadeOut(beat()) + slideOutVertically(beat()) { it / 2 },
     ) {
-        Text(
-            shown,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Lotus.colors.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .shadow(6.dp, RoundedCornerShape(22.dp))
-                .clip(RoundedCornerShape(22.dp))
+        val what = picksSaid(kept.map { it.item })
+        val pay = stringResource(R.string.pond_cart_pay, total)
+        Row(
+            Modifier
+                .shadow(6.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-        )
+                .padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                what,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.ink,
+                maxLines = 2,
+                modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Spacer(Modifier.width(10.dp))
+            // The one tag that pays: it dips as it is paid with, and stays down while the service answers.
+            Box(
+                Modifier
+                    .size(TAG_W.dp + 12.dp, 52.dp)
+                    .clickable(interactionSource = null, indication = null, enabled = buying != Buying.Working, role = Role.Button, onClickLabel = pay, onClick = onPay)
+                    .semantics { contentDescription = pay },
+                contentAlignment = Alignment.Center,
+            ) {
+                val down by animateFloatAsState(if (buying == Buying.Working) 1f else 0f, if (still) tween(0) else beat(), label = "pay")
+                PriceTag(tones, total, 0, still, Modifier.graphicsLayer { translationY = down * 4f * density; rotationZ = -down * 4f })
+            }
+        }
     }
 }
 
@@ -499,29 +549,32 @@ private fun Stall(
     pail: List<String>,
     day: PondDay,
     buying: Buying,
-    armed: String?,
+    cart: List<Pick>,
+    picks: Pair<Int, String>,
     still: Boolean,
-    onTap: (String) -> Unit,
+    onPick: (String) -> Unit,
+    onUnpick: (String) -> Unit,
     onPail: () -> Unit,
 ) {
+    // What was picked into hops once: the pail for a creature, the sack for a handful; both, as they are paid for.
     val lift = remember { Animatable(0f) }
-    val item = (buying as? Buying.Working)?.item ?: (buying as? Buying.Bought)?.item
+    var item by remember { mutableStateOf("") }
+    LaunchedEffect(picks) {
+        if (still || picks.first == 0) return@LaunchedEffect
+        item = picks.second
+        lift.animateTo(1.6f, beat())
+        lift.animateTo(0f, beat())
+    }
     LaunchedEffect(buying) {
-        if (still) return@LaunchedEffect
-        when (buying) {
-            is Buying.Working -> lift.animateTo(1f, beat())
-            is Buying.Bought -> {
-                lift.animateTo(2.2f, beat())
-                lift.animateTo(0f, beat())
-            }
-            else -> lift.animateTo(0f, beat())
-        }
+        if (still || buying !is Buying.Bought) return@LaunchedEffect
+        item = ""
+        lift.animateTo(2.2f, beat())
+        lift.animateTo(0f, beat())
     }
     // At night (as the pond's night, 19:00 to 5:00) a lantern hangs from the awning.
     val night = remember { java.time.LocalTime.now().hour.let { it >= 19 || it < 5 } }
     val foodLabel = stringResource(R.string.pond_buy_food_label, foodPrice)
     val pailLabel = stringResource(R.string.pond_market_your_pail, pail.size)
-    val again = stringResource(R.string.pond_buy_again)
     BoxWithConstraints(Modifier.fillMaxWidth().height(STALL.dp)) {
         val w = maxWidth.value
         Canvas(Modifier.fillMaxSize()) {
@@ -535,8 +588,8 @@ private fun Stall(
                 paintCounter(tones, w, COUNTER_TOP, 34f)
                 if (night) paintLantern(tones, w * 0.52f, 52f)
                 // The pail hops as a creature is put in it; the sack as a handful is bought.
-                val pailUp = if (item != null && item != FOOD) lift.value * 6f else 0f
-                val sackUp = if (item == FOOD) lift.value * 6f else if (armed == FOOD) 3f else 0f
+                val pailUp = if (item != FOOD) lift.value * 6f else 0f
+                val sackUp = if (item == FOOD || item == "") lift.value * 6f else 0f
                 translate(w * 0.32f, COUNTER_TOP + 4f - pailUp) { paintPailSide(tones, 104f) }
                 translate(w * 0.72f, COUNTER_TOP + 4f - sackUp) { paintSack(tones, 74f) }
             }
@@ -549,32 +602,89 @@ private fun Stall(
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = pailLabel, onClick = onPail)
                 .semantics { contentDescription = pailLabel },
         )
-        // What is in it, then what waits for it, under it as small rounds; empty places pale.
-        Row(
-            Modifier.offset(x = (w * 0.32f - 2.5f * 22f).dp, y = (COUNTER_TOP + 48f).dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            for (k in 0 until PondStage.PAIL_HOLDS) {
-                val look = pail.getOrNull(k)?.let(FishLook::of)
-                Box(Modifier.size(20.dp).clip(CircleShape).background(tones.water(0xFFDCEBE9).copy(alpha = if (k < pail.size) 1f else 0.4f))) {
-                    if (look != null) CreatureStill(look, Modifier.fillMaxSize(), plain = true)
-                }
-            }
-        }
-        // The sack's tag, and where a finger buys.
-        val turned = armed == FOOD
-        val said = if (turned) "$again $foodLabel" else foodLabel
+        // What is in it and what waits for it, then what is picked and not yet paid for (pale, in a ring, a tap taking it
+        // out again), under it as small rounds; empty places pale.
+        val fishPicks = cart.filterNot { it.food }
+        PailRounds(tones, pail, fishPicks, Modifier.offset(x = (w * 0.32f - 2.5f * 26f).dp, y = (COUNTER_TOP + 44f).dp), onUnpick)
+        // The sack's tag, and where a finger picks a handful.
+        val foodPicks = cart.filter { it.food }
+        val said = foodLabel
         Box(
             Modifier
                 .offset(x = (w * 0.72f - 60f).dp, y = 30.dp)
                 .size(120.dp, (COUNTER_TOP + 70f - 30f).dp)
                 // No grey square under the finger: the tag turning and the sack lifting are the answer.
-                .clickable(interactionSource = null, indication = null, enabled = buying !is Buying.Working, role = Role.Button, onClickLabel = said) { onTap(FOOD) }
+                .clickable(interactionSource = null, indication = null, enabled = buying != Buying.Working, role = Role.Button, onClickLabel = said) { onPick(FOOD) }
                 .semantics { contentDescription = said },
         )
-        PriceTag(tones, foodPrice, turned, still, Modifier.offset(x = (w * 0.72f - TAG_W / 2f).dp, y = (COUNTER_TOP + 46f).dp))
+        PriceTag(tones, foodPrice, if (picks.second == FOOD) picks.first else 0, still, Modifier.offset(x = (w * 0.72f - TAG_W / 2f).dp, y = (COUNTER_TOP + 46f).dp))
+        // Handfuls picked, as small rounds of food beside the tag; a tap takes one back.
+        if (foodPicks.isNotEmpty()) {
+            val out = stringResource(R.string.pond_unpick, stringResource(R.string.pond_cart_food))
+            Row(
+                Modifier.offset(x = (w * 0.72f + TAG_W / 2f + 4f).dp, y = (COUNTER_TOP + 50f).dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                for (p in foodPicks) {
+                    Box(
+                        Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = out) { onUnpick(p.id) }
+                            .semantics { contentDescription = out },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(18.dp)) { scale(density, density, Offset.Zero) { translate(9f, 9f) { paintPicked(tones, 8f) { paintHandful(tones) } } } }
+                    }
+                }
+            }
+        }
         // What today still gives, painted small along the counter's front board.
         TodayRow(tones, day, Modifier.fillMaxWidth().offset(y = (COUNTER_TOP + 12f).dp).wrapContentWidth(Alignment.CenterHorizontally))
+    }
+}
+
+/**
+ * The pail's five places as small rounds: what is in it and waits for it, then what is picked and not yet paid for (the
+ * creature pale in a ring of brush dots, a tap taking it out again), then the empty places, pale.
+ */
+@Composable
+private fun PailRounds(tones: Tones, pail: List<String>, picked: List<Pick>, modifier: Modifier, onUnpick: (String) -> Unit) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (k in 0 until PondStage.PAIL_HOLDS) {
+            val pick = picked.getOrNull(k - pail.size)
+            val look = (pail.getOrNull(k) ?: pick?.item)?.let(FishLook::of)
+            val name = look?.let { l -> Species.entries.firstOrNull { sp -> sp.looks.any { it.key == l.key } } }?.let { stringResource(it.title) }.orEmpty()
+            val out = stringResource(R.string.pond_unpick, name)
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .then(if (pick != null) Modifier.clickable(role = Role.Button, onClickLabel = out) { onUnpick(pick.id) }.semantics { contentDescription = out } else Modifier)
+                    .background(tones.water(0xFFDCEBE9).copy(alpha = if (k < pail.size) 1f else if (pick != null) 0.55f else 0.4f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (look != null) CreatureStill(look, Modifier.size(22.dp), plain = true, alpha = if (pick != null) 0.6f else 1f)
+                if (pick != null) Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(12f, 12f) { paintPicked(tones, 11f) {} } } }
+            }
+        }
+    }
+}
+
+/** A round of brush dots about what is picked and not yet paid for, around [inside]. */
+internal fun DrawScope.paintPicked(t: Tones, r: Float, inside: DrawScope.() -> Unit) {
+    inside()
+    for (i in 0 until 14) {
+        val a = i * 6.283f / 14f
+        drawCircle(t.line.copy(alpha = 0.7f), 0.9f, Offset(r * kotlin.math.cos(a), r * kotlin.math.sin(a)))
+    }
+}
+
+/** A small handful of food, a few pellets heaped. */
+internal fun DrawScope.paintHandful(t: Tones) {
+    for ((x, y) in listOf(-2.5f to 1.5f, 2f to 1.8f, 0f to -1f, -0.5f to 3.5f, 3f to -1.5f)) {
+        drawCircle(t.clay(0xFFB4824E), 1.9f, Offset(x, y))
+        drawCircle(t.clay(0xFFE2C08F), 0.8f, Offset(x - 0.5f, y - 0.6f))
     }
 }
 
@@ -583,28 +693,31 @@ private fun Stall(
  * over on its string to its back, where a tick stands by the coin: a second tap buys. It turns in one beat.
  */
 @Composable
-private fun PriceTag(tones: Tones, price: Int, turned: Boolean, still: Boolean, modifier: Modifier, pale: Boolean = false) {
-    val turn by animateFloatAsState(if (turned) 180f else 0f, if (still) tween(0) else beat(), label = "tag")
+private fun PriceTag(tones: Tones, price: Int, nod: Int, still: Boolean, modifier: Modifier, pale: Boolean = false) {
+    // Something picked from it, it swings once on its string: the tap answered where the finger is.
+    val swing = remember { Animatable(0f) }
+    LaunchedEffect(nod) {
+        if (nod == 0 || still) return@LaunchedEffect
+        swing.animateTo(-9f, tween(BEAT_MS / 2, easing = Decelerate))
+        swing.animateTo(5f, tween(BEAT_MS / 2))
+        swing.animateTo(0f, beat())
+    }
     Box(
-        modifier.size(TAG_W.dp, TAG_H.dp).graphicsLayer { rotationY = turn; cameraDistance = 12f * density; alpha = if (pale) 0.45f else 1f },
+        modifier.size(TAG_W.dp, TAG_H.dp).graphicsLayer {
+            rotationZ = swing.value
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            alpha = if (pale) 0.45f else 1f
+        },
         contentAlignment = Alignment.Center,
     ) {
-        val back = turn > 90f
         Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { paintTag(tones, TAG_W, TAG_H) } }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = 4.dp).graphicsLayer { if (back) rotationY = 180f },
-        ) {
-            if (price > 0 || back) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            if (price > 0) {
                 Canvas(Modifier.size(14.dp)) { scale(density, density, Offset.Zero) { translate(7f, 7f) { paintCoin(tones, 6f) } } }
                 Spacer(Modifier.width(4.dp))
             }
-            if (back) {
-                Canvas(Modifier.size(18.dp)) { scale(density, density, Offset.Zero) { paintTick(tones) } }
-            } else {
-                // Before the service has said the price the board is simply blank.
-                Text(if (price > 0) price.toString() else "", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = TAG_INK)
-            }
+            // Before the service has said the price the board is simply blank.
+            Text(if (price > 0) price.toString() else "", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = TAG_INK)
         }
     }
 }
@@ -650,15 +763,26 @@ private fun Marks(left: Int, of: Int, bought: Int, radius: Float, paint: DrawSco
 
 /** A creature in its basin, its name and what one costs under it; one whose waters are not yet reached is pale. A tap opens its card. */
 @Composable
-private fun Basin(tones: Tones, sp: Species, ready: Boolean, price: Int?, modifier: Modifier, pressed: Float = 0f, onClick: () -> Unit) {
+private fun Basin(tones: Tones, sp: Species, ready: Boolean, price: Int?, modifier: Modifier, pressed: Float = 0f, onClick: (Offset) -> Unit) {
     val name = stringResource(sp.title)
     val said = price?.let { stringResource(R.string.pond_basin_label, name, it) } ?: name
+    // Under a finger it gives a little, as the 功課 page's paintings do, and its card opens on letting go, out of it.
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down by touch.collectIsPressedAsState()
+    val sink by animateFloatAsState(if (down) 1f else 0f, tween(if (down) BEAT_MS / 2 else BEAT_MS, easing = Decelerate), label = "basin")
+    var water by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     Column(
-        modifier.clickable(role = Role.Button, onClickLabel = said, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = said }.padding(vertical = 4.dp),
+        modifier
+            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClickLabel = said) {
+                onClick(water?.takeIf { it.isAttached }?.boundsInRoot()?.center ?: Offset.Unspecified)
+            }
+            .semantics(mergeDescendants = true) { contentDescription = said }
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // [pressed] presses it as a finger would, a ring spreading on its water.
-        Box(Modifier.size(92.dp).graphicsLayer { scaleX = 1f - pressed * 0.06f; scaleY = 1f - pressed * 0.06f }, contentAlignment = Alignment.Center) {
+        val press = maxOf(pressed, sink)
+        Box(Modifier.size(92.dp).onGloballyPositioned { water = it }.graphicsLayer { scaleX = 1f - press * 0.06f; scaleY = 1f - press * 0.06f }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 scale(density, density, Offset.Zero) {
                     translate(46f, 46f) {
@@ -667,7 +791,7 @@ private fun Basin(tones: Tones, sp: Species, ready: Boolean, price: Int?, modifi
                     }
                 }
             }
-            CreatureStill(sp.sample, Modifier.size(70.dp), plain = true, alpha = if (ready) 1f else 0.35f, swim = true, seed = sp.ordinal)
+            CreatureStill(sp.sample, Modifier.size(76.dp), plain = true, alpha = if (ready) 1f else 0.4f, swim = true, seed = sp.ordinal)
             if (!ready) Icon(LotusIcons.Lock, contentDescription = null, tint = Lotus.colors.inkFaint, modifier = Modifier.align(Alignment.BottomEnd).size(18.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -690,17 +814,22 @@ private fun Basin(tones: Tones, sp: Species, ready: Boolean, price: Int?, modifi
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SpeciesCard(
+    open: Boolean,
+    from: Offset,
     tones: Tones,
     sp: Species,
     day: PondDay,
     place: Place,
     inPail: Int,
     buying: Buying,
-    armed: String?,
+    cart: List<Pick>,
+    total: Int,
+    picks: Pair<Int, String>,
     still: Boolean,
     fishPrices: Map<String, Int>,
     purse: @Composable () -> Unit,
-    onTap: (String) -> Unit,
+    onPick: (String) -> Unit,
+    onPay: () -> Unit,
     onAgain: () -> Unit,
     onShop: () -> Unit,
     onDismiss: () -> Unit,
@@ -716,16 +845,14 @@ private fun SpeciesCard(
         !here -> stringResource(R.string.pond_note_elsewhere, homeName)
         else -> null
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    PondCard(open, from, onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(85f, 85f) { paintBasin(tones, 80f) } } }
-                // It comes up nearer as the card opens, and goes on round its water; put in the pail, it hops.
-                val near = remember { Animatable(if (still) 1f else 0.6f) }
-                LaunchedEffect(Unit) { near.animateTo(1f, beat(2)) }
+                // It comes with the card, and goes on round its water; picked into the pail, it hops.
                 val hop = remember { Animatable(0f) }
-                LaunchedEffect(buying) {
-                    if (buying is Buying.Bought && buying.item != FOOD && !still) {
+                LaunchedEffect(picks) {
+                    if (picks.first > 0 && sp.looks.any { it.key == picks.second } && !still) {
                         hop.animateTo(1f, beat())
                         hop.animateTo(0f, beat())
                     }
@@ -733,10 +860,9 @@ private fun SpeciesCard(
                 CreatureStill(
                     look,
                     Modifier.size(134.dp).graphicsLayer {
-                        scaleX = near.value * (1f - hop.value * 0.12f)
-                        scaleY = near.value * (1f - hop.value * 0.12f)
+                        scaleX = 1f - hop.value * 0.12f
+                        scaleY = 1f - hop.value * 0.12f
                         translationY = -hop.value * 14f * density
-                        alpha = 0.4f + 0.6f * near.value
                     },
                     plain = true,
                     swim = true,
@@ -774,7 +900,7 @@ private fun SpeciesCard(
                     val open = p.open(day.released)
                     val name = stringResource(placeName(p))
                     Tip(name) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = name }) {
+                        Box(Modifier.size(PLACE_STILL.dp).clip(CircleShape).semantics { contentDescription = name }) {
                             PondStill(Modifier.fillMaxSize(), place = p, fish = "")
                             if (!open) Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(22f, 22f) { paintMist(tones, 22f, 0.55f) } } }
                         }
@@ -797,40 +923,56 @@ private fun SpeciesCard(
                     Spacer(Modifier.width(6.dp))
                 }
                 val price = fishPrices[look.key] ?: 0
-                val again = stringResource(R.string.pond_buy_again)
                 val label = stringResource(R.string.pond_put_label, stringResource(sp.title), price)
-                val turned = armed == look.key
+                val pickedFish = cart.count { !it.food }
+                val room = inPail + pickedFish < PondStage.PAIL_HOLDS
                 Box(
                     Modifier
                         .size(TAG_W.dp + 16.dp, 56.dp)
                         .clickable(
                             interactionSource = null,
                             indication = null,
-                            enabled = buying !is Buying.Working && elsewhere == null,
+                            enabled = buying != Buying.Working && elsewhere == null,
                             role = Role.Button,
-                            onClickLabel = if (turned) "$again $label" else label,
-                        ) { onTap(look.key) }
-                        .semantics { contentDescription = elsewhere ?: if (turned) "$again $label" else label },
+                            onClickLabel = label,
+                        ) { onPick(look.key) }
+                        .semantics { contentDescription = elsewhere ?: label },
                     contentAlignment = Alignment.Center,
-                ) { PriceTag(tones, price, turned, still, Modifier, pale = elsewhere != null || inPail >= PondStage.PAIL_HOLDS) }
+                ) { PriceTag(tones, price, if (picks.second == look.key) picks.first else 0, still, Modifier, pale = elsewhere != null || !room) }
                 Spacer(Modifier.width(4.dp))
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(26f, 36f) { paintPailSide(tones, 40f) } } }
-                    // How full it is, as five small dots under it.
+                    // How full it is, as five small dots under it: in it or waiting, then picked (a ring), then room.
                     Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         for (k in 0 until PondStage.PAIL_HOLDS) {
-                            Box(Modifier.size(5.dp).clip(CircleShape).background(Lotus.colors.ink.copy(alpha = if (k < inPail) 0.7f else 0.18f)))
+                            val ring = k >= inPail && k < inPail + pickedFish
+                            Box(
+                                Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (ring) Modifier.border(1.dp, Lotus.colors.ink.copy(alpha = 0.7f), CircleShape)
+                                        else Modifier.background(Lotus.colors.ink.copy(alpha = if (k < inPail) 0.7f else 0.18f)),
+                                    ),
+                            )
                         }
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
-                Note(buying, armed?.takeIf { it == look.key }, fishPrices[look.key] ?: 0, elsewhere, Modifier)
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Note(buying, elsewhere, Modifier)
+                CartRow(tones, cart, total, buying, still, onPay)
             }
         }
     }
 }
+
+
 
 /**
  * One creature as the pond draws it. [plain] leaves out the round of water behind it (for one shown in a basin);
@@ -860,7 +1002,17 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
             while (true) withFrameNanos { clock.floatValue = (it - start) / 1e9f }
         }
     }
-    Canvas(modifier) {
+    // Pale as one picture, so that no part of it shows through another.
+    Canvas(
+        if (alpha < 1f) {
+            modifier.graphicsLayer {
+                this.alpha = alpha
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            }
+        } else {
+            modifier
+        },
+    ) {
         val unit = density
         val w = size.width / unit
         val h = size.height / unit
@@ -871,11 +1023,12 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
             scale(unit, unit, Offset.Zero) {
                 if (!plain) drawCircle(tones.water(0xFFDCEBE9), r, Offset(w / 2f, h / 2f))
                 // Each as large as the round lets it be seen whole, a fish's tail reaching past its length.
+                // Large enough to be seen for what it is (the user, 11-14: the creatures were small in their water).
                 val length = r * 2f * when {
-                    look.kind == Kind.Snail -> 0.42f
-                    look.kind.shelled -> 0.62f
-                    look.kind == Kind.Goldfish -> 0.4f
-                    else -> 0.5f
+                    look.kind == Kind.Snail -> 0.5f
+                    look.kind.shelled -> 0.68f
+                    look.kind == Kind.Goldfish -> 0.44f
+                    else -> 0.6f
                 } * if (moving) 0.86f else 1f
                 if (moving) {
                     // Read here, in drawing, so only drawing is done again as it goes round.
@@ -886,13 +1039,13 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
                         else -> 0.42f to 6f
                     }
                     val a = seed * 1.7f + time * pace
-                    val orbit = r * 0.17f
+                    val orbit = r * 0.1f
                     fish.heading = a + HALF_TURN
                     fish.phase = time * tail + seed
                     fish.bend = 0.18f + sin(time * 1.1f + seed) * 0.08f
-                    drawCreature(fish, shape, fishTones, length, w / 2f + cos(a) * orbit, h / 2f + sin(a) * orbit * 0.8f, alpha, 0.3f * alpha)
+                    drawCreature(fish, shape, fishTones, length, w / 2f + cos(a) * orbit, h / 2f + sin(a) * orbit * 0.8f, 1f, 0.3f)
                 } else {
-                    drawCreature(fish, shape, fishTones, length, w / 2f + length * 0.08f, h / 2f, alpha, 0.3f * alpha)
+                    drawCreature(fish, shape, fishTones, length, w / 2f + length * 0.08f, h / 2f, 1f, 0.3f)
                 }
             }
         }
@@ -908,7 +1061,6 @@ private const val MARK = 20f
 private const val COUNTER_TOP = 214f
 private const val TAG_W = 64f
 private const val TAG_H = 34f
-private const val ARMED_MS = 4000L
 
 /** How long what a purchase came to stays said at the foot. */
 private const val NOTE_MS = 2600L

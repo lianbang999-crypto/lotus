@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -159,6 +160,8 @@ private fun BoxScope.ModulePicture(m: PracticeModule, s: AreaState) {
             Box(Modifier.size(118.dp).clip(CircleShape).border(1.5.dp, Lotus.colors.inkFaint, CircleShape)) {
                 PondStill(Modifier.fillMaxSize(), place = place, fish = fish, month = now.monthValue, hour = now.hour)
             }
+            // The pond's own water painted ahead, so the page opening out of this tile finds it there.
+            org.foyue.lotus.feature.pond.WarmPond(place)
         }
         PracticeModule.Ledger -> {
             val dark = Lotus.colors.paper.luminance() < 0.5f
@@ -171,13 +174,25 @@ private fun BoxScope.ModulePicture(m: PracticeModule, s: AreaState) {
 private fun Tile(size: Dp, label: String, onClick: () -> Unit, ground: Boolean = true, picture: @Composable BoxScope.() -> Unit, words: @Composable () -> Unit) {
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val shape = RoundedCornerShape(24.dp)
+    // Pressed, the painting gives a little under the finger, as paper does, and opens on letting go; no ripple.
+    val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val sink by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) PRESSED_SCALE else 1f,
+        androidx.compose.animation.core.tween(if (pressed) org.foyue.lotus.ui.BEAT_MS / 2 else org.foyue.lotus.ui.BEAT_MS, easing = org.foyue.lotus.ui.Decelerate),
+        label = "tile",
+    )
     Column(
         Modifier
             .width(size)
+            .graphicsLayer {
+                scaleX = sink
+                scaleY = sink
+            }
             .clip(shape)
             .then(if (ground) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow) else Modifier)
             .onGloballyPositioned { placed[0] = it }
-            .clickable(role = Role.Button) {
+            .clickable(interactionSource = touch, indication = null, role = Role.Button) {
                 // The page opens out of this tile, and goes back into it.
                 placed[0]?.takeIf { it.isAttached }?.let { c ->
                     val at = c.boundsInRoot().center
@@ -195,6 +210,9 @@ private fun Tile(size: Dp, label: String, onClick: () -> Unit, ground: Boolean =
         Column(Modifier.heightIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) { words() }
     }
 }
+
+/** How far a tile gives under a finger. */
+private const val PRESSED_SCALE = 0.95f
 
 /** The painted ＋ at the area's end: a round drawn open with a brush, a cross in it. */
 @Composable

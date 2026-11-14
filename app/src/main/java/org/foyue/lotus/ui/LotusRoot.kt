@@ -5,6 +5,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import org.foyue.lotus.ui.nav.StageOrigin
 import org.foyue.lotus.ui.nav.opensFromWindow
+import org.foyue.lotus.ui.nav.opensInScene
+import org.foyue.lotus.ui.nav.sceneOrigin
 import androidx.compose.foundation.Image
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.shrinkVertically
@@ -18,6 +20,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -210,6 +215,25 @@ fun LotusRoot(
     }
 
     val entry = nav.current
+    // Back follows the finger (Android's predictive back): the page goes the way it would on a tap of Back, as far as
+    // the finger has drawn it, with the page beneath it already there; let go it finishes, drawn back it returns.
+    // Only between two pages of one tab; a page or sheet with a Back of its own keeps it.
+    val pageSeek = remember { SeekableTransitionState(entry) }
+    val pages = rememberTransition(pageSeek, label = "screen")
+    LaunchedEffect(entry) { pageSeek.animateTo(entry) }
+    val beneath = nav.beneath
+    val backScope = rememberCoroutineScope()
+    PredictiveBackHandler(enabled = beneath != null) { progress ->
+        val under = beneath ?: return@PredictiveBackHandler
+        val top = pageSeek.currentState
+        try {
+            progress.collect { pageSeek.seekTo(it.progress, targetState = under) }
+            nav.back()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            backScope.launch { pageSeek.animateTo(top) }
+            throw e
+        }
+    }
     var quickAdd by rememberSaveable { mutableStateOf(false) }
     // The day the sheet starts on: the journal's open or pressed day; null for today.
     var quickAddDay by rememberSaveable { mutableStateOf<String?>(null) }
@@ -350,11 +374,9 @@ fun LotusRoot(
             ) {
                 Column(Modifier.fillMaxSize().ground(MaterialTheme.colorScheme.background)) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        AnimatedContent(
-                            targetState = entry,
+                        pages.AnimatedContent(
                             transitionSpec = { pageMotion(initialState, targetState) },
                             contentKey = { it.key },
-                            label = "screen",
                         ) { e ->
                             saveable.SaveableStateProvider(e.key) {
                                 CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
@@ -479,6 +501,13 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
             (scaleIn(tween(PAGE_MS + 60, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeIn(tween(PAGE_MS))) togetherWith fadeOut(tween(PAGE_MS), 0.9f)
         to.route is Route.Nianfo && from.route.opensFromWindow ->
             fadeIn(tween(PAGE_MS), 0.9f) togetherWith (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(PAGE_MS)))
+        // The 放生池's market and map open out of the pail, the jar, the signpost or the stall, over the pond, which stays.
+        to.depth > from.depth && to.route.opensInScene ->
+            (scaleIn(tween(BREATH_MS, easing = PageEasing), SCENE_SCALE, to.route.sceneOrigin) + fadeIn(tween(BREATH_MS))) togetherWith
+                fadeOut(tween(BREATH_MS), targetAlpha = 1f)
+        to.depth < from.depth && from.route.opensInScene ->
+            EnterTransition.None togetherWith
+                (scaleOut(tween(BREATH_MS, easing = PageEasing), SCENE_SCALE, from.route.sceneOrigin) + fadeOut(tween(BREATH_MS)))
         // As Lifebear's (its navigate_* animations): an editor rises over a page that stays as it is; a page comes in
         // from the right while the one under it only fades, out quickly going in and back slowly coming out.
         to.depth > from.depth && to.route.rises ->
@@ -491,6 +520,9 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
             fadeIn(tween(PAGE_MS, easing = FadeBack)) togetherWith slideOutHorizontally(tween(PAGE_MS, easing = PageEasing)) { it }
     }.apply { targetContentZIndex = if (to.depth >= from.depth) 1f else -1f }
 }
+
+/** How small a place of the 放生池 is as it opens out of what was touched. */
+private const val SCENE_SCALE = 0.3f
 
 /** How small a page is as it starts out of a window on the 功課 tab. */
 private const val WINDOW_SCALE = 0.4f

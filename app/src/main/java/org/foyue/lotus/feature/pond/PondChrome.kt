@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.pond
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
@@ -65,14 +71,27 @@ internal fun PondBar(onBack: () -> Unit, modifier: Modifier = Modifier, end: @Co
 
 /** A round paper button with a picture on it, 52dp, giving a little under the finger. */
 @Composable
-internal fun DrawnButton(label: String, onClick: () -> Unit, on: Boolean? = null, paint: DrawScope.() -> Unit) {
+internal fun DrawnButton(
+    label: String,
+    onClick: () -> Unit,
+    on: Boolean? = null,
+    longLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    paint: DrawScope.() -> Unit,
+) {
     val tones = rememberTones()
     Tip(label) {
         Box(
             Modifier
                 .size(52.dp)
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = label,
+                    onLongClickLabel = longLabel,
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                )
                 .semantics {
                     contentDescription = label
                     if (on != null) stateDescription = if (on) "on" else "off"
@@ -211,4 +230,34 @@ internal fun DrawScope.paintGiftPail(t: Tones) {
     for (side in listOf(-1f, 1f)) brush(oval(side * 3.6f, -18.5f, 3.6f, 2.3f, n = 20, wob = 0.2f, p = side), 1.4f, red, closed = true)
     brush(listOf(Offset(-0.8f, -17.5f), Offset(-2.8f, -12.5f)), 1.4f, red, taper = 20f)
     brush(listOf(Offset(0.8f, -17.5f), Offset(3.2f, -13f)), 1.4f, red, taper = 20f)
+}
+
+/**
+ * The game's one way of saying something: one line on a paper pill, coming up and going on the beat, the last words
+ * kept while it goes so that it never goes blank on the way out. The pond, the market and its cards all speak so.
+ */
+@androidx.compose.runtime.Composable
+internal fun PondWords(text: String?, modifier: Modifier = Modifier) {
+    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    if (text != null) shown = text
+    androidx.compose.animation.AnimatedVisibility(
+        visible = text != null,
+        modifier = modifier,
+        enter = androidx.compose.animation.fadeIn(org.foyue.lotus.ui.beat()) + androidx.compose.animation.slideInVertically(org.foyue.lotus.ui.beat()) { it / 2 },
+        exit = androidx.compose.animation.fadeOut(org.foyue.lotus.ui.beat()) + androidx.compose.animation.slideOutVertically(org.foyue.lotus.ui.beat()) { it / 2 },
+    ) {
+        androidx.compose.material3.Text(
+            shown,
+            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            color = org.foyue.lotus.ui.theme.Lotus.colors.ink,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .shadow(6.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)
+                .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+        )
+    }
 }
