@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -138,9 +139,19 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
     /** A tap on a 定課's ring; the write outlives the screen. */
     fun toggle(o: Occurrence) = c.agenda.setDone(o, !o.done)
 
-    /** Stops a 定課 after today: it is no longer listed or reminded, and every day it was done stays in the journal. */
-    fun stop(o: Occurrence) {
-        viewModelScope.launch { c.agenda.delete(o.item, DeleteScope.FromDay, o.day.plusDays(1)) }
+    /** Whether a 定課 was ever done, which decides what taking it away offers. */
+    suspend fun everDone(o: Occurrence): Boolean = c.agenda.everDone(o.item.id)
+
+    /**
+     * Takes a 定課 away. Stopped, it goes from today (from tomorrow if today's is done), so that it is no longer
+     * listed, shown on the days ahead or reminded, and the days before stay in the journal; [whole], it goes from
+     * every day. One begun today and not done goes whole either way. The write outlives the screen.
+     */
+    fun stop(o: Occurrence, whole: Boolean) {
+        c.appScope.launch {
+            if (whole) c.agenda.delete(o.item, DeleteScope.All)
+            else c.agenda.delete(o.item, DeleteScope.FromDay, if (o.done) o.day.plusDays(1) else o.day)
+        }
     }
 
     /** The picture in the counter's window, at rest; it is never the one being counted on. */
@@ -295,14 +306,37 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     }
 
     stopping?.let { o ->
-        // The days it was done are the user's; only what lies ahead goes.
-        AlertDialog(
-            onDismissRequest = { stopping = null },
-            title = { Text(stringResource(R.string.practice_stop_title, o.item.title)) },
-            text = { Text(stringResource(R.string.practice_stop_text)) },
-            confirmButton = { TextButton(onClick = { stopping = null; vm.stop(o) }) { Text(stringResource(R.string.practice_stop)) } },
-            dismissButton = { TextButton(onClick = { stopping = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+        // Never done, nothing of the user's lies in the journal, and it simply goes. Done on some day, those days are
+        // the user's: stopping keeps them, and taking it from every day is offered beside it, in words.
+        val done by produceState<Boolean?>(null, o.item.id) { value = vm.everDone(o) }
+        done?.let { kept ->
+            AlertDialog(
+                onDismissRequest = { stopping = null },
+                title = { Text(stringResource(if (kept) R.string.practice_stop_title else R.string.practice_delete_title, o.item.title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            when {
+                                !kept -> R.string.practice_delete_text
+                                o.done -> R.string.practice_stop_text
+                                else -> R.string.practice_stop_today_text
+                            },
+                        ),
+                    )
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (kept) {
+                            TextButton(onClick = { stopping = null; vm.stop(o, whole = false) }) { Text(stringResource(R.string.practice_stop)) }
+                        }
+                        TextButton(onClick = { stopping = null; vm.stop(o, whole = true) }) {
+                            Text(stringResource(if (kept) R.string.practice_delete_whole else R.string.item_delete), color = Lotus.colors.fault)
+                        }
+                        TextButton(onClick = { stopping = null }) { Text(stringResource(R.string.cancel)) }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -343,7 +377,7 @@ private fun GoalRow(
     onStop: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    val stop = stringResource(R.string.practice_stop)
+    val stop = stringResource(R.string.practice_remove)
     val press = rememberMenuPress()
     Box(Modifier.menuPress(press)) {
         Row(

@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,6 +104,7 @@ import org.foyue.lotus.ui.components.LotusMenuItem
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.update.Checked
 import org.foyue.lotus.update.UpdateState
 
 /**
@@ -112,12 +114,34 @@ import org.foyue.lotus.update.UpdateState
  */
 private const val SILICONFLOW_INVITE = "https://cloud.siliconflow.cn/i/qnzpj5VH"
 
+/** 蓮友園地: what others chose to show of what they wrote, and our answers, on the site. */
+private const val COMMUNITY_URL = "https://lotus.foyue.org/community.html"
+
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** A newer version on the site, if there is one, and how far its download has come. */
     val update: StateFlow<UpdateState> = c.updates.state
 
     fun installUpdate() {
         viewModelScope.launch { c.updates.update() }
+    }
+
+    private val _checking = MutableStateFlow(false)
+    /** The version line was tapped and the site is being asked. */
+    val checking: StateFlow<Boolean> = _checking.asStateFlow()
+    private val _checked = MutableStateFlow<Checked?>(null)
+    /** What the last tap on the version line found; nothing until it is tapped. */
+    val checked: StateFlow<Checked?> = _checked.asStateFlow()
+
+    fun checkNow() {
+        if (_checking.value) return
+        _checking.value = true
+        viewModelScope.launch {
+            try {
+                _checked.value = c.updates.check(force = true) ?: Checked.Latest
+            } finally {
+                _checking.value = false
+            }
+        }
     }
 
     /** 每日一覽's time, minutes past midnight, or null while it is off. */
@@ -170,14 +194,14 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** Whether the last message went: null before one is sent. */
     val feedbackSent = MutableStateFlow<Boolean?>(null)
 
-    fun sendFeedback(kind: String, text: String, contact: String, withLog: Boolean, done: () -> Unit) {
+    fun sendFeedback(kind: String, text: String, contact: String, withLog: Boolean, open: Boolean, done: () -> Unit) {
         if (feedbackSending.value) return
         feedbackSending.value = true
         feedbackSent.value = null
         viewModelScope.launch {
             val log = crash.value.takeIf { withLog && kind == "bug" }
             feedbackSent.value = try {
-                c.service.feedback(kind, text, contact, log, about)
+                c.service.feedback(kind, text, contact, log, about, open && text.isNotBlank())
                 if (log != null) c.crashes.clear()
                 done()
                 true
@@ -401,7 +425,6 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     ) { onOpen(SettingsPage.Reminders) }
     Hairline()
     // The 功過格 is put on the 功課 page, or away, on that page itself (from its painted ＋), not here.
-    Hairline()
     // How many questions are left is the card's at the top; the row only leads on.
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
     Hairline()
@@ -418,6 +441,54 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     Hairline()
     // A problem, a wish or a thought, to those who make 蓮寶.
     SettingRow(stringResource(R.string.feedback_title)) { onOpen(SettingsPage.Feedback) }
+
+    val checking by vm.checking.collectAsStateWithLifecycle()
+    val checked by vm.checked.collectAsStateWithLifecycle()
+    VersionLine(update, checking, checked, onCheck = vm::checkNow, onUpdate = vm::installUpdate)
+}
+
+/**
+ * The version on the phone, quiet at the list's foot. The app looks at the site by itself; a tap
+ * here looks now, and says what it found on the line under it. A newer one found is offered right
+ * here as well as in the row at the top, as the top is out of sight down here.
+ */
+@Composable
+private fun VersionLine(update: UpdateState, checking: Boolean, checked: Checked?, onCheck: () -> Unit, onUpdate: () -> Unit) {
+    val said = when {
+        update is UpdateState.Downloading -> stringResource(R.string.update_downloading, (update.progress * 100).toInt())
+        update is UpdateState.Ready -> stringResource(R.string.update_install)
+        update is UpdateState.Failed -> stringResource(R.string.update_retry)
+        update is UpdateState.Available && checked != null ->
+            stringResource(R.string.update_title, update.release.version) + " · " + stringResource(R.string.update_action)
+        checking -> stringResource(R.string.update_checking)
+        checked == Checked.Latest -> stringResource(R.string.update_latest)
+        checked == Checked.Unreachable -> stringResource(R.string.update_unreachable)
+        else -> null
+    }
+    val offering = update !is UpdateState.None && (checked != null || update !is UpdateState.Available)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 24.dp).heightIn(min = 48.dp)
+            .clickable(role = Role.Button) {
+                when {
+                    update is UpdateState.Downloading -> Unit
+                    offering -> onUpdate()
+                    else -> onCheck()
+                }
+            }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        if (said != null) {
+            Text(
+                said,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (update is UpdateState.Failed || (checked == Checked.Unreachable && !offering)) Lotus.colors.fault else Lotus.colors.inkSoft,
+                modifier = Modifier.padding(top = 2.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            )
+        }
+    }
 }
 
 /**
@@ -706,16 +777,28 @@ private fun FeedbackPage(vm: SettingsViewModel) {
     var text by rememberSaveable { mutableStateOf("") }
     var contact by rememberSaveable { mutableStateOf("") }
     var withLog by rememberSaveable { mutableStateOf(true) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        listOf("bug" to R.string.feedback_bug, "idea" to R.string.feedback_idea, "other" to R.string.feedback_other).forEach { (k, label) ->
-            Choice(stringResource(label), kind == k) { kind = k }
+    // A wish or a thought is opened to 蓮友園地 unless its writer says not; a problem stays with us unless they say so.
+    var open by rememberSaveable { mutableStateOf(kind != "bug") }
+    var openTouched by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // What others wished and what we answered, on the site.
+    SettingRow(stringResource(R.string.community_title), subtitle = stringResource(R.string.community_hint)) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, COMMUNITY_URL.toUri())) }
+    }
+    Hairline()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        listOf("wish" to R.string.feedback_wish, "idea" to R.string.feedback_idea, "bug" to R.string.feedback_bug, "other" to R.string.feedback_other).forEach { (k, label) ->
+            Choice(stringResource(label), kind == k) {
+                kind = k
+                if (!openTouched) open = k != "bug"
+            }
         }
     }
     OutlinedTextField(
         value = text,
         onValueChange = { text = it.take(4000) },
         placeholder = {
-            Text(stringResource(when (kind) { "bug" -> R.string.feedback_bug_hint; "idea" -> R.string.feedback_idea_hint; else -> R.string.feedback_other_hint }))
+            Text(stringResource(when (kind) { "bug" -> R.string.feedback_bug_hint; "idea" -> R.string.feedback_idea_hint; "wish" -> R.string.feedback_wish_hint; else -> R.string.feedback_other_hint }))
         },
         minLines = 5,
         modifier = Modifier.fillMaxWidth(),
@@ -743,10 +826,11 @@ private fun FeedbackPage(vm: SettingsViewModel) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         modifier = Modifier.fillMaxWidth(),
     )
+    SwitchRow(stringResource(R.string.feedback_open), stringResource(R.string.feedback_open_hint), open) { open = it; openTouched = true }
     Text(stringResource(R.string.feedback_goes_with, vm.about.line), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
     val canSend = !sending && (text.isNotBlank() || (kind == "bug" && log != null && withLog))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        FilledTonalButton(onClick = { vm.sendFeedback(kind, text, contact, withLog) { text = "" } }, enabled = canSend) {
+        FilledTonalButton(onClick = { vm.sendFeedback(kind, text, contact, withLog, open) { text = "" } }, enabled = canSend) {
             Text(stringResource(R.string.feedback_send))
         }
     }

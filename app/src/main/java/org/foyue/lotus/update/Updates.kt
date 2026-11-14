@@ -42,6 +42,9 @@ sealed interface UpdateState {
     data class Failed(val release: Release) : UpdateState
 }
 
+/** What a look at release.json found. */
+enum class Checked { Latest, Newer, Unreachable }
+
 /**
  * Updates from the project's own site, for the APK given out there (no store in between): the
  * newest release is read from [releaseUrl], downloaded only when the user taps 更新, checked by
@@ -67,12 +70,15 @@ class Updates(
     private val mutex = Mutex()
     private var checkedAt = 0L
 
-    /** Reads release.json, at most every few hours unless [force]; quiet on any failure. */
-    suspend fun check(force: Boolean = false) {
-        if (!enabled) return
-        mutex.withLock {
+    /**
+     * Reads release.json, at most every few hours unless [force]; quiet on any failure. Says what it
+     * found, for the version line in 設定, which asks with [force] when tapped; null when it did not look.
+     */
+    suspend fun check(force: Boolean = false): Checked? {
+        if (!enabled) return null
+        val found = mutex.withLock {
             val at = now()
-            if (!force && checkedAt != 0L && at - checkedAt < CHECK_EVERY_MS) return
+            if (!force && checkedAt != 0L && at - checkedAt < CHECK_EVERY_MS) return null
             checkedAt = at
             val release = try {
                 fetch()
@@ -80,13 +86,15 @@ class Updates(
                 throw e
             } catch (e: Exception) {
                 null
-            } ?: return
+            } ?: return Checked.Unreachable
             if (_state.value is UpdateState.None || _state.value is UpdateState.Available) {
                 _state.value = if (newer(release, currentVersion, sdk)) UpdateState.Available(release) else UpdateState.None
             }
+            if (_state.value is UpdateState.None) Checked.Latest else Checked.Newer
         }
         // An APK left from an update now installed is no longer needed.
         if (_state.value is UpdateState.None) withContext(Dispatchers.IO) { dir.deleteRecursively() }
+        return found
     }
 
     private suspend fun fetch(): Release? = withContext(Dispatchers.IO) {

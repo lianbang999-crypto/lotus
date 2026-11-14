@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&text=%E8%93%AE%E5%AF%B6&display=swap">
+<link rel="stylesheet" href="style.css">
+<title>園地管理 · 蓮寶</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+  .admin-key { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 8px; }
+  .admin-key input { flex: 1 1 260px; font: 15px var(--sans); padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
+  .admin-post { border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; display: grid; gap: 10px; }
+  .admin-post .meta { font-size: 12px; color: var(--ink-3); }
+  .admin-post .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .admin-post .private { font-size: 13px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper-2); border-radius: 10px; padding: 8px 10px; }
+  .admin-post .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .admin-post select, .admin-post input, .admin-post textarea { font: 14px var(--sans); padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+  .admin-post textarea { width: 100%; min-height: 72px; }
+  .admin-post .said { font-size: 13px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="wrap">
+    <span class="kicker">只給做蓮寶的人</span>
+    <h1 style="font-size:30px;margin:10px 0">蓮友園地 · 審看與回覆</h1>
+    <p style="color:var(--ink-2)">管理密鑰只存在這台電腦的瀏覽器裡，不會放進網頁。公開的只有作者寫的字；聯絡方式、手機和記錄永遠只在這裡看得到。</p>
+    <form class="admin-key" id="key">
+      <input type="password" name="key" placeholder="管理密鑰（ADMIN_SECRET）" autocomplete="off">
+      <button class="button small" type="submit">記住</button>
+      <button class="button small ghost" type="button" id="forget">忘記</button>
+    </form>
+    <div class="chips" style="margin-top:18px">
+      <span class="chip-group">
+        <button type="button" class="chip" data-view="pending" aria-pressed="true">待審</button>
+        <button type="button" class="chip" data-view="shown" aria-pressed="false">已公開</button>
+        <button type="button" class="chip" data-view="hidden" aria-pressed="false">不公開</button>
+        <button type="button" class="chip" data-view="feedback" aria-pressed="false">全部回饋（私下）</button>
+      </span>
+    </div>
+    <p class="board-said" id="said" role="status"></p>
+    <div class="posts" id="list"></div>
+  </div>
+</main>
+<script>
+(function () {
+  var local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  var API = (local && new URLSearchParams(location.search).get('api')) || 'https://lotus-api.foyue.org';
+  var KIND = { wish: '許願', idea: '建議', bug: '問題', other: '其他' };
+  var keyForm = document.getElementById('key');
+  var list = document.getElementById('list');
+  var said = document.getElementById('said');
+  var view = 'pending';
+  function key() { try { return localStorage.getItem('lotus.admin') || ''; } catch (e) { return ''; } }
+  keyForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    try { localStorage.setItem('lotus.admin', keyForm.key.value.trim()); } catch (x) {}
+    keyForm.key.value = '';
+    load();
+  });
+  document.getElementById('forget').addEventListener('click', function () {
+    try { localStorage.removeItem('lotus.admin'); } catch (x) {}
+    list.textContent = ''; said.textContent = '已忘記密鑰。';
+  });
+  document.querySelectorAll('[data-view]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      view = b.dataset.view;
+      document.querySelectorAll('[data-view]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      load();
+    });
+  });
+  function api(path, body) {
+    return fetch(API + path, {
+      method: body ? 'POST' : 'GET',
+      headers: Object.assign({ authorization: 'Bearer ' + key() }, body ? { 'content-type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) { if (!r.ok) throw new Error(r.status === 404 ? '密鑰不對' : '讀不到（' + r.status + '）'); return r.json(); });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function when(ms) { return new Date(ms).toLocaleString('zh-TW', { hour12: false }); }
+  function postCard(p) {
+    var c = el('div', 'admin-post');
+    c.appendChild(el('div', 'meta', '#' + p.id + ' · ' + (KIND[p.kind] || p.kind) + ' · ' + p.who + ' · ' + when(p.at) + (p.wants ? ' · ' + p.wants + ' 人想要' : '')));
+    c.appendChild(el('div', 'text', p.text));
+    var row = el('div', 'row');
+    var status = el('select');
+    [['', '（沒有狀態）'], ['heard', '收到了'], ['doing', '在做'], ['done', '做好了'], ['later', '暫時不做']].forEach(function (o) {
+      var op = el('option', null, o[1]); op.value = o[0]; if (p.status === o[0]) op.selected = true; status.appendChild(op);
+    });
+    var version = el('input'); version.placeholder = '版本，如 0.2.4'; version.value = p.version || ''; version.size = 12;
+    row.appendChild(status); row.appendChild(version);
+    c.appendChild(row);
+    var reply = el('textarea'); reply.placeholder = '回覆（公開，寫給所有人看）'; reply.value = p.reply || '';
+    c.appendChild(reply);
+    var acts = el('div', 'row');
+    var note = el('span', 'said');
+    function save(state) {
+      var body = { id: p.id, status: status.value, version: version.value, reply: reply.value };
+      if (state) body.state = state;
+      note.textContent = '儲存中…';
+      api('/v1/admin/community', body).then(function () {
+        note.textContent = state === 'shown' ? '已公開' : state === 'hidden' ? '已設為不公開' : '已儲存';
+        if (state && state !== view) setTimeout(function () { c.remove(); }, 600);
+      }).catch(function (e) { note.textContent = e.message; });
+    }
+    function button(text, cls, fn) { var b = el('button', 'button small' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', fn); acts.appendChild(b); }
+    if (p.state !== 'shown') button('公開', '', function () { save('shown'); });
+    if (p.state !== 'hidden') button('不公開', 'ghost', function () { save('hidden'); });
+    button('儲存狀態與回覆', 'ghost', function () { save(null); });
+    acts.appendChild(note);
+    c.appendChild(acts);
+    return c;
+  }
+  function feedbackCard(f) {
+    var c = el('div', 'admin-post');
+    c.appendChild(el('div', 'meta', '#' + f.id + ' · ' + (KIND[f.kind] || f.kind) + ' · ' + (f.source === 'app' ? 'App' : '網站') + ' · ' + when(f.at) + (f.done ? ' · 已處理' : '')));
+    c.appendChild(el('div', 'text', f.text || '（只附記錄）'));
+    var priv = [f.contact && '聯絡：' + f.contact, [f.version && '版本 ' + f.version, f.os, f.device].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+    if (priv) c.appendChild(el('div', 'private', priv));
+    if (f.log) { var d = el('details'); d.appendChild(el('summary', null, '記錄')); d.appendChild(el('div', 'private', f.log)); c.appendChild(d); }
+    var acts = el('div', 'row'); var note = el('span', 'said');
+    var b = el('button', 'button small ghost', f.done ? '標為未處理' : '標為已處理'); b.type = 'button';
+    b.addEventListener('click', function () {
+      api('/v1/admin/feedback/done', { id: f.id, done: !f.done }).then(function () { f.done = !f.done; b.textContent = f.done ? '標為未處理' : '標為已處理'; note.textContent = '已更新'; })
+        .catch(function (e) { note.textContent = e.message; });
+    });
+    acts.appendChild(b); acts.appendChild(note); c.appendChild(acts);
+    return c;
+  }
+  function load() {
+    list.textContent = '';
+    if (!key()) { said.textContent = '先填管理密鑰。'; return; }
+    said.textContent = '讀取中…';
+    var path = view === 'feedback' ? '/v1/admin/feedback?all=1&limit=200' : '/v1/admin/community?state=' + view;
+    api(path).then(function (b) {
+      (b.items || []).forEach(function (x) { list.appendChild(view === 'feedback' ? feedbackCard(x) : postCard(x)); });
+      said.textContent = (b.items || []).length ? '' : '這裡沒有。';
+    }).catch(function (e) { said.textContent = e.message; });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

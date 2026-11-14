@@ -3,7 +3,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
+  addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState,
 } from "./rules";
@@ -211,6 +211,14 @@ export class Quota extends DurableObject<Env> {
         done INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS feedback_sent (ip TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, day));
+      CREATE TABLE IF NOT EXISTS posts (
+        id INTEGER PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, who TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending', status TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '',
+        reply TEXT NOT NULL DEFAULT '', repliedAt INTEGER NOT NULL DEFAULT 0, wants INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS posts_state ON posts (state, id);
+      CREATE TABLE IF NOT EXISTS wants (post INTEGER NOT NULL, voter TEXT NOT NULL, PRIMARY KEY (post, voter));
+      CREATE TABLE IF NOT EXISTS wants_sent (ip TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, day));
     `);
   }
 
@@ -374,14 +382,63 @@ export class Quota extends DurableObject<Env> {
     return this.paidBack(intent, total, day, now, rules);
   }
 
-  /** Keeps one message; null once [ip] has sent [limit] today, so a script cannot fill the box. */
-  feedback(f: Feedback, ip: string, day: string, limit: number, now: number): number | null {
+  /**
+   * Keeps one message; null once [ip] has sent [limit] today, so a script cannot fill the box. One its writer opened
+   * waits, as [who], for the project to read it before 蓮友園地 shows its words.
+   */
+  feedback(f: Feedback, ip: string, day: string, limit: number, now: number, who: string): number | null {
     const n = this.one("INSERT INTO feedback_sent (ip, day, n) VALUES (?, ?, 1) ON CONFLICT (ip, day) DO UPDATE SET n = n + 1 RETURNING n", ip, day);
     if (n > limit) return null;
-    return this.one(
+    const id = this.one(
       "INSERT INTO feedback (at, kind, text, contact, version, os, device, log, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS n",
       now, f.kind, f.text, f.contact, f.version, f.os, f.device, f.log, f.source,
     );
+    if (f.open) this.ctx.storage.sql.exec("INSERT INTO posts (id, kind, text, at, who) VALUES (?, ?, ?, ?, ?)", id, f.kind, f.text, now, who);
+    return id;
+  }
+
+  /**
+   * A page of 蓮友園地: posts the project has shown, newest first or by how many want them, of one [kind] or all,
+   * each saying whether [voter] wants it. Nothing but the words, kind, name, day and the project's answer.
+   */
+  community(kind: string | null, wanted: boolean, from: number, limit: number, voter: string | null): Record<string, unknown>[] {
+    const where = kind ? "state = 'shown' AND kind = ?" : "state = 'shown'";
+    const order = wanted ? "wants DESC, id DESC" : "id DESC";
+    const args: unknown[] = [voter ?? "", ...(kind ? [kind] : []), limit, from];
+    return this.ctx.storage.sql.exec(
+      `SELECT id, kind, text, at, who, status, version, reply, repliedAt, wants,
+         EXISTS (SELECT 1 FROM wants w WHERE w.post = posts.id AND w.voter = ?) AS mine
+       FROM posts WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...args,
+    ).toArray() as Record<string, unknown>[];
+  }
+
+  /** [voter] wants a shown post (or no longer); the count after, -1 for no such post, or null past today's [limit]. */
+  want(post: number, voter: string, on: boolean, ip: string, day: string, limit: number): number | null {
+    if (this.one("SELECT COUNT(*) AS n FROM posts WHERE id = ? AND state = 'shown'", post) === 0) return -1;
+    const had = this.one("SELECT COUNT(*) AS n FROM wants WHERE post = ? AND voter = ?", post, voter) > 0;
+    if (had !== on) {
+      const n = this.one("INSERT INTO wants_sent (ip, day, n) VALUES (?, ?, 1) ON CONFLICT (ip, day) DO UPDATE SET n = n + 1 RETURNING n", ip, day);
+      if (n > limit) return null;
+      if (on) this.ctx.storage.sql.exec("INSERT INTO wants (post, voter) VALUES (?, ?)", post, voter);
+      else this.ctx.storage.sql.exec("DELETE FROM wants WHERE post = ? AND voter = ?", post, voter);
+      this.ctx.storage.sql.exec("UPDATE posts SET wants = (SELECT COUNT(*) FROM wants WHERE post = ?) WHERE id = ?", post, post);
+    }
+    return this.one("SELECT wants AS n FROM posts WHERE id = ?", post);
+  }
+
+  /** The posts in one [state], for the project. */
+  postsIn(state: string, limit: number): Record<string, unknown>[] {
+    return this.ctx.storage.sql.exec("SELECT * FROM posts WHERE state = ? ORDER BY id DESC LIMIT ?", state, limit).toArray() as Record<string, unknown>[];
+  }
+
+  /** Shows or hides a post, or answers it; false for no such post. */
+  editPost(e: { id: number; state?: string; status?: string; version?: string; reply?: string }, now: number): boolean {
+    if (this.one("SELECT COUNT(*) AS n FROM posts WHERE id = ?", e.id) === 0) return false;
+    if (e.state !== undefined) this.ctx.storage.sql.exec("UPDATE posts SET state = ? WHERE id = ?", e.state, e.id);
+    if (e.status !== undefined) this.ctx.storage.sql.exec("UPDATE posts SET status = ? WHERE id = ?", e.status, e.id);
+    if (e.version !== undefined) this.ctx.storage.sql.exec("UPDATE posts SET version = ? WHERE id = ?", e.version, e.id);
+    if (e.reply !== undefined) this.ctx.storage.sql.exec("UPDATE posts SET reply = ?, repliedAt = ? WHERE id = ?", e.reply, e.reply ? now : 0, e.id);
+    return true;
   }
 
   /** The newest messages, those not yet marked done unless [all]. */
@@ -1133,12 +1190,12 @@ async function waffoWebhook(request: Request, env: Env): Promise<Response> {
 }
 
 /** Where the site is served; only it may send feedback from a browser. */
-const SITE_ORIGINS = ["https://lotus.foyue.org", "http://127.0.0.1:5591", "http://localhost:5591"];
+const SITE_ORIGINS = ["https://lotus.foyue.org", "http://127.0.0.1:5591", "http://localhost:5591", "http://127.0.0.1:5596", "http://localhost:5596"];
 
 function cors(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";
   return SITE_ORIGINS.includes(origin)
-    ? { "access-control-allow-origin": origin, "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type, authorization", vary: "origin" }
+    ? { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, x-lotus-client", vary: "origin" }
     : {};
 }
 
@@ -1157,7 +1214,8 @@ async function feedback(request: Request, env: Env, ctx: ExecutionContext): Prom
   const f = feedbackOf(body, fromApp ? "app" : "site");
   if (!f) return answer(failure(400, "bad_request", "沒有收到內容。"));
   const ip = await sha256(`${env.DEVICE_SECRET}:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
-  const id = await quotaOf(env).feedback(f, ip, dayOf(Date.now()), Number(env.FEEDBACK_PER_DAY ?? "20"), Date.now());
+  const who = await whoOf(await writerOf(request, env, body, ip));
+  const id = await quotaOf(env).feedback(f, ip, dayOf(Date.now()), Number(env.FEEDBACK_PER_DAY ?? "20"), Date.now(), who);
   if (id == null) return answer(failure(429, "too_many", "今天已經收到很多了，明天再寫給我們。"));
   if (env.FEEDBACK_TO && env.RESEND_API_KEY) {
     const { subject, text } = feedbackMail(f, id);
@@ -1170,22 +1228,81 @@ async function feedback(request: Request, env: Env, ctx: ExecutionContext): Prom
   return answer(json({ received: true }));
 }
 
+/** Who a phone or browser is, kept only hashed: the app's install, or the site's own random id, or else its address. */
+async function writerOf(request: Request, env: Env, body: unknown, ip: string): Promise<string> {
+  const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
+  if (device) return `app:${device}`;
+  const client = clientOf(request.headers.get("x-lotus-client") ?? (body && typeof body === "object" ? String((body as Record<string, unknown>).client ?? "") : null));
+  return client ? sha256(`${env.DEVICE_SECRET}:client:${client}`) : `ip:${ip}`;
+}
+
+/** 蓮友園地: what the project has shown, `?kind=wish&sort=wanted&from=30`. Anyone may read it. */
+async function communityRead(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const kind = FEEDBACK_KINDS.find((k) => k === url.searchParams.get("kind")) ?? null;
+  const from = Math.max(0, Math.min(10_000, Number(url.searchParams.get("from") ?? "0") || 0));
+  const ip = await sha256(`${env.DEVICE_SECRET}:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+  const voter = await writerOf(request, env, null, ip);
+  const items = await quotaOf(env).community(kind, url.searchParams.get("sort") === "wanted", from, COMMUNITY_PAGE + 1, voter.startsWith("ip:") ? null : voter);
+  const more = items.length > COMMUNITY_PAGE;
+  return withCors(request, json({
+    items: items.slice(0, COMMUNITY_PAGE).map((p) => ({ ...p, mine: p.mine === 1 })),
+    next: more ? from + COMMUNITY_PAGE : null,
+  }));
+}
+
+/** 我也想要, or no longer: `{ id, on }`, from the app or a browser with its own id. */
+async function communityWant(request: Request, env: Env): Promise<Response> {
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  const id = Number(body?.id);
+  if (!Number.isInteger(id)) return withCors(request, failure(400, "bad_request", "id"));
+  const ip = await sha256(`${env.DEVICE_SECRET}:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+  const voter = await writerOf(request, env, body, ip);
+  if (voter.startsWith("ip:")) return withCors(request, failure(400, "bad_request", "client"));
+  const wants = await quotaOf(env).want(id, voter, body?.on !== false, ip, dayOf(Date.now()), WANTS_PER_DAY);
+  if (wants == null) return withCors(request, failure(429, "too_many", "今天點得夠多了，明天再來。"));
+  if (wants < 0) return withCors(request, failure(404, "not_found", "沒有這一條。"));
+  return withCors(request, json({ id, wants, mine: body?.on !== false }));
+}
+
+/** The posts waiting to be read (or shown, or hidden), for the project only. */
+async function communityAdmin(request: Request, env: Env): Promise<Response> {
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
+  const url = new URL(request.url);
+  const state = POST_STATES.find((s) => s === url.searchParams.get("state")) ?? "pending";
+  return withCors(request, json({ items: await quotaOf(env).postsIn(state, 200) }));
+}
+
+/** Shows, hides or answers one post: `{ id, state?, status?, version?, reply? }`. */
+async function communityEdit(request: Request, env: Env): Promise<Response> {
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
+  const edit = postEdit(await request.json<unknown>().catch(() => null));
+  if (!edit) return withCors(request, failure(400, "bad_request", "id and something to change"));
+  if (!(await quotaOf(env).editPost(edit, Date.now()))) return withCors(request, failure(404, "not_found", "no such post"));
+  return withCors(request, json({ ok: true }));
+}
+
+function withCors(request: Request, r: Response): Response {
+  Object.entries(cors(request)).forEach(([k, v]) => r.headers.set(k, v));
+  return r;
+}
+
 /** The messages, for the project only: `?all=1` includes those marked done. */
 async function feedbackRead(request: Request, env: Env): Promise<Response> {
-  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return failure(404, "not_found", "Not found");
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
   const url = new URL(request.url);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? "100")));
-  return json({ items: await quotaOf(env).feedbackList(url.searchParams.get("all") === "1", limit) });
+  return withCors(request, json({ items: await quotaOf(env).feedbackList(url.searchParams.get("all") === "1", limit) }));
 }
 
 /** Marks one message done (or not): `{ id, done }`. */
 async function feedbackMark(request: Request, env: Env): Promise<Response> {
-  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return failure(404, "not_found", "Not found");
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   const id = Number(body?.id);
-  if (!Number.isInteger(id)) return failure(400, "bad_request", "id");
+  if (!Number.isInteger(id)) return withCors(request, failure(400, "bad_request", "id"));
   await quotaOf(env).feedbackDone(id, body?.done !== false);
-  return json({ ok: true });
+  return withCors(request, json({ ok: true }));
 }
 
 /** Issues redeem codes, for the project only: the codes come back once and are kept only hashed. */
@@ -1369,7 +1486,14 @@ export default {
     if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
     // Feedback, from the app or the site; the site's browser asks first.
-    if (pathname === "/v1/feedback" && method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request) });
+    if (method === "OPTIONS" && (pathname === "/v1/feedback" || pathname.startsWith("/v1/community") || pathname.startsWith("/v1/admin/"))) {
+      return new Response(null, { status: 204, headers: cors(request) });
+    }
+    // 蓮友園地: anyone reads what is shown; the project reads what waits, and shows or answers it.
+    if (method === "GET" && pathname === "/v1/community") return communityRead(request, env);
+    if (method === "POST" && pathname === "/v1/community/want") return communityWant(request, env);
+    if (method === "GET" && pathname === "/v1/admin/community") return communityAdmin(request, env);
+    if (method === "POST" && pathname === "/v1/admin/community") return communityEdit(request, env);
     if (pathname === "/v1/feedback" && method === "POST") return feedback(request, env, ctx);
     if (method === "GET" && pathname === "/v1/admin/feedback") return feedbackRead(request, env);
     if (method === "POST" && pathname === "/v1/admin/feedback/done") return feedbackMark(request, env);

@@ -79,7 +79,12 @@
     <string name="practice_empty">还没有定课</string>
     <string name="practice_stop">停止这项定课</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
-    <string name="practice_stop_text">从明天起不再列出，也不再提醒。今天和以前做过的，都留在手帐里。</string>
+    <string name="practice_stop_text">从明天起不再列出，也不再提醒。今天和以前的日子，都留在手帐里。</string>
+    <string name="practice_stop_today_text">从今天起不再列出，也不再提醒。以前的日子，都留在手帐里。</string>
+    <string name="practice_remove">移除这项定课</string>
+    <string name="practice_delete_whole">连以前的日子一起删除</string>
+    <string name="practice_delete_title">删除「%1$s」？</string>
+    <string name="practice_delete_text">还没有做过，会从手帐里整个拿掉。</string>
     <string name="home_agenda">今日安排</string>
     <string name="home_agenda_value">待办 %1$d 项 · 日程 %2$d 个</string>
     <string name="home_today_practice_left">定课还有 %1$d 项</string>
@@ -902,6 +907,12 @@
     <string name="feedback_bug">问题</string>
     <string name="feedback_idea">建议</string>
     <string name="feedback_other">其他</string>
+    <string name="feedback_wish">许愿</string>
+    <string name="feedback_wish_hint">想要莲宝多一样什么</string>
+    <string name="feedback_open">公开到莲友园地</string>
+    <string name="feedback_open_hint">只公开你写的字，我们看过之后才出现；联络方式、手机和记录不公开</string>
+    <string name="community_title">莲友园地</string>
+    <string name="community_hint">大家的心愿、建议和我们的回复，在网站上</string>
     <string name="feedback_bug_hint">哪里不对？在哪一页、做了什么之后</string>
     <string name="feedback_idea_hint">想要莲宝多做什么，或哪里可以更好</string>
     <string name="feedback_other_hint">想说的话</string>
@@ -932,6 +943,9 @@
     <string name="shop_pack">%1$d 积分</string>
     <string name="shop_pack_wechat_only">仅微信支付</string>
     <string name="shop_items">兑换</string>
+    <string name="shop_paid_waiting">正在等付款到帐…</string>
+    <string name="shop_paid_came">已到帐 +%1$d</string>
+    <string name="shop_paid_not_yet">还没有到帐。付了款的话，稍后会到</string>
     <string name="shop_packs">积分包</string>
     <string name="shop_price">%1$d 积分</string>
     <string name="shop_owned">已有</string>
@@ -1081,6 +1095,10 @@
     <string name="update_downloading">下载中 %1$d%%</string>
     <string name="update_install">安装</string>
     <string name="update_retry">没下载成功，重试</string>
+    <string name="settings_version">莲宝 %1$s</string>
+    <string name="update_checking">正在看有没有新版本…</string>
+    <string name="update_latest">已是最新版本</string>
+    <string name="update_unreachable">没连上网站，稍后再试</string>
     <string name="backup_title">备份与恢复</string>
     <string name="settings_assistant_role">长按 Home 键叫莲宝</string>
     <string name="settings_assistant_role_hint">在手机的默认应用里，把数字助理设为莲宝</string>

@@ -79,7 +79,12 @@
     <string name="practice_empty">還沒有定課</string>
     <string name="practice_stop">停止這項定課</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
-    <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前做過的，都留在手帳裡。</string>
+    <string name="practice_stop_text">從明天起不再列出，也不再提醒。今天和以前的日子，都留在手帳裡。</string>
+    <string name="practice_stop_today_text">從今天起不再列出，也不再提醒。以前的日子，都留在手帳裡。</string>
+    <string name="practice_remove">移除這項定課</string>
+    <string name="practice_delete_whole">連以前的日子一起刪除</string>
+    <string name="practice_delete_title">刪除「%1$s」？</string>
+    <string name="practice_delete_text">還沒有做過，會從手帳裡整個拿掉。</string>
     <string name="home_agenda">今日安排</string>
     <string name="home_agenda_value">待辦 %1$d 項 · 日程 %2$d 個</string>
     <string name="home_today_practice_left">定課還有 %1$d 項</string>
@@ -902,6 +907,12 @@
     <string name="feedback_bug">問題</string>
     <string name="feedback_idea">建議</string>
     <string name="feedback_other">其他</string>
+    <string name="feedback_wish">許願</string>
+    <string name="feedback_wish_hint">想要蓮寶多一樣什麼</string>
+    <string name="feedback_open">公開到蓮友園地</string>
+    <string name="feedback_open_hint">只公開你寫的字，我們看過之後才出現；聯絡方式、手機和記錄不公開</string>
+    <string name="community_title">蓮友園地</string>
+    <string name="community_hint">大家的心願、建議和我們的回覆，在網站上</string>
     <string name="feedback_bug_hint">哪裡不對？在哪一頁、做了什麼之後</string>
     <string name="feedback_idea_hint">想要蓮寶多做什麼，或哪裡可以更好</string>
     <string name="feedback_other_hint">想說的話</string>
@@ -932,6 +943,9 @@
     <string name="shop_pack">%1$d 積分</string>
     <string name="shop_pack_wechat_only">僅微信支付</string>
     <string name="shop_items">兌換</string>
+    <string name="shop_paid_waiting">正在等付款到帳…</string>
+    <string name="shop_paid_came">已到帳 +%1$d</string>
+    <string name="shop_paid_not_yet">還沒有到帳。付了款的話，稍後會到</string>
     <string name="shop_packs">積分包</string>
     <string name="shop_price">%1$d 積分</string>
     <string name="shop_owned">已有</string>
@@ -1081,6 +1095,10 @@
     <string name="update_downloading">下載中 %1$d%%</string>
     <string name="update_install">安裝</string>
     <string name="update_retry">沒下載成功，重試</string>
+    <string name="settings_version">蓮寶 %1$s</string>
+    <string name="update_checking">正在看有沒有新版本…</string>
+    <string name="update_latest">已是最新版本</string>
+    <string name="update_unreachable">沒連上網站，稍後再試</string>
     <string name="backup_title">備份與恢復</string>
     <string name="settings_assistant_role">長按主畫面鍵叫蓮寶</string>
     <string name="settings_assistant_role_hint">在手機的預設應用程式裡，把數位助理設為蓮寶</string>

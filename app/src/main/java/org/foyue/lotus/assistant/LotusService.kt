@@ -271,10 +271,11 @@ class LotusService(
     }
 
     /**
-     * A problem, a wish or a thought, to the project: [kind] is "bug", "idea" or "other"; [log] goes only with a problem.
-     * The app's version, Android's and the phone's model go with it, as the page says. Thrown as [AskFailure].
+     * A problem, a wish or a thought, to the project: [kind] is "bug", "idea", "wish" or "other"; [log] goes only with
+     * a problem. The app's version, Android's and the phone's model go with it, as the page says. [open]: the writer
+     * asks that the words alone stand in 蓮友園地 once the project has read them. Thrown as [AskFailure].
      */
-    suspend fun feedback(kind: String, text: String, contact: String, log: String?, about: FeedbackAbout) {
+    suspend fun feedback(kind: String, text: String, contact: String, log: String?, about: FeedbackAbout, open: Boolean = false) {
         val token = token()
         withContext(io) {
             val body = buildJsonObject {
@@ -285,6 +286,7 @@ class LotusService(
                 put("version", about.version)
                 put("os", about.android)
                 put("device", about.device)
+                put("open", open)
             }.toString()
             val request = Request.Builder()
                 .url(baseUrl.trimEnd('/') + "/feedback")

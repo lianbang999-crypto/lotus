@@ -18,6 +18,43 @@
         "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/e06adc2d-1840-4a30-9d4a-c95f2f4ff55a/scratchpad/site' && exec python3 -m http.server ${PORT:-5583} --bind 127.0.0.1"
       ],
       "port": 5583
+    },
+    {
+      "name": "lotus-site-repo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang--claude-spares-spare-iuMnKz/5b4f74a3-10f7-4a01-a9f3-da0abd93135c/scratchpad/site' && exec python3 -m http.server ${PORT:-5591} --bind 127.0.0.1"
+      ],
+      "port": 5591
+    },
+    {
+      "name": "foyue-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/5b4f74a3-10f7-4a01-a9f3-da0abd93135c/scratchpad/foyue' && exec python3 -m http.server ${PORT:-5594} --bind 127.0.0.1"
+      ],
+      "port": 5594
+    },
+    {
+      "name": "wenchao-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/5b4f74a3-10f7-4a01-a9f3-da0abd93135c/scratchpad/wcsite' && exec python3 -m http.server ${PORT:-5595} --bind 127.0.0.1"
+      ],
+      "port": 5595
+    },
+    {
+      "name": "lotus-site-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/5b4f74a3-10f7-4a01-a9f3-da0abd93135c/scratchpad/lsite' && exec python3 -m http.server 5596 --bind 127.0.0.1"
+      ],
+      "port": 5596,
+      "autoPort": false
     }
   ]
 }

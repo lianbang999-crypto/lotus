@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
     /** The playing note was tapped: the player; cleared once shown. */
     private val openListen = mutableStateOf(false)
 
+    /** 回到蓮寶 on the site's page after paying: 商店; cleared once shown. */
+    private val openShop = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -62,6 +65,7 @@ class MainActivity : ComponentActivity() {
             askText.value = askTextOf(intent)
             openCounter.value = intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)
             openListen.value = intent.getBooleanExtra(EXTRA_OPEN_LISTEN, false)
+            openShop.value = paidLink(intent)
         }
         publishShortcut()
         setContent {
@@ -85,6 +89,8 @@ class MainActivity : ComponentActivity() {
                         onCounterOpened = { openCounter.value = false },
                         openListen = openListen.value,
                         onListenOpened = { openListen.value = false },
+                        openShop = openShop.value,
+                        onShopOpened = { openShop.value = false },
                     )
                 }
             }
@@ -120,6 +126,7 @@ class MainActivity : ComponentActivity() {
         askTextOf(intent)?.let { askText.value = it }
         if (intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)) openCounter.value = true
         if (intent.getBooleanExtra(EXTRA_OPEN_LISTEN, false)) openListen.value = true
+        if (paidLink(intent)) openShop.value = true
     }
 
     /** One entry on the long press of the app's icon, straight to the counter. A launcher may refuse it; nothing rests on it. */
@@ -134,6 +141,10 @@ class MainActivity : ComponentActivity() {
             getSystemService(ShortcutManager::class.java)?.dynamicShortcuts = listOf(counter)
         }
     }
+
+    /** lotus://paid, the site's way back after a payment. */
+    private fun paidLink(intent: Intent): Boolean =
+        intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "lotus" && intent.data?.host == "paid"
 
     private fun threadOf(intent: Intent): Pair<String, String>? {
         val thread = intent.getStringExtra(EXTRA_OPEN_THREAD) ?: return null

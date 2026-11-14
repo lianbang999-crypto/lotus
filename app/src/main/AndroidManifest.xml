@@ -74,6 +74,13 @@
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- lotus.foyue.org/paid's 回到蓮寶 after a pack is paid for on Waffo's page: back to 商店. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lotus" android:host="paid" />
+            </intent-filter>
             <!-- Sharing a passage to 蓮寶 from anywhere. -->
             <intent-filter android:label="@string/ask_lotus">
                 <action android:name="android.intent.action.SEND" />

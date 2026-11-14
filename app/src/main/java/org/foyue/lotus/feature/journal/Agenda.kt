@@ -323,6 +323,9 @@ class Agenda(
         }
     }
 
+    /** Whether a to-do was ever ticked, on any day: what stopping a 定課 may keep. */
+    suspend fun everDone(id: String): Boolean = dao.doneOf(id).isNotEmpty()
+
     /** Marks one occurrence of a to-do done or not done. Runs to completion even if the screen goes away. */
     fun setDone(occurrence: Occurrence, done: Boolean) {
         appScope.launch { setDoneNow(occurrence.item, occurrence.day, done) }

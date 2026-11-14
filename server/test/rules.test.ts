@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -303,6 +303,40 @@ test("the mail says what kind, where from, and how to answer", () => {
   assert.match(m.text, /聯絡：a@b.co/);
   assert.equal(isMail("a@b.co"), true);
   assert.equal(isMail("line: abc"), false);
+});
+
+test("a wish can be opened to 蓮友園地, only when asked and only with words", () => {
+  assert.equal(feedbackOf({ kind: "wish", text: "想要念佛小組" }, "site")!.kind, "wish");
+  assert.equal(feedbackOf({ kind: "wish", text: "想要" }, "site")!.open, false);
+  assert.equal(feedbackOf({ kind: "wish", text: "想要", open: true }, "site")!.open, true);
+  assert.equal(feedbackOf({ kind: "wish", text: "想要", open: "yes" }, "site")!.open, false);
+  assert.equal(feedbackOf({ kind: "bug", text: "", log: "trace", open: true }, "app")!.open, false);
+  const m = feedbackMail(feedbackOf({ kind: "wish", text: "想要", open: true }, "site")!, 3);
+  assert.match(m.text, /#3 · 許願 · 網站 · 願意公開，待審/);
+});
+
+test("a writer's name in 蓮友園地 is 蓮友 and four letters, the same for the same writer", async () => {
+  const a = await whoOf("app:abc");
+  assert.match(a, /^蓮友 [A-Z2-9]{4}$/);
+  assert.equal(await whoOf("app:abc"), a);
+  assert.notEqual(await whoOf("app:abd"), a);
+});
+
+test("a browser's id is a plain random string or nothing", () => {
+  assert.equal(clientOf("abcdefghijklmnop"), "abcdefghijklmnop");
+  assert.equal(clientOf("short"), null);
+  assert.equal(clientOf("has space in it 123"), null);
+  assert.equal(clientOf(null), null);
+});
+
+test("the project changes a post only in known ways", () => {
+  assert.equal(postEdit({ id: 0, state: "shown" }), null);
+  assert.equal(postEdit({ id: 4 }), null);
+  assert.equal(postEdit({ id: 4, state: "deleted" }), null);
+  assert.deepEqual(postEdit({ id: 4, state: "shown", status: "doing" }), { id: 4, state: "shown", status: "doing" });
+  assert.deepEqual(postEdit({ id: 4, status: "" }), { id: 4, status: "" });
+  assert.equal(postEdit({ id: 4, reply: "x".repeat(5000) })!.reply!.length, REPLY_MAX);
+  assert.deepEqual(postEdit({ id: 4, version: " 0.2.4 " }), { id: 4, version: "0.2.4" });
 });
 
 const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;

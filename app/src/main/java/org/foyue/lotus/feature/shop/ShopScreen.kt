@@ -50,7 +50,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -93,11 +98,22 @@ internal const val LOTUS = "lotus"
 /** Something exchanged once and for good. [price] is only ever the service's, null where it lists none. */
 internal class Goods(val id: String, val price: Int?, val owned: Boolean)
 
+/** After a payment page: the credits being looked for, then come (how many), or not come yet. */
+sealed interface Arrival {
+    data object Waiting : Arrival
+    data class Came(val credits: Int) : Arrival
+    data object NotYet : Arrival
+}
+
 /** What stands under 兌換: the counter's lotus, once the service lists it or it is had. */
 internal fun goodsOf(shop: Shop?, lotusOwned: Boolean): List<Goods> {
     val price = shop?.items?.firstOrNull { it.id == LOTUS }?.price
     return if (price != null || lotusOwned) listOf(Goods(LOTUS, price, lotusOwned)) else emptyList()
 }
+
+/** Coming back from a payment page, the credits are asked for this many times, so long apart: half a minute. */
+private const val PAYMENT_LOOKS = 10
+private const val PAYMENT_LOOK_MS = 3_000L
 
 class ShopViewModel(private val c: AppContainer) : ViewModel() {
     /** Credits as the service last said; a key of one's own does not take away what was bought. */
@@ -145,13 +161,46 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** Credits held when a payment page was opened, until coming back has looked for what it added. */
+    private var paidFrom: Int? = null
+    private var watch: Job? = null
+    val arrival = MutableStateFlow<Arrival?>(null)
+
+    /**
+     * Back on the page after a payment page: Waffo's word to the service often comes a few seconds after the
+     * reader is back, so the credits are asked for every few seconds for half a minute, and what came is said.
+     * Nothing comes of a payment page closed unpaid but the plain line that nothing has come yet.
+     */
+    fun lookForPayment() {
+        val from = paidFrom ?: return
+        if (watch?.isActive == true) return
+        arrival.value = Arrival.Waiting
+        watch = viewModelScope.launch {
+            repeat(PAYMENT_LOOKS) { i ->
+                if (i > 0) delay(PAYMENT_LOOK_MS)
+                c.service.refreshQuota()
+                val now = c.service.quota.value?.total
+                if (now != null && now > from) {
+                    paidFrom = null
+                    arrival.value = Arrival.Came(now - from)
+                    return@launch
+                }
+            }
+            paidFrom = null
+            arrival.value = Arrival.NotYet
+        }
+    }
+
     /** Makes the payment page for [pack] and hands it to [open]; the credits come when it says it is paid. */
     fun buy(pack: String, open: (String) -> Unit) {
         if (buying.value != null) return
         buying.value = pack
         viewModelScope.launch {
             try {
-                open(c.service.checkout(pack))
+                val url = c.service.checkout(pack)
+                paidFrom = c.service.quota.value?.total
+                arrival.value = null
+                open(url)
             } catch (e: AskFailure) {
                 shopFailed.value = true
             } finally {
@@ -216,8 +265,10 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit) {
     val failed by vm.shopFailed.collectAsStateWithLifecycle()
     val buying by vm.buying.collectAsStateWithLifecycle()
     val lotusOwned by vm.lotusOwned.collectAsStateWithLifecycle()
+    val arrival by vm.arrival.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         vm.loadShop()
+        vm.lookForPayment()
         onPauseOrDispose {}
     }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -231,6 +282,21 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit) {
         }
         quota?.memberLeft?.takeIf { it > 0 }?.let {
             Text(stringResource(R.string.settings_usage_member, it), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 4.dp))
+        }
+        // Back from paying: one quiet line while the credits are looked for, then what came, or that nothing has yet.
+        arrival?.let { a ->
+            Text(
+                when (a) {
+                    Arrival.Waiting -> stringResource(R.string.shop_paid_waiting)
+                    is Arrival.Came -> stringResource(R.string.shop_paid_came, a.credits)
+                    Arrival.NotYet -> stringResource(R.string.shop_paid_not_yet)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkSoft,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp, start = 20.dp, end = 20.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 

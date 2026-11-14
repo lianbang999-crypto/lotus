@@ -149,6 +149,9 @@ class ItemEditorViewModel(
 
     val isNew: Boolean get() = itemId == null
 
+    /** A new one that is a 定課 as it stands (a daily to-do under 修行), so the page says so. */
+    val newPractice: Boolean get() = isNew && kind == RecordType.Todo && repeat == Repeat.Daily && category == org.foyue.lotus.feature.home.PRACTICE_CATEGORY
+
     /** Opened from one of 蓮寶's cards: saving answers that card. */
     val fromAssistant: Boolean get() = draft != null
     val repeats: Boolean get() = original?.repeat?.let { it != Repeat.None } == true
@@ -409,7 +412,7 @@ fun ItemEditorScreen(
     val color = CategoryColor.of(vm.categories.firstOrNull { it.id == vm.category }?.color).color
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = leave, close = true) {
+        TopBar(stringResource(if (vm.newPractice) R.string.practice_add else if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = leave, close = true) {
             SavePill(enabled = vm.canSave, onClick = save)
         }
         if (vm.missing) {

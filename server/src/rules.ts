@@ -642,10 +642,12 @@ export function refundTakes(credits: number, amount: number, refunded: number, t
 
 // Feedback: what users write to the project, from the app or the site. Kept as written, read by the project only.
 
-export const FEEDBACK_KINDS = ["bug", "idea", "other"] as const;
+export const FEEDBACK_KINDS = ["bug", "idea", "wish", "other"] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
+/** [open]: the writer asked for the words (only the words) to stand in 蓮友園地 once the project has read them. */
 export type Feedback = {
   kind: FeedbackKind; text: string; contact: string; version: string; os: string; device: string; log: string; source: "app" | "site";
+  open: boolean;
 };
 export const FEEDBACK_MAX = 4000;
 export const FEEDBACK_LOG_MAX = 16000;
@@ -660,7 +662,11 @@ export function feedbackOf(body: unknown, source: "app" | "site"): Feedback | nu
   const text = clip(b.text, FEEDBACK_MAX);
   const log = kind === "bug" ? clip(b.log, FEEDBACK_LOG_MAX) : "";
   if (!kind || (!text && !log)) return null;
-  return { kind, text, contact: clip(b.contact, 200), version: clip(b.version, 40), os: clip(b.os, 40), device: clip(b.device, 60), log, source };
+  return {
+    kind, text, contact: clip(b.contact, 200), version: clip(b.version, 40), os: clip(b.os, 40), device: clip(b.device, 60), log, source,
+    // Only words can be shown, so a message of a log alone is never opened.
+    open: b.open === true && text.length > 0,
+  };
 }
 
 /** Whether [contact] can be answered by mail. */
@@ -668,14 +674,59 @@ export function isMail(contact: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
 }
 
+// 蓮友園地: what writers chose to show, once the project has read it, with the project's answer. Only the words and
+// the kind are ever shown; a contact, a device or a log never leaves the project.
+
+/** Where a post stands with the project; "" until it has said anything. */
+export const POST_STATUS = ["", "heard", "doing", "done", "later"] as const;
+export type PostStatus = (typeof POST_STATUS)[number];
+/** pending: not yet read; shown: in 蓮友園地; hidden: kept with the project only. */
+export const POST_STATES = ["pending", "shown", "hidden"] as const;
+export type PostState = (typeof POST_STATES)[number];
+export const REPLY_MAX = 2000;
+/** A page of 蓮友園地. */
+export const COMMUNITY_PAGE = 30;
+/** How many 我也想要 one browser or phone (and one address) may change in a day. */
+export const WANTS_PER_DAY = 60;
+
+/** The name a post stands under: 蓮友 and four letters from who wrote it, the same for the same phone or browser. */
+export async function whoOf(writer: string): Promise<string> {
+  const h = await sha256(`who:${writer}`);
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let tag = "";
+  for (let i = 0; i < 4; i++) tag += letters[parseInt(h.slice(i * 2, i * 2 + 2), 16) % letters.length];
+  return `蓮友 ${tag}`;
+}
+
+/** A browser's own random id for 我也想要 (the site keeps it); anything else is no id. */
+export function clientOf(value: string | null): string | null {
+  return value && /^[A-Za-z0-9_-]{16,64}$/.test(value) ? value : null;
+}
+
+/** What the project may change on a post, cut to size; null when nothing in it is known. */
+export function postEdit(body: unknown): { id: number; state?: PostState; status?: PostStatus; version?: string; reply?: string } | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const id = Number(b.id);
+  if (!Number.isInteger(id) || id < 1) return null;
+  const edit: { id: number; state?: PostState; status?: PostStatus; version?: string; reply?: string } = { id };
+  const state = POST_STATES.find((x) => x === b.state);
+  if (state) edit.state = state;
+  const status = POST_STATUS.find((x) => x === b.status);
+  if (status !== undefined && typeof b.status === "string") edit.status = status;
+  if (typeof b.version === "string") edit.version = b.version.trim().slice(0, 20);
+  if (typeof b.reply === "string") edit.reply = b.reply.trim().slice(0, REPLY_MAX);
+  return Object.keys(edit).length > 1 ? edit : null;
+}
+
 /** The note the project's mailbox gets for one message. */
 export function feedbackMail(f: Feedback, id: number): { subject: string; text: string } {
-  const label = { bug: "問題", idea: "建議", other: "其他" }[f.kind];
+  const label = { bug: "問題", idea: "建議", wish: "許願", other: "其他" }[f.kind];
   const head = f.text.replace(/\s+/g, " ").slice(0, 40) || "（附記錄）";
   const lines = [
     f.text,
     "",
-    `#${id} · ${label} · ${f.source === "app" ? "App" : "網站"}`,
+    `#${id} · ${label} · ${f.source === "app" ? "App" : "網站"}${f.open ? " · 願意公開，待審" : ""}`,
     [f.version && `版本 ${f.version}`, f.os, f.device].filter(Boolean).join(" · "),
     f.contact && `聯絡：${f.contact}`,
     f.log && `\n記錄：\n${f.log}`,

@@ -183,6 +183,8 @@ fun LotusRoot(
     onCounterOpened: () -> Unit = {},
     openListen: Boolean = false,
     onListenOpened: () -> Unit = {},
+    openShop: Boolean = false,
+    onShopOpened: () -> Unit = {},
 ) {
     val nav: Navigator = viewModel()
     val saveable = rememberSaveableStateHolder()
@@ -285,6 +287,13 @@ fun LotusRoot(
         if (openListen) {
             nav.openFresh(Route.ListenPlayer)
             onListenOpened()
+        }
+    }
+    // Back from paying on the site: 商店, where the credits are seen to come; if it is already up, it stays as it is.
+    LaunchedEffect(openShop) {
+        if (openShop) {
+            if (nav.current.route !is Route.Shop) nav.push(Route.Shop(nav.tab))
+            onShopOpened()
         }
     }
     // A tapped answer note: the main conversation is the 蓮寶 tab, any other opens as a side chat.

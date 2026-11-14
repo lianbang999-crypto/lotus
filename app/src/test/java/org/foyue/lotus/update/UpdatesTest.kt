@@ -55,6 +55,22 @@ class UpdatesTest {
     }
 
     @Test
+    fun aCheckSaysWhatItFound() = runBlocking {
+        server.enqueue(ok(release(code = 2)))
+        assertEquals(Checked.Newer, updates(current = 1).check(force = true))
+        server.enqueue(ok(release(code = 2)))
+        assertEquals(Checked.Latest, updates(current = 2).check(force = true))
+        server.enqueue(MockResponse.Builder().code(500).build())
+        assertEquals(Checked.Unreachable, updates().check(force = true))
+        // Not looked at all: debug builds, or asked again too soon without force.
+        assertEquals(null, updates(enabled = false).check(force = true))
+        val u = updates(current = 2)
+        server.enqueue(ok(release(code = 2)))
+        u.check()
+        assertEquals(null, u.check())
+    }
+
+    @Test
     fun aPhoneTooOldForTheReleaseIsNotOffered() {
         val r = Release(5, "0.5.0", "u", 1, "x", minSdk = 30)
         assertFalse(Updates.newer(r, current = 1, sdk = 29))
