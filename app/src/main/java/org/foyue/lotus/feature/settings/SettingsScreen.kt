@@ -112,7 +112,6 @@ import org.foyue.lotus.update.UpdateState
  * real-name check both the new user and the project get SiliconFlow's voucher; the project's pays
  * for everyone's free credits, and the screen says so.
  */
-private const val SILICONFLOW_INVITE = "https://cloud.siliconflow.cn/i/qnzpj5VH"
 
 /** 蓮友園地: what others chose to show of what they wrote, and our answers, on the site. */
 private const val COMMUNITY_URL = "https://lotus.foyue.org/community.html"
@@ -751,17 +750,13 @@ private fun AssistantPage(vm: SettingsViewModel) {
     var own by rememberSaveable { mutableStateOf(false) }
     FoldRow(stringResource(R.string.settings_lotus_own_key), own, if (modelKeySet) stringResource(R.string.settings_key_saved_short) else null) { own = !own }
     if (!own) return
-    KeyRow(stringResource(R.string.settings_model_key), modelKeySet)
-    Text(stringResource(R.string.settings_model_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-    if (!modelKeySet) {
-        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, SILICONFLOW_INVITE.toUri())) }) {
-            Text(stringResource(R.string.settings_get_key), color = Lotus.colors.accent)
-        }
-        Text(stringResource(R.string.settings_invite_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-    }
-    KeyEditor(stringResource(R.string.settings_key_input), isSet = modelKeySet, onSave = vm::saveModelKey, onRemove = vm::removeModelKey)
-    Hairline(Modifier.padding(vertical = 8.dp))
-    EndpointEditor(vm)
+    // Pasted, recognised and proved at once; the address and model are worked out from it.
+    OwnKeyPanel(lotusViewModel(key = "own-key") { OwnKeyViewModel(it) }, Modifier.padding(bottom = 8.dp))
+    if (!modelKeySet) return
+    // For those who know their service: another address or model, by hand.
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    FoldRow(stringResource(R.string.own_key_advanced), advanced) { advanced = !advanced }
+    if (advanced) EndpointEditor(vm)
 }
 
 /**

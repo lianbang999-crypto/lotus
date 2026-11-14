@@ -152,6 +152,7 @@ import androidx.compose.ui.unit.sp
 import java.time.YearMonth
 import org.foyue.lotus.feature.reader.BookCover
 import org.foyue.lotus.R
+import org.foyue.lotus.feature.settings.OwnKeySheet
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.Citation
@@ -230,6 +231,9 @@ fun ChatScreen(
         attachNotice?.let { android.widget.Toast.makeText(toastContext, it, android.widget.Toast.LENGTH_SHORT).show(); vm.clearAttachNotice() }
     }
     val quotaNotice by vm.quotaNotice.collectAsStateWithLifecycle()
+    // A key of one's own, filled in over the conversation rather than in 設定.
+    var ownKey by rememberSaveable { mutableStateOf(false) }
+    if (ownKey) OwnKeySheet(onDismiss = { ownKey = false })
     val thread by vm.thread.collectAsStateWithLifecycle()
     val speaking by vm.speaking.collectAsStateWithLifecycle()
     // Reading aloud ends when the conversation is left.
@@ -474,6 +478,7 @@ fun ChatScreen(
                                     onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
                                     onRetry = { vm.retry(m.id) },
                                     onSettings = onSettings,
+                                    onOwnKey = { ownKey = true },
                                     onRespond = vm::respond,
                                     onAcceptAll = vm::acceptAll,
                                     onOpenDay = onOpenDay,
@@ -570,7 +575,7 @@ fun ChatScreen(
 
             // After each answer, see how much of today's allowance is left.
             LaunchedEffect(streaming) { if (!streaming) vm.refreshQuota() }
-            quotaNotice?.let { q -> QuotaNotice(q, onSettings = onSettings, onDismiss = vm::dismissQuotaNotice) }
+            quotaNotice?.let { q -> QuotaNotice(q, onOwnKey = { ownKey = true }, onDismiss = vm::dismissQuotaNotice) }
 
             if (talking) {
                 VoiceBar(
@@ -738,7 +743,7 @@ internal fun topClear(agent: Agent) = LotusSlotBelow + if (agent == Agent.Lotus)
 
 /** One quiet line above the input when today's free allowance is nearly or wholly used. */
 @Composable
-private fun QuotaNotice(quota: Quota, onSettings: () -> Unit, onDismiss: () -> Unit) {
+private fun QuotaNotice(quota: Quota, onOwnKey: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -749,7 +754,7 @@ private fun QuotaNotice(quota: Quota, onSettings: () -> Unit, onDismiss: () -> U
             color = Lotus.colors.inkSoft,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onSettings) { Text(stringResource(R.string.quota_own_key), color = Lotus.colors.accent) }
+        TextButton(onClick = onOwnKey) { Text(stringResource(R.string.quota_own_key), color = Lotus.colors.accent) }
         IconButton(onClick = onDismiss) {
             Icon(LotusIcons.Close, stringResource(R.string.quota_dismiss), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
         }
@@ -1013,6 +1018,7 @@ private fun AnswerMessage(
     onCite: (Int) -> Unit,
     onRetry: () -> Unit,
     onSettings: () -> Unit,
+    onOwnKey: () -> Unit,
     onRespond: (callId: String, accept: Boolean) -> Unit,
     onAcceptAll: () -> Unit,
     onOpenDay: (String) -> Unit,
@@ -1086,7 +1092,10 @@ private fun AnswerMessage(
                     // Out of today's allowance, asking again will not help; a key of one's own will.
                     val toSettings = m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized ||
                         (m.failure == AskFailure.Kind.RateLimited && agent == Agent.Lotus)
-                    if (toSettings) {
+                    if (toSettings && agent == Agent.Lotus) {
+                        // 蓮寶's key is filled in right here; a book's own access key stays in 設定.
+                        FilledTonalButton(onClick = onOwnKey) { Text(stringResource(R.string.quota_own_key)) }
+                    } else if (toSettings) {
                         FilledTonalButton(onClick = onSettings) { Text(stringResource(R.string.chat_go_settings)) }
                     } else {
                         FilledTonalButton(onClick = onRetry) {

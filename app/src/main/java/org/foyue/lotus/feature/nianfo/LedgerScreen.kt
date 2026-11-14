@@ -221,6 +221,7 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
         stage.showJar = s.earlier == null
         stage.sync(view.bowl + view.toPour, LedgerStage.rests)
         val beans = view.jar.map { it.toJarBean() }
+        stage.sealed = month < current && view.toPour.isEmpty()
         if (month != _month.value) stage.anotherJar(beans) else stage.setJar(beans)
         _month.value = month
         _months.value = (s.all.map { YearMonth.parse(it.date.take(7)) } + current + month).distinct().sorted()
@@ -269,6 +270,9 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     fun showMonth(m: YearMonth) {
         chosenMonth.value = m
     }
+
+    /** Every bean there is, for the shelf and a month's scroll. */
+    val all: StateFlow<List<Record>> = c.agenda.allDeeds().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun today(): LocalDate = c.time.now().toLocalDate()
 
@@ -445,6 +449,8 @@ internal fun LedgerScreen(
     var writing by rememberSaveable { mutableStateOf("") }
     var listing by rememberSaveable { mutableStateOf(lookUp) }
     var dedicating by rememberSaveable { mutableStateOf(false) }
+    // Looking back: a month's scroll ("m:2026-10") or a year's shelf ("y:2026").
+    var looking by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -463,6 +469,8 @@ internal fun LedgerScreen(
         }
     }
     LaunchedEffect(poured) { if (poured != null) under = Under.Poured }
+    // Its slip gone, a bean taken up goes back down where it lies.
+    LaunchedEffect(under) { if (under !is Under.Touched) stage.putDown() }
 
     fun write(bean: Record) {
         vm.closeJar()
@@ -573,6 +581,8 @@ internal fun LedgerScreen(
                     },
                     onTouched = { bean ->
                         doneWriting()
+                        // A bean tapped in the bowl is taken up to be looked at; its slip comes under the bowl.
+                        bean?.let { stage.takeUp(it.id) }
                         under = bean?.let { Under.Touched(it.id) } ?: Under.Nothing
                     },
                     onCloseJar = vm::closeJar,
@@ -603,7 +613,7 @@ internal fun LedgerScreen(
                             listing = true
                         }
                     } else {
-                        JarRow(month, months, onMonth = vm::showMonth)
+                        JarRow(month, months, onMonth = vm::showMonth, onScroll = { looking = "m:$month" })
                     }
                 } else {
                     AnimatedContent(
@@ -634,7 +644,7 @@ internal fun LedgerScreen(
                                 },
                             )
                             is Under.Touched -> deeds.firstOrNull { it.id == u.id }?.let { bean ->
-                                BeanRow(bean, animate, onWords = { write(bean) }, onTurn = { vm.turnOver(bean) }, onRemove = { remove(bean) })
+                                BeanRow(bean, animate, onWords = { write(bean) }, onTurn = { vm.turnOver(bean) }, onRemove = { remove(bean) }, slip = true)
                             } ?: Spacer(Modifier.fillMaxWidth().height(48.dp))
                             is Under.Taken -> UndoRow(
                                 stringResource(if (u.bean.white) R.string.ledger_taken_white else R.string.ledger_taken_black),
@@ -680,6 +690,7 @@ internal fun LedgerScreen(
                     stringResource(if (isVow) R.string.ledger_vow_hint else R.string.ledger_words_hint),
                     // A bean's day stands at the head of its line, where a wrong one is put right.
                     lead = writingDay?.takeIf { !isVow }?.let { d -> { DayChip(LocalDate.parse(d), vm.today()) { moving = true } } },
+                    white = if (isVow) null else deeds.firstOrNull { it.id == now }?.white,
                 )
             }
         }
@@ -765,6 +776,12 @@ internal fun LedgerScreen(
                 }
                 // A day from before the beans keeps its ten-deed marks and words, as they were.
                 reflection?.let { r -> item(key = "reflection") { OldReflection(r, vm::setReflectionReadable) } }
+                item(key = "talks") {
+                    LedgerTalks {
+                        listing = false
+                        onOpenArticle(it)
+                    }
+                }
             }
         }
     }
@@ -773,6 +790,7 @@ internal fun LedgerScreen(
         PaperDialog(
             onDismissRequest = { clearing = false },
             title = { Text(stringResource(if (reflection != null) R.string.reflection_delete_title else R.string.ledger_clear_day_title)) },
+            text = { Text(stringResource(R.string.ledger_clear_day_text)) },
             confirmButton = {
                 PaperWord(onClick = {
                     clearing = false
@@ -829,6 +847,47 @@ internal fun LedgerScreen(
         )
     }
 
+    looking?.let { l ->
+        ModalBottomSheet(onDismissRequest = { looking = null }, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
+            val all by vm.all.collectAsStateWithLifecycle()
+            val today = vm.today()
+            if (l.startsWith("m:")) {
+                val m = YearMonth.parse(l.drop(2))
+                MonthScroll(
+                    m,
+                    all.filter { it.date.startsWith(m.toString()) },
+                    onDay = { d ->
+                        looking = null
+                        under = Under.Nothing
+                        if (d.isBefore(today)) vm.show(d) else vm.closeJar()
+                        listing = true
+                    },
+                    onShelf = { looking = "y:${m.year}" },
+                )
+            } else {
+                val current = YearMonth.from(today)
+                // As the jars on the page hold them: today's beans are still in the bowl.
+                val jars = remember(all, today) {
+                    all.filter { it.date != today.toString() }
+                        .groupBy { YearMonth.parse(it.date.take(7)) }
+                        .mapValues { (_, v) -> v.map { it.toJarBean() } }
+                }
+                val years = remember(jars) { (jars.keys.map { it.year } + current.year).distinct().sorted() }
+                JarShelf(
+                    l.drop(2).toInt(),
+                    years,
+                    jars,
+                    current,
+                    onYear = { looking = "y:$it" },
+                    onMonth = { m ->
+                        vm.showMonth(m)
+                        looking = "m:$m"
+                    },
+                )
+            }
+        }
+    }
+
     if (dedicating) {
         VowSheet(
             onOpenArticle = {
@@ -877,18 +936,31 @@ private fun JustPutRow(white: Boolean, sayIt: Boolean, animate: Boolean, onUndo:
 
 /** Under the open jar: which month it is, and the others if there are any. */
 @Composable
-private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMonth) -> Unit) {
+private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMonth) -> Unit, onScroll: () -> Unit) {
     val at = months.indexOf(month)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         months.getOrNull(at - 1)?.let { m ->
             MarkButton(stringResource(R.string.ledger_prev_month), { onMonth(m) }, Leftward)
         } ?: Spacer(Modifier.size(48.dp))
-        Text(
-            stringResource(R.string.ledger_month, month.year, month.monthValue),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Lotus.colors.inkSoft,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
+        // The month's name opens its scroll, and from the scroll the year's shelf.
+        val scrollLabel = stringResource(R.string.ledger_scroll)
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClickLabel = scrollLabel, onClick = onScroll)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.ledger_month, month.year, month.monthValue),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = ReadingFont,
+                color = Lotus.colors.inkSoft,
+            )
+            Spacer(Modifier.width(6.dp))
+            StageMark(ScrollPicture, size = 20.dp)
+        }
         months.getOrNull(at + 1)?.let { m ->
             MarkButton(stringResource(R.string.ledger_next_month), { onMonth(m) }, Rightward)
         } ?: Spacer(Modifier.size(48.dp))
@@ -898,10 +970,13 @@ private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMont
 /** A bean picked out of the jar: its day, and what was said of it, if anything; a tap opens that day. */
 @Composable
 private fun PickedRow(bean: JarBean, onOpenDay: () -> Unit) {
+    val tones = stageTones()
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            // The same slip a bean taken up out of the bowl brings.
+            .drawBehind { paintSlip(tones, size, 0f) }
+            .clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ledger_open_day), onClick = onOpenDay)
             .heightIn(min = 48.dp)
             .padding(vertical = 4.dp)
@@ -911,6 +986,7 @@ private fun PickedRow(bean: JarBean, onOpenDay: () -> Unit) {
     ) {
         // The day leads on to itself, as a row in a list does.
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Bean(bean.white, 12.dp, Modifier.padding(end = 6.dp))
             Text(
                 shortDate(LocalDate.parse(bean.date)),
                 style = MaterialTheme.typography.labelMedium,
@@ -921,7 +997,7 @@ private fun PickedRow(bean: JarBean, onOpenDay: () -> Unit) {
         if (bean.words.isNotBlank()) {
             Text(
                 bean.words,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingFont),
                 color = Lotus.colors.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 3,

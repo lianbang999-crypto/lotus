@@ -43,6 +43,7 @@ import org.foyue.lotus.feature.pond.paintBack
 import org.foyue.lotus.feature.pond.paintDisc
 import org.foyue.lotus.feature.pond.paintTick
 import org.foyue.lotus.feature.pond.pictureSound
+import org.foyue.lotus.feature.pond.pictureTalks
 import org.foyue.lotus.ui.beat
 import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.theme.Lotus
@@ -303,6 +304,9 @@ internal val Mala: StagePicture = { t, _ ->
     translate(0f, 7.6f) { scale(0.19f, 0.19f, Offset.Zero) { paintBead(t, 14f, handled = 1f) } }
     for (x in listOf(-0.8f, 0.8f)) brush(listOf(Offset(x * 0.4f, 9.8f), Offset(x * 1.2f, 13.5f)), 1f, t.clay(0xFFB0503C), taper = 8f)
 }
+
+/** 開示: a thread-bound book lying shut, its title slip pale on the cover. */
+internal val BoundBook: StagePicture = { t, _ -> scale(0.56f, 0.56f, Offset.Zero) { translate(-24f, -24f) { pictureTalks(t, true) } } }
 
 /** 清掉這一天: a small broom, its handle and a fan of straw. */
 internal val Broom: StagePicture = { t, _ ->

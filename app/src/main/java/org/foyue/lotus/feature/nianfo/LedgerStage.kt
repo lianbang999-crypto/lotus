@@ -440,6 +440,7 @@ internal class LedgerStage {
 
         advanceJar(dt)
         advancePetal(dt)
+        advanceHeld(dt)
 
         val landing = flights.filter { clock - it.started >= it.lasts }
         flights.removeAll(landing)
@@ -506,7 +507,7 @@ internal class LedgerStage {
      * Whether nothing is happening but the petal's slow drift, which needs far fewer frames.
      */
     val calm: Boolean
-        get() = jarAtRest && carried == null && flights.isEmpty() && ripples.isEmpty() && sinking.isEmpty() && lifted.isEmpty() &&
+        get() = jarAtRest && carried == null && flights.isEmpty() && ripples.isEmpty() && sinking.isEmpty() && lifted.isEmpty() && heldAtRest &&
             droplets.isEmpty() && !pile.moving && (change == 0f || change == 1f) && abs(sway) < 0.001f && abs(swaySpeed) < 0.01f &&
             leaves.all { abs(it.speed) < 0.01f } && abs(petalVx) + abs(petalVy) < 0.5f && !greeting
 
@@ -537,6 +538,9 @@ internal class LedgerStage {
 
     /** Whether the jar stands on this page at all: not on an earlier day's, which is being added to. */
     var showJar = true
+
+    /** The jar shown is of a month gone by, and wears its seal. */
+    var sealed = false
 
     /** The jar is open over the bowl. */
     var viewing by mutableStateOf(false)
@@ -880,6 +884,60 @@ internal class LedgerStage {
         redraw()
     }
 
+    // ---- A bean taken up out of the bowl to be looked at: it rises over the bowl, turning in the light, and goes back
+    // down where it lies. The pile keeps it meanwhile; it is only not drawn there. ----
+
+    /** The bean taken up, while it is up or on its way back down. */
+    var heldId by mutableStateOf<String?>(null)
+        private set
+    private var heldUp = false
+
+    /** How far it has risen, from 0 (in the bowl) to 1 (over it). */
+    var heldT = 0f
+        private set
+
+    private val heldAtRest: Boolean get() = heldId == null || (heldUp && heldT >= 1f)
+
+    /** The bean taken up, as it lies in the pile now, if it is up or coming down. */
+    fun held(): PiledBean? = heldId?.let { id -> pile.beans.firstOrNull { it.id == id } }
+
+    /** Takes [id] up out of the bowl; another one up goes back first. */
+    fun takeUp(id: String) {
+        if (pile.beans.none { it.id == id }) return
+        if (heldId != id) heldT = 0f
+        heldId = id
+        heldUp = true
+        if (still) heldT = 1f
+        redraw()
+    }
+
+    /** Puts the bean taken up back down where it lies. */
+    fun putDown() {
+        if (heldId == null) return
+        heldUp = false
+        if (still) {
+            heldT = 0f
+            heldId = null
+        }
+        redraw()
+    }
+
+    /** Whether a bean is up, or on its way. */
+    val holding: Boolean get() = heldId != null && heldUp
+
+    private fun advanceHeld(dt: Float) {
+        val id = heldId ?: return
+        // Taken out of the day meanwhile: nothing is left to put back.
+        if (pile.beans.none { it.id == id }) {
+            heldId = null
+            heldT = 0f
+            return
+        }
+        val target = if (heldUp) 1f else 0f
+        heldT += sign(target - heldT) * min(abs(target - heldT), dt / (if (heldUp) HELD_UP_SECONDS else HELD_DOWN_SECONDS))
+        if (!heldUp && heldT <= 0f) heldId = null
+    }
+
     /** The jar shaken: the days lose their order, as much as it is shaken. */
     fun stir(times: Int) {
         if (!viewing) return
@@ -1045,6 +1103,9 @@ internal class LedgerStage {
         private const val VIEW_SEED_Y = 432f
 
         const val FLIGHT_SECONDS = 0.4f
+        const val HELD_UP_SECONDS = 0.36f
+        const val HELD_DOWN_SECONDS = 0.24f
+
         const val LET_FALL_SECONDS = 0.14f
         private const val HOP_AT = 0.7f
         private const val HOP_APART = 0.22f

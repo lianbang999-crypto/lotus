@@ -811,3 +811,8 @@ export async function waffoSigned(header: string | null, payload: string, public
     return false;
   }
 }
+
+/** The app's version as its request says it (x-lotus-version, "0.2.5"); anything else is no version. */
+export function versionOf(said: string | null): string {
+  return said && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(said) ? said : "";
+}

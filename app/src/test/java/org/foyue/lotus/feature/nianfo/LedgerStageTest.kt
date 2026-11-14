@@ -656,4 +656,38 @@ class LedgerStageTest {
         }
         assertTrue(quiet)
     }
+
+    @Test
+    fun aBeanTakenUpRisesAndGoesBackDownToWhereItLies() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a"), bean("b", white = false, at = 2)), emptyMap())
+        stage.run(5f)
+        stage.takeUp("b")
+        assertEquals("b", stage.heldId)
+        stage.run(0.5f)
+        assertEquals(1f, stage.heldT, 0f)
+        assertTrue(stage.calm || stage.pile.moving)
+        stage.putDown()
+        stage.run(0.5f)
+        assertEquals(null, stage.heldId)
+        // It was never taken out of the pile: the day still holds both.
+        assertEquals(setOf("a", "b"), stage.pile.beans.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aBeanTakenUpThatLeavesTheDayIsNotPutBack() {
+        val stage = LedgerStage()
+        stage.sync(listOf(bean("a")), emptyMap())
+        stage.takeUp("a")
+        stage.sync(emptyList(), emptyMap())
+        stage.run(0.2f)
+        assertEquals(null, stage.heldId)
+    }
+
+    @Test
+    fun noBeanIsTakenUpThatIsNotInTheBowl() {
+        val stage = LedgerStage()
+        stage.takeUp("nothing")
+        assertEquals(null, stage.heldId)
+    }
 }

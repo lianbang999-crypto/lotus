@@ -85,6 +85,7 @@ internal class LedgerArt(val scale: Float, dark: Boolean, drift: Drift = Drift.P
     /** The 琉璃甕, its glass behind and in front of the beans; drawn at its largest and made smaller at the foot of the page. */
     val jarBack = sprite(JAR_BOX, JAR_SHARP) { paintJarBack(tones) }
     val jarFront = sprite(JAR_BOX, JAR_SHARP) { paintJarFront(tones) }
+    val seal = sprite(JAR_BOX, JAR_SHARP) { paintSeal(tones) }
     private val tinyWhite = List(TINY_TURNS) { tiny(true, it) }
     private val tinyBlack = List(TINY_TURNS) { tiny(false, it) }
 
@@ -491,7 +492,7 @@ private fun jarOutline(inset: Float = 0f): List<Offset> {
     return down.map { Offset(-JarShape.halfWidth(it) + inset, it) } + Offset(0f, 54f) + down.asReversed().map { Offset(JarShape.halfWidth(it) - inset, it) }
 }
 
-private fun DrawScope.paintJarBack(t: Tones) {
+internal fun DrawScope.paintJarBack(t: Tones) {
     val o = jarOutline()
     // At night the glass is mostly the dark seen through it, a breath of green on it, or it reads as a stone jar.
     val body = if (t.dark) 0.2f else 0.72f
@@ -502,7 +503,7 @@ private fun DrawScope.paintJarBack(t: Tones) {
     }
 }
 
-private fun DrawScope.paintJarFront(t: Tones) {
+internal fun DrawScope.paintJarFront(t: Tones) {
     val o = jarOutline()
     inside(o) {
         for (deg in listOf(-48f, 48f, -26f, 26f, 0f)) {

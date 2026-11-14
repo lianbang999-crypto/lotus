@@ -60,6 +60,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.PI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.R
@@ -197,6 +199,13 @@ internal fun LedgerCanvas(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val start = toUnits(down.position)
+                        // A bean taken up goes back down at the next touch, which then does only that, unless it lands
+                        // on a waiting bean, which is taken up at once.
+                        if (stage.holding) {
+                            stage.putDown()
+                            touchedNow(null)
+                            if (listOf(true, false).none { (start - stage.seed(it)).getDistance() < 36f }) return@awaitEachGesture
+                        }
                         if (stage.picked != null) {
                             stage.dropPick()
                             // On the jar, the next one comes out with the same touch.
@@ -480,6 +489,17 @@ private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path,
         withTransform({ scale(1.04f - e * 0.04f, 1.04f - e * 0.04f, pivot) }) { drawPond(stage, art, pond, e) }
     }
     if (stage.petalAlpha > 0f) floatingPetal(art, stage.petalX, stage.petalY, stage.petalRot, stage.petalAlpha)
+    stage.held()?.let { b ->
+        // Taken up out of the bowl to be looked at: it rises over the rim, grows as it comes nearer, and turns once in
+        // the light, which stays where it is; let go, it goes back down the same way to where it lies.
+        val e = 1f - (1f - stage.heldT) * (1f - stage.heldT) * (1f - stage.heldT)
+        val from = Offset(BowlShape.CENTER_X + b.u, BowlShape.groundY(b.u, b.v) - b.z + stage.bowlDrop)
+        val to = Offset(BowlShape.CENTER_X, BowlShape.RIM_Y - HELD_ABOVE + stage.bowlDrop)
+        val x = from.x + (to.x - from.x) * e
+        val y = from.y + (to.y - from.y) * e - sin(e * PI.toFloat()) * 18f
+        shadow(art, x, y + 14f + 26f * e, BowlShape.BEAN * (1f + 0.9f * e), 0.18f * (1f - 0.5f * e))
+        bean(art, b.white, x, y, BowlShape.BEAN * (1f + 1.5f * e), b.rot + e * 2.4f)
+    }
     for (l in stage.lifted) {
         val p = (stage.clock - l.started) / 0.38f
         bean(art, l.white, l.at.x, l.at.y - p * 34f, BowlShape.BEAN, l.rot, (1f - p).coerceIn(0f, 1f))
@@ -534,6 +554,9 @@ private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path,
 }
 
 private const val PICKED_X = 170f
+
+/** How far over the rim a bean taken up out of the bowl is held. */
+private const val HELD_ABOVE = 58f
 private const val PICKED_Y = 204f
 
 private fun DrawScope.drawJar(stage: LedgerStage, art: LedgerArt, alpha: Float) {
@@ -556,6 +579,7 @@ private fun DrawScope.drawJar(stage: LedgerStage, art: LedgerArt, alpha: Float) 
         drawImage(art.jarBack.image, Offset(-w, -h), alpha = alpha)
         drawImage(art.jarBeans, Offset(-w, -h), alpha = alpha)
         drawImage(art.jarFront.image, Offset(-w, -h), alpha = alpha)
+        if (stage.sealed) drawImage(art.seal.image, Offset(-w, -h), alpha = alpha)
     }
 }
 
@@ -625,8 +649,11 @@ private fun DrawScope.drawBowl(stage: LedgerStage, art: LedgerArt, front: Path, 
         val order = beans.indices.sortedWith(
             compareBy({ it >= beans.size - 70 }, { BowlShape.groundY(beans[it].u, beans[it].v) + beans[it].z * 2f }),
         )
+        val held = stage.heldId
         for (i in order) {
             val b = beans[i]
+            // A bean taken up is drawn over the bowl, not in it.
+            if (b.id == held) continue
             val ground = BowlShape.groundY(b.u, b.v)
             val up = min(1f, b.z / 90f)
             shadow(art, BowlShape.CENTER_X + b.u, ground + BowlShape.BEAN * 0.62f, BowlShape.BEAN * (1f - 0.35f * up), 0.2f * (1f - 0.6f * up) * clear)

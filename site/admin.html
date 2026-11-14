@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&text=%E8%93%AE%E5%AF%B6&display=swap">
 <link rel="stylesheet" href="style.css">
-<title>園地管理 · 蓮寶</title>
+<title>蓮寶管理</title>
 <meta name="robots" content="noindex, nofollow">
 <style>
   .admin-key { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 8px; }
@@ -24,14 +24,37 @@
   .admin-post select, .admin-post input, .admin-post textarea { font: 14px var(--sans); padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
   .admin-post textarea { width: 100%; min-height: 72px; }
   .admin-post .said { font-size: 13px; color: var(--ink-3); }
+  /* 數據: tiles, one bar chart a measure (a single series each, so no legend: its title names it), tables. */
+  .stats { display: grid; gap: 28px; margin-top: 8px; }
+  .stats .note { font-size: 13px; color: var(--ink-3); margin: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .tile { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 4px; }
+  .tile b { font: 600 26px/1.2 var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tile span { font-size: 13px; color: var(--ink-2); }
+  .tile small { font-size: 12px; color: var(--ink-3); }
+  .chart h3, .stats h3 { font: 600 17px var(--serif); margin: 0 0 4px; color: var(--ink); }
+  .chart .sum { font-size: 13px; color: var(--ink-3); margin: 0 0 8px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 150px; overflow: visible; }
+  .chart .bar { fill: var(--shiqing); }
+  .chart .hit:hover + .bar, .chart .bar.on { opacity: .75; }
+  .chart .axis { stroke: var(--line); stroke-width: 1; }
+  .chart .tick { fill: var(--ink-3); font: 11px var(--sans); }
+  .chart .tip { position: absolute; pointer-events: none; background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px 10px; font-size: 13px; color: var(--ink); white-space: pre; box-shadow: 0 4px 16px rgba(0,0,0,.08); transform: translate(-50%, -110%); }
+  .stats table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .stats th, .stats td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .stats th { font-weight: 500; color: var(--ink-3); font-size: 13px; }
+  .stats td.n, .stats th.n { text-align: right; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 36px; }
 </style>
 </head>
 <body>
 <main class="page">
   <div class="wrap">
     <span class="kicker">只給做蓮寶的人</span>
-    <h1 style="font-size:30px;margin:10px 0">蓮友園地 · 審看與回覆</h1>
-    <p style="color:var(--ink-2)">管理密鑰只存在這台電腦的瀏覽器裡，不會放進網頁。公開的只有作者寫的字；聯絡方式、手機和記錄永遠只在這裡看得到。</p>
+    <h1 style="font-size:30px;margin:10px 0">蓮寶管理</h1>
+    <p style="color:var(--ink-2)">管理密鑰只存在這台電腦的瀏覽器裡，不會放進網頁。數據只有總數，看不到任何人說了什麼。公開的只有作者寫的字；聯絡方式、手機和記錄永遠只在這裡看得到。</p>
     <form class="admin-key" id="key">
       <input type="password" name="key" placeholder="管理密鑰（ADMIN_SECRET）" autocomplete="off">
       <button class="button small" type="submit">記住</button>
@@ -39,7 +62,8 @@
     </form>
     <div class="chips" style="margin-top:18px">
       <span class="chip-group">
-        <button type="button" class="chip" data-view="pending" aria-pressed="true">待審</button>
+        <button type="button" class="chip" data-view="stats" aria-pressed="true">數據</button>
+        <button type="button" class="chip" data-view="pending" aria-pressed="false">待審</button>
         <button type="button" class="chip" data-view="shown" aria-pressed="false">已公開</button>
         <button type="button" class="chip" data-view="hidden" aria-pressed="false">不公開</button>
         <button type="button" class="chip" data-view="feedback" aria-pressed="false">全部回饋（私下）</button>
@@ -57,7 +81,7 @@
   var keyForm = document.getElementById('key');
   var list = document.getElementById('list');
   var said = document.getElementById('said');
-  var view = 'pending';
+  var view = 'stats';
   function key() { try { return localStorage.getItem('lotus.admin') || ''; } catch (e) { return ''; } }
   keyForm.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -134,10 +158,125 @@
     acts.appendChild(b); acts.appendChild(note); c.appendChild(acts);
     return c;
   }
+  // 數據 ---------------------------------------------------------------------------------------------
+  var QUESTION = { question: '問蓮寶', scripture: '問經書', search: '網上搜尋' };
+  var CREDIT = {
+    question: '問蓮寶', scripture: '問經書', search: '網上搜尋', purchase: '買入', redeem: '兌換碼', refund: '答不出退回',
+    paid_back: '退款扣回', unlock: '兌換（如蓮花）', pond_pail: '放生池 · 魚桶', pond_food: '放生池 · 魚食', pond_fish: '放生池 · 魚',
+    pond_set_refund: '放生池 · 舊套裝退回', member: '會員月額',
+  };
+  function num(n) { return Number(n || 0).toLocaleString('zh-TW'); }
+  function yuan(fen) { return '¥' + (Number(fen || 0) / 100).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+  function days(from, today) {
+    var out = [], d = new Date(from + 'T00:00:00Z'), end = new Date(today + 'T00:00:00Z');
+    for (; d <= end; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
+    return out;
+  }
+  /** rows of {day, …} summed into one value a day over [all] days. */
+  function byDay(all, rows, value) {
+    var m = {}; (rows || []).forEach(function (r) { m[r.day] = (m[r.day] || 0) + Number(value(r) || 0); });
+    return all.map(function (d) { return { day: d, v: m[d] || 0 }; });
+  }
+  function tile(box, value, label, small) {
+    var t = el('div', 'tile'); t.appendChild(el('b', null, value)); t.appendChild(el('span', null, label));
+    if (small) t.appendChild(el('small', null, small)); box.appendChild(t);
+  }
+  /** One measure by day: thin bars on a baseline, a hover tip on each, the total over the days under the title. */
+  function chart(box, title, series, fmt, detail) {
+    fmt = fmt || num;
+    var c = el('div', 'chart');
+    c.appendChild(el('h3', null, title));
+    var total = series.reduce(function (s, x) { return s + x.v; }, 0);
+    c.appendChild(el('p', 'sum', '這段時間共 ' + fmt(total)));
+    var NS = 'http://www.w3.org/2000/svg', W = 600, H = 150, B = 20, max = Math.max(1, Math.max.apply(null, series.map(function (x) { return x.v; })));
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', title + '，共 ' + fmt(total));
+    var slot = W / series.length, bw = Math.max(2, slot - 2);
+    var tip = el('div', 'tip'); tip.hidden = true;
+    series.forEach(function (x, i) {
+      var h = x.v ? Math.max(2, (H - B - 4) * x.v / max) : 0;
+      var hit = document.createElementNS(NS, 'rect');
+      hit.setAttribute('x', i * slot); hit.setAttribute('y', 0); hit.setAttribute('width', slot); hit.setAttribute('height', H - B);
+      hit.setAttribute('fill', 'transparent'); hit.setAttribute('class', 'hit');
+      var bar = document.createElementNS(NS, 'path');
+      var x0 = i * slot + 1, y0 = H - B, r = Math.min(4, bw / 2, h);
+      bar.setAttribute('d', h ? 'M' + x0 + ',' + y0 + 'V' + (y0 - h + r) + 'Q' + x0 + ',' + (y0 - h) + ' ' + (x0 + r) + ',' + (y0 - h) +
+        'H' + (x0 + bw - r) + 'Q' + (x0 + bw) + ',' + (y0 - h) + ' ' + (x0 + bw) + ',' + (y0 - h + r) + 'V' + y0 + 'Z' : '');
+      bar.setAttribute('class', 'bar');
+      hit.addEventListener('mouseenter', function () {
+        tip.textContent = x.day.slice(5) + '　' + fmt(x.v) + (detail ? detail(x.day) : '');
+        tip.style.left = ((i + .5) / series.length * 100) + '%'; tip.style.top = (y0 - h) / H * 150 + 'px'; tip.hidden = false;
+      });
+      hit.addEventListener('mouseleave', function () { tip.hidden = true; });
+      svg.appendChild(hit); svg.appendChild(bar);
+    });
+    var axis = document.createElementNS(NS, 'line');
+    axis.setAttribute('x1', 0); axis.setAttribute('x2', W); axis.setAttribute('y1', H - B + .5); axis.setAttribute('y2', H - B + .5); axis.setAttribute('class', 'axis');
+    svg.appendChild(axis);
+    [0, Math.floor(series.length / 2), series.length - 1].forEach(function (i) {
+      var t = document.createElementNS(NS, 'text'); t.setAttribute('x', (i + .5) * slot); t.setAttribute('y', H - 4);
+      t.setAttribute('text-anchor', i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'); t.setAttribute('class', 'tick');
+      t.textContent = series[i].day.slice(5); svg.appendChild(t);
+    });
+    c.appendChild(svg); c.appendChild(tip); box.appendChild(c);
+  }
+  function table(box, title, head, rows) {
+    var w = el('div'); w.appendChild(el('h3', null, title));
+    if (!rows.length) { w.appendChild(el('p', 'note', '還沒有。')); box.appendChild(w); return; }
+    var t = el('table'), tr = el('tr');
+    head.forEach(function (h, i) { var th = el('th', i ? 'n' : null, h); tr.appendChild(th); }); t.appendChild(tr);
+    rows.forEach(function (r) { var row = el('tr'); r.forEach(function (v, i) { row.appendChild(el('td', i ? 'n' : null, v)); }); t.appendChild(row); });
+    w.appendChild(t); box.appendChild(w);
+  }
+  function showStats(s) {
+    var all = days(s.from, s.today), box = el('div', 'stats');
+    var sum = function (rows, f) { return (rows || []).reduce(function (a, r) { return a + Number(f(r) || 0); }, 0); };
+    var tiles = el('div', 'tiles');
+    tile(tiles, num(s.active7), '近 7 天在用的手機', '近 ' + s.days + ' 天 ' + num(s.active30));
+    tile(tiles, num(sum(s.installs, function (r) { return r.n; })), '近 ' + s.days + ' 天新裝', '曾連上服務的手機 ' + num(s.phones));
+    tile(tiles, num(sum(s.downloads, function (r) { return r.n; })), '近 ' + s.days + ' 天下載', '累計 ' + num(s.downloadsTotal) + '（11-14 起）');
+    tile(tiles, num(sum(s.questions, function (r) { return r.n; })), '近 ' + s.days + ' 天提問', '不含用自己密鑰的');
+    tile(tiles, yuan(sum(s.purchases, function (r) { return r.amount; })), '近 ' + s.days + ' 天收入', '累計 ' + yuan(s.paidTotal) + ' · ' + num(s.buyers) + ' 人買過');
+    tile(tiles, num(s.accountsTotal), '帳號', '近 ' + s.days + ' 天新增 ' + num(sum(s.accounts, function (r) { return r.n; })));
+    tile(tiles, num(s.postsWaiting), '園地待審', '回饋未處理 ' + num(s.feedbackOpen));
+    box.appendChild(tiles);
+    box.appendChild(el('p', 'note', '「在用」是這天連上過服務的手機（打開聊天、商店、放生池等），只在本機用的功能（念佛、手帳、讀經）不會連上，所以看不到。數字只是總數；手機的隨機編號留 31 天。版本從 0.2.5 起才記。'));
+
+    var charts = el('div', 'charts');
+    var qBy = {}; (s.questions || []).forEach(function (r) { (qBy[r.day] = qBy[r.day] || []).push(QUESTION[r.kind] + ' ' + num(r.n)); });
+    chart(charts, '每天在用的手機', byDay(all, s.active, function (r) { return r.n; }));
+    chart(charts, '每天新裝', byDay(all, s.installs, function (r) { return r.n; }));
+    chart(charts, '每天下載', byDay(all, s.downloads, function (r) { return r.n; }));
+    chart(charts, '每天提問', byDay(all, s.questions, function (r) { return r.n; }), num, function (d) { return qBy[d] ? '\n' + qBy[d].join('\n') : ''; });
+    chart(charts, '每天收入', byDay(all, s.purchases, function (r) { return r.amount; }), yuan);
+    chart(charts, '每天放生池（動作次數）', byDay(all, s.pond, function (r) { return r.n; }));
+    box.appendChild(charts);
+
+    var versions = (s.versions || []).map(function (r) { return [r.version || '0.2.4 或更早', num(r.n)]; });
+    table(box, '近 7 天在用的版本', ['版本', '手機'], versions);
+    var credits = {};
+    (s.credits || []).forEach(function (r) { var k = r.kind; credits[k] = credits[k] || { n: 0, c: 0 }; credits[k].n += Number(r.n); credits[k].c += Number(r.credits); });
+    table(box, '積分進出（近 ' + s.days + ' 天，不含每天送的）', ['項目', '次數', '積分'],
+      Object.keys(credits).sort(function (a, b) { return Math.abs(credits[b].c) - Math.abs(credits[a].c); })
+        .map(function (k) { return [CREDIT[k] || k, num(credits[k].n), (credits[k].c > 0 ? '+' : '') + num(credits[k].c)]; }));
+    var cost = {};
+    (s.usage || []).forEach(function (r) { var k = r.kind; cost[k] = cost[k] || { n: 0, m: 0 }; cost[k].n += Number(r.n); cost[k].m += Number(r.costMicro); });
+    var USAGE = { question: '蓮寶回答', chat: '寒暄（小模型）', memory: '關於我整理', search: '網上搜尋' };
+    table(box, '模型花費（近 ' + s.days + ' 天）', ['用途', '次數', '花費'],
+      Object.keys(cost).map(function (k) { return [USAGE[k] || k, num(cost[k].n), '¥' + (cost[k].m / 1e6).toFixed(2)]; }));
+    var fb = {}; (s.feedback || []).forEach(function (r) { fb[r.kind] = (fb[r.kind] || 0) + Number(r.n); });
+    table(box, '收到的回饋（近 ' + s.days + ' 天）', ['種類', '條數'], Object.keys(fb).map(function (k) { return [KIND[k] || k, num(fb[k])]; }));
+    list.appendChild(box);
+  }
+
   function load() {
     list.textContent = '';
     if (!key()) { said.textContent = '先填管理密鑰。'; return; }
     said.textContent = '讀取中…';
+    if (view === 'stats') {
+      api('/v1/admin/stats?days=30').then(function (s) { said.textContent = ''; showStats(s); }).catch(function (e) { said.textContent = e.message; });
+      return;
+    }
     var path = view === 'feedback' ? '/v1/admin/feedback?all=1&limit=200' : '/v1/admin/community?state=' + view;
     api(path).then(function (b) {
       (b.items || []).forEach(function (x) { list.appendChild(view === 'feedback' ? feedbackCard(x) : postCard(x)); });

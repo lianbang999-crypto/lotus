@@ -118,11 +118,20 @@ class AppContainer(context: Context) {
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 
     /** The signed-in account's session, added to every request to the project's service. */
-    private val accountSession = AccountSession(LotusService.BASE_URL.toHttpUrl().host)
+    private val serviceHost = LotusService.BASE_URL.toHttpUrl().host
+    private val accountSession = AccountSession(serviceHost)
+
+    /** Tells a key of the user's own by its look and proves it at the service it belongs to. */
+    val keyFinder: org.foyue.lotus.assistant.KeyFinder by lazy { org.foyue.lotus.assistant.KeyFinder(http) }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor(accountSession.interceptor)
+            // The app's version, to the project's service alone, so its numbers can say which versions are in use.
+            .addInterceptor { chain ->
+                val r = chain.request()
+                chain.proceed(if (r.url.host == serviceHost) r.newBuilder().header("x-lotus-version", BuildConfig.VERSION_NAME).build() else r)
+            }
             .connectTimeout(15, TimeUnit.SECONDS)
             // Answers stream; a quiet minute means the service has stalled.
             .readTimeout(60, TimeUnit.SECONDS)

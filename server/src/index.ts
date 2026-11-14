@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
-  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState, versionOf,
 } from "./rules";
 import {
   CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, loginOf, newEmailCode,
@@ -145,7 +145,12 @@ type Charge = { verdict: Verdict; charged: boolean };
 
 type Account = { id: string; email: string | null; phone: string | null; emailVerified: number; pass: string };
 
-type Redeemed = { ok: true; credits: number; months: number } | { ok: false; reason: "unknown" | "used" | "too_many_tries" };
+type StatRow = Record<string, SqlStorageValue>;
+
+/** The admin page's numbers: counts and sums by day, and a few totals. */
+type Stats = Record<string, StatRow[] | number>;
+
+type Redeemed ={ ok: true; credits: number; months: number } | { ok: false; reason: "unknown" | "used" | "too_many_tries" };
 
 /**
  * The counts, in one Durable Object with its own SQLite: one at a time, so they
@@ -219,6 +224,11 @@ export class Quota extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS posts_state ON posts (state, id);
       CREATE TABLE IF NOT EXISTS wants (post INTEGER NOT NULL, voter TEXT NOT NULL, PRIMARY KEY (post, voter));
       CREATE TABLE IF NOT EXISTS wants_sent (ip TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, day));
+      -- For the project's numbers only: which installs came by on a day (their random id and app version, nothing
+      -- they did; kept 31 days), the APK downloads a day, and running totals that outlive the 31 days.
+      CREATE TABLE IF NOT EXISTS seen (day TEXT NOT NULL, device TEXT NOT NULL, version TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, device));
+      CREATE TABLE IF NOT EXISTS downloads (day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, file));
+      CREATE TABLE IF NOT EXISTS totals (name TEXT PRIMARY KEY, n INTEGER NOT NULL);
     `);
   }
 
@@ -230,7 +240,71 @@ export class Quota extends DurableObject<Env> {
   /** Records a new install from [ip]; false once that address has made too many today. */
   install(ip: string, day: string, limit: number): boolean {
     const n = this.one("INSERT INTO installs (ip, day, n) VALUES (?, ?, 1) ON CONFLICT (ip, day) DO UPDATE SET n = n + 1 RETURNING n", ip, day);
+    if (n <= limit) this.tally("installs");
     return n <= limit;
+  }
+
+  private tally(name: string): void {
+    this.ctx.storage.sql.exec("INSERT INTO totals (name, n) VALUES (?, 1) ON CONFLICT (name) DO UPDATE SET n = n + 1", name);
+  }
+
+  /** That an install came by on [day], with the app's version if it said; once a day each. */
+  seen(day: string, device: string, version: string): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO seen (day, device, version) VALUES (?, ?, ?) ON CONFLICT (day, device) DO UPDATE SET version = CASE WHEN excluded.version = '' THEN version ELSE excluded.version END",
+      day, device, version,
+    );
+  }
+
+  /** One APK download begun. */
+  downloaded(day: string, file: string): void {
+    this.ctx.storage.sql.exec("INSERT INTO downloads (day, file, n) VALUES (?, ?, 1) ON CONFLICT (day, file) DO UPDATE SET n = n + 1", day, file);
+    this.tally("downloads");
+  }
+
+  /**
+   * The project's numbers since [from] (a day; [fromMs] the same moment), all of them counts or sums: no one's
+   * words, no one's id. [week] is the first of the last seven days.
+   */
+  stats(from: string, fromMs: number, week: string): Stats {
+    const rows = <T extends Record<string, SqlStorageValue>>(query: string, ...args: unknown[]) =>
+      this.ctx.storage.sql.exec<T>(query, ...args).toArray();
+    const dayAt = (column: string) => `strftime('%Y-%m-%d', (${column} + 28800000) / 1000, 'unixepoch')`;
+    return {
+      installs: rows("SELECT day, SUM(n) AS n FROM installs WHERE day >= ? GROUP BY day ORDER BY day", from),
+      installsTotal: this.one("SELECT n FROM totals WHERE name = 'installs'"),
+      phones: this.one("SELECT COUNT(*) AS n FROM wallet WHERE owner NOT LIKE 'u:%'"),
+      downloads: rows("SELECT day, file, n FROM downloads WHERE day >= ? ORDER BY day, file", from),
+      downloadsTotal: this.one("SELECT n FROM totals WHERE name = 'downloads'"),
+      active: rows("SELECT day, COUNT(*) AS n FROM seen WHERE day >= ? GROUP BY day ORDER BY day", from),
+      active7: this.one("SELECT COUNT(DISTINCT device) AS n FROM seen WHERE day >= ?", week),
+      active30: this.one("SELECT COUNT(DISTINCT device) AS n FROM seen WHERE day >= ?", from),
+      versions: rows(
+        "SELECT version, COUNT(*) AS n FROM (SELECT device, MAX(version) AS version FROM seen WHERE day >= ? GROUP BY device) GROUP BY version ORDER BY n DESC",
+        week,
+      ),
+      questions: rows(
+        "SELECT day, CASE WHEN turn LIKE 's:%' THEN 'scripture' WHEN turn LIKE 'w:%' THEN 'search' ELSE 'question' END AS kind, COUNT(*) AS n " +
+          "FROM charges WHERE day >= ? AND refunded = 0 GROUP BY 1, 2 ORDER BY 1",
+        from,
+      ),
+      usage: rows("SELECT day, kind, COUNT(*) AS n, SUM(costMicro) AS costMicro FROM usage WHERE day >= ? GROUP BY 1, 2 ORDER BY 1", from),
+      credits: rows(
+        `SELECT ${dayAt("at")} AS day, CASE WHEN kind LIKE 'pond_fish:%' THEN 'pond_fish' ELSE kind END AS kind, COUNT(*) AS n, SUM(delta) AS credits ` +
+          "FROM ledger WHERE at >= ? AND kind != 'moved' GROUP BY 1, 2 ORDER BY 1",
+        fromMs,
+      ),
+      purchases: rows(`SELECT ${dayAt("at")} AS day, COUNT(*) AS n, SUM(amount) AS amount FROM purchases WHERE at >= ? GROUP BY 1 ORDER BY 1`, fromMs),
+      paidTotal: this.one("SELECT COALESCE(SUM(amount), 0) AS n FROM purchases"),
+      buyers: this.one("SELECT COUNT(DISTINCT owner) AS n FROM purchases"),
+      refundedTotal: this.one("SELECT COALESCE(SUM(amount), 0) AS n FROM refunds"),
+      accounts: rows(`SELECT ${dayAt("createdAt")} AS day, COUNT(*) AS n FROM users WHERE createdAt >= ? GROUP BY 1 ORDER BY 1`, fromMs),
+      accountsTotal: this.one("SELECT COUNT(*) AS n FROM users"),
+      pond: rows(`SELECT ${dayAt("at")} AS day, COUNT(*) AS n, COUNT(DISTINCT owner) AS players FROM pond_ops WHERE at >= ? GROUP BY 1 ORDER BY 1`, fromMs),
+      feedback: rows(`SELECT ${dayAt("at")} AS day, kind, COUNT(*) AS n FROM feedback WHERE at >= ? GROUP BY 1, 2 ORDER BY 1`, fromMs),
+      postsWaiting: this.one("SELECT COUNT(*) AS n FROM posts WHERE state = 'pending'"),
+      feedbackOpen: this.one("SELECT COUNT(*) AS n FROM feedback WHERE done = 0"),
+    };
   }
 
   count(device: string, day: string, turn: string, daily: number, rounds: number, global: number): Verdict {
@@ -660,6 +734,7 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("DELETE FROM tries WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM usage WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM installs WHERE day < ?", cutoff);
+    this.ctx.storage.sql.exec("DELETE FROM seen WHERE day < ?", cutoff);
   }
 }
 
@@ -920,11 +995,16 @@ async function book(env: Env, name: string): Promise<Response> {
  * The APK the site gives out, and release.json naming the newest one (read by the site's
  * download button and by the app's own updater). Public; an APK's name carries its version.
  */
-async function app(env: Env, name: string): Promise<Response> {
+async function app(request: Request, env: Env, ctx: ExecutionContext, name: string): Promise<Response> {
   if (name !== "release.json" && !/^lotus-\d+\.\d+\.\d+\.apk$/.test(name)) return failure(404, "not_found", "Not found");
   const object = await env.BOOKS.get(`app/${name}`);
   if (!object) return failure(404, "not_found", "Not found");
   const release = name === "release.json";
+  // A download begun is counted once: not a HEAD, nor a download manager taking up the rest of one.
+  const range = request.headers.get("range");
+  if (!release && request.method === "GET" && (!range || /^bytes=0-/.test(range))) {
+    ctx.waitUntil(quotaOf(env).downloaded(dayOf(Date.now()), name).catch(() => {}));
+  }
   return new Response(object.body, {
     headers: {
       "content-type": release ? "application/json; charset=utf-8" : "application/vnd.android.package-archive",
@@ -1067,6 +1147,23 @@ async function report(request: Request, env: Env): Promise<Response> {
     return { ...r, chargedYuan: Number(charged.toFixed(2)), costYuan: Number(cost.toFixed(4)), ratio: cost > 0 ? Number((charged / cost).toFixed(2)) : null };
   });
   return json({ from, perYuan, rows });
+}
+
+/** The admin page's numbers over the last [days] (7 to 31), for the project only; the site's admin page asks. */
+async function stats(request: Request, env: Env): Promise<Response> {
+  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
+  const days = Math.min(31, Math.max(7, Number(new URL(request.url).searchParams.get("days") ?? "30") || 30));
+  const now = Date.now();
+  const from = dayOf(now - (days - 1) * 86400_000);
+  // The first moment of [from] in China's day, as dayOf counts.
+  const fromMs = Date.parse(`${from}T00:00:00+08:00`);
+  const numbers = await quotaOf(env).stats(from, fromMs, dayOf(now - 6 * 86400_000));
+  return withCors(request, json({ from, today: dayOf(now), days, perYuan: Number(env.CREDITS_PER_YUAN ?? "50"), ...numbers }));
+}
+
+/** Notes that an install came by today, with the version its app says (0.2.5 on), after the answer. */
+function cameBy(request: Request, env: Env, ctx: ExecutionContext, device: string): void {
+  ctx.waitUntil(quotaOf(env).seen(dayOf(Date.now()), device, versionOf(request.headers.get("x-lotus-version"))).catch(() => {}));
 }
 
 /** The packs on sale; one that only some ways may pay for is sold only through Waffo, which can keep to them. */
@@ -1463,7 +1560,7 @@ export default {
     if (books && request.method === "GET") return book(env, books[1]);
     const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
     // HEAD too: some phones' download managers ask it first, and the publish script does.
-    if (download && (request.method === "GET" || request.method === "HEAD")) return app(env, download[1]);
+    if (download && (request.method === "GET" || request.method === "HEAD")) return app(request, env, ctx, download[1]);
     const movie = new URL(request.url).pathname.match(/^\/v1\/film\/([^/]+)$/);
     if (movie && (request.method === "GET" || request.method === "HEAD")) return film(env, movie[1], request);
 
@@ -1476,6 +1573,7 @@ export default {
       if (!env.DEVICE_SECRET) return failure(503, "not_ready", "服務尚未就緒");
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
+      cameBy(request, env, ctx, installed);
       return scripture(request, env, await ownerOf(request, env, installed), ask[1]);
     }
 
@@ -1485,6 +1583,7 @@ export default {
     if (method === "POST" && pathname === "/v1/install") return register(request, env);
     if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
     if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
+    if (method === "GET" && pathname === "/v1/admin/stats") return stats(request, env);
     // Feedback, from the app or the site; the site's browser asks first.
     if (method === "OPTIONS" && (pathname === "/v1/feedback" || pathname.startsWith("/v1/community") || pathname.startsWith("/v1/admin/"))) {
       return new Response(null, { status: 204, headers: cors(request) });
@@ -1512,6 +1611,7 @@ export default {
       pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
+      cameBy(request, env, ctx, installed);
       // A signed-in account spends its own credits and allowances, on whichever install.
       const device = await ownerOf(request, env, installed);
       if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
