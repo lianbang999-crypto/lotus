@@ -17,11 +17,10 @@ class PondCartTest {
     }
 
     @Test
-    fun todaysCeilingCountsWhatIsPickedToo() {
-        val day = PondDay(fishToday = PondDay.FISH_DAY - 1, foodToday = PondDay.FOOD_DAY - 1)
-        assertNull(refusal("r", 2, 0, emptyList(), day, 50, 0))
-        assertEquals(Buying.Enough, refusal("r", 2, 0, fish(1), day, 50, 2))
-        assertEquals(Buying.Enough, refusal(FOOD_ITEM, 1, 0, food(1), day, 50, 1))
+    fun thereIsNoDailyCeilingOnWhatIsBought() {
+        val day = PondDay(fishToday = 200, foodToday = 200)
+        assertNull(refusal("r", 2, 0, fish(1), day, 500, 2))
+        assertNull(refusal(FOOD_ITEM, 1, 0, food(40), day, 500, 40))
     }
 
     @Test

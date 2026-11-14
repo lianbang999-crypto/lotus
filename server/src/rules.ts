@@ -319,9 +319,6 @@ export const POND_FREE = 3;
  * open with the days and are never, even by the way, bought.
  */
 export const POND_COUNTS_DAY = 15;
-/** What may be bought in a day, against playing on and on (the user's own reason for the daily pails): creatures and handfuls. */
-export const POND_FISH_DAY = 15;
-export const POND_FOOD_DAY = 10;
 /** The most creatures one op may say were let go: more than a pail's worth at once is not believed. */
 export const POND_MAX_RELEASED = 20;
 
@@ -338,8 +335,9 @@ export function pondOn(s: PondState, day: string): PondState {
  * One thing done at the pond. "pail" and "feed" take one of the day's free ones, then one bought; "buy_pail" and
  * "buy_food" pay [prices] from the wallet, free credits first, and keep one until used; "buy_fish" buys one creature
  * of [look] at its own price (`POND_FISH_PRICES`), kept waiting until "take_fish" puts it in the pail; "released"
- * counts [n] let go toward the places, up to `POND_COUNTS_DAY` a day. No more than `POND_FISH_DAY` creatures and
- * `POND_FOOD_DAY` handfuls are bought in a day ("enough").
+ * counts [n] let go toward the places, up to `POND_COUNTS_DAY` a day. What is bought has no daily ceiling (the user,
+ * 11-14: 「積分兌換不要有限額」); the pail holds five, waiting ones included ("full"). "enough" is no longer answered,
+ * though an older app still understands it.
  */
 export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: number; food: number }): { state: PondState; wallet: Wallet; result: PondResult; charged: number } {
   const same = (result: PondResult) => ({ state: s, wallet: w, result, charged: 0 });
@@ -354,8 +352,6 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
       return same("none");
     case "buy_pail":
     case "buy_food": {
-      // A pail (from an earlier app) is five creatures toward the day's ceiling.
-      if (op.kind === "buy_pail" ? (s.fishToday ?? 0) + 5 > POND_FISH_DAY : (s.foodToday ?? 0) >= POND_FOOD_DAY) return same("enough");
       const price = op.kind === "buy_pail" ? prices.pail : prices.food;
       const paid = spend(w, price);
       if (!paid) return same("not_enough");
@@ -368,7 +364,6 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
       const price = POND_FISH_PRICES[op.look ?? ""];
       if (price === undefined) return same("bad");
       const waiting = s.waiting ?? [];
-      if ((s.fishToday ?? 0) >= POND_FISH_DAY) return same("enough");
       if (waiting.length >= POND_WAITING_MAX) return same("full");
       const paid = spend(w, price);
       if (!paid) return same("not_enough");

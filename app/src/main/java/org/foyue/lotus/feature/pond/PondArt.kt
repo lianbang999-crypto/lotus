@@ -117,6 +117,11 @@ internal class PondArt(
     }
 
     val pail: Sprite = sprite(PAIL_BOX) { paintPail(tones) }
+
+    /** The stone a turtle basks on, where the water has one, painted round its own middle. */
+    val stone: Sprite? = stoneOf(place, width, foot)?.let { st ->
+        sprite(Rect(-st.rx - 12f, -st.ry - 12f, st.rx + 14f, st.ry + 16f)) { paintStone(tones, st.rx, st.ry) }
+    }
     val jar: Sprite = sprite(JAR_BOX) { paintJar(tones) }
     val sign: Sprite = sprite(SIGN_BOX) { paintSignpost(tones) }
     val petal: Sprite = sprite(Rect(-8f, -8f, 8f, 8f)) { paintPetal(tones, 6f) }
@@ -617,3 +622,21 @@ private fun DrawScope.paintSteps(t: Tones, w: Float, h: Float, foot: Float) {
 
 /** How deep the sea's sky is: below the pond's bar, so the horizon is seen. */
 private const val SEA_SKY = 118f
+
+/**
+ * A flat stone standing out of the water, from above: its shadow on the water, its warm grey back lit from the
+ * light's side, a little moss, the wet dark at its foot, and the brush's line round it.
+ */
+private fun DrawScope.paintStone(t: Tones, rx: Float, ry: Float) {
+    wash(oval(4f, 6f, rx + 2f, ry + 2f, n = 40, wob = 1.5f, p = 2f), t.leafShadow, 0.45f)
+    val rock = oval(0f, 0f, rx, ry, n = 48, wob = 2.2f, p = 5f)
+    wash(rock, t.clay(0xFFC9C0B1))
+    inside(rock) {
+        wash(oval(-rx * 0.25f, -ry * 0.3f, rx * 0.75f, ry * 0.55f, n = 30, wob = 1.5f, p = 1f), t.clay(0xFFE2DBCF), 0.85f)
+        wash(oval(rx * 0.35f, ry * 0.45f, rx * 0.7f, ry * 0.4f, n = 30, wob = 1.5f, p = 3f), t.clay(0xFF9F9586), 0.5f)
+        wash(oval(rx * 0.45f, -ry * 0.4f, rx * 0.3f, ry * 0.22f, n = 20, wob = 1.5f, p = 4f), t.plant(0xFFAFC08F), 0.7f)
+    }
+    brush(rock, 1.9f, t.line, closed = true, phase = 4f, breath = 6f)
+    // Where the water laps at it.
+    brush(oval(0f, 0f, rx + 3.5f, ry + 3f, 0.3f, 2.9f, 24), 1.3f, t.shine, alpha = 0.75f, taper = 5f)
+}

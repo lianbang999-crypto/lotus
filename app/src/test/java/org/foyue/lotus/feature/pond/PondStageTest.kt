@@ -796,4 +796,150 @@ class PondStageTest {
         }
         assertTrue(drift(3f) > drift(-3f) + 4f)
     }
+
+    @Test
+    fun aFrogSitsOnALeafFromSpringToAutumnAndLeapsOffWhenTouchedAndComesBack() {
+        val winter = pond()
+        winter.setScene(Place.Pond, 1, 12)
+        assertNull(winter.frog)
+
+        val p = pond()
+        p.setScene(Place.Pond, 5, 12)
+        val f = p.frog!!
+        assertEquals(FrogDoing.Sitting, f.doing)
+        assertTrue(p.leaves[f.leaf].holds(f.x, f.y))
+        assertEquals(Touched.Frog, p.tap(f.x, f.y))
+        assertEquals(FrogDoing.Leaping, f.doing)
+        p.run(FROG_LEAP + 0.1f)
+        assertEquals(FrogDoing.Under, f.doing)
+        assertEquals(1, p.drainSplashes())
+        p.run(FROG_UNDER * 1.5f + 2f)
+        assertEquals(FrogDoing.Sitting, f.doing)
+        assertTrue(p.leaves[f.leaf].holds(f.x, f.y))
+    }
+
+    @Test
+    fun underRemovedAnimationsAFrogTouchedIsSimplyOnAnotherLeaf() {
+        val p = pond()
+        p.setScene(Place.Pond, 5, 12)
+        p.holdStill(true)
+        val f = p.frog!!
+        val was = f.leaf
+        p.tap(f.x, f.y)
+        assertEquals(FrogDoing.Sitting, f.doing)
+        assertTrue(f.leaf != was)
+    }
+
+    @Test
+    fun whatSwimsGoesRoundTheStone() {
+        val p = pond(4)
+        p.setScene(Place.Pond, 7, 12)
+        val st = p.stone!!
+        p.restore((0 until 12).joinToString(",") { "r:$it:100" } + ",sn:40:100,sn:41:100")
+        repeat(60 * 90) {
+            p.advance(1f / 60f)
+            for (f in p.fish) if (f.where == Where.Water && f.bask == 0) assertFalse(st.holds(f.x, f.y, f.length * 0.4f))
+        }
+    }
+
+    @Test
+    fun aPondTurtleClimbsOntoTheStoneByDayAndSlidesOffWhenTouched() {
+        val p = pond(6)
+        p.setScene(Place.Pond, 7, 12)
+        p.restore("tu:1:100")
+        val t = p.fish.single()
+        var basked = false
+        repeat(60 * 600) {
+            p.advance(1f / 60f)
+            if (t.bask == 2) {
+                basked = true
+                return@repeat
+            }
+        }
+        assertTrue(basked)
+        val st = p.stone!!
+        assertTrue(st.holds(t.x, t.y))
+        assertEquals(Touched.Stone, p.tap(st.x, st.y))
+        assertEquals(0, t.bask)
+        assertFalse(st.holds(t.x, t.y))
+    }
+
+    @Test
+    fun noTurtleBasksAtNight() {
+        val p = pond(6)
+        p.setScene(Place.Pond, 7, 22)
+        p.restore("tu:1:100")
+        repeat(60 * 300) {
+            p.advance(1f / 60f)
+            assertEquals(0, p.fish.single().bask)
+        }
+    }
+
+    @Test
+    fun aDropRollsInItsLeafsCupAsThePhoneLeansAndStaysOnTheLeaf() {
+        val p = pond()
+        p.setScene(Place.Pond, 7, 12)
+        val l = p.leaves.first { it.hasDrop }
+        repeat(60 * 2) {
+            p.feel(3f, 0f, 1f / 60f)
+            p.advance(1f / 60f)
+        }
+        assertTrue(l.dropX > 0f)
+        // A tap on the leaf throws it, but never off.
+        p.tap(l.x - l.rx * 0.5f, l.y)
+        repeat(60 * 3) {
+            p.advance(1f / 60f)
+            assertTrue(l.holds(l.x + l.dropX, l.y + l.dropY))
+        }
+    }
+
+    @Test
+    fun aSnailLeavesAFadingWayOverTheBed() {
+        val p = pond(2)
+        p.restore("sn:1:100")
+        val s = p.fish.single()
+        s.rest = 0f
+        p.run(20f)
+        assertTrue(p.marks.isNotEmpty())
+        p.restore("")
+        p.run(MARK_SECONDS + 1f)
+        assertTrue(p.marks.isEmpty())
+    }
+
+    @Test
+    fun oneAtHomeNibblesAtARestingFingerButOneNewToTheWaterDoesNot() {
+        fun nibbled(today: Long): Int {
+            val p = pond(8)
+            p.setToday(today)
+            p.restore("r:3:100:20000")
+            val f = p.fish.single()
+            f.x = 200f
+            f.y = 300f
+            p.hold(180f, 300f)
+            var n = 0
+            repeat(60 * 12) {
+                p.hold(180f, 300f)
+                p.advance(1f / 60f)
+                n += p.drainNibbles()
+            }
+            return n
+        }
+        assertEquals(0, nibbled(20_000L))
+        assertTrue(nibbled(20_060L) > 0)
+    }
+
+    @Test
+    fun aDragonflyComesToHoverOverAFingerRestingOnTheWater() {
+        val p = pond()
+        p.setScene(Place.Pond, 7, 12)
+        val d = p.dragonfly!!
+        p.hold(180f, 300f)
+        var near = false
+        repeat(60 * 20) {
+            p.hold(180f, 300f)
+            p.advance(1f / 60f)
+            if (kotlin.math.hypot(d.x - 198f, d.y - 266f) < 12f) near = true
+        }
+        assertTrue(near)
+    }
 }

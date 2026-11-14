@@ -50,13 +50,4 @@ class PondDayTest {
         assertEquals(5, d.countedToday)
     }
 
-    @Test
-    fun todaysPurchasesStartAgainOnANewDay() {
-        val d = PondDay("2026-11-13", fishToday = PondDay.FISH_DAY, foodToday = PondDay.FOOD_DAY)
-        assertEquals(true, d.fishEnough)
-        assertEquals(true, d.foodEnough)
-        val next = d.on("2026-11-14")
-        assertEquals(false, next.fishEnough)
-        assertEquals(false, next.foodEnough)
-    }
 }

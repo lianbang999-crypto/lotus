@@ -32,10 +32,6 @@ data class PondDay(
         return copy(released = released + counted, countedToday = countedToday + counted)
     }
 
-    /** Whether today's ceiling of creatures, or of handfuls, has been bought. */
-    val fishEnough: Boolean get() = fishToday >= FISH_DAY
-    val foodEnough: Boolean get() = foodToday >= FOOD_DAY
-
     val freePails: Int get() = (FREE - pails).coerceAtLeast(0)
     val freeFeeds: Int get() = (FREE - feeds).coerceAtLeast(0)
     val pailsLeft: Int get() = freePails + boughtPails
@@ -66,9 +62,5 @@ data class PondDay(
 
         /** What a day's letting-go counts toward the places: its free pails, five each. */
         const val COUNTS_DAY = FREE * 5
-
-        /** What may be bought in a day, against playing on and on (the user's own reason for the daily pails). */
-        const val FISH_DAY = 15
-        const val FOOD_DAY = 10
     }
 }

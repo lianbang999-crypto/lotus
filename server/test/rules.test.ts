@@ -485,18 +485,27 @@ test("a day's letting-go counts toward the places only up to its free pails, so 
   assert.equal(s.released, 20);
 });
 
-test("no more than a day's ceiling of creatures and handfuls is bought", () => {
+test("creatures and handfuls are bought with no daily ceiling, only as the credits and the pail allow", () => {
   let s = emptyPond("2026-11-14");
   let w = { free: 0, paid: 500, memberLeft: 0, memberNext: 0 } as any;
   const prices = { pail: 5, food: 1 };
-  for (let k = 0; k < 15; k++) {
+  for (let k = 0; k < 40; k++) {
     const step = pondStep(s, { id: `f${k}`, kind: "buy_fish", look: "sn" }, w, prices);
     assert.equal(step.result, "ok");
     s = { ...step.state, waiting: [] };
     w = step.wallet;
   }
-  assert.equal(pondStep(s, { id: "f16", kind: "buy_fish", look: "sn" }, w, prices).result, "enough");
-  for (let k = 0; k < 10; k++) s = pondStep(s, { id: `h${k}`, kind: "buy_food" }, w, prices).state;
-  assert.equal(pondStep(s, { id: "h11", kind: "buy_food" }, w, prices).result, "enough");
-  assert.equal(pondStep(pondOn(s, "2026-11-15"), { id: "f17", kind: "buy_fish", look: "sn" }, w, prices).result, "ok");
+  for (let k = 0; k < 40; k++) {
+    const step = pondStep(s, { id: `h${k}`, kind: "buy_food" }, w, prices);
+    assert.equal(step.result, "ok");
+    s = step.state;
+    w = step.wallet;
+  }
+  assert.equal(s.boughtFood, 40);
+  // The pail still holds five, those waiting for it included.
+  for (let k = 0; k < 5; k++) s = pondStep(s, { id: `p${k}`, kind: "buy_fish", look: "sn" }, w, prices).state;
+  assert.equal(pondStep(s, { id: "p6", kind: "buy_fish", look: "sn" }, w, prices).result, "full");
+  // And too few credits is said as ever.
+  const poor = { free: 0, paid: 0, memberLeft: 0, memberNext: 0 } as any;
+  assert.equal(pondStep(emptyPond("2026-11-14"), { id: "q", kind: "buy_food" }, poor, prices).result, "not_enough");
 });

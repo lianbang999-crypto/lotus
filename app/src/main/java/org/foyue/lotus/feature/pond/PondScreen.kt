@@ -368,6 +368,7 @@ fun PondScreen(
                 onHoldPail = { reciting = true },
                 pailsLeft = day.pailsLeft,
                 feedsLeft = day.feedsLeft,
+                worn = smooth(day.released / PAIL_WEARS),
                 // By the 七寶池 the empty pail opens what is said there: 念佛, 回向, 開示.
                 onEmptyPail = {
                     // With none left the market opens out of the pail.
@@ -487,3 +488,6 @@ private fun NewPlace(place: Place, still: Boolean, modifier: Modifier, onMap: ()
         }
     }
 }
+
+/** How many let go before the pail's wood is as handled as it gets. */
+private const val PAIL_WEARS = 400f

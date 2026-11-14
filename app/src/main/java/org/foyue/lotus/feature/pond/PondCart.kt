@@ -18,8 +18,9 @@ const val FOOD_ITEM = "food"
 
 /**
  * Why [item] cannot be picked now, or null if it can, decided on what holds at this moment: no price yet, a creature
- * with no room in the pail (in it, waiting, picked: [inPail] counts the first two), today's ceiling with the picks
- * counted, or fewer credits than the picks and this come to (as last heard; unknown, it is left to the service).
+ * with no room in the pail (in it, waiting, picked: [inPail] counts the first two), or fewer credits than the picks
+ * and this come to (as last heard; unknown, it is left to the service). There is no daily ceiling on what is bought
+ * (the user, 11-14: 「積分兌換不要有限額」); [day] is kept for what may need it.
  */
 internal fun refusal(
     item: String,
@@ -36,8 +37,6 @@ internal fun refusal(
     return when {
         price <= 0 -> Buying.NoPrice
         !food && inPail + pickedFish >= PondStage.PAIL_HOLDS -> Buying.Full
-        food && day.foodToday + pickedFood >= PondDay.FOOD_DAY -> Buying.Enough
-        !food && day.fishToday + pickedFish >= PondDay.FISH_DAY -> Buying.Enough
         credits != null && credits < total + price -> Buying.NotEnough
         else -> null
     }

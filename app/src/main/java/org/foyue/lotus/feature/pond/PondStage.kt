@@ -209,6 +209,14 @@ class Fish(val look: FishLook, val seed: Int, val size: Float, var born: Long = 
     /** A moment of lingering after it meets the water: a turtle looks back at the pail before it goes. */
     internal var linger = 0f
 
+    /** A pond turtle and the stone: 0 swimming, 1 making for the stone, 2 out on it in the sun. */
+    var bask = 0
+        internal set
+
+    /** Where a snail last left a mark on the bed. */
+    internal var markX = Float.NaN
+    internal var markY = Float.NaN
+
     var where = Where.Pail
     var x = 0f
     var y = 0f
@@ -296,6 +304,16 @@ class Leaf(val x: Float, val y: Float, val rx: Float, val ry: Float, val turned:
     var rock = 0f
     internal var rockSpeed = 0f
 
+    /** Whether a drop of water lies in its cup, and where from its middle: a touch on the leaf or the phone's lean rolls it. */
+    var hasDrop = false
+        internal set
+    var dropX = 0f
+        internal set
+    var dropY = 0f
+        internal set
+    internal var dropVx = 0f
+    internal var dropVy = 0f
+
     fun holds(px: Float, py: Float): Boolean {
         val dx = (px - x) / rx
         val dy = (py - y) / ry
@@ -352,8 +370,65 @@ class Crack(val x: Float, val y: Float, val seed: Int) {
         internal set
 }
 
+/**
+ * A flat stone standing out of the water near the far side, warm in the sun, where a pond turtle climbs out to bask.
+ * Everything that swims goes round it.
+ */
+class Stone(val x: Float, val y: Float, val rx: Float, val ry: Float) {
+    fun holds(px: Float, py: Float, pad: Float = 0f): Boolean {
+        val dx = (px - x) / (rx + pad)
+        val dy = (py - y) / (ry + pad)
+        return dx * dx + dy * dy <= 1f
+    }
+}
+
+/** Where the stone stands in [place], if it has one: by a pond, a lake or a great river, clear of its far bank. */
+internal fun stoneOf(place: Place, w: Float, foot: Float): Stone? = when (place) {
+    Place.Pond -> Stone(w * 0.38f, foot * 0.11f, 27f, 19f)
+    Place.Lake -> Stone(w * 0.55f, foot * 0.22f, 28f, 20f)
+    Place.River -> Stone(w * 0.3f, foot * 0.25f, 30f, 21f)
+    else -> null
+}
+
+/** What the frog is doing: sitting on its leaf, in the air, under the water, or climbing back onto a leaf. */
+enum class FrogDoing { Sitting, Leaping, Under, Climbing }
+
+/**
+ * A frog of a pond or a lake, from spring to autumn, sitting on a lotus leaf. Touched, or the water rung near it, it
+ * leaps off into the water with a plop and is gone a while, then climbs back onto a leaf, perhaps another.
+ */
+class Frog(var x: Float, var y: Float) {
+    var doing = FrogDoing.Sitting
+        internal set
+    var leaf = -1
+        internal set
+
+    /** Which way it faces, in radians. */
+    var heading = 0f
+        internal set
+
+    /** How high over the water, while it leaps; and 0 to 1 as it comes up onto a leaf. */
+    var lift = 0f
+        internal set
+    var shown = 1f
+        internal set
+    internal var t = 0f
+    internal var fromX = 0f
+    internal var fromY = 0f
+    internal var toX = 0f
+    internal var toY = 0f
+    internal var wait = 0f
+    internal var turnTo = 0f
+}
+
+/** A mark a snail leaves on the bed as it creeps, fading after a while. */
+class Mark(val x: Float, val y: Float) {
+    var age = 0f
+        internal set
+}
+
 /** What a tap met. */
-enum class Touched { Pail, Jar, Leaf, Reed, Ice, Water, Bank }
+enum class Touched { Pail, Jar, Frog, Stone, Leaf, Reed, Ice, Water, Bank }
 
 class PondStage(private val random: Random = Random.Default) {
     var width = 360f
@@ -409,6 +484,28 @@ class PondStage(private val random: Random = Random.Default) {
         private set
     val cracks = ArrayList<Crack>()
     private var sceneHour = -1
+
+    /** The stone a turtle basks on, where the water has one. */
+    var stone: Stone? = null
+        private set
+
+    /** The frog on a lotus leaf, where there is one. */
+    var frog: Frog? = null
+        private set
+
+    /** What snails have left on the bed, fading. */
+    val marks = ArrayList<Mark>()
+
+    /** Late in the day, for the evening's colour on the water. */
+    var dusk = false
+        private set
+
+    /** Fish nibbling at a finger resting on the water, since last asked: each a small touch under it. */
+    private var nibbles = 0
+    fun drainNibbles(): Int = nibbles.also { nibbles = 0 }
+
+    /** How long the finger has rested on the water. */
+    private var holdFor = 0f
 
     /** How the phone leans now, as a pull on the water, smoothed: the way it runs downhill. */
     var tiltX = 0f
@@ -543,6 +640,7 @@ class PondStage(private val random: Random = Random.Default) {
         val wasNight = night
         night = hour >= 19 || hour < 5
         dawn = hour in 5..6
+        dusk = hour in 17..18
         if (hour != sceneHour || place != this.place || season != this.season) {
             sceneHour = hour
             ice = iceAt(place, season, hour)
@@ -604,12 +702,27 @@ class PondStage(private val random: Random = Random.Default) {
             )
             Place.Stream, Place.River, Place.Sea -> emptyList()
         }
+        // A drop of water in the cup of every other leaf.
+        leaves.forEachIndexed { i, l ->
+            l.hasDrop = i % 2 == 0
+            l.dropX = l.rx * 0.12f * (if (i % 4 == 0) 1f else -1f)
+            l.dropY = -l.ry * 0.1f
+        }
+        stone = stoneOf(place, w, foot)
+        marks.clear()
         // Where the water meets the shore, at both ends, standing in the shallows; low and short-bladed by a stream.
         reeds = when (place) {
             Place.Sea, Place.Jewel -> emptyList()
             Place.Stream -> listOf(Reed(w * 0.07f, foot + 3f, 1, 0.62f, 1f), Reed(w * 0.93f, foot + 2f, 2, 0.58f, -1f))
             else -> listOf(Reed(w * 0.065f, foot + 4f, 1, 1f, 1f), Reed(w * 0.94f, foot + 3f, 2, 0.86f, -1f))
         }
+        // From spring to autumn a frog sits on a leaf with no flower and no drop on it.
+        val frogLeaf = when (place) {
+            Place.Pond -> 3
+            Place.Lake -> 1
+            else -> -1
+        }
+        frog = if (season != Season.Winter && frogLeaf in leaves.indices) Frog(0f, 0f).also { sitOn(it, frogLeaf) } else null
         // By day in summer a dragonfly rests on the first reed.
         dragonfly = if (season == Season.Summer && !night && reeds.isNotEmpty()) {
             Dragonfly(reedTipX(0), reedTipY(0)).also { settle(it, 0) }
@@ -657,8 +770,112 @@ class PondStage(private val random: Random = Random.Default) {
         aim(d)
     }
 
+    /** The frog sitting on leaf [i], a little off its middle, facing out over the water. */
+    private fun sitOn(f: Frog, i: Int) {
+        val l = leaves[i]
+        f.leaf = i
+        f.doing = FrogDoing.Sitting
+        f.x = l.x - l.rx * 0.12f
+        f.y = l.y + l.ry * 0.12f
+        f.heading = atan2(waterFoot * 0.5f - f.y, width / 2f - f.x) + (flyRandom.nextFloat() - 0.5f) * 0.8f
+        f.turnTo = f.heading
+        f.wait = FROG_SHIFTS * (0.6f + flyRandom.nextFloat() * 0.8f)
+        f.lift = 0f
+        f.shown = 1f
+    }
+
+    /** Off its leaf and into the water, away from ([fromX], [fromY]). */
+    private fun leap(f: Frog, fromX: Float, fromY: Float) {
+        if (f.doing != FrogDoing.Sitting && f.doing != FrogDoing.Climbing) return
+        // Under "remove animations" it is simply on another leaf.
+        if (still) {
+            val others = leaves.indices.filter { it != f.leaf && !leaves[it].hasDrop }.ifEmpty { leaves.indices.toList() }
+            sitOn(f, others[flyRandom.nextInt(others.size)])
+            return
+        }
+        val away = if (hypot(f.x - fromX, f.y - fromY) < 1f) f.heading else atan2(f.y - fromY, f.x - fromX)
+        val a = away + (flyRandom.nextFloat() - 0.5f) * 0.7f
+        val reach = 70f + flyRandom.nextFloat() * 40f
+        f.fromX = f.x
+        f.fromY = f.y
+        f.toX = (f.x + cos(a) * reach).coerceIn(MARGIN, width - MARGIN)
+        f.toY = (f.y + sin(a) * reach).coerceIn(TOP, waterFoot - FOOT_MARGIN)
+        f.heading = atan2(f.toY - f.y, f.toX - f.x)
+        f.doing = FrogDoing.Leaping
+        f.leaf = -1
+        f.t = 0f
+        f.shown = 1f
+    }
+
+    private fun hop(f: Frog, h: Float) {
+        when (f.doing) {
+            FrogDoing.Sitting -> {
+                // Now and then it shifts round a little where it sits.
+                f.wait -= h
+                if (f.wait <= 0f) {
+                    f.wait = FROG_SHIFTS * (0.6f + flyRandom.nextFloat() * 0.8f)
+                    f.turnTo = f.heading + (flyRandom.nextFloat() - 0.5f) * 0.9f
+                }
+                f.heading += angleTo(f.heading, f.turnTo) * min(1f, 3f * h)
+            }
+            FrogDoing.Leaping -> {
+                f.t += h / FROG_LEAP
+                val t = min(f.t, 1f)
+                f.x = f.fromX + (f.toX - f.fromX) * t
+                f.y = f.fromY + (f.toY - f.fromY) * t
+                f.lift = 4f * FROG_HIGH * t * (1f - t)
+                if (f.t >= 1f) {
+                    f.doing = FrogDoing.Under
+                    f.lift = 0f
+                    f.shown = 0f
+                    f.wait = FROG_UNDER * (0.6f + flyRandom.nextFloat() * 0.8f)
+                    ring(f.x, f.y, 40f)
+                    if (!still) ripples += Ripple(f.x, f.y, 24f, -0.15f)
+                    splashes++
+                    startle(f.x, f.y, FRIGHT_REACH * 0.5f, 0.5f)
+                }
+            }
+            FrogDoing.Under -> {
+                f.wait -= h
+                if (f.wait <= 0f && leaves.isNotEmpty()) {
+                    // Up at the edge of a leaf with no drop on it, and onto it.
+                    val choices = leaves.indices.filter { !leaves[it].hasDrop }.ifEmpty { leaves.indices.toList() }
+                    val i = choices[flyRandom.nextInt(choices.size)]
+                    val l = leaves[i]
+                    val a = atan2(waterFoot * 0.5f - l.y, width / 2f - l.x)
+                    f.fromX = l.x + cos(a) * l.rx * 1.1f
+                    f.fromY = l.y + sin(a) * l.ry * 1.1f
+                    f.leaf = i
+                    f.doing = FrogDoing.Climbing
+                    f.t = 0f
+                    f.x = f.fromX
+                    f.y = f.fromY
+                    f.heading = a + PI.toFloat()
+                    ring(f.fromX, f.fromY, 18f)
+                }
+            }
+            FrogDoing.Climbing -> {
+                f.t += h / FROG_CLIMB
+                val l = leaves.getOrNull(f.leaf) ?: return
+                val t = min(f.t, 1f)
+                f.x = f.fromX + (l.x - l.rx * 0.12f - f.fromX) * t
+                f.y = f.fromY + (l.y + l.ry * 0.12f - f.fromY) * t
+                f.shown = t
+                if (f.t >= 1f) sitOn(f, f.leaf)
+            }
+        }
+    }
+
     /** Where it darts next: somewhere near over the water, or, once it has flown a while, back to a reed. */
     private fun aim(d: Dragonfly) {
+        // A finger resting on the water a while: it comes and hovers over it, as one hovers over a still hand.
+        if (holding && holdFor > DRAGONFLY_COMES) {
+            d.tx = (holdX + 18f).coerceIn(width * 0.08f, width * 0.92f)
+            d.ty = (holdY - 34f).coerceIn(TOP, waterFoot - 10f)
+            d.landing = -1
+            d.aloft = 0f
+            return
+        }
         if (d.aloft >= d.stay && reeds.isNotEmpty()) {
             val i = flyRandom.nextInt(reeds.size)
             d.tx = reedTipX(i)
@@ -675,7 +892,7 @@ class PondStage(private val random: Random = Random.Default) {
     private fun fly(d: Dragonfly, h: Float) {
         if (d.perch >= 0) {
             d.rest -= h
-            if (d.rest <= 0f) takeOff(d)
+            if (d.rest <= 0f || (holding && holdFor > DRAGONFLY_COMES)) takeOff(d)
             return
         }
         d.aloft += h
@@ -691,7 +908,7 @@ class PondStage(private val random: Random = Random.Default) {
         if (far <= go) {
             d.x = d.tx
             d.y = d.ty
-            if (d.landing >= 0) settle(d, d.landing) else d.hover = 0.3f + flyRandom.nextFloat() * 1.1f
+            if (d.landing >= 0) settle(d, d.landing) else d.hover = if (holding && holdFor > DRAGONFLY_COMES) 1.5f + flyRandom.nextFloat() * 2f else 0.3f + flyRandom.nextFloat() * 1.1f
         } else {
             d.x += dx / far * go
             d.y += dy / far * go
@@ -894,6 +1111,21 @@ class PondStage(private val random: Random = Random.Default) {
             return Touched.Reed
         }
         if (y >= waterFoot) return Touched.Bank
+        frog?.let { f ->
+            if ((f.doing == FrogDoing.Sitting || f.doing == FrogDoing.Climbing) && hypot(x - f.x, y - f.y) < FROG_REACH) {
+                leaves.getOrNull(f.leaf)?.let { it.rockSpeed += ROCK_KICK * 0.6f }
+                leap(f, x, y)
+                return Touched.Frog
+            }
+        }
+        stone?.let { st ->
+            if (st.holds(x, y, 6f)) {
+                // A turtle out on it slides back into the water.
+                fish.firstOrNull { it.bask == 2 }?.let { slideOff(it) }
+                ring(x, y, 18f)
+                return Touched.Stone
+            }
+        }
         if (onIce(x, y)) {
             if (cracks.size >= MAX_CRACKS) cracks.removeAt(0)
             cracks += Crack(x, y, random.nextInt(1000))
@@ -903,6 +1135,14 @@ class PondStage(private val random: Random = Random.Default) {
         val leaf = leaves.lastOrNull { it.holds(x, y) }
         if (leaf != null) {
             leaf.rockSpeed += ROCK_KICK
+            // Its drop is thrown the other way from the finger, and rolls back.
+            if (leaf.hasDrop) {
+                val a = atan2(leaf.y + leaf.dropY - y, leaf.x + leaf.dropX - x)
+                leaf.dropVx += cos(a) * DROP_KICK
+                leaf.dropVy += sin(a) * DROP_KICK
+            }
+            // The frog sitting on it leaps off.
+            frog?.let { f -> if (f.leaf == leaves.indexOf(leaf) && f.doing == FrogDoing.Sitting) leap(f, x, y) }
             ring(x, y, 34f)
             return Touched.Leaf
         }
@@ -968,6 +1208,7 @@ class PondStage(private val random: Random = Random.Default) {
         if (y >= waterFoot) return
         if (!holding) {
             holdBeat = 0f
+            holdFor = 0f
             ring(x, y, 30f)
         }
         holding = true
@@ -1025,6 +1266,13 @@ class PondStage(private val random: Random = Random.Default) {
         dragonfly?.let { fly(it, h) }
         weather(h)
         for (fl in fireflies) glow(fl, h)
+        frog?.let { hop(it, h) }
+        for (l in leaves) if (l.hasDrop) roll(l, h)
+        if (marks.isNotEmpty()) {
+            for (m in marks) m.age += h
+            marks.removeAll { it.age >= MARK_SECONDS }
+        }
+        if (holding) holdFor += h
         if (ice > 0f) {
             ice = max(0f, ice - h / ICE_MELTS)
             for (c in cracks) if (c.age < 1f) c.age = min(1f, c.age + h / CRACK_SECONDS)
@@ -1240,6 +1488,15 @@ class PondStage(private val random: Random = Random.Default) {
 
     private fun swim(f: Fish, h: Float) {
         val kind = f.kind
+        // Out on the stone in the sun: it lies still until the sun goes, the rain comes, or it has had enough.
+        if (f.bask == 2) {
+            f.rest -= h
+            f.phase += 0.3f * h
+            f.depth = 0f
+            f.deepTo = 0f
+            if (f.rest <= 0f || night || rain > 0.2f) slideOff(f)
+            return
+        }
         f.think -= h
         if (f.tucked > 0f) f.tucked = max(0f, f.tucked - h)
         if (f.rest > 0f) f.rest -= h
@@ -1256,6 +1513,8 @@ class PondStage(private val random: Random = Random.Default) {
                 else -> 0f to 0f
             }
             if (random.nextFloat() < chance) f.rest = longest * (0.5f + random.nextFloat() * 0.5f)
+            // A pond turtle in the sun now and then makes for the stone, if no other is on it.
+            if (kind == Kind.Turtle && f.bask == 0 && canBask(f) && random.nextFloat() < BASK_CHANCE) f.bask = 1
             // Up and down as it likes: in winter keeping low, where the water is warmest; rain brings them up to look.
             f.deepTo = when {
                 kind == Kind.Snail || kind == Kind.Loach -> 1f
@@ -1309,12 +1568,33 @@ class PondStage(private val random: Random = Random.Default) {
             want = 0f
         }
 
+        // Making for the stone; and close enough, it climbs out onto it.
+        val st = stone
+        if (f.bask == 1) {
+            if (st == null || !canBask(f)) {
+                f.bask = 0
+            } else {
+                f.rest = 0f
+                want = angleTo(f.heading, atan2(st.y - f.y, st.x - f.x)) * 2f
+                pace = f.cruise
+                if (st.holds(f.x, f.y, f.length * 0.2f)) {
+                    climbOut(f, st)
+                    return
+                }
+            }
+        }
+
         // The pond's edges: what lies ahead is looked at, and it turns back toward the middle in good time.
         val aheadX = f.x + cos(f.heading) * LOOK_AHEAD
         val aheadY = f.y + sin(f.heading) * LOOK_AHEAD
         val bottom = waterFoot - FOOT_MARGIN
-        if (aheadX < MARGIN || aheadX > width - MARGIN || aheadY < TOP || aheadY > bottom) {
+        // (Making for the stone, which stands near the far side, it is not turned back from that side.)
+        if (f.bask != 1 && (aheadX < MARGIN || aheadX > width - MARGIN || aheadY < TOP || aheadY > bottom)) {
             want = angleTo(f.heading, atan2((TOP + bottom) / 2f - f.y, width / 2f - f.x)) * 2.4f
+        }
+        // The stone stands out of the water: what swims goes round it.
+        if (st != null && f.bask != 1 && st.holds(aheadX * 0.5f + f.x * 0.5f, aheadY * 0.5f + f.y * 0.5f, STONE_ROOM)) {
+            want = angleTo(f.heading, atan2(f.y - st.y, f.x - st.x)) * 2.6f
         }
 
         // A finger resting on the water: come near, then slow and face it. A snail has its own business.
@@ -1385,7 +1665,84 @@ class PondStage(private val random: Random = Random.Default) {
         f.y += (sin(f.heading) * f.speed + asideY * ASIDE + tiltY * leant) * h
         f.depth += (f.deepTo - f.depth).coerceIn(-DEPTH_RATE * h, DEPTH_RATE * h)
         f.phase += (if (f.rest > 0f && !eating) 0.6f else 2.4f + f.speed * 0.13f) * h
+        // Never in the stone, whatever has pushed it there.
+        // (Kept off it by its own size, so that nothing lies over its rim.)
+        val room = 4f + f.length * 0.45f
+        if (st != null && f.bask == 0 && st.holds(f.x, f.y, room)) {
+            val a = atan2(f.y - st.y, f.x - st.x)
+            f.x = st.x + cos(a) * (st.rx + room + 1f)
+            f.y = st.y + sin(a) * (st.ry + room + 1f)
+        }
+        // A snail's way over the bed stays a while.
+        if (kind == Kind.Snail && !still) {
+            if (f.markX.isNaN() || hypot(f.x - f.markX, f.y - f.markY) > MARK_EVERY) {
+                f.markX = f.x
+                f.markY = f.y
+                if (marks.size >= MAX_MARKS) marks.removeAt(0)
+                marks += Mark(f.x, f.y)
+            }
+        }
+        // At a finger resting on the water, one at home nibbles at it now and then.
+        if (holding && kind.finned && f.tame > 0.3f && f.dart <= 0f) {
+            val nose = f.length * 0.5f
+            if (hypot(f.x + cos(f.heading) * nose - holdX, f.y + sin(f.heading) * nose - holdY) < NIBBLE_REACH && random.nextFloat() < NIBBLE_RATE * h * f.tame) {
+                nibbles++
+                ring(holdX + (random.nextFloat() - 0.5f) * 10f, holdY + (random.nextFloat() - 0.5f) * 10f, 9f)
+            }
+        }
         keepInside(f)
+    }
+
+    /** Whether a pond turtle may make for the stone now: by day, dry, not in winter, and no other turtle on it or making for it. */
+    private fun canBask(f: Fish): Boolean =
+        stone != null && !night && rain < 0.1f && season != Season.Winter && fish.none { it !== f && it.bask != 0 && it.where == Where.Water }
+
+    private fun climbOut(f: Fish, st: Stone) {
+        f.bask = 2
+        ring(f.x, f.y, 22f)
+        f.x = st.x + (if (f.x < st.x) -1f else 1f) * st.rx * 0.15f
+        f.y = st.y - st.ry * 0.1f
+        f.speed = 0f
+        f.rest = BASK_SECONDS * (0.6f + random.nextFloat() * 0.8f)
+        f.linger = 0f
+        f.deepTo = 0f
+    }
+
+    /** Off the stone and back into the water, with a ring where it goes in. */
+    private fun slideOff(f: Fish) {
+        val st = stone ?: return
+        f.bask = 0
+        val a = atan2(waterFoot * 0.5f - st.y, width / 2f - st.x) + (random.nextFloat() - 0.5f) * 1.2f
+        f.heading = a
+        f.x = st.x + cos(a) * (st.rx + 8f)
+        f.y = st.y + sin(a) * (st.ry + 8f)
+        f.speed = f.kind.cruise * 3f
+        f.dart = DART_SECONDS * 0.6f
+        f.rest = 0f
+        f.deepTo = 0.6f
+        f.think = 1.5f
+        ring(f.x, f.y, 30f)
+        splashes++
+    }
+
+    /**
+     * A drop in a leaf's cup: the leaf's cup brings it back to the middle, a tap throws it, the phone's lean rolls it,
+     * and at the rim it is turned back.
+     */
+    private fun roll(l: Leaf, h: Float) {
+        l.dropVx += (-DROP_CUP * l.dropX + tiltX * DROP_ROLL - DROP_DAMP * l.dropVx) * h
+        l.dropVy += (-DROP_CUP * l.dropY + tiltY * DROP_ROLL - DROP_DAMP * l.dropVy) * h
+        l.dropX += l.dropVx * h
+        l.dropY += l.dropVy * h
+        val ex = l.dropX / (l.rx * DROP_REACH)
+        val ey = l.dropY / (l.ry * DROP_REACH)
+        val out = sqrt(ex * ex + ey * ey)
+        if (out > 1f) {
+            l.dropX /= out
+            l.dropY /= out
+            l.dropVx *= -0.35f
+            l.dropVy *= -0.35f
+        }
     }
 
     /**
@@ -1427,8 +1784,13 @@ class PondStage(private val random: Random = Random.Default) {
     }
 
     private fun startle(x: Float, y: Float, reach: Float, strength: Float) {
+        frog?.let { fr -> if (fr.doing == FrogDoing.Sitting && strength >= 0.9f && hypot(fr.x - x, fr.y - y) < reach * 0.6f) leap(fr, x, y) }
         for (f in fish) {
             if (f.where != Where.Water) continue
+            if (f.bask == 2) {
+                if (hypot(f.x - x, f.y - y) < reach * 0.8f) slideOff(f)
+                continue
+            }
             val d = hypot(f.x - x, f.y - y)
             // One at home in the water starts away from less, and less far.
             val near = reach * (1f - 0.5f * f.tame)
@@ -1547,6 +1909,26 @@ private const val FIREFLIES = 7
 private const val MAX_CRACKS = 8
 /** The ice melts in a quarter of an hour on the page; a crack spreads in a moment. */
 internal const val ICE_MELTS = 900f
+private const val FROG_SHIFTS = 9f
+internal const val FROG_LEAP = 0.5f
+private const val FROG_HIGH = 26f
+internal const val FROG_UNDER = 20f
+private const val FROG_CLIMB = 0.9f
+private const val FROG_REACH = 22f
+private const val BASK_CHANCE = 0.05f
+internal const val BASK_SECONDS = 60f
+private const val STONE_ROOM = 10f
+private const val DROP_KICK = 70f
+private const val DROP_CUP = 6f
+private const val DROP_DAMP = 2.2f
+private const val DROP_ROLL = 22f
+private const val DROP_REACH = 0.55f
+internal const val MARK_SECONDS = 45f
+private const val MARK_EVERY = 4f
+private const val MAX_MARKS = 160
+private const val NIBBLE_REACH = 16f
+private const val NIBBLE_RATE = 0.9f
+internal const val DRAGONFLY_COMES = 3f
 private const val CRACK_SECONDS = 0.35f
 internal const val ICE_REACH = 46f
 /** How often a pause in the weather turns to a shower; how slowly one comes and goes; drops a second at its heaviest. */

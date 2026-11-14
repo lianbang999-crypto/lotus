@@ -94,6 +94,8 @@ internal fun PondCanvas(
     onHoldPail: () -> Unit = {},
     pailsLeft: Int = 0,
     feedsLeft: Int = 0,
+    /** How handled the pail's wood is, 0 new to 1 darkened with use, from how many it has let go in all. */
+    worn: Float = 0f,
     onEmptyPail: () -> Unit = {},
     onFeed: () -> Boolean = { true },
     onSign: () -> Unit = {},
@@ -114,6 +116,7 @@ internal fun PondCanvas(
     // Today's pails all used, an emptied pail is set down to rest.
     androidx.compose.runtime.SideEffect { stage.daysPailsUsed = pailsLeft == 0 }
     val pailDots by rememberUpdatedState(pailsLeft)
+    val wornNow by rememberUpdatedState(worn)
     val feedDots by rememberUpdatedState(feedsLeft)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var frame by remember { mutableLongStateOf(0L) }
@@ -125,6 +128,8 @@ internal fun PondCanvas(
             splashNow()
         }
         if (stage.takeChanged()) changedNow(stage.kept())
+        // A fish nibbling at the finger resting on the water: the lightest touch under it.
+        if (stage.drainNibbles() > 0 && feeling) feel.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         frame++
     }
 
@@ -296,7 +301,7 @@ internal fun PondCanvas(
                         }
                         if (held) stage.holdEnd() else if (ended && !moved) {
                             val touched = stage.tap(start.x, start.y)
-                            if ((touched == Touched.Leaf || touched == Touched.Reed) && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            if ((touched == Touched.Leaf || touched == Touched.Reed || touched == Touched.Frog || touched == Touched.Stone) && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         }
                         answer()
                     }
@@ -305,7 +310,7 @@ internal fun PondCanvas(
             // Reading the frame here means only drawing is done again as the fish move, never the page laid out.
             frame
             val a = art ?: return@Canvas
-            drawPond(stage, a, shapes, pailWater, pinch)
+            drawPond(stage, a, shapes, pailWater, pinch, wornNow)
             if (stage.bank > 0f) {
                 drawLeft(a, a.pail, PAIL_SMALL, stage.pailX, stage.pailY + PondStage.PAIL_RADIUS + 24f, pailDots)
                 drawLeft(a, a.jar, JAR_SMALL, stage.jarX, stage.jarY + PondStage.JAR_RADIUS + 14f, feedDots)
@@ -497,15 +502,23 @@ private fun shapeAt(shapes: ArrayList<FishShape>, i: Int): FishShape {
 
 private val FOOD = Color(0xFFC9925A)
 
-private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList<FishShape>, pailWater: Path, pinch: Offset?) {
+private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList<FishShape>, pailWater: Path, pinch: Offset?, worn: Float = 0f) {
     val unit = art.scale
     val t = art.fishTones
     drawImage(art.backdrop)
     if (stage.place == Place.Sea) drawSea(stage, art, unit)
     if (!stage.night && stage.rain < 0.95f) drawDapple(stage, art, unit)
+    // The stone out of the water, which what swims goes round and a turtle climbs onto.
+    stage.stone?.let { st -> art.stone?.let { piece(it, unit, st.x, st.y) } }
 
     val fish = stage.fish
     scale(unit, unit, Offset.Zero) {
+        // Where a snail has crept, a faint shining way over the bed, fading.
+        for (m in stage.marks) {
+            val a = 1f - m.age / MARK_SECONDS
+            drawCircle(art.tones.shine, 1.5f, Offset(m.x, m.y), alpha = 0.55f * a)
+            drawCircle(art.tones.waterLine, 1.6f, Offset(m.x, m.y), alpha = 0.12f * a)
+        }
         // What keeps to the bed first, under everything that swims: snails, and whatever lies still.
         for (i in fish.indices) {
             val f = fish[i]
@@ -540,6 +553,8 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                 alpha = 0.8f * fade, style = Stroke(1.2f, cap = StrokeCap.Round),
             )
         }
+        // The sky in the water: clouds drifting over by day (rose at dawn, amber at evening), stars at night.
+        drawSky(stage, art)
         // A shower passing: the water a little greyer under it.
         if (stage.rain > 0f) drawRect(RAIN_GREY, size = Size(stage.width, stage.waterFoot), alpha = RAIN_DIMS * stage.rain * (if (art.dark) 0.5f else 1f))
         if (stage.ice > 0f) drawIce(stage, art)
@@ -555,6 +570,24 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
     for (l in leaves) {
         val bloom = art.blooms[l.bloom] ?: continue
         piece(bloom, unit, l.x + l.rx * 0.72f, l.y - l.ry * 0.2f, turn = l.rock * 3f)
+    }
+    scale(unit, unit, Offset.Zero) {
+        // A drop of water in a leaf's cup, rolling as it is tipped.
+        for (l in leaves) {
+            if (!l.hasDrop) continue
+            val c = Offset(l.x + l.dropX, l.y + l.dropY)
+            drawCircle(art.tones.leafShadow, 3.6f, c + Offset(0.9f, 1.4f), alpha = 0.45f)
+            drawCircle(art.tones.water(0xFFE9F4F2), 3.3f, c, alpha = 0.9f)
+            drawCircle(art.tones.waterLine, 3.3f, c, alpha = 0.75f, style = Stroke(0.6f))
+            drawCircle(art.tones.shine, 1.1f, c + Offset(-1.1f, -1.1f), alpha = 0.95f)
+        }
+        // The frog: on its leaf, in the air with its shadow on the water below it, or coming up onto a leaf.
+        stage.frog?.let { f ->
+            if (f.doing == FrogDoing.Under) return@let
+            val leaping = f.doing == FrogDoing.Leaping
+            if (leaping) drawOval(art.tones.leafShadow, Offset(f.x - 9f, f.y - 5f), Size(18f, 10f), alpha = 0.35f)
+            drawFrog(f.x, f.y - f.lift, f.heading, 1f + f.lift / 90f, sin(stage.time * 3.1f), leaping, art.fishTones, f.shown)
+        }
     }
     for (f in stage.floaters) {
         val sprite = if (f.autumn) art.fallenLeaf else art.petal
@@ -587,6 +620,17 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
         piece(art.pail, unit, stage.pailX - lean * 4f, stage.pailY + lean * 3f, turn = -lean * PAIL_REST_TURN)
     } else {
         piece(art.pail, unit, stage.pailX, stage.pailY)
+    }
+    // Its wood darkened and smoothed where hands have held it, the more it has let go.
+    if (worn > 0f) scale(unit, unit, Offset.Zero) {
+        val c = Offset(stage.pailX - lean * 4f, stage.pailY + lean * 3f)
+        val r = (PondArt.PAIL_WATER + PondStage.PAIL_RADIUS) / 2f
+        drawCircle(HANDLED_WOOD, r, c, alpha = worn * (if (art.dark) 0.18f else 0.3f), style = Stroke(PondStage.PAIL_RADIUS - PondArt.PAIL_WATER - 1.5f))
+        drawArc(
+            art.tones.shine, 200f, 80f, false,
+            topLeft = c - Offset(r, r), size = Size(r * 2f, r * 2f),
+            alpha = worn * 0.35f, style = Stroke(2.2f, cap = StrokeCap.Round),
+        )
     }
     // Rocking a moment when it is first shown, to say it can be touched.
     piece(art.jar, unit, stage.jarX, stage.jarY, turn = if (stage.jarNudge > 0f) sin(stage.time * 19f) * 10f * stage.jarNudge else 0f)
@@ -892,6 +936,47 @@ private fun DrawScope.drawFireflies(stage: PondStage, unit: Float) {
     }
 }
 
+/**
+ * The sky seen in the water: by day a few soft clouds drifting slowly over, rose at dawn and amber in the evening,
+ * fewer and greyer in rain; at night a few stars, twinkling, with the moon. Pale, so that it lies on the water and
+ * not over it.
+ */
+private fun DrawScope.drawSky(stage: PondStage, art: PondArt) {
+    val w = stage.width
+    val foot = stage.waterFoot
+    if (stage.night) {
+        if (stage.rain > 0.3f) return
+        for (i in 0 until STARS) {
+            val x = w * ((i * 0.618f + 0.11f) % 1f)
+            val y = foot * (0.06f + 0.8f * ((i * 0.381f + 0.27f) % 1f))
+            val tw = 0.5f + 0.5f * sin(stage.time * (0.8f + (i % 4) * 0.35f) + i * 2.1f)
+            drawCircle(STAR, 0.8f + (i % 3) * 0.3f, Offset(x, y), alpha = 0.45f * tw * (1f - stage.rain))
+        }
+        return
+    }
+    if (stage.place == Place.Jewel) return
+    val tint = when {
+        stage.dawn -> DAWN_CLOUD
+        stage.dusk -> DUSK_CLOUD
+        stage.rain > 0.2f -> RAIN_GREY
+        else -> art.tones.shine
+    }
+    val a = (if (art.dark) 0.04f else 0.14f) * (1f - 0.5f * stage.rain)
+    for (k in 0 until 3) {
+        val cw = w * (0.42f + 0.1f * k)
+        val x = ((stage.time * (2.6f + k * 1.1f) + k * w * 0.62f) % (w + cw * 2f)) - cw
+        val y = foot * (0.2f + 0.28f * k)
+        drawOval(tint, Offset(x - cw / 2f, y - 13f), Size(cw, 26f), alpha = a)
+        drawOval(tint, Offset(x - cw * 0.3f, y - 22f), Size(cw * 0.5f, 26f), alpha = a * 0.8f)
+        drawOval(tint, Offset(x + cw * 0.05f, y - 6f), Size(cw * 0.4f, 18f), alpha = a * 0.7f)
+    }
+}
+
+private const val STARS = 14
+private val STAR = Color(0xFFF6EFD6)
+private val DAWN_CLOUD = Color(0xFFF6D6CC)
+private val DUSK_CLOUD = Color(0xFFF2D3A2)
+private val HANDLED_WOOD = Color(0xFF5A3B22)
 private const val DEEP_FIRST = 0.5f
 private const val MOON_REACH = 70f
 private const val ICE_STEP = 12f

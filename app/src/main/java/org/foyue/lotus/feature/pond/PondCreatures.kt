@@ -88,6 +88,11 @@ internal class FishTones(private val t: Tones) {
     /** The green an old turtle's shell takes on. */
     val moss = t.clay(0xFF6F8A4C)
 
+    /** A pond frog's greens, and the pale of its throat. */
+    val frog = t.clay(0xFF8DAA62)
+    val frogDark = t.clay(0xFF5E7A40)
+    val frogPale = t.clay(0xFFCDD8A2)
+
     /** Each look's colour as its months in the water deepen it: a red richer, a white an ivory, an ink darker. */
     private val deepBodies: List<Color> = FishLook.entries.map { deepen(body(it)) }
     val deepRed = deepen(red)
@@ -639,3 +644,49 @@ private const val LIGHT_FROM = -2.36f
 private const val GLINT_FROM = 0.94f
 private val GLINT = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private const val TAU_F = (2 * PI).toFloat()
+
+/**
+ * A frog from above, facing [heading]: its body and broad head, spots on its back, two eyes standing up at the front,
+ * small front legs, and its long hind legs folded at its sides, or stretched out behind it in a [leaping] jump.
+ * [breath] moves its throat.
+ */
+internal fun DrawScope.drawFrog(x: Float, y: Float, heading: Float, size: Float, breath: Float, leaping: Boolean, t: FishTones, alpha: Float) {
+    val l = FROG_LENGTH * size
+    translate(x, y) {
+        rotate(heading * 180f / PI.toFloat(), Offset.Zero) {
+            for (side in SIDE_PAIR) {
+                if (leaping) {
+                    drawLine(t.frog, Offset(-l * 0.2f, side * l * 0.18f), Offset(-l * 0.95f, side * l * 0.22f), l * 0.1f, StrokeCap.Round, alpha = alpha)
+                    drawLine(t.line, Offset(-l * 0.2f, side * l * 0.18f), Offset(-l * 0.95f, side * l * 0.22f), 0.6f, StrokeCap.Round, alpha = alpha * 0.5f)
+                } else {
+                    // Thigh forward along its side, shin back: folded as it sits.
+                    drawOval(t.frog, Offset(-l * 0.42f, side * l * 0.3f - l * 0.08f), androidx.compose.ui.geometry.Size(l * 0.42f, l * 0.16f), alpha)
+                    drawOval(t.line, Offset(-l * 0.42f, side * l * 0.3f - l * 0.08f), androidx.compose.ui.geometry.Size(l * 0.42f, l * 0.16f), alpha * 0.55f, style = THIN)
+                    drawLine(t.frogDark, Offset(-l * 0.4f, side * l * 0.32f), Offset(-l * 0.55f, side * l * 0.42f), 1.4f, StrokeCap.Round, alpha = alpha * 0.8f)
+                }
+                // The small front legs.
+                drawLine(t.frog, Offset(l * 0.16f, side * l * 0.18f), Offset(l * 0.3f, side * l * 0.34f), l * 0.06f, StrokeCap.Round, alpha = alpha)
+            }
+            // Body, then the head, a little broader with each breath.
+            drawOval(t.frog, Offset(-l * 0.38f, -l * 0.25f), androidx.compose.ui.geometry.Size(l * 0.66f, l * 0.5f), alpha)
+            val swell = 1f + 0.04f * breath
+            drawOval(t.frog, Offset(l * 0.06f, -l * 0.22f * swell), androidx.compose.ui.geometry.Size(l * 0.36f, l * 0.44f * swell), alpha)
+            drawOval(t.frogPale, Offset(l * 0.2f, -l * 0.08f * swell), androidx.compose.ui.geometry.Size(l * 0.18f, l * 0.16f * swell), alpha * 0.35f)
+            // The spots on its back and the paler line down it.
+            for (k in 0 until 4) drawCircle(t.frogDark, l * (0.05f + 0.015f * (k % 2)), Offset(-l * 0.25f + k * l * 0.11f, (if (k % 2 == 0) -1f else 1f) * l * 0.09f), alpha * 0.55f)
+            drawLine(t.frogPale, Offset(-l * 0.32f, 0f), Offset(l * 0.18f, 0f), 1.1f, StrokeCap.Round, alpha = alpha * 0.5f)
+            drawOval(t.line, Offset(-l * 0.38f, -l * 0.25f), androidx.compose.ui.geometry.Size(l * 0.66f, l * 0.5f), alpha * 0.6f, style = THIN)
+            // The eyes standing up at the front.
+            for (side in SIDE_PAIR) {
+                val c = Offset(l * 0.3f, side * l * 0.15f)
+                drawCircle(t.frog, l * 0.08f, c, alpha)
+                drawCircle(t.line, l * 0.08f, c, alpha * 0.6f, style = THIN)
+                drawCircle(t.eye, l * 0.04f, c, alpha)
+                drawCircle(t.shine, l * 0.015f, c + Offset(-l * 0.015f, -l * 0.015f), alpha * 0.8f)
+            }
+        }
+    }
+}
+
+private const val FROG_LENGTH = 27f
+private val SIDE_PAIR = floatArrayOf(-1f, 1f)
