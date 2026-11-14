@@ -70,6 +70,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.feature.chat.ChatScreen
 import org.foyue.lotus.ui.components.drawLeftRule
+import org.foyue.lotus.ui.theme.AppLook
+import org.foyue.lotus.ui.theme.LocalLook
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.LocalLaunchReady
 import org.foyue.lotus.feature.journal.lunarLine
@@ -524,12 +526,18 @@ private fun TodayRow(
 private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, modifier: Modifier = Modifier) {
     val script = LocalScript.current
     Column(modifier.fillMaxWidth()) {
-        Text(
-            stringResource(R.string.home_daily),
-            style = MaterialTheme.typography.labelLarge,
-            color = Lotus.colors.inkFaint,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
+        // Under 敦煌 the passage stands under the month's flower, as a card's words under its painting.
+        if (LocalLook.current == AppLook.Dunhuang) {
+            val day = remember(System.currentTimeMillis() / 3_600_000) { java.time.LocalDate.now() }
+            MonthPainting(day, stringResource(R.string.home_daily))
+        } else {
+            Text(
+                stringResource(R.string.home_daily),
+                style = MaterialTheme.typography.labelLarge,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
         Column(
             Modifier
                 .fillMaxWidth()

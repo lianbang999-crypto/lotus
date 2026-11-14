@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.listen
 
+import org.foyue.lotus.ui.theme.beadRule
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -185,7 +186,7 @@ private fun ListenTab(onOpen: (Route) -> Unit) {
     OnTabReselected(Tab.Listen) { list.glideToTop() }
 
     Column(Modifier.fillMaxSize()) {
-        TabTopBar(ground = Lotus.colors.paper, action = { LookChoice() })
+        TabTopBar(ground = Lotus.colors.paper)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val columns = (maxWidth / ALBUM_CELL).toInt().coerceAtLeast(2)
             val cell = (maxWidth - ALBUM_EDGE * 2 - ALBUM_GAP * (columns - 1)) / columns

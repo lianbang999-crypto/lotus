@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.settings
 
+import org.foyue.lotus.ui.theme.AppLook
 import android.Manifest
 import android.app.TimePickerDialog
 import android.app.role.RoleManager
@@ -247,6 +248,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setScript(mode: ScriptMode) {
         viewModelScope.launch { c.settings.setScript(mode) }
+    }
+
+    val look: StateFlow<AppLook> = c.settings.appLook.map(AppLook::of).stateIn(viewModelScope, SharingStarted.Eagerly, AppLook.Plain)
+
+    fun setLook(look: AppLook) {
+        viewModelScope.launch { c.settings.setAppLook(look.key) }
     }
 
     val account: StateFlow<AccountInfo?> get() = c.accounts.account
@@ -575,8 +582,16 @@ private fun UpdateRow(state: UpdateState, onUpdate: () -> Unit) {
 
 @Composable
 private fun DisplayPage(vm: SettingsViewModel) {
+    // The look of the whole app, set once here: 素白 as it was made, or 敦煌.
+    val look by vm.look.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.settings_look), style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppLook.entries.forEach { l -> Choice(stringResource(l.label()), look == l) { vm.setLook(l) } }
+    }
+    Text(stringResource(R.string.settings_look_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+
     val script by vm.script.collectAsStateWithLifecycle()
-    Text(stringResource(R.string.settings_script), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.settings_script), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { vm.setScript(m) } }
     }
@@ -596,6 +611,12 @@ private fun DisplayPage(vm: SettingsViewModel) {
             FastDays.entries.forEach { k -> Choice(stringResource(k.label()), fastDays == k) { vm.setFastDays(k) } }
         }
     }
+}
+
+@StringRes
+private fun AppLook.label(): Int = when (this) {
+    AppLook.Plain -> R.string.look_plain
+    AppLook.Dunhuang -> R.string.look_dunhuang
 }
 
 @Composable

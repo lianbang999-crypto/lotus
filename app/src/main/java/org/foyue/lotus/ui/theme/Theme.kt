@@ -160,11 +160,31 @@ private val LotusTypography = Typography(
     labelSmall = style(12, 16, FontWeight.Medium),
 )
 
+/** Under 敦煌 the headings are set in the serif, as a museum's card is; the words read as ever. */
+private val DunhuangTypography = LotusTypography.copy(
+    headlineMedium = LotusTypography.headlineMedium.copy(fontFamily = ReadingFont),
+    headlineSmall = LotusTypography.headlineSmall.copy(fontFamily = ReadingFont),
+    titleLarge = LotusTypography.titleLarge.copy(fontFamily = ReadingFont),
+)
+
 @Composable
-fun LotusTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colors = if (dark) DarkLotus else LightLotus
-    CompositionLocalProvider(LocalLotusColors provides colors, LocalDarkTheme provides dark) {
-        MaterialTheme(colorScheme = scheme(colors, dark), typography = LotusTypography) {
+fun LotusTheme(dark: Boolean = isSystemInDarkTheme(), look: AppLook = AppLook.Plain, content: @Composable () -> Unit) {
+    val dunhuang = look == AppLook.Dunhuang
+    val colors = when {
+        dunhuang -> if (dark) DunhuangDark else DunhuangLight
+        else -> if (dark) DarkLotus else LightLotus
+    }
+    val base = scheme(colors, dark)
+    // The floating white pieces (cards, bars' circles) are a lighter paper, the pressed and quiet ones the paper's shades.
+    val colorScheme = if (!dunhuang) base else base.copy(
+        surfaceContainerHigh = if (dark) Color(0xFF30271F) else Color(0xFFFBF6EC),
+        surfaceContainerLowest = colors.quiet,
+        surfaceContainerLow = colors.quiet,
+        surfaceContainer = colors.accentSoft,
+        surfaceContainerHighest = colors.accentSoft,
+    )
+    CompositionLocalProvider(LocalLotusColors provides colors, LocalDarkTheme provides dark, LocalLook provides look) {
+        MaterialTheme(colorScheme = colorScheme, typography = if (dunhuang) DunhuangTypography else LotusTypography) {
             // No Surface wraps the screens, so text and icons without a colour of their own would fall back to black.
             CompositionLocalProvider(LocalContentColor provides colors.ink, content = content)
         }

@@ -71,6 +71,35 @@ class ListenTools(
 
     override fun needsConfirmation(name: String): Boolean = false
 
+    /** 暫停, 繼續播放, 下一集: done on the phone, with no model and no credit, when it plainly fits what is on. */
+    override fun onPhone(text: String): ToolCall? {
+        val action = listenCommandOf(text) ?: return null
+        val s = player.state.value
+        val fits = when (action) {
+            PAUSE -> s.playing
+            RESUME -> s.episode != null && !s.playing
+            else -> s.episode != null && s.live == null
+        }
+        if (!fits) return null
+        val args = buildJsonObject { put("action", action) }
+        return ToolCall("phone-" + java.util.UUID.randomUUID(), CONTROL, args.toString())
+    }
+
+    override fun saidOnPhone(call: ToolCall, outcome: String): String? {
+        if (Outcome.statusOf(outcome) != Outcome.DONE) {
+            return runCatching { (Json.parseToJsonElement(outcome) as JsonObject).text("reason") }.getOrNull() ?: "沒有做成。"
+        }
+        val action = runCatching { (Json.parseToJsonElement(call.arguments) as JsonObject).text("action") }.getOrNull()
+        val s = player.state.value
+        val title = s.series?.title.orEmpty()
+        return when (action) {
+            PAUSE -> "好，暫停了。"
+            RESUME -> if (s.live != null) "好，晝夜六時接著播。" else "好，接著播$title。"
+            NEXT, PREVIOUS -> "好，$title 第 ${s.index + 1} 集。"
+            else -> null
+        }
+    }
+
     override suspend fun propose(call: ToolCall): Preview = throw ToolArgumentException("${call.name} 不需要確認")
 
     override suspend fun execute(call: ToolCall): String = try {
@@ -273,6 +302,24 @@ class ListenTools(
             put("type", "boolean")
             put("description", description)
         }
+    }
+}
+
+/**
+ * What a short sentence plainly asks of the player, or null: 暫停, an explicit 繼續播放 (a bare 繼續 may well mean
+ * the answer should go on), 下一集, 上一集. Only the whole sentence counts, with a 請, 幫我 or 吧 about it.
+ */
+internal fun listenCommandOf(text: String): String? {
+    val core = text.filterNot { it in "，。！？、,.!?~～ 　「」\"" }
+        .removePrefix("蓮寶").removePrefix("莲宝")
+        .replace(Regex("^(請|请|幫我|帮我|麻煩|麻烦|先)+"), "")
+        .replace(Regex("(一下|吧|啊|呀|了|好嗎|好吗|謝謝|谢谢)+$"), "")
+    return when (core) {
+        "暫停", "暂停", "暫停播放", "暂停播放", "停止播放", "停", "停下", "停一停" -> ListenTools.PAUSE
+        "繼續播放", "继续播放", "繼續放", "继续放", "繼續聽", "继续听", "接著聽", "接着听", "接著放", "接着放", "接著播", "接着播" -> ListenTools.RESUME
+        "下一集", "下一講", "下一讲", "播下一集", "放下一集" -> ListenTools.NEXT
+        "上一集", "上一講", "上一讲", "播上一集", "放上一集" -> ListenTools.PREVIOUS
+        else -> null
     }
 }
 

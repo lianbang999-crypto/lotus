@@ -725,9 +725,6 @@
     <string name="listen_timetable">时刻表</string>
     <string name="listen_now_on">正在播</string>
     <string name="listen_heard">听完了</string>
-    <string name="listen_look">主题</string>
-    <string name="listen_look_dunhuang">敦煌</string>
-    <string name="listen_look_plain">素白</string>
     <string name="listen_channel">正在播放</string>
     <string name="listen_metered_title">正在用移动数据</string>
     <string name="listen_metered_body">这一集大约 %1$d MB。</string>
@@ -877,6 +874,10 @@
     <string name="settings_key_remove">移除</string>
     <string name="settings_key_saved">密钥已保存</string>
     <string name="settings_display">显示</string>
+    <string name="settings_look">主题</string>
+    <string name="settings_look_hint">整个莲宝的样子：素白，或像博物馆里看敦煌壁画那样的旧纸与暖墨。</string>
+    <string name="look_plain">素白</string>
+    <string name="look_dunhuang">敦煌</string>
     <string name="settings_script">经文字形</string>
     <string name="settings_script_hint">复制和分享也用所选字形</string>
     <string name="settings_reminders">提醒</string>

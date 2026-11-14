@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.chat
 
+import org.foyue.lotus.ui.theme.ground
 import kotlinx.coroutines.delay
 import org.foyue.lotus.ui.components.HoldToTalk
 import androidx.compose.ui.graphics.Color
@@ -335,7 +336,7 @@ fun ChatScreen(
     }
 
     CompositionLocalProvider(LocalCategories provides categories) {
-        Column(Modifier.fillMaxSize().background(Lotus.colors.ground).imePadding()) {
+        Column(Modifier.fillMaxSize().ground(Lotus.colors.ground).imePadding()) {
             val list = rememberLazyListState()
             // 蓮寶 itself is drawn once, over the bar and the words, one child all the way from the day's page into the bar.
             var listTop by remember { mutableFloatStateOf(0f) }

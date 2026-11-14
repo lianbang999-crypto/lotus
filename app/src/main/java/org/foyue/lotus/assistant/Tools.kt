@@ -140,6 +140,7 @@ class ToolBox(private val parts: List<AssistantTools>) : AssistantTools {
     override fun readsPrivate(name: String) = of(name).readsPrivate(name)
     override fun onPhone(text: String): ToolCall? = parts.firstNotNullOfOrNull { it.onPhone(text) }
     override fun smallTalk(text: String) = parts.any { it.smallTalk(text) }
+    override fun saidOnPhone(call: ToolCall, outcome: String) = of(call.name).saidOnPhone(call, outcome)
     override suspend fun propose(call: ToolCall): Preview = of(call.name).propose(call)
     override suspend fun execute(call: ToolCall): String = of(call.name).execute(call)
 }
@@ -187,6 +188,12 @@ interface AssistantTools {
 
     /** Words of greeting or thanks, answered by the small model with no tools. */
     fun smallTalk(text: String): Boolean = false
+
+    /**
+     * What 蓮寶 says after an [onPhone] call that needed no yes and was simply done ("暫停" for 聽), so the
+     * answer is finished on the phone too; null says nothing more than the quiet line of the call.
+     */
+    fun saidOnPhone(call: ToolCall, outcome: String): String? = null
 
     /** Checks a changing call and describes it; throws [ToolArgumentException] when it cannot be done. */
     suspend fun propose(call: ToolCall): Preview

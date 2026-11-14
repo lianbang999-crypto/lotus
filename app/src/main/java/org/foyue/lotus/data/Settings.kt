@@ -514,9 +514,10 @@ class Settings(context: Context) {
     }
 
     /** 聽's look (`ListenLook`'s key): 敦煌 until the user chooses another. */
-    val listenLook: Flow<String> = store.data.map { it[LISTEN_LOOK] ?: "plain" }.distinctUntilChanged()
+    /** The app's look (`AppLook.key`): 素白 until the user chooses 敦煌 in 設定 › 顯示. */
+    val appLook: Flow<String> = store.data.map { it[APP_LOOK] ?: "plain" }.distinctUntilChanged()
 
-    suspend fun setListenLook(key: String) = store.edit { it[LISTEN_LOOK] = key }
+    suspend fun setAppLook(key: String) = store.edit { it[APP_LOOK] = key }
 
     /** The journal's view when last left (`JournalView`); it opens there again, on today. */
     val journalView: Flow<String> = store.data.map { it[JOURNAL_VIEW] ?: "month" }.distinctUntilChanged()
@@ -722,7 +723,7 @@ class Settings(context: Context) {
         val LUNAR_DAILY = booleanPreferencesKey("journal.lunarDaily")
         val FAST = stringPreferencesKey("journal.fastDays")
         val LISTEN = stringPreferencesKey("listen.memory")
-        val LISTEN_LOOK = stringPreferencesKey("listen.look")
+        val APP_LOOK = stringPreferencesKey("app.look")
         val FAST_EVE = intPreferencesKey("journal.fastEveAt")
     }
 }

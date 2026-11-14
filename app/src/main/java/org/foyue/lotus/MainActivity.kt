@@ -1,5 +1,10 @@
 package org.foyue.lotus
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import org.foyue.lotus.ui.theme.AppLook
 import org.foyue.lotus.ask.Agent
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -60,7 +65,9 @@ class MainActivity : ComponentActivity() {
         }
         publishShortcut()
         setContent {
-            LotusTheme {
+            // The look chosen in 設定 › 顯示; read before the first frame, so a 敦煌 phone never opens white.
+            val lookKey by container.settings.appLook.collectAsState(initial = runBlocking { container.settings.appLook.first() })
+            LotusTheme(look = AppLook.of(lookKey)) {
                 CompositionLocalProvider(
                     LocalAppContainer provides container,
                     LocalVolumeKeys provides volumeKeys,

@@ -37,4 +37,25 @@ class ListenToolsTest {
         assertEquals(all, matchSeries(all, emptyList()))
         assertTrue(matchSeries(all, listOf("地藏经")).isEmpty())
     }
+
+    @Test
+    fun plainWordsToThePlayerAreHeardOnThePhone() {
+        assertEquals(ListenTools.PAUSE, listenCommandOf("暫停"))
+        assertEquals(ListenTools.PAUSE, listenCommandOf("请先暂停一下。"))
+        assertEquals(ListenTools.PAUSE, listenCommandOf("蓮寶，先停一下吧"))
+        assertEquals(ListenTools.RESUME, listenCommandOf("繼續播放"))
+        assertEquals(ListenTools.RESUME, listenCommandOf("接着听吧"))
+        assertEquals(ListenTools.NEXT, listenCommandOf("下一集"))
+        assertEquals(ListenTools.PREVIOUS, listenCommandOf("上一講"))
+    }
+
+    @Test
+    fun anythingMoreGoesToTheModel() {
+        // A bare 繼續 may mean the answer should go on.
+        assertEquals(null, listenCommandOf("繼續"))
+        assertEquals(null, listenCommandOf("繼續說"))
+        assertEquals(null, listenCommandOf("暫停的時候怎麼念佛"))
+        assertEquals(null, listenCommandOf("放佛號"))
+        assertEquals(null, listenCommandOf("下一集是講什麼"))
+    }
 }

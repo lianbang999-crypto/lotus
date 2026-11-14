@@ -1,5 +1,6 @@
 package org.foyue.lotus.ui
 
+import org.foyue.lotus.ui.theme.ground
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import org.foyue.lotus.ui.nav.StageOrigin
@@ -317,7 +318,7 @@ fun LotusRoot(
                 dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
             )
         }
-        BoxWithConstraints(Modifier.fillMaxSize().background(Lotus.colors.ground)) {
+        BoxWithConstraints(Modifier.fillMaxSize().ground(Lotus.colors.ground)) {
             val panelWidth = (maxWidth * 0.84f).coerceAtMost(360.dp)
             val panelPx = with(LocalDensity.current) { panelWidth.toPx() }
             if (side.value > 0f) {
@@ -347,7 +348,7 @@ fun LotusRoot(
                         }
                     },
             ) {
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Column(Modifier.fillMaxSize().ground(MaterialTheme.colorScheme.background)) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         AnimatedContent(
                             targetState = entry,

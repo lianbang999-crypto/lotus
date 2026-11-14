@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.listen
 
+import org.foyue.lotus.ui.theme.beadRule
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,36 +82,6 @@ internal fun KindHeader(text: String) {
             Canvas(Modifier.weight(1f).height(BEAD_RULE_HEIGHT)) { beadRule(style.ochre.copy(alpha = 0.32f), density) }
         } else {
             Text(text, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
-        }
-    }
-}
-
-/** The one action in 聽's bar: a round fan that opens the looks, the one in use ticked. */
-@Composable
-internal fun LookChoice() {
-    val settings = LocalAppContainer.current.settings
-    val look = rememberListenLook()
-    val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
-    val press = rememberMenuPress()
-    val label = stringResource(R.string.listen_look)
-    Box(Modifier.menuPress(press) { open = true }) {
-        Tip(label) {
-            FloatingCircle(onClick = { open = true }, Modifier.semantics { contentDescription = label }) {
-                Icon(LotusIcons.Fan, null, modifier = Modifier.size(22.dp))
-            }
-        }
-        LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
-            listOf(ListenLook.Plain to R.string.listen_look_plain, ListenLook.Dunhuang to R.string.listen_look_dunhuang).forEach { (each, name) ->
-                LotusMenuItem(
-                    text = { Text(stringResource(name)) },
-                    checked = each == look,
-                    onClick = {
-                        open = false
-                        scope.launch { settings.setListenLook(each.key) }
-                    },
-                )
-            }
         }
     }
 }

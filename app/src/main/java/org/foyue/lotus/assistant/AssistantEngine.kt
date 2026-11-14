@@ -84,6 +84,7 @@ class AssistantEngine(
      */
     private suspend fun onPhone(threadId: String, text: String): Boolean {
         val call = tools.onPhone(text) ?: return false
+        if (!tools.needsConfirmation(call.name)) return doneOnPhone(threadId, call)
         val preview = try {
             tools.propose(call)
         } catch (e: CancellationException) {
@@ -126,6 +127,30 @@ class AssistantEngine(
             ),
         )
         dao.touch(threadId, now())
+    }
+
+    /**
+     * A plain sentence whose call needs no yes ("暫停" for 聽): done at once, its quiet line and a word after it,
+     * all on the phone, as an answer the model gave would be kept.
+     */
+    private suspend fun doneOnPhone(threadId: String, call: ToolCall): Boolean {
+        dao.save(
+            ChatMessage(
+                id = UUID.randomUUID().toString(),
+                threadId = threadId,
+                fromUser = false,
+                text = "",
+                createdAt = next(),
+                toolCalls = json.encodeToString(CALLS, listOf(StoredCall(call, onPhone = true))),
+            ),
+        )
+        val outcome = carryOut(call)
+        saveOutcome(threadId, call.id, outcome)
+        tools.saidOnPhone(call, outcome)?.let { said ->
+            dao.save(ChatMessage(id = UUID.randomUUID().toString(), threadId = threadId, fromUser = false, text = said, createdAt = next()))
+        }
+        dao.touch(threadId, now())
+        return true
     }
 
     /** Tries again after a failed or stopped answer, without a new message. */
