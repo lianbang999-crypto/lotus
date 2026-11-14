@@ -62,7 +62,6 @@ import org.foyue.lotus.ui.components.menuPress
 import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.ui.components.rememberMenuPress
 import org.foyue.lotus.ui.theme.Lotus
-import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.PI
@@ -102,7 +101,7 @@ internal fun LookChoice() {
             }
         }
         LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
-            listOf(ListenLook.Dunhuang to R.string.listen_look_dunhuang, ListenLook.Plain to R.string.listen_look_plain).forEach { (each, name) ->
+            listOf(ListenLook.Plain to R.string.listen_look_plain, ListenLook.Dunhuang to R.string.listen_look_dunhuang).forEach { (each, name) ->
                 LotusMenuItem(
                     text = { Text(stringResource(name)) },
                     checked = each == look,
@@ -144,7 +143,8 @@ internal fun DailyCard(schedule: LiveSchedule, state: ListenState, player: Liste
     val words = LocalInterfaceScript.current
     val face = style.face
     val shape = RoundedCornerShape(18.dp)
-    val today = remember(now / 60_000) { LocalDate.now() }
+    // The card is the channel's, so its day is the one its watch is in: away from China the two would otherwise part.
+    val today = remember(now / 60_000) { chinaDay(now) }
     val lunar = remember(today) { Lunar.of(today) }
     val weekday = remember(today) { today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.TRADITIONAL_CHINESE) }
     val watch = watchName(spot.watch)

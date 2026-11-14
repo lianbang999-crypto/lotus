@@ -701,6 +701,11 @@
     <string name="listen_minutes">%1$d 分钟</string>
     <string name="listen_stopped_at">听到 %1$s</string>
     <string name="listen_offline">连不上网，等一下再试试。</string>
+    <string name="listen_read_along">看文</string>
+    <string name="listen_text_original">原文</string>
+    <string name="listen_text_notes">大安法师讲记</string>
+    <string name="listen_text_notes_elsewhere">大安法师讲记 · 在下载经书里</string>
+    <string name="listen_waiting_network">网络断了，回来就接着播。</string>
     <string name="listen_retry">重试</string>
     <string name="listen_play">播放</string>
     <string name="listen_pause">暂停</string>

@@ -19,6 +19,9 @@ internal class DiscStage {
     var speed = 0f
         private set
 
+    /** How fast [speed] is changing: the speed itself eases, so the disc never starts or stops with a jolt. */
+    private var pull = 0f
+
     /** Whether it should be turning. */
     var playing = false
 
@@ -30,7 +33,7 @@ internal class DiscStage {
     private var owed = 0f
 
     /** Nothing left to move: no frame need be asked for. */
-    val atRest: Boolean get() = !playing && !held && speed == 0f
+    val atRest: Boolean get() = !playing && !held && speed == 0f && pull == 0f
 
     /** Brought to the frame at [nanos]. Asked twice for the same frame, the second does nothing. */
     fun advanceTo(nanos: Long) {
@@ -58,13 +61,22 @@ internal class DiscStage {
 
     private fun tick() {
         val target = if (playing && !held) SPIN else 0f
-        speed += (target - speed) * EASE * STEP
-        if (target == 0f && abs(speed) < STILL) speed = 0f
+        // Taken up as a breath is drawn, let go as it goes out, longer: a spring on the speed, never past it.
+        val w = if (target > speed) INHALE else EXHALE
+        pull += (w * w * (target - speed) - 2 * w * pull) * STEP
+        speed += pull * STEP
+        if (target == 0f && abs(speed) < STILL && abs(pull) < STILL) {
+            speed = 0f
+            pull = 0f
+        }
         if (!held) turn(speed * STEP)
     }
 
+    /** A finger on the record stops it where it is; let go, it is taken up again from still. */
     fun hold() {
         held = true
+        speed = 0f
+        pull = 0f
     }
 
     /** Turned [by] radians, as a finger does. */
@@ -80,9 +92,12 @@ internal class DiscStage {
     companion object {
         const val TURN = (2 * PI).toFloat()
 
-        /** A turn in a little over five seconds: slow enough to read the lotus as it goes round. */
-        const val SPIN = 1.2f
-        private const val EASE = 3.6f
+        /** A turn in about nine seconds, unhurried: the label's painting can be followed as it goes round. */
+        const val SPIN = 0.7f
+
+        /** Up to speed in about three seconds, run down in about five. */
+        private const val INHALE = 1.6f
+        private const val EXHALE = 1.1f
         private const val STILL = 0.004f
         private const val STEP = 1f / 120
         private const val LONGEST_FRAME = 0.1f

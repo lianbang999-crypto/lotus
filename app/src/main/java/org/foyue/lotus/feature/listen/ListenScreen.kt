@@ -512,6 +512,7 @@ fun ListenMiniBar(onOpen: () -> Unit) {
                 Text(script(episode.title), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
+                        state.waiting -> stringResource(R.string.listen_waiting_network)
                         state.failed -> stringResource(R.string.listen_offline)
                         state.live != null -> stringResource(R.string.listen_live) + " · " + script(series.title)
                         else -> script(series.title)
@@ -538,10 +539,11 @@ fun ListenMiniBar(onOpen: () -> Unit) {
  * back, a minute to the turn. The channel that is always on cannot be wound, and has no next or speed.
  */
 @Composable
-fun ListenPlayerScreen(onBack: () -> Unit) = ListenThemed { OnWall(Modifier.fillMaxSize()) { PlayerPage(onBack) } }
+fun ListenPlayerScreen(onBack: () -> Unit, onOpen: (Route) -> Unit = {}) =
+    ListenThemed { OnWall(Modifier.fillMaxSize()) { PlayerPage(onBack, onOpen) } }
 
 @Composable
-private fun PlayerPage(onBack: () -> Unit) {
+private fun PlayerPage(onBack: () -> Unit, onOpen: (Route) -> Unit) {
     val player = LocalAppContainer.current.listenPlayer
     val state by player.state.collectAsStateWithLifecycle()
     // The bar's close, or the service gone: nothing left to show here.
@@ -552,7 +554,10 @@ private fun PlayerPage(onBack: () -> Unit) {
     val quiet = Lotus.colors.quiet
     val wall = LocalListenStyle.current.wall
     Column(Modifier.fillMaxSize().then(if (wall) Modifier else Modifier.background(quiet)).navigationBarsPadding()) {
-        TopBar("", onBack = onBack)
+        TopBar("", onBack = onBack, actions = {
+            // The text the lecture explains, and its lectures written out, beside what is on (the channel's too).
+            if (series != null) ReadAlong(series, state.index, onOpen)
+        })
         if (series == null || episode == null) return@Column
         Spacer(Modifier.weight(1f))
         Machine(state, series, episode, player)
@@ -747,6 +752,7 @@ private fun Machine(state: ListenState, series: ListenSeries, episode: ListenEpi
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                 )
                 val under = when {
+                    state.waiting -> stringResource(R.string.listen_waiting_network)
                     state.failed -> stringResource(R.string.listen_offline)
                     live != null -> script(series.title)
                     else -> null

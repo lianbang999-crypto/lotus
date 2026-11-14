@@ -6,12 +6,12 @@ import org.junit.Test
 
 class ListenLookTest {
     @Test
-    fun aLookNotKnownIsDunhuang() {
-        assertEquals(ListenLook.Dunhuang, ListenLook.of(null))
-        assertEquals(ListenLook.Dunhuang, ListenLook.of("something-later"))
-        assertEquals(ListenLook.Plain, ListenLook.of("plain"))
+    fun aLookNotKnownIsPlain() {
+        assertEquals(ListenLook.Plain, ListenLook.of(null))
+        assertEquals(ListenLook.Plain, ListenLook.of("something-later"))
+        assertEquals(ListenLook.Dunhuang, ListenLook.of("dunhuang"))
         // The keys are kept: what a phone has stored must still read the same.
-        assertEquals(listOf("dunhuang", "plain"), ListenLook.entries.map { it.key })
+        assertEquals(setOf("dunhuang", "plain"), ListenLook.entries.map { it.key }.toSet())
     }
 
     @Test

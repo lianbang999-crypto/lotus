@@ -602,7 +602,7 @@ private fun Screen(
         is Route.JournalDay -> Unit
         Route.Listen -> ListenScreen(onOpen = open)
         is Route.ListenSeries -> ListenSeriesScreen(r.seriesId, onBack = { nav.back() })
-        Route.ListenPlayer -> ListenPlayerScreen(onBack = { nav.back() })
+        Route.ListenPlayer -> ListenPlayerScreen(onBack = { nav.back() }, onOpen = open)
         is Route.JournalItem -> ItemEditorScreen(
             r.itemId,
             r.date,

@@ -514,7 +514,7 @@ class Settings(context: Context) {
     }
 
     /** 聽's look (`ListenLook`'s key): 敦煌 until the user chooses another. */
-    val listenLook: Flow<String> = store.data.map { it[LISTEN_LOOK] ?: "dunhuang" }.distinctUntilChanged()
+    val listenLook: Flow<String> = store.data.map { it[LISTEN_LOOK] ?: "plain" }.distinctUntilChanged()
 
     suspend fun setListenLook(key: String) = store.edit { it[LISTEN_LOOK] = key }
 

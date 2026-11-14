@@ -60,16 +60,39 @@ class DiscTest {
         val stage = DiscStage()
         assertTrue(stage.atRest)
         stage.playing = true
-        stage.step(3f)
+        stage.step(5f)
         assertEquals(DiscStage.SPIN, stage.speed, 0.01f)
         assertFalse(stage.atRest)
         stage.playing = false
-        stage.step(4f)
+        stage.step(8f)
         assertEquals(0f, stage.speed, 0f)
         assertTrue(stage.atRest)
         val lying = stage.angle
         stage.step(1f)
         assertEquals(lying, stage.angle, 0f)
+    }
+
+    @Test
+    fun itStartsAsABreathIsDrawnAndStopsMoreSlowlyStill() {
+        val stage = DiscStage()
+        stage.playing = true
+        // No jolt: a quarter second in, it has barely begun.
+        stage.step(0.25f)
+        assertTrue(stage.speed < DiscStage.SPIN * 0.1f)
+        stage.step(0.75f)
+        assertTrue(stage.speed > DiscStage.SPIN * 0.3f)
+        // And it never goes past its speed on the way.
+        var most = 0f
+        repeat(600) { stage.step(1f / 120); most = maxOf(most, stage.speed) }
+        assertTrue(most <= DiscStage.SPIN + 1e-4f)
+        stage.playing = false
+        stage.step(1f)
+        // A second after stopping, still turning more than halfway as fast: it runs down, not off.
+        assertTrue(stage.speed > DiscStage.SPIN * 0.5f)
+        stage.step(2f)
+        assertTrue(stage.speed > 0f)
+        stage.step(6f)
+        assertTrue(stage.atRest)
     }
 
     @Test
@@ -84,7 +107,7 @@ class DiscTest {
         stage.turn(0.5f)
         assertEquals((at + 0.5f) % DiscStage.TURN, stage.angle, 1e-4f)
         stage.release()
-        stage.step(3f)
+        stage.step(5f)
         assertNotEquals(at, stage.angle)
         assertEquals(DiscStage.SPIN, stage.speed, 0.01f)
     }

@@ -49,13 +49,13 @@ import kotlin.random.Random
  * look is chosen once from the tab's bar and kept (`Settings.listenLook`); its key never changes.
  */
 enum class ListenLook(val key: String) {
-    Dunhuang("dunhuang"),
     Plain("plain"),
+    Dunhuang("dunhuang"),
     ;
 
     companion object {
-        /** 敦煌 until the user chooses otherwise; a key not known reads as it too. */
-        fun of(key: String?): ListenLook = entries.firstOrNull { it.key == key } ?: Dunhuang
+        /** 素白, as the rest of the app, until the user chooses otherwise; a key not known reads as it too. */
+        fun of(key: String?): ListenLook = entries.firstOrNull { it.key == key } ?: Plain
     }
 }
 
@@ -127,7 +127,7 @@ private val DunhuangDark = LotusColors(
 @Composable
 internal fun rememberListenLook(): ListenLook {
     val settings = LocalAppContainer.current.settings
-    val key by settings.listenLook.collectAsStateWithLifecycle(initialValue = ListenLook.Dunhuang.key)
+    val key by settings.listenLook.collectAsStateWithLifecycle(initialValue = ListenLook.Plain.key)
     return ListenLook.of(key)
 }
 

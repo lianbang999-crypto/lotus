@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -46,6 +47,8 @@ data class ListenState(
     /** It stops when the recording that is on comes to its end. */
     val stopAtEnd: Boolean = false,
     val failed: Boolean = false,
+    /** It failed for want of a network, and will go on by itself once the phone has one again. */
+    val waiting: Boolean = false,
     val ended: Boolean = false,
     /** The round-the-clock channel is on, in this watch (0 晨朝 … 5 後夜); null while a series the user chose is. */
     val live: Int? = null,
@@ -72,10 +75,25 @@ internal fun placeToKeep(positionMs: Long, durationMs: Long): Long =
 internal fun nearEnd(positionMs: Long, durationMs: Long): Boolean = durationMs > 0 && positionMs >= durationMs - NEAR_END_MS
 
 /** Going back to a place, a few seconds before it, so the sentence is heard whole. */
+/**
+ * A failure that is only the network gone (a lift, a tunnel, a temple's thick walls): it is waited out. A
+ * recording the server cannot give is not, nor anything else, as trying again would only fail again.
+ */
+internal fun waitsForNetwork(errorCode: Int): Boolean = errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+    errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+    errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+
+/** Whether a network that came back [elapsedMs] after the recording stopped for want of one should take it up again. */
+internal fun resumesAfter(elapsedMs: Long): Boolean = elapsedMs in 0..RESUME_WITHIN_MS
+
+/** Ten minutes: later than that, a talk starting up by itself would come as a surprise rather than a help. */
+internal const val RESUME_WITHIN_MS = 10 * 60_000L
+
 internal fun resumeFrom(placeMs: Long): Long = (placeMs - RESUME_BACK_MS).coerceAtLeast(0)
 
 private const val NEAR_END_MS = 5_000L
 private const val RESUME_BACK_MS = 3_000L
+private const val NETWORK_SETTLE_MS = 1_500L
 private const val KEEP_EVERY_TICKS = 15
 private const val FADE_STEPS = 15
 private const val FADE_STEP_MS = 1_000L
@@ -112,6 +130,13 @@ class ListenPlayer(
     /** The channel's timetable and what of it is lined up in the player, while it is on. */
     private var schedule: LiveSchedule? = null
     private var liveQueue: List<LiveSpot> = emptyList()
+
+    /** When the recording stopped for want of a network, on the elapsed-time clock; null while nothing waits. */
+    private var waitingSince: Long? = null
+    private var watchingNetwork = false
+
+    /** Taking it up again asked about mobile data: the question that is open, should Wi-Fi make it needless. */
+    private var resumeAsked: MeteredAsk? = null
 
     /** The one disc of the app, turning while something plays: the bar's small one and the player's large one are it. */
     internal val spin = DiscStage()
@@ -151,13 +176,17 @@ class ListenPlayer(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _state.update { it.copy(failed = true, playing = false, buffering = false) }
+            // Only what was playing goes on again: a recording the user had stopped stays stopped.
+            val waits = waitsForNetwork(error.errorCode) && controller?.playWhenReady == true
+            waitingSince = if (waits) SystemClock.elapsedRealtime() else null
+            _state.update { it.copy(failed = true, waiting = waits, playing = false, buffering = false) }
         }
     }
 
     /** Plays [index] of [series] from [startAtMs]; the rest of the series follows on its own. */
     fun play(series: ListenSeries, index: Int, startAtMs: Long = 0) {
         val episode = series.episodes.getOrNull(index) ?: return
+        stopWaiting()
         if (!meteredAllowed && onMobileData()) {
             _metered.value = MeteredAsk(series, index, startAtMs, episode.size)
             return
@@ -175,6 +204,7 @@ class ListenPlayer(
     /** Tunes in to the round-the-clock channel: whatever [schedule] says is on at this moment, from where it has got to. */
     fun playLive(schedule: LiveSchedule) {
         val spot = schedule.at(System.currentTimeMillis()) ?: return
+        stopWaiting()
         if (!meteredAllowed && onMobileData()) {
             _metered.value = MeteredAsk(spot.series, spot.index, spot.offsetMs, spot.episode.size, schedule)
             return
@@ -237,6 +267,7 @@ class ListenPlayer(
 
     fun meteredNo() {
         _metered.value = null
+        resumeAsked = null
     }
 
     private fun onMobileData(): Boolean =
@@ -304,6 +335,7 @@ class ListenPlayer(
             .buildAsync()
         val c = runCatching { building.settled(context) }.getOrNull() ?: return null
         c.addListener(listener)
+        watchNetwork()
         controller = c
         ticking?.cancel()
         ticking = scope.launch {
@@ -336,6 +368,7 @@ class ListenPlayer(
                     speed = 1f,
                     ended = c.playbackState == Player.STATE_ENDED,
                     failed = it.failed && c.playerError != null,
+                    waiting = it.waiting && it.failed && c.playerError != null,
                 )
             }
             it.copy(
@@ -347,8 +380,61 @@ class ListenPlayer(
                 speed = c.playbackParameters.speed,
                 ended = c.playbackState == Player.STATE_ENDED,
                 failed = it.failed && c.playerError != null,
+                waiting = it.waiting && it.failed && c.playerError != null,
             )
         }
+    }
+
+    /** The user has done something with the player: nothing goes on by itself behind it. */
+    private fun stopWaiting() {
+        waitingSince = null
+        resumeAsked = null
+        _state.update { if (it.waiting) it.copy(waiting = false) else it }
+    }
+
+    /** Hears, for the whole run, when the phone has a network again, so a recording stopped for want of one goes on. */
+    private fun watchNetwork() {
+        if (watchingNetwork) return
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        watchingNetwork = runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    scope.launch { networkBack() }
+                }
+            })
+        }.isSuccess
+    }
+
+    private suspend fun networkBack() {
+        val asked = resumeAsked
+        if (asked != null) {
+            // Back first on mobile data, which was asked about; Wi-Fi has come since: the question is needless now.
+            delay(NETWORK_SETTLE_MS)
+            when {
+                // Answered meanwhile, either way: it is the user's now.
+                _metered.value !== asked -> resumeAsked = null
+                !onMobileData() -> {
+                    _metered.value = null
+                    resumeAsked = null
+                    scope.launch { if (asked.live != null) tune(asked.live) else start(asked.series, asked.index, asked.startAtMs) }
+                }
+            }
+            return
+        }
+        val since = waitingSince ?: return
+        // A network just come up is often not yet carrying anything: a moment for it to settle.
+        delay(NETWORK_SETTLE_MS)
+        if (waitingSince != since) return
+        val s = _state.value
+        val series = s.series
+        if (!s.waiting || series == null || !resumesAfter(SystemClock.elapsedRealtime() - since)) {
+            stopWaiting()
+            return
+        }
+        val live = schedule
+        // Through the usual door, so a network that came back as mobile data is asked about as ever.
+        if (s.live != null && live != null) playLive(live) else play(series, s.index, resumeFrom(s.positionMs))
+        resumeAsked = _metered.value
     }
 
     private fun keepPlace() {
@@ -388,6 +474,7 @@ class ListenPlayer(
 
     fun toggle() {
         val c = controller ?: return
+        stopWaiting()
         val live = schedule
         if (_state.value.live != null && live != null) {
             // The channel does not wait: stopped, it is taken up again at whatever is on by then.

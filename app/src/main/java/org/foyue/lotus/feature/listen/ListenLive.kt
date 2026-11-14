@@ -30,6 +30,9 @@ private const val WATCH = 4 * HOUR
 /** A watch of the timetable: when it begins (epoch ms), and what is on — at its start, or now for the one on. */
 data class Timed(val from: Long, val spot: LiveSpot)
 
+/** China's day at [epochMs]: the channel's day, whatever the phone's own clock says, as its watches are. */
+fun chinaDay(epochMs: Long): java.time.LocalDate = java.time.LocalDate.ofEpochDay(Math.floorDiv(epochMs + CHINA, DAY))
+
 /** The hour of China's day at [epochMs]. */
 fun chinaHour(epochMs: Long): Int = (Math.floorMod(epochMs + CHINA, DAY) / HOUR).toInt()
 

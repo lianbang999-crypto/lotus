@@ -35,6 +35,17 @@ class ListenLiveTest {
     }
 
     @Test
+    fun theCardsDayIsChinasDayAsItsWatchIs() {
+        // Just past midnight in China: the 中夜 watch, and China's new day, whatever the phone's clock says.
+        val justPast = china(20_405, 0, 2)
+        assertEquals(4, watchOf(chinaHour(justPast)))
+        assertEquals(java.time.LocalDate.ofEpochDay(20_405), chinaDay(justPast))
+        assertEquals(java.time.LocalDate.ofEpochDay(20_404), chinaDay(china(20_405, 0) - 1))
+        // Before the epoch too, the day turns at China's midnight.
+        assertEquals(java.time.LocalDate.ofEpochDay(-1), chinaDay(china(-1, 23, 59)))
+    }
+
+    @Test
     fun eachWatchPlaysItsOwnKind() {
         assertEquals("sutra", live.at(china(100, 7))!!.series.id)
         assertEquals("sutra", live.at(china(100, 19))!!.series.id)
