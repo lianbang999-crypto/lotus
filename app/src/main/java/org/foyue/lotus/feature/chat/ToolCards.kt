@@ -52,6 +52,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.assistant.RecordTools
+import org.foyue.lotus.assistant.ListenTools
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -99,6 +100,20 @@ private fun ReadingLine(call: CallUi) {
         RecordTools.FORGET -> LotusIcons.Trash to stringResource(R.string.tool_forget, args["text"] ?: stringResource(R.string.about_me))
         RecordTools.WEB_SEARCH -> LotusIcons.World to stringResource(R.string.tool_web_search, args["query"].orEmpty())
         RecordTools.READ_PAGE -> LotusIcons.World to stringResource(R.string.tool_read_page, RecordTools.hostOf(args["url"].orEmpty()).ifBlank { args["url"].orEmpty() })
+        ListenTools.FIND -> LotusIcons.Headphones to (args["text"]?.let { stringResource(R.string.tool_listen_find, it) } ?: stringResource(R.string.tool_listen_now))
+        ListenTools.PLAY -> LotusIcons.PlayFilled to when {
+            args["series"] == ListenTools.CHANNEL -> stringResource(R.string.tool_listen_channel)
+            else -> args["part"]?.toIntOrNull()?.let { stringResource(R.string.tool_listen_play_part, it) } ?: stringResource(R.string.tool_listen_play)
+        }
+        ListenTools.CONTROL -> when (args["action"]) {
+            ListenTools.PAUSE -> LotusIcons.PauseFilled to stringResource(R.string.tool_listen_pause)
+            ListenTools.NEXT -> LotusIcons.SkipForward to stringResource(R.string.tool_listen_next)
+            ListenTools.PREVIOUS -> LotusIcons.SkipBack to stringResource(R.string.tool_listen_previous)
+            ListenTools.SLEEP -> LotusIcons.Sleep to stringResource(R.string.tool_listen_sleep, args["minutes"]?.toIntOrNull() ?: 0)
+            ListenTools.AT_END -> LotusIcons.Sleep to stringResource(R.string.tool_listen_at_end)
+            ListenTools.CANCEL -> LotusIcons.Sleep to stringResource(R.string.tool_listen_cancel)
+            else -> LotusIcons.PlayFilled to stringResource(R.string.tool_listen_resume)
+        }
         else -> LotusIcons.Search to call.name
     }
     // One quiet line, no box: what was looked at is a footnote; a card asking for a yes is the thing to see.

@@ -122,6 +122,13 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   (`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
   every tool that changes records `propose`s a card first and runs only after the user confirms. Its tools set an end (`end_time`, or `end_date` for a stretch), a to-do for no day (`undated`), and may delete one day of a repeating item (`only`).
   `offer_choices` shows 2–4 tappable answers and ends the turn; the tap is the user's next message.
+  聽 is in 蓮寶's hands too (`ListenTools`, joined to `RecordTools` by `ToolBox`): `find_recordings` (the catalog by name in
+  either script, `matchSeries`, with where the user left each and what is on), `play_recording` (a series from a recording,
+  where it was left by default, or the channel; with a timer, minutes or to the end of the recording) and `control_playback`
+  (pause, resume, next, previous, timer). They touch nothing kept, so they run at once with no card, as a hand on the
+  player would, and the bar over the tabs shows it; mobile data asks as ever (`ListenPlayer.playAsked`). A recording 蓮寶
+  started drops under its own voice for 90 s (`speakOver`, `spoken`) instead of stopping for it, and the voice conversation
+  rests rather than listen over it. Listening is never counted or praised.
   As in Muse, 蓮寶 acts first and the user adjusts on the card: it fills in what it can tell (a timed event is
   reminded `EVENT_REMIND_MINUTES` before, a timed to-do on time, -1 for none), several things said at once become
   several cards with one 全部確認 under them, and it asks only what it cannot tell. An unasked offer (`restrained`:

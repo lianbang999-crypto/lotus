@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,6 +95,10 @@ internal fun resumeFrom(placeMs: Long): Long = (placeMs - RESUME_BACK_MS).coerce
 private const val NEAR_END_MS = 5_000L
 private const val RESUME_BACK_MS = 3_000L
 private const val NETWORK_SETTLE_MS = 1_500L
+
+/** How long after 蓮寶 starts a recording its own voice goes over it rather than stopping it. */
+private const val ASKED_WINDOW_MS = 90_000L
+private const val DUCKED = 0.2f
 private const val KEEP_EVERY_TICKS = 15
 private const val FADE_STEPS = 15
 private const val FADE_STEP_MS = 1_000L
@@ -130,6 +135,11 @@ class ListenPlayer(
     /** The channel's timetable and what of it is lined up in the player, while it is on. */
     private var schedule: LiveSchedule? = null
     private var liveQueue: List<LiveSpot> = emptyList()
+
+    /** When 蓮寶 last started a recording on the user's word, on the elapsed-time clock. */
+    private var askedAt = Long.MIN_VALUE / 2
+    private var ducked = false
+    private var fading = false
 
     /** When the recording stopped for want of a network, on the elapsed-time clock; null while nothing waits. */
     private var waitingSince: Long? = null
@@ -387,6 +397,8 @@ class ListenPlayer(
 
     /** The user has done something with the player: nothing goes on by itself behind it. */
     private fun stopWaiting() {
+        // A hand on the player: what plays now is the user's own, and 蓮寶's voice stops it as any other.
+        askedAt = Long.MIN_VALUE / 2
         waitingSince = null
         resumeAsked = null
         _state.update { if (it.waiting) it.copy(waiting = false) else it }
@@ -513,6 +525,56 @@ class ListenPlayer(
         scope.launch { controller?.takeIf { it.isPlaying }?.pause() }
     }
 
+    /**
+     * 蓮寶 plays this on the user's word ([series] from recording [index] at [startAtMs], or the channel when
+     * [schedule] is given), and it has begun when this returns true. False: mobile data, and the usual question
+     * now waits for the user. What it starts goes on under 蓮寶's voice for a little while, not instead of it.
+     */
+    suspend fun playAsked(series: ListenSeries?, index: Int, startAtMs: Long, schedule: LiveSchedule? = null): Boolean =
+        withContext(Dispatchers.Main) {
+            stopWaiting()
+            if (!meteredAllowed && onMobileData()) {
+                if (schedule != null) playLive(schedule) else if (series != null) play(series, index, startAtMs)
+                return@withContext false
+            }
+            askedAt = SystemClock.elapsedRealtime()
+            if (schedule != null) tune(schedule) else if (series != null) start(series, index, startAtMs)
+            true
+        }
+
+    /** What plays was taken up by 蓮寶 on the user's word: its voice goes over it for a little while. */
+    fun markAsked() {
+        askedAt = SystemClock.elapsedRealtime()
+    }
+
+    /** As the user's own hand on the player would, for 蓮寶 asked to; on the main thread, as the player wants. */
+    suspend fun <T> onPlayer(block: ListenPlayer.() -> T): T = withContext(Dispatchers.Main) { block() }
+
+    /**
+     * The app's own voice is starting. A recording 蓮寶 has just started on the user's word drops under it
+     * and comes back up after; any other stops for it, as before ([makeWay]).
+     */
+    fun speakOver() {
+        scope.launch {
+            val c = controller?.takeIf { it.isPlaying } ?: return@launch
+            if (SystemClock.elapsedRealtime() - askedAt < ASKED_WINDOW_MS) {
+                ducked = true
+                if (!fading) c.volume = DUCKED
+            } else {
+                c.pause()
+            }
+        }
+    }
+
+    /** The app's own voice has finished: a recording that went under it comes back up. */
+    fun spoken() {
+        scope.launch {
+            if (!ducked) return@launch
+            ducked = false
+            if (!fading) controller?.volume = 1f
+        }
+    }
+
     fun seekTo(ms: Long) {
         if (_state.value.live != null) return
         val c = controller ?: return
@@ -570,6 +632,7 @@ class ListenPlayer(
         sleeping = scope.launch {
             delay(total - FADE_STEPS * FADE_STEP_MS)
             val c = controller ?: return@launch
+            fading = true
             try {
                 for (step in FADE_STEPS downTo 1) {
                     c.volume = step.toFloat() / FADE_STEPS
@@ -577,6 +640,7 @@ class ListenPlayer(
                 }
                 c.pause()
             } finally {
+                fading = false
                 c.volume = 1f
                 _state.update { it.copy(sleepEnds = null) }
             }

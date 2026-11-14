@@ -38,6 +38,8 @@ import org.foyue.lotus.assistant.ModelEndpoint
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Prompt
 import org.foyue.lotus.assistant.RecordTools
+import org.foyue.lotus.assistant.ListenTools
+import org.foyue.lotus.assistant.ToolBox
 import org.foyue.lotus.core.ChineseScript
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.TimeSource
@@ -175,7 +177,12 @@ class AppContainer(context: Context) {
     }
 
     /** Reads answers aloud with the phone's own voice. */
-    val speaker: Speaker by lazy { Speaker(appContext) { listenPlayer.makeWay() } }
+    val speaker: Speaker by lazy {
+        // A recording 蓮寶 has just started goes under its voice; any other stops for it.
+        Speaker(appContext) { listenPlayer.speakOver() }.also { s ->
+            appScope.launch { s.speaking.collect { if (it == null) listenPlayer.spoken() } }
+        }
+    }
 
     /** Reading a whole article aloud in the reader, carried on into the next one. */
     val readAloud: ReadAloud by lazy { ReadAloud(speaker, appScope) { corpus.article(it) } }
@@ -248,12 +255,18 @@ class AppContainer(context: Context) {
         AssistantEngine(
             dao = database.chat(),
             model = model,
-            tools = RecordTools(
-                agenda, database, agents, ::scripture, CitationResolver(corpus), time,
-                searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2, withOwn = false) },
-                // Through the project's service, whoever's model answers: the search key is the project's.
-                web = service,
-                counter = settings.counter,
+            tools = ToolBox(
+                listOf(
+                    RecordTools(
+                        agenda, database, agents, ::scripture, CitationResolver(corpus), time,
+                        searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2, withOwn = false) },
+                        // Through the project's service, whoever's model answers: the search key is the project's.
+                        web = service,
+                        counter = settings.counter,
+                    ),
+                    // 聽: found, played and stopped on the user's word, as a hand on the player would.
+                    ListenTools(listenCatalog, listenPlayer, settings.listenMemory, script::variants),
+                ),
             ),
             systemPrompt = { latest ->
                 val traditional = script.toTraditional()

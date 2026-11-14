@@ -60,6 +60,9 @@ private enum class Phase { Listening, Thinking, Speaking, Card, Idle, Failed }
  * a tap while idle listens again; it never listens on its own after a silence. A card is read out
  * and waits on screen for a tap: speaking never confirms a change. Leaving the app ends it.
  */
+/** The calls that set a recording going. */
+private val LISTEN_STARTS = setOf(org.foyue.lotus.assistant.ListenTools.PLAY, org.foyue.lotus.assistant.ListenTools.CONTROL)
+
 @Composable
 fun VoiceBar(
     speaker: Speaker,
@@ -151,8 +154,12 @@ fun VoiceBar(
     // The turn is over once the answer is in, no card waits and nothing is left to read: listen again.
     val pending = answers.any { m -> m.calls.any { it.state == CallState.Pending } }
     val answered = answers.isNotEmpty() && messages.lastOrNull()?.fromUser == false
+    // A recording this turn started (放佛號, 播阿彌陀經): the conversation rests rather than listen over it; a tap talks again.
+    val recording by container.listenPlayer.state.collectAsState()
     LaunchedEffect(phase, streaming, pending, speakingId, answered) {
-        if (phase in setOf(Phase.Thinking, Phase.Speaking, Phase.Card) && answered && !streaming && !pending && speakingId == null) listen()
+        if (phase in setOf(Phase.Thinking, Phase.Speaking, Phase.Card) && answered && !streaming && !pending && speakingId == null) {
+            if (recording.playing && answers.any { m -> m.calls.any { it.name in LISTEN_STARTS } }) phase = Phase.Idle else listen()
+        }
     }
 
     val line = when (phase) {

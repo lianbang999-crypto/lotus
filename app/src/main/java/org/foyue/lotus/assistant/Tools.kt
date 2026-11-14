@@ -123,6 +123,27 @@ object Outcome {
         runCatching { (Json.parseToJsonElement(result) as? JsonObject)?.get("status")?.jsonPrimitive?.content }.getOrNull()
 }
 
+/**
+ * Several sets of tools as one: each call goes to the set that names it. What is asked of all of them (a sentence
+ * done on the phone, small talk) goes to each in turn.
+ */
+class ToolBox(private val parts: List<AssistantTools>) : AssistantTools {
+    override val specs: List<ToolSpec> get() = parts.flatMap { it.specs }
+
+    private fun of(name: String): AssistantTools = parts.firstOrNull { p -> p.specs.any { it.name == name } } ?: parts.first()
+
+    override fun needsConfirmation(name: String) = of(name).needsConfirmation(name)
+    override fun endsTurn(name: String) = of(name).endsTurn(name)
+    override fun restrained(name: String) = of(name).restrained(name)
+    override fun asksFor(name: String, userText: String) = of(name).asksFor(name, userText)
+    override fun sendsOut(name: String) = of(name).sendsOut(name)
+    override fun readsPrivate(name: String) = of(name).readsPrivate(name)
+    override fun onPhone(text: String): ToolCall? = parts.firstNotNullOfOrNull { it.onPhone(text) }
+    override fun smallTalk(text: String) = parts.any { it.smallTalk(text) }
+    override suspend fun propose(call: ToolCall): Preview = of(call.name).propose(call)
+    override suspend fun execute(call: ToolCall): String = of(call.name).execute(call)
+}
+
 /** Thrown by a tool when the model's arguments cannot be used; the message goes back to the model. */
 class ToolArgumentException(message: String) : Exception(message)
 
