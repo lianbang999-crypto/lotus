@@ -13,8 +13,12 @@ import androidx.compose.ui.graphics.drawscope.translate
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
 import kotlin.math.sin
 import org.foyue.lotus.feature.nianfo.Tones
 
@@ -77,6 +81,27 @@ internal class FishTones(private val t: Tones) {
     val seaShellRim = t.clay(0xFFA99567)
     val seaSkin = t.clay(0xFF9FA48A)
     val blueDot = t.clay(0xFF6FA3C8)
+
+    /** The water a creature is seen through as it goes deeper. */
+    val veil = t.water(0xFFA4C2C4)
+
+    /** The green an old turtle's shell takes on. */
+    val moss = t.clay(0xFF6F8A4C)
+
+    /** Each look's colour as its months in the water deepen it: a red richer, a white an ivory, an ink darker. */
+    private val deepBodies: List<Color> = FishLook.entries.map { deepen(body(it)) }
+    val deepRed = deepen(red)
+    fun deepBody(look: FishLook): Color = deepBodies[look.ordinal]
+
+    private fun deepen(c: Color): Color {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+        return when {
+            hsv[2] < 0.45f -> Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], hsv[2] * 0.78f)))
+            hsv[1] < 0.12f -> androidx.compose.ui.graphics.lerp(c, t.clay(0xFFF2E2C2), 0.55f)
+            else -> Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], min(1f, hsv[1] * 1.3f + 0.06f), hsv[2] * 0.9f)))
+        }
+    }
 
     fun body(look: FishLook): Color = when (look) {
         FishLook.Vermilion, FishLook.Ryukin -> red
@@ -147,6 +172,10 @@ internal class FishShape {
     var eyeBY = 0f
     var eyeR = 0f
     var half = 0f
+
+    /** Which way it faces this frame, for the light catching its back. */
+    var heading = 0f
+        private set
     private var profile = KOI
 
     /** Where along the spine, 0 at the nose to 1 at the tail's root, and how far to one side: for a patch of colour. */
@@ -176,9 +205,14 @@ internal class FishShape {
         return stroke
     }
 
-    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, kind: Kind = Kind.Koi) {
+    /**
+     * The fish as it is this frame. [fan] is how slowly it is going beside its cruising, 0 to 1: holding still, its
+     * shoulder fins scull quicker to keep it there.
+     */
+    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, kind: Kind = Kind.Koi, fan: Float = 0f) {
         val p = profileOf(kind)
         profile = p
+        this.heading = heading
         val c = cos(heading)
         val s = sin(heading)
         half = length * p.half
@@ -246,14 +280,16 @@ internal class FishShape {
             rays.lineTo(tx + fx * reach * out - px * spread * v * 0.86f, ty + fy * reach * out - py * spread * v * 0.86f)
         }
 
-        // The two fins at its shoulders, rowing gently.
+        // The two fins at its shoulders, rowing gently; sculling quicker, each a little apart, as it holds still; the
+        // one on the outside of a turn spread, the inside one laid back.
         fins.rewind()
         val j = JOINTS * 3 / 10
-        val row = 0.22f * sin(phase * 0.5f)
         for (side in SIDES) {
+            val row = (0.22f + 0.28f * fan) * sin(phase * (0.5f + 1.6f * fan) + side * fan * 1.3f)
+            val flare = bend * 0.5f * side
             val bx = sx[j] + nx[j] * half * 0.8f * side
             val by = sy[j] + ny[j] * half * 0.8f * side
-            val out = heading + PI.toFloat() - side * (0.95f + row)
+            val out = heading + PI.toFloat() - side * (0.95f + row + flare).coerceIn(0.35f, 1.7f)
             val ox = cos(out)
             val oy = sin(out)
             val len = length * p.fin
@@ -305,39 +341,58 @@ internal fun DrawScope.drawFishShadow(shape: FishShape, t: FishTones, depth: Flo
     }
 }
 
-/** Patches of [color] at random along the body, the same for the same fish. */
+/**
+ * Patches of [color] along the body, the same for the same fish: each a cluster of three rounds, one large and two
+ * lesser along it, so that a patch has a shape of its own, as a koi's do, and no two fish are marked alike.
+ */
 private fun DrawScope.patches(shape: FishShape, seed: Int, length: Float, color: Color, alpha: Float, from: Int, count: Int, size: Float, spread: Float) {
     for (k in 0 until count) {
-        val at = shape.at(0.1f + 0.7f * (k + chance(seed, from + k) * 0.7f) / count, (chance(seed, from + 10 + k) - 0.5f) * spread)
-        drawCircle(color, length * size * (0.7f + 0.6f * chance(seed, from + 20 + k)), at, alpha)
+        val s = 0.1f + 0.7f * (k + chance(seed, from + k) * 0.7f) / count
+        val side = (chance(seed, from + 10 + k) - 0.5f) * spread
+        val r = length * size * (0.7f + 0.6f * chance(seed, from + 20 + k))
+        drawCircle(color, r, shape.at(s, side), alpha)
+        // Only where the patch is large enough to have a shape at all.
+        if (size < 0.07f) continue
+        for (m in 0..1) {
+            val along = (if (m == 0) -1f else 1f) * (0.03f + 0.05f * chance(seed, from + 30 + k * 2 + m))
+            val off = (chance(seed, from + 50 + k * 2 + m) - 0.5f) * 0.7f
+            drawCircle(color, r * (0.55f + 0.3f * chance(seed, from + 70 + k * 2 + m)), shape.at((s + along).coerceIn(0.05f, 0.95f), side + off), alpha)
+        }
     }
 }
 
-/** The fish itself: fins under the body, its markings kept inside its outline, one thin line round it. */
-internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, length: Float, t: FishTones, alpha: Float) {
+/**
+ * The fish itself: fins under the body, the water's floor showing through them, its markings kept inside its outline,
+ * one thin line round it. [ripe] deepens its colours as its months in the water have; [depth] is how far down it is
+ * seen, through more of the water's colour.
+ */
+internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, length: Float, t: FishTones, alpha: Float, ripe: Float = 0f, depth: Float = 0f) {
     val fin = t.fin(look)
     val dark = look == FishLook.Ink || look == FishLook.Showa || look == FishLook.Moor
     val line = if (dark) t.inkLine else t.line
-    drawPath(shape.fins, fin, alpha * 0.82f)
-    drawPath(shape.tail, fin, alpha * if (look.kind == Kind.Goldfish) 0.7f else 0.86f)
-    drawPath(shape.tail, line, alpha * 0.5f, style = THIN)
-    drawPath(shape.body, t.body(look), alpha)
+    val deep = ripe * RIPE_SHOWS
+    val red = if (deep > 0f) lerp(t.red, t.deepRed, deep) else t.red
+    drawPath(shape.fins, fin, alpha * 0.62f)
+    drawPath(shape.fins, line, alpha * 0.22f, style = THIN)
+    drawPath(shape.tail, fin, alpha * if (look.kind == Kind.Goldfish) 0.56f else 0.72f)
+    drawPath(shape.tail, line, alpha * 0.45f, style = THIN)
+    drawPath(shape.body, if (deep > 0f) lerp(t.body(look), t.deepBody(look), deep) else t.body(look), alpha)
     clipPath(shape.body) {
         when (look) {
-            FishLook.Kohaku -> patches(shape, seed, length, t.red, alpha, 0, 2 + (chance(seed, 0) * 2f).toInt(), 0.12f, 0.9f)
+            FishLook.Kohaku -> patches(shape, seed, length, red, alpha, 0, 2 + (chance(seed, 0) * 2f).toInt(), 0.12f, 0.9f)
             FishLook.Tricolour -> {
-                patches(shape, seed, length, t.red, alpha, 0, 2 + (chance(seed, 0) * 2f).toInt(), 0.12f, 0.9f)
+                patches(shape, seed, length, red, alpha, 0, 2 + (chance(seed, 0) * 2f).toInt(), 0.12f, 0.9f)
                 patches(shape, seed, length, t.ink, alpha * 0.9f, 40, 3, 0.05f, 1.5f)
             }
             // A red crown on a white fish, and nothing else.
-            FishLook.Tancho -> drawCircle(t.red, length * 0.085f, shape.at(0.14f, 0f), alpha)
+            FishLook.Tancho -> drawCircle(red, length * 0.085f, shape.at(0.14f, 0f), alpha)
             FishLook.Showa -> {
-                patches(shape, seed, length, t.red, alpha, 0, 3, 0.1f, 1.1f)
+                patches(shape, seed, length, red, alpha, 0, 3, 0.1f, 1.1f)
                 patches(shape, seed, length, t.white, alpha, 70, 2, 0.08f, 1.3f)
             }
             FishLook.Ryukin -> patches(shape, seed, length, t.white, alpha, 0, 2, 0.13f, 1.2f)
             FishLook.Calico -> {
-                patches(shape, seed, length, t.red, alpha * 0.85f, 0, 4, 0.06f, 1.4f)
+                patches(shape, seed, length, red, alpha * 0.85f, 0, 4, 0.06f, 1.4f)
                 patches(shape, seed, length, t.ink, alpha * 0.85f, 40, 4, 0.04f, 1.5f)
             }
             FishLook.Asagi -> {
@@ -348,7 +403,7 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
                         drawCircle(t.white, length * 0.028f, at, alpha * 0.35f, style = THIN)
                     }
                 }
-                for (side in listOf(-1f, 1f)) for (k in 0..3) drawCircle(t.red, length * 0.05f, shape.at(0.3f + k * 0.12f, side * 1.05f), alpha * 0.7f)
+                for (side in listOf(-1f, 1f)) for (k in 0..3) drawCircle(red, length * 0.05f, shape.at(0.3f + k * 0.12f, side * 1.05f), alpha * 0.7f)
             }
             FishLook.Barbel -> {
                 for (k in 0..4) {
@@ -386,12 +441,21 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
         val round = shape.roundStroke()
         translate(-d, -d) { drawPath(shape.body, t.shadow, alpha * 0.16f, style = round) }
         translate(d, d) { drawPath(shape.body, t.shine, alpha * if (dark) 0.22f else 0.3f, style = round) }
+        // Turning through the light, its back catches it for a moment, as scales do; less the deeper it is.
+        val facing = abs(cos(shape.heading - LIGHT_FROM))
+        if (facing > GLINT_FROM) drawPath(shape.back, t.shine, alpha * (facing - GLINT_FROM) / (1f - GLINT_FROM) * 0.55f * (1f - depth), style = GLINT)
+        // Seen through the water, the deeper the paler and the more of its colour.
+        if (depth > 0.05f) drawRect(t.veil, alpha = alpha * depth * VEIL)
+    }
+    if (depth > 0.05f) {
+        drawPath(shape.tail, t.veil, alpha * depth * VEIL * 0.7f)
+        drawPath(shape.fins, t.veil, alpha * depth * VEIL * 0.6f)
     }
     // The tail's rays, faint, so that it reads as fin and not as a flat shape.
     drawPath(shape.rays, line, alpha * 0.2f, style = RAY)
     // The ridge of its back, a shade darker, which gives it a body; a ranchu has no fin there, so no ridge.
     if (look != FishLook.Ranchu) drawPath(shape.back, line, alpha * 0.11f, style = BACK)
-    drawPath(shape.body, line, alpha * 0.72f, style = THIN)
+    drawPath(shape.body, line, alpha * 0.72f * (1f - 0.45f * depth), style = THIN)
     if (look == FishLook.Moor) {
         // 龍睛: eyes set out from the head, each a little dome.
         for ((ex, ey) in listOf(shape.eyeAX to shape.eyeAY, shape.eyeBX to shape.eyeBY)) {
@@ -408,7 +472,14 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
 }
 
 /** A turtle from above: its shell, its head and four legs rowing in turn, a little tail. [phase] is the stroke. */
-internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Float, phase: Float, swimming: Boolean, t: FishTones, alpha: Float, shadow: Float, sea: Boolean = false) {
+internal fun DrawScope.drawTurtle(
+    x: Float, y: Float, heading: Float, length: Float, phase: Float, swimming: Boolean, t: FishTones, alpha: Float, shadow: Float,
+    sea: Boolean = false,
+    /** How far its shell has greened with its months in the water, and the creature's own seed for where. */
+    moss: Float = 0f,
+    seed: Int = 0,
+    depth: Float = 0f,
+) {
     // A sea turtle: a browner, longer shell, and front legs grown into long flippers.
     val skin = if (sea) t.seaSkin else t.skin
     val shell = if (sea) t.seaShell else t.shell
@@ -482,8 +553,15 @@ internal fun DrawScope.drawTurtle(x: Float, y: Float, heading: Float, length: Fl
                 drawLine(shellDark, Offset(cx - w * 0.5f, -h), Offset(cx - w * 0.6f, -ry * 0.82f), 1.1f, alpha = alpha * 0.45f)
                 drawLine(shellDark, Offset(cx - w * 0.5f, h), Offset(cx - w * 0.6f, ry * 0.82f), 1.1f, alpha = alpha * 0.45f)
             }
-            drawOval(t.shine, Offset(-rx * 0.4f, -ry * 0.62f), androidx.compose.ui.geometry.Size(rx * 0.7f, ry * 0.3f), alpha * 0.25f)
-            drawOval(t.line, Offset(-rx, -ry), androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f), alpha * 0.8f, style = THIN)
+            // Moss on an old shell, here and there, always in the same places for the same turtle.
+            if (moss > 0f) for (k in 0 until 5) {
+                val a = chance(seed, 90 + k) * TAU_F
+                val r = 0.25f + 0.55f * chance(seed, 95 + k)
+                drawCircle(t.moss, rx * (0.08f + 0.08f * chance(seed, 100 + k)), Offset(cos(a) * rx * r, sin(a) * ry * r), alpha * moss * 0.5f)
+            }
+            drawOval(t.shine, Offset(-rx * 0.4f, -ry * 0.62f), androidx.compose.ui.geometry.Size(rx * 0.7f, ry * 0.3f), alpha * 0.25f * (1f - depth))
+            if (depth > 0.05f) drawOval(t.veil, Offset(-rx - length * 0.2f, -ry - length * 0.2f), androidx.compose.ui.geometry.Size((rx + length * 0.2f) * 2f, (ry + length * 0.2f) * 2f), alpha * depth * VEIL * 0.8f)
+            drawOval(t.line, Offset(-rx, -ry), androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f), alpha * 0.8f * (1f - 0.4f * depth), style = THIN)
         }
     }
 }
@@ -532,15 +610,32 @@ internal fun DrawScope.drawSnail(x: Float, y: Float, heading: Float, length: Flo
     }
 }
 
-/** Whatever lives in the pond, drawn as it is: [shape] is the fish's own path, filled in here for a fish. */
-internal fun DrawScope.drawCreature(f: Fish, shape: FishShape, t: FishTones, length: Float, x: Float, y: Float, alpha: Float, shadow: Float) {
+/**
+ * Whatever lives in the pond, drawn as it is: [shape] is the fish's own path, filled in here for a fish. In the
+ * water ([deep]) it is seen at its depth: near the top its shadow lies well apart from it on the bed and soft, near
+ * the bed close under it; deeper, it is a little smaller and seen through more of the water.
+ */
+internal fun DrawScope.drawCreature(f: Fish, shape: FishShape, t: FishTones, length: Float, x: Float, y: Float, alpha: Float, shadow: Float, deep: Boolean = true) {
+    val d = if (deep && f.kind != Kind.Snail) f.depth else 0f
+    val len = length * (1f - 0.08f * d)
     when (f.kind) {
-        Kind.Turtle, Kind.SeaTurtle -> drawTurtle(x, y, f.heading, length, f.phase, f.rest <= 0f, t, alpha, shadow, sea = f.kind == Kind.SeaTurtle)
+        Kind.Turtle, Kind.SeaTurtle -> drawTurtle(x, y, f.heading, len, f.phase, f.rest <= 0f, t, alpha, shadow, sea = f.kind == Kind.SeaTurtle, moss = f.ripe, seed = f.seed, depth = d)
         Kind.Snail -> drawSnail(x, y, f.heading, length, f.phase, f.tucked > 0f || f.where != Where.Water, t, alpha)
         else -> {
-            shape.set(x, y, f.heading, length, f.phase, f.bend, f.kind)
-            if (shadow > 0f) drawFishShadow(shape, t, 5f, shadow * alpha)
-            drawFish(shape, f.look, f.seed, length, t, alpha)
+            val fan = if (f.where == Where.Water) (1f - f.speed / (f.kind.cruise * 1.1f)).coerceIn(0f, 1f) else 0f
+            shape.set(x, y, f.heading, len, f.phase, f.bend, f.kind, fan)
+            if (shadow > 0f) drawFishShadow(shape, t, if (deep) 9f - 6.5f * d else 5f, shadow * alpha * (if (deep) 0.7f + 0.5f * d else 1f))
+            drawFish(shape, f.look, f.seed, len, t, alpha, f.ripe, d)
         }
     }
 }
+
+/** How far a creature's months deepen its colours at most; how much of the water's colour is over one at the bed. */
+private const val RIPE_SHOWS = 0.7f
+private const val VEIL = 0.34f
+
+/** Where the light comes from (as on the beans), and how nearly a fish must face along it for its back to glint. */
+private const val LIGHT_FROM = -2.36f
+private const val GLINT_FROM = 0.94f
+private val GLINT = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+private const val TAU_F = (2 * PI).toFloat()

@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
@@ -142,6 +143,8 @@ internal fun PondCanvas(
             }
         }
     }
+
+    if (animate) FeelTheWater(stage)
 
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current.density
@@ -312,6 +315,49 @@ internal fun PondCanvas(
 }
 
 /**
+ * The phone's lean, felt as a change from how it is usually held (a slow average of the accelerometer is taken
+ * away, as on the 功過格's page): tipped, the water runs a little downhill and what swims turns with it; a shake rings
+ * it. No permission is needed, and it listens only while the page is on the screen.
+ */
+@Composable
+private fun FeelTheWater(stage: PondStage) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.lifecycle.compose.LifecycleResumeEffect(stage) {
+        val manager = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+        val sensor = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        val listener = object : android.hardware.SensorEventListener {
+            private var baseX = 0f
+            private var baseY = 0f
+            private var lastAt = 0L
+
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                val x = e.values[0]
+                val y = e.values[1]
+                if (lastAt == 0L) {
+                    baseX = x
+                    baseY = y
+                    lastAt = e.timestamp
+                    return
+                }
+                val dt = ((e.timestamp - lastAt) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                lastAt = e.timestamp
+                val keep = min(1f, dt / TILT_SETTLES)
+                baseX += (x - baseX) * keep
+                baseY += (y - baseY) * keep
+                stage.feel(-(x - baseX), y - baseY, dt)
+            }
+
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, accuracy: Int) = Unit
+        }
+        if (sensor != null) manager.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        onPauseOrDispose { manager?.unregisterListener(listener) }
+    }
+}
+
+/** How long a lean takes to become the usual way the phone is held, and so to be felt no more. */
+private const val TILT_SETTLES = 2.5f
+
+/**
  * What is left today, drawn as itself under the pail or the jar: a small pail for each pail still to come, a small
  * jar for each handful, at most [MAX_LEFT] (more simply stand as six).
  */
@@ -344,6 +390,8 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
                 it.setScene(place, month = month, hour = hour)
                 it.setGoods(PondGoods.FISH.toSet(), null)
                 it.holdStill(true)
+                // Each as grown as its days have made it, and near the top, where a small picture shows it clearly.
+                it.setToday(java.time.LocalDate.now().toEpochDay())
                 it.restore(fish)
                 STILL_PLACES.forEachIndexed { i, p ->
                     val f = it.fish.getOrNull(i) ?: return@forEachIndexed
@@ -352,6 +400,7 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
                     f.heading = p[2]
                     f.bend = p[3]
                 }
+                for (f in it.fish) f.depth = STILL_DEPTH
             }
         }
         val key = StillKey(place, density * zoom, dark, stage.season)
@@ -369,6 +418,8 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
         }
     }
 }
+
+private const val STILL_DEPTH = 0.1f
 
 internal const val STILL_FISH = "r:3:120,k:11:130,g:5:100,a:8:95"
 
@@ -451,7 +502,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
     val t = art.fishTones
     drawImage(art.backdrop)
     if (stage.place == Place.Sea) drawSea(stage, art, unit)
-    if (!stage.night) drawDapple(stage, art, unit)
+    if (!stage.night && stage.rain < 0.95f) drawDapple(stage, art, unit)
 
     val fish = stage.fish
     scale(unit, unit, Offset.Zero) {
@@ -461,9 +512,11 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
             if (f.where != Where.Water || f.kind != Kind.Snail) continue
             drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0f)
         }
-        for (i in fish.indices) {
+        // Then what swims, the deep ones first, so that one coming up passes over one below.
+        for (pass in 0..1) for (i in fish.indices) {
             val f = fish[i]
             if ((f.where != Where.Water && f.where != Where.Leaving) || f.kind == Kind.Snail) continue
+            if ((f.depth >= DEEP_FIRST) != (pass == 0)) continue
             drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0.34f)
         }
         // Food floating, soaking away at the last.
@@ -487,6 +540,9 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                 alpha = 0.8f * fade, style = Stroke(1.2f, cap = StrokeCap.Round),
             )
         }
+        // A shower passing: the water a little greyer under it.
+        if (stage.rain > 0f) drawRect(RAIN_GREY, size = Size(stage.width, stage.waterFoot), alpha = RAIN_DIMS * stage.rain * (if (art.dark) 0.5f else 1f))
+        if (stage.ice > 0f) drawIce(stage, art)
     }
 
     // What lies on the water, over the fish.
@@ -520,6 +576,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
     // The hour: mist at dawn, and at night the dark on the water with the moon in it.
     if (stage.dawn) drawMist(stage, art, unit)
     if (stage.night) drawMoon(stage, art, unit)
+    if (stage.fireflies.isNotEmpty()) drawFireflies(stage, unit)
     if (stage.place == Place.Jewel) drawGlints(stage, art, unit)
 
     if (stage.bank <= 0f) return
@@ -582,7 +639,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                             drawFishShadow(shape, t, 4f, 0.22f)
                         }
                     }
-                    drawCreature(f, shape, t, f.length * grown, f.x, f.y - f.lift, 1f, 0f)
+                    drawCreature(f, shape, t, f.length * grown, f.x, f.y - f.lift, 1f, 0f, deep = false)
                 }
                 Where.Carried -> {
                     val shape = shapeAt(shapes, i)
@@ -590,7 +647,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                     drawCircle(art.tones.shadow, HANDFUL + 1f, Offset(f.x + 3f, f.y + 9f), alpha = 0.12f)
                     drawCircle(art.tones.water(0xFFDCEBE9), HANDFUL, centre, alpha = 0.94f)
                     drawCircle(art.tones.waterLine, HANDFUL, centre, alpha = 0.9f, style = Stroke(1.6f))
-                    drawCreature(f, shape, t, f.length * 0.82f, f.x, f.y, 1f, 0f)
+                    drawCreature(f, shape, t, f.length * 0.82f, f.x, f.y, 1f, 0f, deep = false)
                 }
                 else -> Unit
             }
@@ -628,14 +685,24 @@ private fun DrawScope.drawMoon(stage: PondStage, art: PondArt, unit: Float) {
         val cx = w * 0.7f
         val cy = foot * 0.22f
         val moon = Color(0xFFF6EFD6)
-        drawCircle(moon, 30f, Offset(cx, cy), alpha = 0.18f)
-        drawCircle(moon, 18f, Offset(cx, cy), alpha = 0.55f)
-        // The reflection trembles a little, in thin bands.
+        // A ring reaching it breaks the reflection into pieces that sway apart, and it comes together again as the
+        // water stills.
+        var stir = 0f
+        for (r in stage.ripples) {
+            if (!r.shown) continue
+            val reach = MOON_REACH + r.reach
+            val d = kotlin.math.hypot(r.x - cx, r.y - cy)
+            if (d < reach) stir = max(stir, (1f - r.progress) * (1f - d / reach))
+        }
+        stir = stir.coerceIn(0f, 1f)
+        drawCircle(moon, 30f, Offset(cx, cy), alpha = 0.18f * (1f - 0.5f * stir))
+        drawCircle(moon, 18f, Offset(cx, cy), alpha = 0.55f * (1f - 0.75f * stir))
+        // The reflection trembles a little, in thin bands; broken, more and quicker, each its own way.
         for (k in -4..4) {
-            val y = cy + k * 6f
-            val sway = sin(stage.time * 1.3f + k) * 3f
-            val half = (22f - kotlin.math.abs(k) * 4f).coerceAtLeast(4f)
-            drawLine(moon, Offset(cx - half + sway, y), Offset(cx + half + sway, y), 1.4f, StrokeCap.Round, alpha = 0.35f)
+            val y = cy + k * 6f + sin(stage.time * 5f + k * 2f) * 3f * stir
+            val sway = sin(stage.time * (1.3f + 6f * stir) + k * 1.7f) * (3f + 16f * stir)
+            val half = (22f - kotlin.math.abs(k) * 4f).coerceAtLeast(4f) * (1f - 0.35f * stir)
+            drawLine(moon, Offset(cx - half + sway, y), Offset(cx + half + sway, y), 1.4f + 0.6f * stir, StrokeCap.Round, alpha = 0.35f + 0.15f * stir)
         }
     }
 }
@@ -708,7 +775,7 @@ private fun DrawScope.drawDapple(stage: PondStage, art: PondArt, unit: Float) {
             val x = bx + sin(stage.time * 0.11f + i) * 26f
             val y = by + cos(stage.time * 0.08f + i * 1.7f) * 16f
             if (y > foot - 30f) continue
-            val a = light * (0.5f + 0.5f * sin(stage.time * 0.33f + i * 2.3f))
+            val a = light * (1f - stage.rain) * (0.5f + 0.5f * sin(stage.time * 0.33f + i * 2.3f))
             val w = 58f + (i % 3) * 14f
             val h = w * 0.42f
             drawOval(DAPPLE, Offset(x - w / 2f, y - h / 2f), Size(w, h), alpha = 0.08f * a)
@@ -758,6 +825,81 @@ private fun DrawScope.drawDragonfly(stage: PondStage, d: Dragonfly, art: PondArt
         }
     }
 }
+
+/**
+ * The thin ice of a winter's morning at the water's edges, left, right and along the bank: pale, its inner edge a
+ * clear line, thinning as it melts; and where a finger tapped it, the cracks spreading out from the tap.
+ */
+private fun DrawScope.drawIce(stage: PondStage, art: PondArt) {
+    val foot = stage.waterFoot
+    val w = stage.width
+    val path = art.icePath
+    path.rewind()
+    // Left edge, then right, then along the bank, each closed on its own side.
+    path.moveTo(0f, 0f)
+    var y = 0f
+    while (y <= foot) {
+        path.lineTo(stage.iceReach(y, 0), y)
+        y += ICE_STEP
+    }
+    path.lineTo(0f, foot)
+    path.close()
+    path.moveTo(w, 0f)
+    y = 0f
+    while (y <= foot) {
+        path.lineTo(w - stage.iceReach(y, 1), y)
+        y += ICE_STEP
+    }
+    path.lineTo(w, foot)
+    path.close()
+    path.moveTo(0f, foot)
+    var x = 0f
+    while (x <= w) {
+        path.lineTo(x, foot - stage.iceReach(x, 2))
+        x += ICE_STEP
+    }
+    path.lineTo(w, foot)
+    path.close()
+    val a = min(1f, stage.ice * 1.6f)
+    drawPath(path, ICE, alpha = (if (art.dark) 0.22f else 0.5f) * a)
+    drawPath(path, art.tones.shine, alpha = (if (art.dark) 0.06f else 0.25f) * a, style = Stroke(5f))
+    drawPath(path, art.tones.waterLine, alpha = 0.7f * a, style = Stroke(0.9f))
+    for (c in stage.cracks) {
+        for (k in 0 until 5) {
+            val turn = k * 1.26f + chance(c.seed, k) * 0.8f
+            val len = (10f + 14f * chance(c.seed, 10 + k)) * c.age
+            val bx = c.x + cos(turn) * len * 0.55f
+            val by = c.y + sin(turn) * len * 0.55f
+            val kink = turn + (chance(c.seed, 20 + k) - 0.5f) * 0.9f
+            drawLine(art.tones.line, Offset(c.x, c.y), Offset(bx, by), 0.8f, StrokeCap.Round, alpha = 0.55f * a)
+            drawLine(art.tones.line, Offset(bx, by), Offset(bx + cos(kink) * len * 0.45f, by + sin(kink) * len * 0.45f), 0.6f, StrokeCap.Round, alpha = 0.45f * a)
+            drawLine(art.tones.shine, Offset(c.x + 0.8f, c.y + 0.8f), Offset(bx + 0.8f, by + 0.8f), 0.8f, StrokeCap.Round, alpha = 0.5f * a)
+        }
+    }
+}
+
+/** Fireflies of a summer night, each a small light coming and going in its own time, with a soft glow round it. */
+private fun DrawScope.drawFireflies(stage: PondStage, unit: Float) {
+    scale(unit, unit, Offset.Zero) {
+        for (f in stage.fireflies) {
+            // Never quite out: a low glow, brightening now and then in its own time.
+            val on = 0.5f + 0.5f * sin(stage.time * (1.1f + f.seed * 0.9f) + f.seed * 9f)
+            val glow = 0.25f + 0.75f * on * on
+            drawCircle(FIREFLY, 13f, Offset(f.x, f.y), alpha = 0.22f * glow)
+            drawCircle(FIREFLY, 5.5f, Offset(f.x, f.y), alpha = 0.5f * glow)
+            drawCircle(FIREFLY_CORE, 1.8f, Offset(f.x, f.y), alpha = glow)
+        }
+    }
+}
+
+private const val DEEP_FIRST = 0.5f
+private const val MOON_REACH = 70f
+private const val ICE_STEP = 12f
+private const val RAIN_DIMS = 0.1f
+private val RAIN_GREY = Color(0xFF5E7480)
+private val ICE = Color(0xFFEFF5F6)
+private val FIREFLY = Color(0xFFD9F27A)
+private val FIREFLY_CORE = Color(0xFFF7FFD6)
 
 private const val DAPPLES = 6
 private val DAPPLE = Color(0xFFFFFBEA)

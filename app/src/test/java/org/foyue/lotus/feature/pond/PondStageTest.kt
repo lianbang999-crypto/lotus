@@ -132,7 +132,7 @@ class PondStageTest {
         val p = pond()
         p.restore("r:12:100,k:7:125,t:400:85")
         assertEquals(3, p.inWater)
-        assertEquals("r:12:100,k:7:125,t:400:85", p.kept())
+        assertEquals("r:12:100:-30,k:7:125:-30,t:400:85:-30", p.kept())
         assertEquals(listOf(FishLook.Vermilion, FishLook.Kohaku, FishLook.Tricolour), p.fish.map { it.look })
         // A trial keeps nothing: restoring nothing leaves an empty pond, and the pail is not the pond's.
         p.fillPail()
@@ -146,7 +146,7 @@ class PondStageTest {
     fun whatCannotBeReadIsLeftOutAndNeverMoreThanThePondHolds() {
         val p = pond()
         p.restore("r:1:100,zz:1:100,k:x:100,g:1:9999,nonsense,,a:2:90")
-        assertEquals("r:1:100,a:2:90", p.kept())
+        assertEquals("r:1:100:-30,a:2:90:-30", p.kept())
         p.restore(List(40) { "r:$it:100" }.joinToString(","))
         assertEquals(PondStage.HOLDS, p.inWater)
     }
@@ -351,7 +351,7 @@ class PondStageTest {
         // Each creature is bought on its own now, so every one let go stays, of any kind.
         val p = pond()
         p.restore("r:1:100,kt:2:100,sc:3:100,zz:4:100")
-        assertEquals("r:1:100,kt:2:100,sc:3:100", p.kept())
+        assertEquals("r:1:100:-30,kt:2:100:-30,sc:3:100:-30", p.kept())
     }
 
     @Test
@@ -598,5 +598,202 @@ class PondStageTest {
         assertTrue(p.onSignToMarket(p.signX, p.marketBoardY))
         assertTrue(p.onSign(p.signX, p.signY))
         assertFalse(p.onSignToMarket(p.signX, p.signY))
+    }
+
+    @Test
+    fun aCreatureGrowsAndComesToBeAtHomeOverItsFirstMonthAndItsColoursDeepenSlower() {
+        val (young, newTame, newRipe) = matured(0f)
+        assertEquals(Fish.YOUNG, young, 0.001f)
+        assertEquals(0f, newTame, 0.001f)
+        assertEquals(0f, newRipe, 0.001f)
+        val (week, weekTame, weekRipe) = matured(7f)
+        assertTrue(week > Fish.YOUNG && week < 1f)
+        assertTrue(weekTame > 0f && weekTame < 1f)
+        assertEquals(0f, weekRipe, 0.001f)
+        val (month, monthTame, monthRipe) = matured(30f)
+        assertEquals(1f, month, 0.001f)
+        assertEquals(1f, monthTame, 0.001f)
+        assertTrue(monthRipe > 0f && monthRipe < 1f)
+        assertEquals(1f, matured(80f).third, 0.001f)
+    }
+
+    @Test
+    fun aFishLetGoIsKeptWithItsDayAndComesBackAsItsDaysHaveMadeIt() {
+        val p = pond()
+        p.setToday(20_000L)
+        p.fillPail(1)
+        assertEquals(Fish.YOUNG, p.fish.single().growth, 0.001f)
+        p.release()
+        p.run(1f)
+        val kept = p.kept()
+        assertTrue(kept, kept.endsWith(":20000"))
+
+        // A fortnight on, the same fish is bigger and more at home.
+        val later = pond()
+        later.setToday(20_014L)
+        later.restore(kept)
+        val f = later.fish.single()
+        assertTrue(f.growth > Fish.YOUNG && f.growth < 1f)
+        assertTrue(f.tame > 0.5f)
+        assertEquals(20_000L, f.born)
+        assertTrue(later.kept().endsWith(":20000"))
+    }
+
+    @Test
+    fun aFishKeptBeforeItsDayWasKeptComesBackGrown() {
+        val p = pond()
+        p.setToday(20_000L)
+        p.restore("r:3:120,k:11:130")
+        assertEquals(2, p.inWater)
+        for (f in p.fish) {
+            assertEquals(1f, f.growth, 0.001f)
+            assertEquals(1f, f.tame, 0.001f)
+        }
+        assertTrue(p.kept().split(',').all { it.endsWith(":${20_000L - KEPT_BEFORE_DAYS}") })
+    }
+
+    @Test
+    fun aFishStopsAtThePailsRimBeforeItGoesOver() {
+        val p = pond()
+        p.fillPail(1)
+        val f = p.release()!!
+        val x = f.x
+        val y = f.y
+        p.run(RIM_PAUSE * 0.6f)
+        assertEquals(Where.Air, f.where)
+        assertEquals(x, f.x, 0.001f)
+        assertEquals(y, f.y, 0.001f)
+        assertEquals(0f, f.lift, 0.001f)
+        p.run(1f)
+        assertEquals(Where.Water, f.where)
+    }
+
+    @Test
+    fun aTurtleJustLetGoLooksBackAtThePailBeforeItSwimsOff() {
+        val p = pond()
+        assertTrue(p.addToPail(FishLook.Turtle))
+        val t = p.release()!!
+        p.run(RIM_PAUSE + 0.6f)
+        assertEquals(Where.Water, t.where)
+        // Within its moment it comes round to face the pail.
+        var faced = false
+        var left = TURTLE_LOOKS_BACK * 0.6f
+        while (left > 0f) {
+            p.advance(1f / 60f)
+            left -= 1f / 60f
+            val back = kotlin.math.atan2(p.pailY - t.y, p.pailX - t.x)
+            if (kotlin.math.abs(angleTo(t.heading, back)) < 0.6f) faced = true
+        }
+        assertTrue(faced)
+    }
+
+    @Test
+    fun oneAtHomeStartsAwayLessThanOneNewToTheWater() {
+        fun dartOf(today: Long): Float {
+            val p = pond()
+            p.setToday(today)
+            p.restore("r:3:100:20000")
+            val f = p.fish.single()
+            f.x = 180f
+            f.y = 300f
+            p.tap(200f, 300f)
+            return f.speed
+        }
+        assertTrue(dartOf(20_040L) < dartOf(20_000L))
+    }
+
+    @Test
+    fun theEldestStopsAtTheWaterGateBeforeItGoesOutToTheRiver() {
+        val p = pond()
+        p.restore((0 until PondStage.HOLDS).joinToString(",") { "r:$it:100" })
+        p.fillPail(1)
+        p.release()
+        p.run(1f)
+        val leaving = p.fish.single { it.where == Where.Leaving }
+        var stopped = false
+        var gone = false
+        repeat(60 * 40) {
+            p.advance(1f / 60f)
+            if (leaving.speed < 4f && leaving.y < 80f) stopped = true
+            if (leaving !in p.fish) {
+                gone = true
+                return@repeat
+            }
+        }
+        assertTrue(stopped)
+        assertTrue(gone)
+        assertEquals(PondStage.HOLDS, p.inWater)
+    }
+
+    @Test
+    fun thinIceLiesAtTheEdgesOfStillWaterOnlyOnAWintersMorning() {
+        assertEquals(1f, iceAt(Place.Pond, Season.Winter, 6), 0f)
+        assertTrue(iceAt(Place.Lake, Season.Winter, 8) in 0.01f..0.99f)
+        assertEquals(0f, iceAt(Place.Pond, Season.Winter, 9), 0f)
+        assertEquals(0f, iceAt(Place.River, Season.Winter, 6), 0f)
+        assertEquals(0f, iceAt(Place.Sea, Season.Winter, 6), 0f)
+        assertEquals(0f, iceAt(Place.Pond, Season.Spring, 6), 0f)
+
+        val p = pond()
+        p.setScene(Place.Pond, 1, 6)
+        assertTrue(p.onIce(4f, 300f))
+        assertFalse(p.onIce(180f, 300f))
+        assertEquals(Touched.Ice, p.tap(4f, 300f))
+        assertEquals(1, p.cracks.size)
+        // It melts on the page as the morning goes on, and its cracks with it.
+        p.run(ICE_MELTS + 1f)
+        assertEquals(0f, p.ice, 0f)
+        assertTrue(p.cracks.isEmpty())
+        assertEquals(Touched.Water, p.tap(4f, 300f))
+    }
+
+    @Test
+    fun aShowerComesNowAndThenButNeverInWinter() {
+        val summer = pond(3)
+        summer.setScene(Place.Pond, 7, 12)
+        var rained = false
+        repeat(60 * 600) {
+            summer.advance(1f / 60f)
+            if (summer.rain > 0.3f) rained = true
+        }
+        assertTrue(rained)
+        assertTrue(summer.rain in 0f..1f)
+
+        val winter = pond(3)
+        winter.setScene(Place.Pond, 1, 12)
+        repeat(60 * 600) {
+            winter.advance(1f / 60f)
+            assertEquals(0f, winter.rain, 0f)
+        }
+    }
+
+    @Test
+    fun firefliesComeOnlyOnASummerNightWhereThereAreReeds() {
+        val p = pond()
+        p.setScene(Place.Pond, 7, 21)
+        assertTrue(p.fireflies.isNotEmpty())
+        p.setScene(Place.Sea, 7, 21)
+        assertTrue(p.fireflies.isEmpty())
+        val day = pond()
+        day.setScene(Place.Pond, 7, 12)
+        assertTrue(day.fireflies.isEmpty())
+    }
+
+    @Test
+    fun theWaterRunsTheWayThePhoneIsLeant() {
+        fun drift(lean: Float): Float {
+            val p = pond(5)
+            p.restore("r:1:100")
+            val f = p.fish.single()
+            f.x = 180f
+            f.y = 300f
+            val x = f.x
+            repeat(60 * 2) {
+                p.feel(lean, 0f, 1f / 60f)
+                p.advance(1f / 60f)
+            }
+            return f.x - x
+        }
+        assertTrue(drift(3f) > drift(-3f) + 4f)
     }
 }

@@ -180,8 +180,34 @@ class Floater(var x: Float, var y: Float, val autumn: Boolean, val seed: Float) 
 /** Where a fish is. */
 enum class Where { Pail, Carried, Air, Water, Leaving }
 
-class Fish(val look: FishLook, val seed: Int, val size: Float) {
+/**
+ * One creature. [born] is the day it was let go (an epoch day on the phone's own calendar), or [UNBORN] while it waits
+ * in the pail; from it the stage works out, each time the day is given, how it has grown ([growth]), how much at
+ * home it is ([tame]: slow to start away, quick to come to a finger) and how far its colours have deepened ([ripe]).
+ * None of it is ever said in words or numbers: it is only how the creature looks and moves.
+ */
+class Fish(val look: FishLook, val seed: Int, val size: Float, var born: Long = UNBORN) {
     val kind: Kind get() = look.kind
+
+    /** From [YOUNG] when let go to 1 grown, over its first month. */
+    var growth = YOUNG
+        internal set
+
+    /** 0 new to the water, 1 at home in it. */
+    var tame = 0f
+        internal set
+
+    /** 0 as it came, 1 its colours deepened (a turtle's shell greening) over its first months. */
+    var ripe = 0f
+        internal set
+
+    /** How deep it swims, 0 at the surface to 1 near the bed, and where it is heading in that. */
+    var depth = 0.35f
+        internal set
+    internal var deepTo = 0.35f
+
+    /** A moment of lingering after it meets the water: a turtle looks back at the pail before it goes. */
+    internal var linger = 0f
 
     var where = Where.Pail
     var x = 0f
@@ -220,9 +246,40 @@ class Fish(val look: FishLook, val seed: Int, val size: Float) {
     /** A snail drawn into its shell, for a moment after a fright. */
     var tucked = 0f
 
-    /** How long it is, nose to the root of the tail. */
-    val length: Float get() = kind.length * size
+    /** How long it is, nose to the root of the tail, as grown as it is. */
+    val length: Float get() = kind.length * size * growth
+
+    companion object {
+        /** Not yet let go. */
+        const val UNBORN = Long.MIN_VALUE
+
+        /** How long a creature is when it is let go, beside its grown length. */
+        const val YOUNG = 0.74f
+    }
 }
+
+/** A smooth step from 0 to 1 as [x] goes from 0 to 1. */
+internal fun smooth(x: Float): Float {
+    val t = x.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/**
+ * What [days] in the water have made of a creature: its growth, how at home it is, how far its colours have deepened.
+ * Grown in about a month, at home in about three weeks, its colours deepening from the second week over two months.
+ */
+internal fun matured(days: Float): Triple<Float, Float, Float> = Triple(
+    Fish.YOUNG + (1f - Fish.YOUNG) * smooth(days / GROW_DAYS),
+    smooth(days / TAME_DAYS),
+    smooth((days - 7f) / RIPE_DAYS),
+)
+
+internal const val GROW_DAYS = 30f
+internal const val TAME_DAYS = 21f
+internal const val RIPE_DAYS = 60f
+
+/** A creature kept before the day it was let go was kept (11-14): taken as a month in the water, grown and at home. */
+internal const val KEPT_BEFORE_DAYS = 30L
 
 /** A ring on the water. [age] below nothing is one still to come. */
 class Ripple(val x: Float, val y: Float, val reach: Float, var age: Float) {
@@ -278,8 +335,25 @@ class Dragonfly(var x: Float, var y: Float) {
     internal var rest = 0f
 }
 
+/** A firefly of a summer night by the reeds, its light coming and going. */
+class Firefly(var x: Float, var y: Float, val seed: Float) {
+    internal var vx = 0f
+    internal var vy = 0f
+
+    /** Where it keeps near: a reed's foot. */
+    internal var homeX = x
+    internal var homeY = y
+}
+
+/** Where a tap cracked the thin ice of a winter's morning; it stays until the ice is gone. */
+class Crack(val x: Float, val y: Float, val seed: Int) {
+    /** 0 as it cracks, growing to 1 a moment after. */
+    var age = 0f
+        internal set
+}
+
 /** What a tap met. */
-enum class Touched { Pail, Jar, Leaf, Reed, Water, Bank }
+enum class Touched { Pail, Jar, Leaf, Reed, Ice, Water, Bank }
 
 class PondStage(private val random: Random = Random.Default) {
     var width = 360f
@@ -319,8 +393,68 @@ class PondStage(private val random: Random = Random.Default) {
     var dawn = false
         private set
 
+    /** A shower passing over, 0 none to 1 at its heaviest: now and then, never in winter or in the 七寶池. */
+    var rain = 0f
+        private set
+    private var rainTo = 0f
+    private var nextWeather = 25f + random.nextFloat() * 60f
+    private var drops = 0f
+
+    /** The fireflies of a summer night by the reeds, or none. */
+    var fireflies: List<Firefly> = emptyList()
+        private set
+
+    /** Thin ice at the edges of a pond or lake on a winter's morning, 1 at first light, melting as the sun gets up. */
+    var ice = 0f
+        private set
+    val cracks = ArrayList<Crack>()
+    private var sceneHour = -1
+
+    /** How the phone leans now, as a pull on the water, smoothed: the way it runs downhill. */
+    var tiltX = 0f
+        private set
+    var tiltY = 0f
+        private set
+    private val tiltPull: Float get() = hypot(tiltX, tiltY) / TILT_FULL
+    private var shaken = 0f
+
+    /**
+     * The phone's lean and movement, from the accelerometer as a change from how it is usually held (downhill to the
+     * right and down the page, in m/s²): the water leans, what swims turns with it, what floats drifts; a shake rings it.
+     */
+    fun feel(downhillX: Float, downhillY: Float, dt: Float) {
+        if (still) return
+        val k = min(1f, dt * 5f)
+        tiltX += (downhillX - tiltX) * k
+        tiltY += (downhillY - tiltY) * k
+        if (shaken > 0f) shaken -= dt
+        if (hypot(downhillX, downhillY) > SHAKE && shaken <= 0f) {
+            shaken = SHAKE_REST
+            repeat(3) { ring(MARGIN + random.nextFloat() * (width - 2 * MARGIN), TOP + random.nextFloat() * (waterFoot - TOP - FOOT_MARGIN), 30f) }
+            startle(width / 2f, waterFoot / 2f, max(width, waterFoot), 0.5f)
+        }
+    }
+
     /** Creatures let go that this pond keeps, since last asked: they count toward the places further off. */
     private var released = 0
+
+    /** Today, an epoch day on the phone's calendar: what each creature's days in the water are counted to. */
+    var today = 0L
+        private set
+
+    /** Today as the page opens (or as midnight passes on it): every creature as its days have made it. */
+    fun setToday(day: Long) {
+        today = day
+        for (f in fish) mature(f)
+    }
+
+    private fun mature(f: Fish) {
+        val days = if (f.born == Fish.UNBORN) 0f else (today - f.born).coerceAtLeast(0L).toFloat()
+        val (growth, tame, ripe) = matured(days)
+        f.growth = growth
+        f.tame = tame
+        f.ripe = ripe
+    }
 
     /** The sets of fish this phone has, which come in the pail mixed with the rest. */
     var owned: Set<String> = emptySet()
@@ -406,9 +540,16 @@ class PondStage(private val random: Random = Random.Default) {
     /** Where the water is, and the time of year and day: the leaves and what floats are laid out again. */
     fun setScene(place: Place, month: Int, hour: Int) {
         val season = Season.of(month)
+        val wasNight = night
         night = hour >= 19 || hour < 5
         dawn = hour in 5..6
-        if (place == this.place && season == this.season && leaves.isNotEmpty()) return
+        if (hour != sceneHour || place != this.place || season != this.season) {
+            sceneHour = hour
+            ice = iceAt(place, season, hour)
+            if (ice == 0f) cracks.clear()
+        }
+        // Night and day bring their own (the dragonfly by day, fireflies by night), so a change of either lays out again.
+        if (place == this.place && season == this.season && night == wasNight && leaves.isNotEmpty()) return
         val moved = place != this.place
         this.place = place
         this.season = season
@@ -474,6 +615,21 @@ class PondStage(private val random: Random = Random.Default) {
             Dragonfly(reedTipX(0), reedTipY(0)).also { settle(it, 0) }
         } else {
             null
+        }
+        // On a summer night, fireflies among the reeds and over the near water.
+        fireflies = if (season == Season.Summer && night && reeds.isNotEmpty()) {
+            List(FIREFLIES) { i ->
+                val r = reeds[i % reeds.size]
+                val x = r.x + (r.lean * 30f) + (flyRandom.nextFloat() - 0.5f) * 70f
+                val y = r.y - 20f - flyRandom.nextFloat() * 90f
+                // Each keeps to its own place by the reeds, some out over the near water.
+                Firefly(x, y, flyRandom.nextFloat()).also {
+                    it.homeX = r.x + r.lean * (20f + flyRandom.nextFloat() * 90f)
+                    it.homeY = r.y - 25f - flyRandom.nextFloat() * 110f
+                }
+            }
+        } else {
+            emptyList()
         }
         floaters.clear()
         if (season == Season.Autumn && place != Place.Jewel && place != Place.Sea) {
@@ -614,7 +770,7 @@ class PondStage(private val random: Random = Random.Default) {
     }
 
     /** What waits in the pail, to be kept so that closing the page neither empties it nor fills it again. */
-    fun pailKept(): String = fish.filter { it.where == Where.Pail }.joinToString(",") { "${it.look.key}:${it.seed}:${(it.size * 100).toInt()}" }
+    fun pailKept(): String = fish.filter { it.where == Where.Pail }.joinToString(",") { "${it.look.key}:${it.seed}:${kotlin.math.round(it.size * 100).toInt()}" }
 
     /**
      * The pail as [pailKept] wrote it. One that is not of this water, or not this phone's, is another of the pail's
@@ -647,12 +803,17 @@ class PondStage(private val random: Random = Random.Default) {
         for (part in saved.split(',')) {
             if (inWater >= HOLDS) break
             val bits = part.split(':')
-            if (bits.size != 3) continue
+            if (bits.size !in 3..4) continue
             val look = FishLook.of(bits[0])?.takeIf { keeps(it) && place.holds(it) } ?: continue
             val seed = bits[1].toIntOrNull() ?: continue
             val size = bits[2].toIntOrNull()?.takeIf { it in 50..160 } ?: continue
-            val f = Fish(look, seed, size / 100f)
+            // Kept before the day was kept with it: a month in the water.
+            val born = bits.getOrNull(3)?.toLongOrNull() ?: (today - KEPT_BEFORE_DAYS)
+            val f = Fish(look, seed, size / 100f, born)
+            mature(f)
             f.where = Where.Water
+            f.depth = 0.2f + chance(seed, 7) * 0.6f
+            f.deepTo = f.depth
             f.x = MARGIN + random.nextFloat() * max(1f, width - 2 * MARGIN)
             f.y = TOP + random.nextFloat() * max(1f, waterFoot - FOOT_MARGIN - TOP)
             f.heading = random.nextFloat() * TAU
@@ -665,11 +826,11 @@ class PondStage(private val random: Random = Random.Default) {
         changed = false
     }
 
-    /** The fish living in the water, oldest first, to be kept; never how many were ever let go. */
+    /** The fish living in the water, oldest first, each with the day it was let go; never how many were ever let go. */
     fun kept(): String = fish
         .filter { (it.where == Where.Water || it.where == Where.Air) && keeps(it.look) }
         .sortedBy { if (it.where == Where.Air) Long.MAX_VALUE else it.entered }
-        .joinToString(",") { "${it.look.key}:${it.seed}:${(it.size * 100).toInt()}" }
+        .joinToString(",") { "${it.look.key}:${it.seed}:${kotlin.math.round(it.size * 100).toInt()}:${if (it.born == Fish.UNBORN) today else it.born}" }
 
     /** Creatures let go and kept since this was last asked, toward the places further off; one only tried is not. */
     fun drainReleased(): Int = released.also { released = 0 }
@@ -733,6 +894,12 @@ class PondStage(private val random: Random = Random.Default) {
             return Touched.Reed
         }
         if (y >= waterFoot) return Touched.Bank
+        if (onIce(x, y)) {
+            if (cracks.size >= MAX_CRACKS) cracks.removeAt(0)
+            cracks += Crack(x, y, random.nextInt(1000))
+            startle(x, y, FRIGHT_REACH * 0.6f, 0.4f)
+            return Touched.Ice
+        }
         val leaf = leaves.lastOrNull { it.holds(x, y) }
         if (leaf != null) {
             leaf.rockSpeed += ROCK_KICK
@@ -760,7 +927,8 @@ class PondStage(private val random: Random = Random.Default) {
         f.toY = toY
         f.x = f.fromX
         f.y = f.fromY
-        f.t = 0f
+        // It stops at the pail's rim a moment, facing the water, before it goes over.
+        f.t = -RIM_PAUSE / LEAP_SECONDS
         f.heading = atan2(toY - f.fromY, toX - f.fromX)
         return f
     }
@@ -855,11 +1023,20 @@ class PondStage(private val random: Random = Random.Default) {
         }
         rise(h)
         dragonfly?.let { fly(it, h) }
-        val flow = place.flow
+        weather(h)
+        for (fl in fireflies) glow(fl, h)
+        if (ice > 0f) {
+            ice = max(0f, ice - h / ICE_MELTS)
+            for (c in cracks) if (c.age < 1f) c.age = min(1f, c.age + h / CRACK_SECONDS)
+            if (ice == 0f) cracks.clear()
+        }
+        val flow = place.flow + tiltX * TILT_DRIFT * 0.6f
+        val sink = tiltY * TILT_DRIFT * 0.6f
         if (pellets.isNotEmpty()) {
             for (p in pellets) {
                 p.age += h
                 p.x += flow * h
+                p.y = (p.y + sink * h).coerceIn(TOP, waterFoot - FOOT_MARGIN * 0.5f)
             }
             pellets.removeAll { it.age >= PELLET_SECONDS || it.x > width + 10f }
         }
@@ -895,11 +1072,19 @@ class PondStage(private val random: Random = Random.Default) {
     private fun rise(h: Float) {
         nextRise -= h
         if (nextRise > 0f) return
-        nextRise = RISE_EVERY * (0.6f + random.nextFloat() * 0.9f) * (if (night) 1.6f else 1f)
-        val swimming = fish.count { it.where == Where.Water && it.kind.rises && it.rest <= 0f && it.dart <= 0f }
+        val often = when {
+            night -> 1.6f
+            season == Season.Winter -> 2.2f
+            season == Season.Summer -> 0.8f
+            else -> 1f
+        } * (1f - 0.65f * rain)
+        nextRise = RISE_EVERY * (0.6f + random.nextFloat() * 0.9f) * often
+        // Only one near enough the top comes up to it.
+        val swimming = fish.count { it.where == Where.Water && it.kind.rises && it.rest <= 0f && it.dart <= 0f && it.depth < RISES_FROM }
         if (swimming == 0) return
         var k = random.nextInt(swimming)
-        val f = fish.first { it.where == Where.Water && it.kind.rises && it.rest <= 0f && it.dart <= 0f && k-- == 0 }
+        val f = fish.first { it.where == Where.Water && it.kind.rises && it.rest <= 0f && it.dart <= 0f && it.depth < RISES_FROM && k-- == 0 }
+        f.deepTo = 0f
         val nose = f.length * (if (f.kind.shelled) 0.62f else 0.5f)
         val x = f.x + cos(f.heading) * nose
         val y = f.y + sin(f.heading) * nose
@@ -907,6 +1092,54 @@ class PondStage(private val random: Random = Random.Default) {
         if (!still) ripples += Ripple(x, y, RISE_REACH * 0.6f, -0.35f)
         risen++
     }
+
+    /**
+     * Now and then a shower comes over and goes: its drops ring the water all over, the fish come up to look. It
+     * comes softly and goes softly. Never in winter, and never in the 七寶池, where flowers come down instead.
+     */
+    private fun weather(h: Float) {
+        nextWeather -= h
+        if (nextWeather <= 0f) {
+            if (rainTo > 0f) {
+                rainTo = 0f
+                nextWeather = 150f + random.nextFloat() * 240f
+            } else if (place != Place.Jewel && season != Season.Winter && random.nextFloat() < SHOWER_CHANCE) {
+                rainTo = 0.45f + random.nextFloat() * 0.55f
+                nextWeather = 25f + random.nextFloat() * 35f
+            } else {
+                nextWeather = 90f + random.nextFloat() * 180f
+            }
+        }
+        if (place == Place.Jewel || season == Season.Winter) rainTo = 0f
+        rain += (rainTo - rain).coerceIn(-h / RAIN_COMES, h / RAIN_COMES)
+        if (rain <= 0f) return
+        drops += rain * RAIN_DROPS * h
+        while (drops >= 1f) {
+            drops -= 1f
+            if (ripples.size >= MAX_RIPPLES - 6) continue
+            ripples += Ripple(MARGIN * 0.5f + random.nextFloat() * (width - MARGIN), random.nextFloat() * (waterFoot - 6f), 6f + random.nextFloat() * 8f, 0f)
+        }
+    }
+
+    /** A firefly wandering near its reed, slowly. */
+    private fun glow(f: Firefly, h: Float) {
+        f.vx += ((flyRandom.nextFloat() - 0.5f) * 40f + (f.homeX - f.x) * 0.25f) * h
+        f.vy += ((flyRandom.nextFloat() - 0.5f) * 40f + (f.homeY - f.y) * 0.25f) * h
+        f.vx *= 1f - min(1f, 0.9f * h)
+        f.vy *= 1f - min(1f, 0.9f * h)
+        f.x += f.vx * h
+        f.y += f.vy * h
+    }
+
+    /** Whether ([x], [y]) is on the ice at the water's edges. */
+    fun onIce(x: Float, y: Float): Boolean {
+        if (ice <= 0f || y >= waterFoot) return false
+        return x < iceReach(y, 0) || width - x < iceReach(y, 1) || waterFoot - y < iceReach(x, 2)
+    }
+
+    /** How far the ice reaches in from one edge ([side]: left, right, the bank) at [along] that edge. */
+    fun iceReach(along: Float, side: Int): Float =
+        ICE_REACH * ice * (0.7f + 0.3f * sin(along * 0.045f + side * 2.1f) + 0.12f * sin(along * 0.13f + side))
 
     /** How many times one has come up to the surface: for tests. */
     internal var risen = 0
@@ -946,6 +1179,15 @@ class PondStage(private val random: Random = Random.Default) {
 
     private fun fly(f: Fish, h: Float) {
         f.t += h / LEAP_SECONDS
+        if (f.t < 0f) {
+            // At the rim, its tail moving slowly.
+            f.x = f.fromX
+            f.y = f.fromY
+            f.lift = 0f
+            f.phase += 5f * h
+            f.bend = sin(f.phase) * 0.25f
+            return
+        }
         val t = min(f.t, 1f)
         f.x = f.fromX + (f.toX - f.fromX) * t
         f.y = f.fromY + (f.toY - f.fromY) * t
@@ -968,6 +1210,13 @@ class PondStage(private val random: Random = Random.Default) {
         f.think = 0.6f
         f.turn = 0f
         f.entered = ++entered
+        // Its first day in the water.
+        if (f.born == Fish.UNBORN) f.born = today
+        mature(f)
+        f.depth = 0.1f
+        f.deepTo = 0.5f
+        // A turtle stops a moment and looks back at the pail before it goes.
+        f.linger = if (f.kind.shelled && !still) TURTLE_LOOKS_BACK else 0f
         splashes++
         changed = true
         if (keeps(f.look)) released++
@@ -978,7 +1227,14 @@ class PondStage(private val random: Random = Random.Default) {
         // The pond holds so many; the one longest there goes out to the river.
         while (inWater > HOLDS) {
             val eldest = fish.filter { it.where == Where.Water }.minByOrNull { it.entered } ?: break
-            if (still) fish.remove(eldest) else eldest.where = Where.Leaving
+            if (still) {
+                fish.remove(eldest)
+            } else {
+                eldest.where = Where.Leaving
+                eldest.t = -1f
+                eldest.rest = 0f
+                eldest.linger = 0f
+            }
         }
     }
 
@@ -1000,9 +1256,23 @@ class PondStage(private val random: Random = Random.Default) {
                 else -> 0f to 0f
             }
             if (random.nextFloat() < chance) f.rest = longest * (0.5f + random.nextFloat() * 0.5f)
+            // Up and down as it likes: in winter keeping low, where the water is warmest; rain brings them up to look.
+            f.deepTo = when {
+                kind == Kind.Snail || kind == Kind.Loach -> 1f
+                season == Season.Winter -> 0.7f + random.nextFloat() * 0.3f
+                rain > 0.3f -> random.nextFloat() * 0.35f
+                else -> 0.15f + random.nextFloat() * 0.65f
+            }
         }
         var want = f.turn
         var pace = if (night) f.cruise * NIGHT_PACE else f.cruise
+        if (season == Season.Winter) pace *= WINTER_PACE
+        // In winter they keep together in the deep middle of the water, going slowly round there.
+        if (season == Season.Winter && kind != Kind.Snail && f.rest <= 0f) {
+            val wx = width * 0.5f
+            val wy = waterFoot * 0.55f
+            if (hypot(wx - f.x, wy - f.y) > WINTER_HUDDLE) want += angleTo(f.heading, atan2(wy - f.y, wx - f.x)) * 0.9f
+        }
         var limit = if (kind == Kind.Snail || kind.shelled) MAX_TURN * 0.5f else MAX_TURN
 
         // Food on the water: the nearest within reach, and a mouthful once the head is at it.
@@ -1023,6 +1293,7 @@ class PondStage(private val random: Random = Random.Default) {
             if (best != null) {
                 eating = true
                 f.rest = 0f
+                f.deepTo = 0f
                 if (near < MOUTH) {
                     pellets.remove(best)
                     ring(best.x, best.y, 14f)
@@ -1047,13 +1318,15 @@ class PondStage(private val random: Random = Random.Default) {
         }
 
         // A finger resting on the water: come near, then slow and face it. A snail has its own business.
+        // One new to the water keeps a little off and comes slowly; one at home comes close, and quickly.
         if (holding && f.dart <= 0f && !eating && kind != Kind.Snail) {
             val d = hypot(holdX - f.x, holdY - f.y)
-            if (d < GATHER_REACH) {
+            if (d < GATHER_REACH * (0.7f + 0.3f * f.tame)) {
                 val to = angleTo(f.heading, atan2(holdY - f.y, holdX - f.x))
-                if (d > GATHER_RING) {
+                f.deepTo = 0.1f
+                if (d > GATHER_RING * (1.7f - 0.7f * f.tame)) {
                     want = to * 2.2f
-                    pace = f.cruise * 1.5f
+                    pace = f.kind.cruise * (1.1f + 0.6f * f.tame) * (if (season == Season.Winter) WINTER_PACE else 1f)
                 } else {
                     want = to * 1.2f
                     pace = 1.5f
@@ -1085,31 +1358,66 @@ class PondStage(private val random: Random = Random.Default) {
             limit = MAX_TURN * 2.5f
         }
 
+        // Just let go, a turtle stops, turns its head back to the pail a moment, then turns away and swims off.
+        if (f.linger > 0f) {
+            f.linger -= h
+            val back = atan2(pailY - f.y, pailX - f.x)
+            val looking = f.linger > TURTLE_LOOKS_BACK * 0.45f
+            want = angleTo(f.heading, if (looking) back else back + PI.toFloat()) * 1.4f
+            pace = if (looking) 1f else f.cruise * 0.6f
+            limit = MAX_TURN * (if (looking) 1.2f else 0.6f)
+        }
+
+        // The phone leant: the water runs a little that way, and what swims turns with it.
+        if (tiltPull > TILT_FELT && f.rest <= 0f && kind != Kind.Snail) {
+            want += angleTo(f.heading, atan2(tiltY, tiltX)) * min(1f, tiltPull) * 0.5f
+        }
+
         val turning = want.coerceIn(-limit, limit)
         f.heading = wrap(f.heading + turning * h)
         f.bend += (turning / MAX_TURN - f.bend).coerceIn(-1f, 1f) * min(1f, 6f * h)
         f.bend = f.bend.coerceIn(-1f, 1f)
         f.speed += (pace - f.speed) * min(1f, (if (pace > f.speed) 5f else 1.6f) * h)
-        // What lies on the bed is not carried, what swims is a little.
+        // What lies on the bed is not carried, what swims is a little, and by the water's lean as the phone is tipped.
         val carried = if (f.rest > 0f || kind == Kind.Snail) 0f else place.flow * 0.5f
-        f.x += (cos(f.heading) * f.speed + asideX * ASIDE + carried) * h
-        f.y += (sin(f.heading) * f.speed + asideY * ASIDE) * h
+        val leant = if (f.rest > 0f || kind == Kind.Snail) 0f else TILT_DRIFT
+        f.x += (cos(f.heading) * f.speed + asideX * ASIDE + carried + tiltX * leant) * h
+        f.y += (sin(f.heading) * f.speed + asideY * ASIDE + tiltY * leant) * h
+        f.depth += (f.deepTo - f.depth).coerceIn(-DEPTH_RATE * h, DEPTH_RATE * h)
         f.phase += (if (f.rest > 0f && !eating) 0.6f else 2.4f + f.speed * 0.13f) * h
         keepInside(f)
     }
 
-    /** Out by the gate at the top. Whether it has gone. */
+    /**
+     * Out by the gate at the top, to the river: it swims up to the gate's mouth, stops there, turns a moment back
+     * toward the pond, then turns and goes out. Nothing is said of it. Whether it has gone.
+     */
     private fun leave(f: Fish, h: Float): Boolean {
         val gateX = width * GATE
-        val to = angleTo(f.heading, atan2(-GATE_BEYOND - f.y, gateX - f.x))
-        val turning = (to * 2.4f).coerceIn(-MAX_TURN, MAX_TURN)
+        val mouthY = TOP + 6f
+        // [t] is the moment at the gate: below nothing on the way to it, then counting up while it stops there.
+        if (f.t < 0f && hypot(gateX - f.x, mouthY - f.y) < GATE_MOUTH) f.t = 0f
+        val pausing = f.t >= 0f && f.t < GATE_PAUSE
+        if (f.t >= 0f) f.t += h
+        val aim = when {
+            !pausing && f.t >= GATE_PAUSE -> atan2(-GATE_BEYOND - f.y, gateX - f.x)
+            pausing && f.t < GATE_PAUSE * 0.6f -> HALF_PI
+            pausing -> -HALF_PI
+            else -> atan2(mouthY - f.y, gateX - f.x)
+        }
+        val to = angleTo(f.heading, aim)
+        val turning = (to * 2.4f).coerceIn(-MAX_TURN, MAX_TURN) * (if (pausing) 0.55f else 1f)
         f.heading = wrap(f.heading + turning * h)
         f.bend += (turning / MAX_TURN - f.bend) * min(1f, 6f * h)
-        f.speed += (max(f.cruise * 2f, 14f) - f.speed) * min(1f, 2f * h)
+        val pace = if (pausing) 2f else max(f.cruise * (if (f.t >= 0f) 2f else 1.3f), 14f)
+        f.speed += (pace - f.speed) * min(1f, 2f * h)
         f.x += cos(f.heading) * f.speed * h
         f.y += sin(f.heading) * f.speed * h
-        f.phase += (2.4f + f.speed * 0.13f) * h
-        f.fade = (f.y / FADE_OVER).coerceIn(0f, 1f)
+        f.phase += ((if (pausing) 1.2f else 2.4f) + f.speed * 0.13f) * h
+        f.deepTo = 0.2f
+        f.depth += (f.deepTo - f.depth).coerceIn(-DEPTH_RATE * h, DEPTH_RATE * h)
+        // It fades only as it goes out past the gate's mouth, not while it stops there.
+        f.fade = if (f.t < GATE_PAUSE) 1f else ((f.y + f.length) / (mouthY + f.length)).coerceIn(0f, 1f)
         return f.y < -f.length
     }
 
@@ -1122,7 +1430,9 @@ class PondStage(private val random: Random = Random.Default) {
         for (f in fish) {
             if (f.where != Where.Water) continue
             val d = hypot(f.x - x, f.y - y)
-            if (d >= reach) continue
+            // One at home in the water starts away from less, and less far.
+            val near = reach * (1f - 0.5f * f.tame)
+            if (d >= near) continue
             // A snail goes into its shell and stays where it is.
             if (f.kind == Kind.Snail) {
                 f.tucked = 2.5f
@@ -1130,9 +1440,12 @@ class PondStage(private val random: Random = Random.Default) {
                 continue
             }
             f.rest = 0f
-            f.dart = DART_SECONDS * strength
+            f.linger = 0f
+            val calm = 1f - 0.45f * f.tame
+            f.dart = DART_SECONDS * strength * calm
             f.heading = turnToward(f.heading, atan2(f.y - y, f.x - x), 0.8f)
-            f.speed = max(f.speed, (DART_SPEED * (1f - d / reach) + 40f) * strength * f.kind.fleet)
+            f.speed = max(f.speed, (DART_SPEED * (1f - d / near) + 40f) * strength * calm * f.kind.fleet)
+            f.deepTo = 0.8f
             f.think = 0.5f
         }
     }
@@ -1192,7 +1505,7 @@ private const val FADE_OVER = 70f
 private const val ROCK_KICK = 5f
 private const val ROCK_STIFF = 60f
 private const val ROCK_DAMP = 5f
-private const val MAX_RIPPLES = 24
+private const val MAX_RIPPLES = 40
 private const val RISE_EVERY = 7f
 private const val RISE_REACH = 15f
 private const val REED_REACH = 26f
@@ -1212,6 +1525,46 @@ private const val NIGHT_PACE = 0.6f
 private const val MAX_PETALS = 6
 private const val PETAL_FALL = 1.6f
 internal const val PETAL_STAYS = 26f
+
+/** How long a turtle just let go stops and looks back at the pail. */
+internal const val TURTLE_LOOKS_BACK = 2.2f
+/** How long a fish stops at the pail's rim, and at the water gate on its way out. */
+internal const val RIM_PAUSE = 0.32f
+internal const val GATE_PAUSE = 1.8f
+private const val GATE_MOUTH = 22f
+private const val WINTER_PACE = 0.55f
+private const val WINTER_HUDDLE = 70f
+/** How far up and down it goes a second, of the whole depth; and how near the top one must be to come up to it. */
+private const val DEPTH_RATE = 0.22f
+private const val RISES_FROM = 0.5f
+/** The phone's lean, in m/s² from how it is usually held: felt past [TILT_FELT] of [TILT_FULL]; how far the water runs. */
+internal const val TILT_FULL = 3f
+private const val TILT_FELT = 0.12f
+private const val TILT_DRIFT = 4f
+private const val SHAKE = 9f
+private const val SHAKE_REST = 1.5f
+private const val FIREFLIES = 7
+private const val MAX_CRACKS = 8
+/** The ice melts in a quarter of an hour on the page; a crack spreads in a moment. */
+internal const val ICE_MELTS = 900f
+private const val CRACK_SECONDS = 0.35f
+internal const val ICE_REACH = 46f
+/** How often a pause in the weather turns to a shower; how slowly one comes and goes; drops a second at its heaviest. */
+private const val SHOWER_CHANCE = 0.3f
+private const val RAIN_COMES = 6f
+private const val RAIN_DROPS = 16f
+
+/**
+ * The thin ice at the edges of still water on a winter's morning: whole at first light, thinning as the sun gets up,
+ * gone by nine. Running water and the sea do not freeze, and the 七寶池 has no winter.
+ */
+internal fun iceAt(place: Place, season: Season, hour: Int): Float = when {
+    season != Season.Winter || (place != Place.Pond && place != Place.Lake) -> 0f
+    hour < 7 -> 1f
+    hour == 7 -> 0.75f
+    hour == 8 -> 0.45f
+    else -> 0f
+}
 internal const val PETAL_FADES = 4f
 
 /** The shortest way round from [from] to [to], between a half turn left and a half turn right. */

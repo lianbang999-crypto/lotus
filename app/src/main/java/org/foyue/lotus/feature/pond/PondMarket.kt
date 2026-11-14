@@ -1043,9 +1043,9 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
                     fish.heading = a + HALF_TURN
                     fish.phase = time * tail + seed
                     fish.bend = 0.18f + sin(time * 1.1f + seed) * 0.08f
-                    drawCreature(fish, shape, fishTones, length, w / 2f + cos(a) * orbit, h / 2f + sin(a) * orbit * 0.8f, 1f, 0.3f)
+                    drawCreature(fish, shape, fishTones, length, w / 2f + cos(a) * orbit, h / 2f + sin(a) * orbit * 0.8f, 1f, 0.3f, deep = false)
                 } else {
-                    drawCreature(fish, shape, fishTones, length, w / 2f + length * 0.08f, h / 2f, 1f, 0.3f)
+                    drawCreature(fish, shape, fishTones, length, w / 2f + length * 0.08f, h / 2f, 1f, 0.3f, deep = false)
                 }
             }
         }

@@ -66,6 +66,7 @@ internal class PondArt(
     /** Kept for what moves on the water every frame (the sea's waves), so that a frame allocates nothing. */
     val swash = Path()
     val swell = Path()
+    val icePath = Path()
 
     /** Where the 七寶池's gold sand glints now and then: x, y and a phase of its own, three to a grain. */
     val glints: FloatArray = kotlin.random.Random(31).let { r -> FloatArray(GLINTS * 3) { i -> when (i % 3) { 0 -> r.nextFloat() * width; 1 -> 40f + r.nextFloat() * (foot - 60f); else -> r.nextFloat() * 6.28f } } }

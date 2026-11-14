@@ -111,6 +111,8 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
             _place.value = place
             stage.setGoods(kept.owned, null, kept.gifted)
             stage.setScene(place, now.monthValue, now.hour)
+            // Each creature as its days in the water have made it.
+            stage.setToday(now.toLocalDate().toEpochDay())
             // Fish let go into the 七寶池 before it kept none (11-13) go back to the small pond, the eldest giving way.
             val jewelFish = kept.fish[Place.Jewel.key].orEmpty()
             if (jewelFish.isNotBlank()) {
