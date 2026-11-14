@@ -286,9 +286,13 @@ export function payUnlock(w: Wallet, price: number, already: boolean): { wallet:
  * bought and how far the places have opened follow the person to another phone, and the day is the service's own.
  * [pails] and [feeds] are what was used of [day]'s free ones.
  */
-export type PondState = { day: string; pails: number; feeds: number; boughtPails: number; boughtFood: number; released: number; waiting: string[] };
+export type PondState = {
+  day: string; pails: number; feeds: number; boughtPails: number; boughtFood: number; released: number; waiting: string[];
+  /** Today's: let go and counted toward the places (at most `POND_COUNTS_DAY`), and creatures and handfuls bought. */
+  countedToday?: number; fishToday?: number; foodToday?: number;
+};
 export type PondOp = { id: string; kind: string; n?: number; look?: string };
-export type PondResult = "ok" | "none" | "not_enough" | "full" | "bad";
+export type PondResult = "ok" | "none" | "not_enough" | "full" | "enough" | "bad";
 
 /**
  * What one creature costs at the pond's market, by its look's key (the app's `FishLook.key`, which never changes), in
@@ -310,23 +314,32 @@ export const POND_WAITING_MAX = 5;
 
 /** Pails and handfuls given each day. */
 export const POND_FREE = 3;
+/**
+ * What a day's letting-go counts toward the places further off: the day's free three pails at most, so the places
+ * open with the days and are never, even by the way, bought.
+ */
+export const POND_COUNTS_DAY = 15;
+/** What may be bought in a day, against playing on and on (the user's own reason for the daily pails): creatures and handfuls. */
+export const POND_FISH_DAY = 15;
+export const POND_FOOD_DAY = 10;
 /** The most creatures one op may say were let go: more than a pail's worth at once is not believed. */
 export const POND_MAX_RELEASED = 20;
 
 export function emptyPond(day: string): PondState {
-  return { day, pails: 0, feeds: 0, boughtPails: 0, boughtFood: 0, released: 0, waiting: [] };
+  return { day, pails: 0, feeds: 0, boughtPails: 0, boughtFood: 0, released: 0, waiting: [], countedToday: 0, fishToday: 0, foodToday: 0 };
 }
 
 /** As it stands on [day]: a new day's free ones are all there again; what was bought stays. */
 export function pondOn(s: PondState, day: string): PondState {
-  return s.day === day ? s : { ...s, day, pails: 0, feeds: 0 };
+  return s.day === day ? s : { ...s, day, pails: 0, feeds: 0, countedToday: 0, fishToday: 0, foodToday: 0 };
 }
 
 /**
  * One thing done at the pond. "pail" and "feed" take one of the day's free ones, then one bought; "buy_pail" and
  * "buy_food" pay [prices] from the wallet, free credits first, and keep one until used; "buy_fish" buys one creature
  * of [look] at its own price (`POND_FISH_PRICES`), kept waiting until "take_fish" puts it in the pail; "released"
- * counts [n] let go.
+ * counts [n] let go toward the places, up to `POND_COUNTS_DAY` a day. No more than `POND_FISH_DAY` creatures and
+ * `POND_FOOD_DAY` handfuls are bought in a day ("enough").
  */
 export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: number; food: number }): { state: PondState; wallet: Wallet; result: PondResult; charged: number } {
   const same = (result: PondResult) => ({ state: s, wallet: w, result, charged: 0 });
@@ -341,20 +354,25 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
       return same("none");
     case "buy_pail":
     case "buy_food": {
+      // A pail (from an earlier app) is five creatures toward the day's ceiling.
+      if (op.kind === "buy_pail" ? (s.fishToday ?? 0) + 5 > POND_FISH_DAY : (s.foodToday ?? 0) >= POND_FOOD_DAY) return same("enough");
       const price = op.kind === "buy_pail" ? prices.pail : prices.food;
       const paid = spend(w, price);
       if (!paid) return same("not_enough");
-      const state = op.kind === "buy_pail" ? { ...s, boughtPails: s.boughtPails + 1 } : { ...s, boughtFood: s.boughtFood + 1 };
+      const state = op.kind === "buy_pail"
+        ? { ...s, boughtPails: s.boughtPails + 1, fishToday: (s.fishToday ?? 0) + 5 }
+        : { ...s, boughtFood: s.boughtFood + 1, foodToday: (s.foodToday ?? 0) + 1 };
       return { state, wallet: paid.wallet, result: "ok", charged: price };
     }
     case "buy_fish": {
       const price = POND_FISH_PRICES[op.look ?? ""];
       if (price === undefined) return same("bad");
       const waiting = s.waiting ?? [];
+      if ((s.fishToday ?? 0) >= POND_FISH_DAY) return same("enough");
       if (waiting.length >= POND_WAITING_MAX) return same("full");
       const paid = spend(w, price);
       if (!paid) return same("not_enough");
-      return { state: { ...s, waiting: [...waiting, op.look!] }, wallet: paid.wallet, result: "ok", charged: price };
+      return { state: { ...s, waiting: [...waiting, op.look!], fishToday: (s.fishToday ?? 0) + 1 }, wallet: paid.wallet, result: "ok", charged: price };
     }
     case "take_fish": {
       const waiting = s.waiting ?? [];
@@ -365,7 +383,9 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
     case "released": {
       const n = Math.floor(Number(op.n));
       if (!(n >= 1 && n <= POND_MAX_RELEASED)) return same("bad");
-      return { state: { ...s, released: s.released + n }, wallet: w, result: "ok", charged: 0 };
+      // Counted toward the places only up to the day's free ones.
+      const counted = Math.max(0, Math.min(n, POND_COUNTS_DAY - (s.countedToday ?? 0)));
+      return { state: { ...s, released: s.released + counted, countedToday: (s.countedToday ?? 0) + counted }, wallet: w, result: "ok", charged: 0 };
     }
     default:
       return same("bad");

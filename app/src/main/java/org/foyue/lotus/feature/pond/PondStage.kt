@@ -8,6 +8,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
@@ -126,13 +127,18 @@ enum class Place(val key: String, val opensAt: Int, val flow: Float = 0f) {
 
     /**
      * Whether a creature of [look] is let go here: the sea's only into the sea, and a goldfish, bred by people and
-     * lost in the wild, only into a pond.
+     * lost in the wild, only into a pond. Nothing into the 七寶池: that land has no 三惡趣, and its birds are 阿彌陀佛's
+     * own making (阿彌陀經), so no creature is let go there (the user, 11-13); its pail stands empty on the steps.
      */
     fun holds(look: FishLook): Boolean = when (this) {
         Sea -> look.sea
-        Pond, Jewel -> !look.sea
+        Pond -> !look.sea
+        Jewel -> false
         else -> !look.sea && look.kind != Kind.Goldfish
     }
+
+    /** Whether creatures are let go and kept here: everywhere but the 七寶池. */
+    val keepsCreatures: Boolean get() = this != Jewel
 
     companion object {
         fun of(key: String?): Place = entries.firstOrNull { it.key == key } ?: Pond
@@ -252,6 +258,26 @@ class Reed(val x: Float, val y: Float, val seed: Int, val size: Float, val lean:
     fun holds(px: Float, py: Float): Boolean = abs(px - x) <= REED_REACH * size && py in y - REED_TALL * size..y + 8f
 }
 
+/**
+ * A dragonfly of a summer's day (小荷才露尖尖角，早有蜻蜓立上頭): it rests on a reed's tip, darts out over the water,
+ * hovers, darts again, and comes back to a reed; a touch on its reed sends it off. [perch] is its reed, or -1 aloft.
+ */
+class Dragonfly(var x: Float, var y: Float) {
+    var perch = -1
+        internal set
+
+    /** Which way its head points, in radians. */
+    var heading = 0f
+        internal set
+    internal var tx = x
+    internal var ty = y
+    internal var landing = -1
+    internal var hover = 0f
+    internal var aloft = 0f
+    internal var stay = 0f
+    internal var rest = 0f
+}
+
 /** What a tap met. */
 enum class Touched { Pail, Jar, Leaf, Reed, Water, Bank }
 
@@ -275,6 +301,11 @@ class PondStage(private val random: Random = Random.Default) {
     /** The reeds at the water's edge, at either side of the shore: by a pond, a lake, a stream or a river, never by the sea or the 七寶池. */
     var reeds: List<Reed> = emptyList()
         private set
+
+    /** The dragonfly of summer days by the reeds, or none. */
+    var dragonfly: Dragonfly? = null
+        private set
+    private val flyRandom = Random(11)
 
     /** Where the water is; the page is laid out again when it changes. */
     var place = Place.Pond
@@ -430,9 +461,77 @@ class PondStage(private val random: Random = Random.Default) {
             Place.Stream -> listOf(Reed(w * 0.07f, foot + 3f, 1, 0.62f, 1f), Reed(w * 0.93f, foot + 2f, 2, 0.58f, -1f))
             else -> listOf(Reed(w * 0.065f, foot + 4f, 1, 1f, 1f), Reed(w * 0.94f, foot + 3f, 2, 0.86f, -1f))
         }
+        // By day in summer a dragonfly rests on the first reed.
+        dragonfly = if (season == Season.Summer && !night && reeds.isNotEmpty()) {
+            Dragonfly(reedTipX(0), reedTipY(0)).also { settle(it, 0) }
+        } else {
+            null
+        }
         floaters.clear()
         if (season == Season.Autumn && place != Place.Jewel && place != Place.Sea) {
             repeat(3) { i -> floaters += Floater(w * (0.25f + 0.25f * i), foot * (0.2f + 0.27f * i), autumn = true, seed = i + 1f) }
+        }
+    }
+
+    /** Where a dragonfly rests on reed [i], at rest (the drawing turns it with the reed's sway). */
+    fun reedTipX(i: Int): Float = reeds[i].let { it.x + it.lean * REED_TIP_OUT * it.size }
+    fun reedTipY(i: Int): Float = reeds[i].let { it.y - REED_TALL * it.size * REED_TIP_UP }
+
+    private fun settle(d: Dragonfly, i: Int) {
+        d.perch = i
+        d.landing = -1
+        d.rest = DRAGONFLY_REST * (0.6f + flyRandom.nextFloat())
+        // Resting, it faces out over the water.
+        d.heading = if (reeds[i].x < width / 2f) -0.12f else PI.toFloat() + 0.12f
+    }
+
+    private fun takeOff(d: Dragonfly) {
+        d.perch = -1
+        d.aloft = 0f
+        d.stay = 5f + flyRandom.nextFloat() * 8f
+        d.hover = 0f
+        aim(d)
+    }
+
+    /** Where it darts next: somewhere near over the water, or, once it has flown a while, back to a reed. */
+    private fun aim(d: Dragonfly) {
+        if (d.aloft >= d.stay && reeds.isNotEmpty()) {
+            val i = flyRandom.nextInt(reeds.size)
+            d.tx = reedTipX(i)
+            d.ty = reedTipY(i)
+            d.landing = i
+            return
+        }
+        val a = flyRandom.nextFloat() * TAU
+        val reach = 60f + flyRandom.nextFloat() * 90f
+        d.tx = (d.x + cos(a) * reach).coerceIn(width * 0.12f, width * 0.88f)
+        d.ty = (d.y + sin(a) * reach).coerceIn(waterFoot * 0.12f, waterFoot * 0.8f)
+    }
+
+    private fun fly(d: Dragonfly, h: Float) {
+        if (d.perch >= 0) {
+            d.rest -= h
+            if (d.rest <= 0f) takeOff(d)
+            return
+        }
+        d.aloft += h
+        if (d.hover > 0f) {
+            d.hover -= h
+            if (d.hover <= 0f) aim(d)
+            return
+        }
+        val dx = d.tx - d.x
+        val dy = d.ty - d.y
+        val far = sqrt(dx * dx + dy * dy)
+        val go = DRAGONFLY_SPEED * h
+        if (far <= go) {
+            d.x = d.tx
+            d.y = d.ty
+            if (d.landing >= 0) settle(d, d.landing) else d.hover = 0.3f + flyRandom.nextFloat() * 1.1f
+        } else {
+            d.x += dx / far * go
+            d.y += dy / far * go
+            d.heading = atan2(dy, dx)
         }
     }
 
@@ -461,6 +560,8 @@ class PondStage(private val random: Random = Random.Default) {
         fish.removeAll { it.where == Where.Pail }
         // A pail given of one set: its looks that this water holds, or all of them if it holds none.
         val pool = only?.let { set -> FishLook.ofSet(set).let { looks -> looks.filter(place::holds).ifEmpty { looks } } } ?: pool()
+        // Water that keeps no creature (the 七寶池) fills no pail.
+        if (!place.keepsCreatures || pool.isEmpty()) return
         repeat(n) { fish += newFish(pool[random.nextInt(pool.size)]) }
     }
 
@@ -513,8 +614,9 @@ class PondStage(private val random: Random = Random.Default) {
      */
     fun restorePail(saved: String): Int {
         fish.removeAll { it.where == Where.Pail }
-        if (saved.isBlank()) return 0
+        if (saved.isBlank() || !place.keepsCreatures) return 0
         val pool = pool()
+        if (pool.isEmpty()) return 0
         for (part in saved.split(',').take(PAIL_HOLDS)) {
             val bits = part.split(':')
             val look = FishLook.of(bits.getOrNull(0) ?: "")?.takeIf { keeps(it) && place.holds(it) }
@@ -611,6 +713,7 @@ class PondStage(private val random: Random = Random.Default) {
         val reed = reeds.firstOrNull { it.holds(x, y) }
         if (reed != null) {
             reed.rockSpeed += REED_KICK * (if (x < reed.x) 1f else -1f)
+            dragonfly?.let { d -> if (d.perch >= 0 && reeds.getOrNull(d.perch) === reed) takeOff(d) }
             if (y < waterFoot) ring(reed.x, reed.y - 6f, 26f)
             return Touched.Reed
         }
@@ -735,6 +838,7 @@ class PondStage(private val random: Random = Random.Default) {
             }
         }
         rise(h)
+        dragonfly?.let { fly(it, h) }
         val flow = place.flow
         if (pellets.isNotEmpty()) {
             for (p in pellets) {
@@ -794,11 +898,13 @@ class PondStage(private val random: Random = Random.Default) {
 
     /** Petals come down now and then at dawn, and in spring; autumn's leaves go round and round. */
     private fun drift(h: Float, flow: Float) {
-        val petals = place != Place.Jewel && (dawn || season == Season.Spring)
+        // In the 七寶池 they come down at every hour (晝夜六時，雨天曼陀羅華).
+        val jewel = place == Place.Jewel
+        val petals = jewel || dawn || season == Season.Spring
         if (petals) {
             nextPetal -= h
             if (nextPetal <= 0f) {
-                nextPetal = if (dawn) 5f + random.nextFloat() * 7f else 12f + random.nextFloat() * 12f
+                nextPetal = if (dawn || jewel) 5f + random.nextFloat() * 7f else 12f + random.nextFloat() * 12f
                 if (floaters.count { !it.autumn } < MAX_PETALS) {
                     floaters += Floater(MARGIN + random.nextFloat() * (width - 2 * MARGIN), TOP + random.nextFloat() * (waterFoot - TOP - 60f), autumn = false, seed = random.nextFloat())
                 }
@@ -1071,6 +1177,10 @@ private const val RISE_EVERY = 7f
 private const val RISE_REACH = 15f
 private const val REED_REACH = 26f
 private const val REED_TALL = 104f
+private const val REED_TIP_OUT = 16f
+private const val REED_TIP_UP = 0.98f
+private const val DRAGONFLY_SPEED = 240f
+private const val DRAGONFLY_REST = 22f
 private const val REED_KICK = 3.2f
 private const val REED_STIFF = 34f
 private const val REED_DAMP = 3.2f

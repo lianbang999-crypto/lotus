@@ -21,7 +21,7 @@ data class PondOp(val id: String, val kind: String, val n: Int = 0, val look: St
 /** What things cost at the pond, once the service has said: a handful of food, and each creature by its look's key. */
 data class PondPrices(val pail: Int = 0, val food: Int = 0, val fish: Map<String, Int> = emptyMap())
 
-/** The pond as the service keeps it, how each op went ("ok", "none", "not_enough", "full", "bad"), and what things cost. */
+/** The pond as the service keeps it, how each op went ("ok", "none", "not_enough", "full", "enough", "bad"), and what things cost. */
 data class PondReply(val state: PondDay, val results: Map<String, String>, val prices: PondPrices)
 
 internal fun parsePondReply(text: String): PondReply? {
@@ -35,6 +35,9 @@ internal fun parsePondReply(text: String): PondReply? {
         boughtFood = int("boughtFood"),
         released = int("released"),
         waiting = (o["waiting"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty(),
+        countedToday = int("countedToday"),
+        fishToday = int("fishToday"),
+        foodToday = int("foodToday"),
     )
     val results = (o["results"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
     val prices = o["prices"] as? JsonObject
@@ -58,7 +61,7 @@ internal fun applyPending(state: PondDay, ops: List<PondOp>): PondDay = ops.fold
     when (op.kind) {
         "pail" -> s.takePail() ?: s
         "feed" -> s.takeFeed() ?: s
-        "released" -> s.copy(released = s.released + op.n)
+        "released" -> s.letGo(op.n)
         "take_fish" -> s.takeFish(op.look) ?: s
         else -> s
     }
@@ -108,7 +111,7 @@ class PondSync(private val c: AppContainer) {
     suspend fun released(n: Int) {
         if (n <= 0) return
         val op = PondOp(UUID.randomUUID().toString(), "released", n)
-        c.settings.changePondDay({ it.copy(released = it.released + n) }, add = op)
+        c.settings.changePondDay({ it.on(today()).letGo(n) }, add = op)
         c.appScope.launch { runCatching { push() } }
     }
 

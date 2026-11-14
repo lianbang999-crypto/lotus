@@ -942,6 +942,8 @@
     <string name="pond_set_koi_hint">丹頂、昭和、白金、淺黃</string>
     <string name="pond_set_stream_hint">鯽、鯿、溪石斑、馬口</string>
     <string name="pond_title">放生池</string>
+    <string name="module_counter">念佛</string>
+    <string name="module_arrange">安排</string>
     <string name="pond_release">放一條魚到水裡</string>
     <string name="pond_market">市場</string>
     <string name="pond_map">地方</string>
@@ -955,6 +957,7 @@
     <string name="pond_buy_again">再點一下就兌換。</string>
     <string name="pond_note_armed_fish">再點一下：用 %1$d 積分把一條%2$s放入桶裡</string>
     <string name="pond_note_put">放入桶裡了：%1$s，用了 %2$d 積分</string>
+    <string name="pond_note_enough">今天就到這裡吧，明天再來。</string>
     <string name="pond_note_full">桶裡已經有五條了，先到水邊放下牠們。</string>
     <string name="pond_note_elsewhere">牠住在%1$s，到那裡才能放入桶裡。</string>
     <string name="pond_note_not_reached">牠住在%1$s，那裡還沒有到。</string>
@@ -1006,6 +1009,8 @@
     <string name="shop_kind_moved_out">移到帳號</string>
     <string name="shop_kind_asking">問答</string>
     <string name="shop_kind_pond">放生池</string>
+    <string name="shop_kind_pond_fish">放生池 · %1$s</string>
+    <string name="shop_kind_pond_food">放生池 · 一把魚食</string>
     <string name="shop_kind_pond_refund">放生池 · 魚的套組退回</string>
     <string name="shop_kind_other">其他</string>
     <string name="shop_closed">還不能購買。有兌換碼的話，可以在下面兌換。</string>

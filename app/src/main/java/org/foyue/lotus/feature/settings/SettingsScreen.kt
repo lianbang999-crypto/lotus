@@ -393,38 +393,7 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
         value = if (notifications) null else stringResource(R.string.settings_reminders_fix),
     ) { onOpen(SettingsPage.Reminders) }
     Hairline()
-    // The user's own, set once here: nothing elsewhere offers it.
-    SwitchRow(stringResource(R.string.settings_ledger), stringResource(R.string.settings_ledger_hint), ledger, vm::setLedger)
-    // Turned off, what it kept stays, and can then be let go of for good; while in use nothing here asks it.
-    val anyLedger by vm.anyLedger.collectAsStateWithLifecycle()
-    var erasing by rememberSaveable { mutableStateOf(false) }
-    if (!ledger && anyLedger) {
-        Text(
-            stringResource(R.string.settings_ledger_delete),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Lotus.colors.fault,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button) { erasing = true }
-                .padding(vertical = 12.dp),
-        )
-    }
-    if (erasing) {
-        AlertDialog(
-            onDismissRequest = { erasing = false },
-            title = { Text(stringResource(R.string.settings_ledger_delete_title)) },
-            text = { Text(stringResource(R.string.settings_ledger_delete_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    erasing = false
-                    vm.deleteLedger()
-                }) { Text(stringResource(R.string.delete), color = Lotus.colors.fault) }
-            },
-            dismissButton = { TextButton(onClick = { erasing = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-
+    // The 功過格 is put on the 功課 page, or away, on that page itself (from its painted ＋), not here.
     Hairline()
     // How many questions are left is the card's at the top; the row only leads on.
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }

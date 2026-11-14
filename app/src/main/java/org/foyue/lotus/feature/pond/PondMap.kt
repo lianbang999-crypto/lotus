@@ -93,6 +93,8 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
     val still = rememberAnimationsOff()
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val tones = remember(dark) { Tones(dark) }
+    // The places as they are at this hour and season: mist at dawn, the moon at night. Read when the page opens.
+    val now = remember { java.time.LocalDateTime.now() }
     val released = s.day.released
     val opened = Place.entries.count { it.open(released) }
     val here = Place.of(s.place).takeIf { it.open(released) } ?: Place.Pond
@@ -174,7 +176,7 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                                 }
                                 .semantics { contentDescription = said },
                         ) {
-                            PondStill(Modifier.fillMaxSize(), place = p, fish = stillFishOf(p))
+                            PondStill(Modifier.fillMaxSize(), place = p, fish = stillFishOf(p), month = now.monthValue, hour = now.hour)
                             val mist = mists.getValue(p).value
                             Canvas(Modifier.fillMaxSize()) {
                                 scale(density, density, Offset.Zero) {
@@ -201,7 +203,7 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                     // until the place opens, so it is known before it is reached whom one will meet.
                     val who = heraldOf(p)
                     val side = if (p.ordinal % 2 == 0) -1f else 1f
-                    Box(
+                    if (who != null) Box(
                         Modifier
                             .offset((c.x + side * VIGNETTE * 0.43f - HERALD / 2f).dp, (c.y - VIGNETTE * 0.38f - HERALD / 2f).dp)
                             .size(HERALD.dp),
@@ -225,7 +227,7 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = market, onClick = onMarket)
                                 .semantics { contentDescription = market },
                         ) {
-                            Canvas(Modifier.fillMaxSize()) { scale(density * 2.2f, density * 2.2f, Offset.Zero) { translate(1f, 0f) { pictureMarket(tones, true) } } }
+                            Canvas(Modifier.fillMaxSize()) { scale(density * 2.2f, density * 2.2f, Offset.Zero) { translate(1f, 0f) { pictureMarket(tones, true, night = now.hour >= 19 || now.hour < 5) } } }
                         }
                     }
                     // The pail stands by the place in use.
@@ -245,19 +247,24 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
 }
 
 /** What swims in a place's picture on the map: the sea's own in the sea, the pond's koi elsewhere. */
-internal fun stillFishOf(place: Place): String = if (place == Place.Sea) "st:3:100,sg:5:110,sr:8:100,sk:4:100" else STILL_FISH
+internal fun stillFishOf(place: Place): String = when (place) {
+    Place.Sea -> "st:3:100,sg:5:110,sr:8:100,sk:4:100"
+    Place.Jewel -> ""
+    else -> STILL_FISH
+}
 
 /**
  * The creature that belongs to each place, shown beside it on the map: always one every pond has, never one of a set
  * that is exchanged, so the map shows no one what to buy.
  */
-internal fun heraldOf(place: Place): FishLook = when (place) {
+internal fun heraldOf(place: Place): FishLook? = when (place) {
     Place.Pond -> FishLook.Vermilion
     Place.Stream -> FishLook.Loach
     Place.Lake -> FishLook.Snail
     Place.River -> FishLook.Turtle
     Place.Sea -> FishLook.SeaTurtle
-    Place.Jewel -> FishLook.Gold
+    // No creature lives in the 七寶池.
+    Place.Jewel -> null
 }
 
 private const val HERALD = 54f

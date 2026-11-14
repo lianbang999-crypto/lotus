@@ -289,6 +289,22 @@ class Settings(context: Context) {
 
     suspend fun setLedger(on: Boolean) = store.edit { it[LEDGER] = on }
 
+    /**
+     * The 功課 page's modules in sight, by their keys (`PracticeModule.key`), in order: chosen on the page itself.
+     * Until chosen, the counter and the 放生池, and the 功過格 if it was turned on in 設定 before.
+     */
+    val practiceModules: Flow<List<String>> = store.data.map { p ->
+        p[PRACTICE_MODULES]?.split(',')?.filter { it.isNotBlank() } ?: (listOf("counter", "pond") + listOfNotNull("ledger".takeIf { p[LEDGER] == true }))
+    }.distinctUntilChanged()
+
+    /** A module put on the page (at its end) or away; the 功過格's own switch follows it. */
+    suspend fun setPracticeModule(key: String, on: Boolean) = store.edit { p ->
+        val now = p[PRACTICE_MODULES]?.split(',')?.filter { it.isNotBlank() } ?: (listOf("counter", "pond") + listOfNotNull("ledger".takeIf { p[LEDGER] == true }))
+        val next = if (on) (now - key) + key else now - key
+        p[PRACTICE_MODULES] = next.joinToString(",")
+        if (key == "ledger") p[LEDGER] = on
+    }
+
     /** What holds the 功過格's beans (`Vessel.key`): the user turns between the two on its page, and it stays. */
     /** A sound when a bean lands, off until asked for, as the page may be used in company. */
     val ledgerSound: Flow<Boolean> = store.data.map { it[LEDGER_SOUND] ?: false }.distinctUntilChanged()
@@ -378,6 +394,9 @@ class Settings(context: Context) {
         boughtFood = p[POND_BOUGHT_FOOD] ?: 0,
         released = p[POND_RELEASED] ?: 0,
         waiting = p[POND_WAITING]?.split(',')?.filter { it.isNotBlank() }.orEmpty(),
+        countedToday = p[POND_COUNTED_TODAY] ?: 0,
+        fishToday = p[POND_FISH_TODAY] ?: 0,
+        foodToday = p[POND_FOOD_TODAY] ?: 0,
     )
 
     private fun putPondDay(p: androidx.datastore.preferences.core.MutablePreferences, d: org.foyue.lotus.feature.pond.PondDay) {
@@ -388,6 +407,9 @@ class Settings(context: Context) {
         p[POND_BOUGHT_FOOD] = d.boughtFood
         p[POND_RELEASED] = d.released
         p[POND_WAITING] = d.waiting.joinToString(",")
+        p[POND_COUNTED_TODAY] = d.countedToday
+        p[POND_FISH_TODAY] = d.fishToday
+        p[POND_FOOD_TODAY] = d.foodToday
     }
 
     /** What of the pond was exchanged; the service's word brings it back on another phone of the account. */
@@ -649,6 +671,9 @@ class Settings(context: Context) {
         val POND_GIFTED = stringPreferencesKey("pond.gifted")
         /** Creatures bought at the market and not yet in the pail, by their looks' keys. */
         val POND_WAITING = stringPreferencesKey("pond.waiting")
+        val POND_COUNTED_TODAY = intPreferencesKey("pond.counted_today")
+        val POND_FISH_TODAY = intPreferencesKey("pond.fish_today")
+        val POND_FOOD_TODAY = intPreferencesKey("pond.food_today")
         val POND_SHOWN = booleanPreferencesKey("pond.shown")
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
@@ -682,6 +707,7 @@ class Settings(context: Context) {
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
         val LEDGER = booleanPreferencesKey("practice.ledger")
+        val PRACTICE_MODULES = stringPreferencesKey("practice.modules")
         val LEDGER_VESSEL = stringPreferencesKey("practice.ledger.vessel")
         val LEDGER_VOW = stringPreferencesKey("practice.ledger.vow")
         val LOTUS_BLOOM = stringPreferencesKey("lotus.bloom")

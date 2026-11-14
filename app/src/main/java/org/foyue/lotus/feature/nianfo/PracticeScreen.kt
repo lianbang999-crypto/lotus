@@ -1,6 +1,5 @@
 package org.foyue.lotus.feature.nianfo
 
-import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.TipIconButton
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -108,6 +107,13 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.settings.settleGoals() }
     }
 
+    /** The 放生池 as it was left: the place it is at, and a few of the fish kept there, for its window. */
+    val pond: StateFlow<Pair<org.foyue.lotus.feature.pond.Place, String>?> = c.settings.pond.map { s ->
+        val place = org.foyue.lotus.feature.pond.Place.of(s.place).takeIf { it.open(s.day.released) } ?: org.foyue.lotus.feature.pond.Place.Pond
+        val kept = s.fish[place.key].orEmpty().split(',').filter { it.isNotBlank() }.take(4).joinToString(",")
+        place to kept.ifEmpty { org.foyue.lotus.feature.pond.stillFishOf(place) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Chooses a 功課 before the counter opens on it. */
     fun choose(phrase: String) {
         viewModelScope.launch { c.settings.setPhrase(phrase) }
@@ -143,8 +149,22 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
     /** Which the 功過格's window shows, empty. */
     val vessel: StateFlow<Vessel> = c.settings.ledgerVessel.map { Vessel.of(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Vessel.Bowl)
 
-    /** Whether the user keeps a 功過格 here (turned on in 設定). */
-    val ledger: StateFlow<Boolean> = c.settings.ledger.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    /** The modules in sight on the page, in order; the counter always first. */
+    val modules: StateFlow<List<PracticeModule>> = c.settings.practiceModules.map { keys ->
+        listOf(PracticeModule.Counter) + keys.mapNotNull(PracticeModule::of).filter { !it.fixed }.distinct()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), listOf(PracticeModule.Counter))
+
+    /** Whether the 功過格 holds anything, which may be let go of for good once it is put away. */
+    val anyLedger: StateFlow<Boolean> = c.agenda.anyLedger().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun show(m: PracticeModule, on: Boolean) {
+        if (m.fixed) return
+        c.appScope.launch { c.settings.setPracticeModule(m.key, on) }
+    }
+
+    fun deleteLedger() {
+        c.appScope.launch { c.agenda.deleteLedger() }
+    }
 
 }
 
@@ -164,8 +184,10 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     val practiceColor by vm.practiceColor.collectAsStateWithLifecycle()
     var stopping by remember { mutableStateOf<Occurrence?>(null) }
     val number = remember { NumberFormat.getIntegerInstance() }
-    val ledger by vm.ledger.collectAsStateWithLifecycle()
     val vessel by vm.vessel.collectAsStateWithLifecycle()
+    val pondWindow by vm.pond.collectAsStateWithLifecycle()
+    val modules by vm.modules.collectAsStateWithLifecycle()
+    val anyLedger by vm.anyLedger.collectAsStateWithLifecycle()
 
     val addPractice = {
         onOpen(
@@ -192,24 +214,33 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                 item { PageTitle(stringResource(R.string.tab_practice)) }
 
-                // Two rows, two practices never mixed: the 念佛 counter as it was left (its way of telling a name is
-                // changed inside it), and, once turned on, the 功過格. Nothing counts here.
-                item(key = "counter-window") {
-                    CounterWindow(
-                        phrase = counter.phrase,
-                        unit = counter.unit,
-                        mode = counter.shownMode,
-                        today = today[counter.phrase] ?: 0,
-                        goal = counter.goal,
-                        lifetime = lifetime[counter.phrase] ?: 0L,
-                        still = vm.stillCounter,
-                        onOpen = { onOpen(Route.Counter()) },
+                // One painted area for the practices that are touched (the user, 11-13), each its own and never mixed:
+                // the 念佛 counter as it was left, the 放生池, the 功過格, and any game that joins later; which are in
+                // sight is chosen here, from the painted ＋. Nothing counts here.
+                item(key = "practice-area") {
+                    PracticeArea(
+                        shown = modules,
+                        state = AreaState(
+                            phrase = counter.phrase,
+                            unit = counter.unit,
+                            mode = counter.shownMode,
+                            today = today[counter.phrase] ?: 0,
+                            goal = counter.goal,
+                            still = vm.stillCounter,
+                            pond = pondWindow,
+                            vessel = vessel,
+                        ),
+                        anyLedger = anyLedger,
+                        onOpen = { m ->
+                            when (m) {
+                                PracticeModule.Counter -> onOpen(Route.Counter())
+                                PracticeModule.Pond -> onOpen(Route.Pond(Tab.Nianfo))
+                                PracticeModule.Ledger -> onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo))
+                            }
+                        },
+                        onShow = vm::show,
+                        onDeleteLedger = vm::deleteLedger,
                     )
-                }
-                if (ledger) {
-                    item(key = "ledger-window") {
-                        LedgerWindow(vessel, onOpen = { onOpen(Route.Reflection(vm.todayKey, tab = Tab.Nianfo)) })
-                    }
                 }
                 // Each other 功課 in use, in its own unit and against its own goal. The rest wait in the counter's picker.
                 val others = counter.choices.filter { it != counter.phrase && (counter.goalOf(it) > 0 || (lifetime[it] ?: 0L) > 0L) }
@@ -242,8 +273,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                 }
                 if (practices.isEmpty()) {
                     item {
-                        // The bar's ＋ adds one; the picture and line only say there is none yet.
-                        Spot(still = true, text = stringResource(R.string.practice_empty))
+                        // The bar's ＋ adds one; the empty 蒲團 and the line only say there is none yet.
+                        EmptyRoutine(stringResource(R.string.practice_empty))
                     }
                 }
                 items(practices, key = { it.item.id }) { o ->

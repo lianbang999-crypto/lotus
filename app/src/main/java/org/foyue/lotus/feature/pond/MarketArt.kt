@@ -215,3 +215,26 @@ internal fun DrawScope.paintSignpost(t: Tones) {
         brush(hill, 1.1f, t.line, alpha = 0.7f, taper = 4f)
     }
 }
+
+/**
+ * A paper lantern hung from the awning at night, its string from [top], centred on [cx]: a warm round glow about it,
+ * a red body lit from inside, dark caps and a short tassel.
+ */
+internal fun DrawScope.paintLantern(t: Tones, cx: Float, top: Float) {
+    val cy = top + 34f
+    wash(oval(cx, cy, 52f, 46f, n = 40), t.clay(0xFFF2C46A), 0.14f)
+    wash(oval(cx, cy, 30f, 28f, n = 30), t.clay(0xFFF2C46A), 0.2f)
+    brush(listOf(Offset(cx, top), Offset(cx, top + 18f)), 1.1f, t.line, taper = 10f)
+    val body = oval(cx, cy, 13f, 15.5f, n = 36, wob = 0.3f)
+    wash(body, t.clay(0xFFD9583A))
+    inside(body) { wash(oval(cx - 2.5f, cy - 3f, 7f, 10f, n = 24), t.clay(0xFFF8C77E), 0.75f) }
+    for (k in listOf(-0.55f, 0f, 0.55f)) {
+        brush(List(13) { i -> val v = i / 12f; Offset(cx + k * 13f * sin(v * PI.toFloat()), cy - 15f + 30f * v) }, 0.7f, t.line, alpha = 0.45f, taper = 20f)
+    }
+    brush(body, 1.2f, t.line, closed = true, breath = 4f)
+    for (y in listOf(cy - 16.5f, cy + 15f)) {
+        val cap = listOf(Offset(cx - 6f, y), Offset(cx + 6f, y), Offset(cx + 5f, y + 2.5f), Offset(cx - 5f, y + 2.5f))
+        wash(cap, t.clay(0xFF3F2E22))
+    }
+    brush(listOf(Offset(cx, cy + 17.5f), Offset(cx + 0.6f, cy + 28f)), 2f, t.clay(0xFFC24E3A), taper = 30f)
+}

@@ -39,4 +39,24 @@ class PondDayTest {
         assertEquals(listOf("st"), d.takeFish("k")!!.waiting)
         assertEquals(null, d.takeFish("r"))
     }
+
+    @Test
+    fun aDaysLettingGoCountsTowardThePlacesOnlyUpToItsFreePails() {
+        var d = PondDay("2026-11-13", released = 10)
+        repeat(4) { d = d.letGo(5) }
+        assertEquals(10 + PondDay.COUNTS_DAY, d.released)
+        d = d.on("2026-11-14").letGo(5)
+        assertEquals(10 + PondDay.COUNTS_DAY + 5, d.released)
+        assertEquals(5, d.countedToday)
+    }
+
+    @Test
+    fun todaysPurchasesStartAgainOnANewDay() {
+        val d = PondDay("2026-11-13", fishToday = PondDay.FISH_DAY, foodToday = PondDay.FOOD_DAY)
+        assertEquals(true, d.fishEnough)
+        assertEquals(true, d.foodEnough)
+        val next = d.on("2026-11-14")
+        assertEquals(false, next.fishEnough)
+        assertEquals(false, next.foodEnough)
+    }
 }

@@ -101,9 +101,18 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
             _place.value = place
             stage.setGoods(kept.owned, null, kept.gifted)
             stage.setScene(place, now.monthValue, now.hour)
-            stage.restore(kept.fish[place.key].orEmpty())
+            // Fish let go into the 七寶池 before it kept none (11-13) go back to the small pond, the eldest giving way.
+            val jewelFish = kept.fish[Place.Jewel.key].orEmpty()
+            if (jewelFish.isNotBlank()) {
+                val back = (kept.fish[Place.Pond.key].orEmpty().split(',') + jewelFish.split(',')).filter { it.isNotBlank() }.takeLast(PondStage.HOLDS)
+                c.settings.setPondFish(Place.Pond.key, back.joinToString(","))
+                c.settings.setPondFish(Place.Jewel.key, "")
+            }
+            stage.restore(if (place.keepsCreatures) kept.fish[place.key].orEmpty() else "")
             if (gift in kept.owned || gift in kept.gifted) gift = null
             when {
+                // By the 七寶池 the pail stands empty on the steps; what was in it waits, kept, for other water.
+                !place.keepsCreatures -> Unit
                 stage.restorePail(kept.pail) > 0 -> bringWaiting()
                 gift != null -> giveGift()
                 // What was bought at the market comes first, then the day's first pail, the first of its three.
@@ -136,14 +145,17 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         val let = stage.drainReleased()
         if (let > 0) {
             val was = _day.value.released
+            val now = _day.value.letGo(let).released
             // A place opened just now: it comes up, small, at the top of the pond.
-            Place.entries.lastOrNull { it.open(was + let) && !it.open(was) }?.let { _newPlace.value = it }
+            Place.entries.lastOrNull { it.open(now) && !it.open(was) }?.let { _newPlace.value = it }
         }
         c.appScope.launch {
             c.settings.setPondFish(place.key, fish)
-            c.settings.setPondPail(pail)
+            // The pail set down by the 七寶池 keeps what it held for other water.
+            if (place.keepsCreatures) c.settings.setPondPail(pail)
             c.pondSync.released(let)
         }
+        if (!place.keepsCreatures) return
         // Room in the pail: what was bought at the market goes in at once.
         if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
         // The pail emptied: the next comes by itself after a moment, while today has one.
@@ -159,7 +171,7 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
 
     /** An empty pail tapped: what was bought, the next of today's, or the market when there is nothing. */
     fun emptyPail() {
-        if (fetching) return
+        if (fetching || !_place.value.keepsCreatures) return
         if (gift != null) giveGift() else if (!bringWaiting() && !takePail()) _market.value = true
     }
 
@@ -193,6 +205,8 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
 
     /** A pinch of food asked for: whether there is one today, taken at once; if not, the market. */
     fun feed(): Boolean {
+        // Nothing lives in the 七寶池 to be fed.
+        if (!_place.value.keepsCreatures) return false
         val next = _day.value.on(today).takeFeed()
         if (next == null) {
             _market.value = true
@@ -247,9 +261,13 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
     /** The pond's water moved to [place] (from the map): the fish that live there, and the pail made of its water. */
     private fun moveTo(place: Place) {
         val s = settings.value ?: return
+        val from = _place.value
         _place.value = place
         stage.setScene(place, now.monthValue, now.hour)
-        stage.restore(s.fish[place.key].orEmpty())
+        stage.restore(if (place.keepsCreatures) s.fish[place.key].orEmpty() else "")
+        // To the 七寶池 the pail is set down, what it holds kept; back from it, the pail is taken up again as it was.
+        if (!place.keepsCreatures) return
+        if (!from.keepsCreatures) stage.restorePail(s.pail)
         val pail = stage.pailKept()
         c.appScope.launch { c.settings.setPondPail(pail) }
         bringWaiting()
@@ -323,7 +341,8 @@ fun PondScreen(
                 onHoldPail = { reciting = true },
                 pailsLeft = day.pailsLeft,
                 feedsLeft = day.feedsLeft,
-                onEmptyPail = vm::emptyPail,
+                // By the 七寶池 the empty pail opens what is said there: 念佛, 回向, 開示.
+                onEmptyPail = { if (place.keepsCreatures) vm.emptyPail() else reciting = true },
                 onFeed = vm::feed,
             )
         }

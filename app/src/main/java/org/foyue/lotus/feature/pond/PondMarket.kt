@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,6 +90,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.feature.nianfo.Tones
+import org.foyue.lotus.feature.nianfo.wash
 import org.foyue.lotus.ui.BEAT_MS
 import org.foyue.lotus.ui.beat
 import org.foyue.lotus.ui.components.LotusIcons
@@ -108,6 +110,9 @@ sealed interface Buying {
 
     /** The pail holds no more for now: five are in it or waiting for it. */
     data object Full : Buying
+
+    /** Today's ceiling of creatures, or of handfuls, is bought: no more until tomorrow. */
+    data object Enough : Buying
 
     /** A tag tapped before the service has said its price: nothing can be bought, and it is asked again. */
     data object NoPrice : Buying
@@ -146,9 +151,71 @@ class MarketViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The credits, the prices and the pond as the service keeps them, read again. */
     private fun load() {
-        viewModelScope.launch { runCatching { c.service.refreshQuota() } }
-        // What waits is sent, and the service's prices and the day as it keeps it come back.
-        c.appScope.launch { runCatching { c.pondSync.push() } }
+        // What waits is sent, and the service's prices and the day as it keeps it come back; then the credits, after,
+        // as on a first opening the phone has no token to ask with until the pond has fetched one.
+        c.appScope.launch {
+            runCatching { c.pondSync.push() }
+            runCatching { c.service.refreshQuota() }
+        }
+    }
+
+    /** The tag turned over, by the item it is for; a second tap while it is turned buys. Left alone, it turns back. */
+    private val _armed = MutableStateFlow<String?>(null)
+    val armed: StateFlow<String?> = _armed
+    private var turnBack: kotlinx.coroutines.Job? = null
+
+    /** What [item] costs, as the service says now: a handful of food ("food"), or a creature by its look's key. */
+    fun priceOf(item: String): Int =
+        if (item == FOOD) prices.value.food.takeIf { it > 0 } ?: quota.value?.pondFoodPrice ?: 0 else prices.value.fish[item] ?: 0
+
+    /**
+     * A tap on [item]'s tag, decided on what holds at this moment (never on what held when a card was opened): with
+     * no price yet it is said so; a creature with the pail full is said so; a second tap on a turned tag buys; else
+     * the tag turns over, and turns back by itself a little later.
+     */
+    fun tap(item: String) {
+        if (_buying.value is Buying.Working) return
+        when {
+            priceOf(item) <= 0 -> {
+                disarm()
+                noPrice()
+            }
+            item != FOOD && pail.value.size >= PondStage.PAIL_HOLDS -> {
+                disarm()
+                full()
+            }
+            // Today's ceiling bought: said at once, and nothing more until tomorrow.
+            if (item == FOOD) day.value.foodEnough else day.value.fishEnough -> {
+                disarm()
+                _buying.value = Buying.Enough
+            }
+            // Fewer credits than it costs, as last heard: said at once, rather than offering what cannot be done.
+            quota.value?.let { it.freeLeft + it.paid < priceOf(item) } == true -> {
+                disarm()
+                _buying.value = Buying.NotEnough
+            }
+            _armed.value == item -> {
+                turnBack?.cancel()
+                buy(item, priceOf(item))
+            }
+            else -> {
+                settle()
+                _armed.value = item
+            }
+        }
+        // A tag just turned turns back by itself a little later.
+        if (_armed.value != null && _buying.value !is Buying.Working) {
+            turnBack?.cancel()
+            turnBack = viewModelScope.launch {
+                delay(ARMED_MS)
+                _armed.value = null
+            }
+        }
+    }
+
+    fun disarm() {
+        turnBack?.cancel()
+        _armed.value = null
     }
 
     /** A tag with no price yet: said so, and the service asked again. */
@@ -182,6 +249,7 @@ class MarketViewModel(private val c: AppContainer) : ViewModel() {
                 "ok" -> Buying.Bought(item, price)
                 "not_enough" -> Buying.NotEnough
                 "full" -> Buying.Full
+                "enough" -> Buying.Enough
                 else -> Buying.Failed
             }
             if (went != "failed") lastId = null
@@ -189,11 +257,9 @@ class MarketViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Asks again for what failed, under the same id. */
-    fun again(price: Int) {
-        if (_buying.value == Buying.Failed) buy(last, price)
+    fun again() {
+        if (_buying.value == Buying.Failed) buy(last, priceOf(last))
     }
-
-    val lastItem: String get() = last
 
     /** The line goes, once it has been read. */
     fun settle() {
@@ -231,42 +297,19 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val tones = remember(dark) { Tones(dark) }
     val credits = quota?.let { it.freeLeft + it.paid }
-    fun priceOf(item: String): Int = if (item == FOOD) prices.food.takeIf { it > 0 } ?: quota?.pondFoodPrice ?: 0 else prices.fish[item] ?: 0
+    val armed by vm.armed.collectAsStateWithLifecycle()
+    // For what is shown; what is bought is priced in the view model at the moment of the tap.
+    val foodPrice = prices.food.takeIf { it > 0 } ?: quota?.pondFoodPrice ?: 0
 
-    // The tag turned over: a second tap buys, and each tap while it stays turned buys one more; left alone, it turns back.
-    var armed by remember { mutableStateOf<String?>(null) }
-    var touched by remember { mutableIntStateOf(0) }
-    LaunchedEffect(armed, touched) {
-        if (armed != null) {
-            delay(ARMED_MS)
-            armed = null
-        }
-    }
     LaunchedEffect(buying) {
-        if (buying is Buying.Bought || buying == Buying.NotEnough || buying == Buying.NoPrice || buying == Buying.Full) {
-            if (buying !is Buying.Bought) armed = null
+        if (buying is Buying.Bought || buying == Buying.NotEnough || buying == Buying.NoPrice || buying == Buying.Full || buying == Buying.Enough) {
+            // Every purchase is its own two taps: once one is done the tag turns back, so a stray tap takes nothing.
+            vm.disarm()
             delay(NOTE_MS)
             vm.settle()
         }
-    }
-    fun tap(item: String) {
-        if (buying is Buying.Working) return
-        touched++
-        when {
-            priceOf(item) <= 0 -> {
-                armed = null
-                vm.noPrice()
-            }
-            item != FOOD && inPail >= PondStage.PAIL_HOLDS -> {
-                armed = null
-                vm.full()
-            }
-            armed == item -> vm.buy(item, priceOf(item))
-            else -> {
-                vm.settle()
-                armed = item
-            }
-        }
+        // Failed, the tag turns back too; the line stays, with 再試一次, until something else is done.
+        if (buying == Buying.Failed) vm.disarm()
     }
 
     // The first opening of all: after a moment the first basin is pressed as a finger would, twice, its water ringing.
@@ -314,17 +357,16 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             Spacer(Modifier.statusBarsPadding().height(72.dp))
             Stall(
                 tones = tones,
-                foodPrice = priceOf(FOOD),
+                foodPrice = foodPrice,
                 pail = pail,
+                day = day,
                 buying = buying,
                 armed = armed,
                 still = still,
-                onTap = ::tap,
+                onTap = vm::tap,
                 onPail = onPond,
             )
-            Spacer(Modifier.height(14.dp))
-            TodayRow(tones, day, Modifier.align(Alignment.CenterHorizontally))
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -335,7 +377,7 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
                     val ready = sp.places.any { it.open(day.released) }
                     Basin(tones, sp, ready, prices.fish[sp.sample.key], Modifier.weight(1f), if (sp.ordinal == 0) nudge.value else 0f) {
                         vm.settle()
-                        armed = null
+                        vm.disarm()
                         told = sp.name
                     }
                 }
@@ -349,13 +391,13 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
                 Spacer(Modifier.width(6.dp))
             }
             if (buying == Buying.Failed && told == null) {
-                DrawnButton(stringResource(R.string.pond_market_failed), { vm.again(priceOf(vm.lastItem)) }) { paintAgain(tones) }
+                DrawnButton(stringResource(R.string.pond_market_failed), vm::again) { paintAgain(tones) }
                 Spacer(Modifier.width(6.dp))
             }
             purse()
         }
         // One line at the foot, saying what a second tap takes, or how it went.
-        if (told == null) Note(buying, armed, ::priceOf, null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+        if (told == null) Note(buying, armed, armed?.let { if (it == FOOD) foodPrice else prices.fish[it] } ?: 0, null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
     told?.let { name -> Species.entries.firstOrNull { it.name == name } }?.let { sp ->
         SpeciesCard(
@@ -367,13 +409,14 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             buying = buying,
             armed = armed,
             still = still,
-            priceOf = ::priceOf,
+            fishPrices = prices.fish,
             purse = purse,
-            onTap = ::tap,
-            onAgain = { vm.again(priceOf(vm.lastItem)) },
+            onTap = vm::tap,
+            onAgain = vm::again,
+            onShop = onShop,
             onDismiss = {
                 told = null
-                armed = null
+                vm.disarm()
                 vm.settle()
             },
         )
@@ -403,7 +446,7 @@ private fun Spent(bought: Buying.Bought, still: Boolean, modifier: Modifier) {
  * otherwise. [elsewhere] is said in place of all that for a creature that cannot be put in here.
  */
 @Composable
-private fun Note(buying: Buying, armed: String?, priceOf: (String) -> Int, elsewhere: String?, modifier: Modifier) {
+private fun Note(buying: Buying, armed: String?, price: Int, elsewhere: String?, modifier: Modifier) {
     @Composable fun nameOfLook(key: String): String =
         Species.entries.firstOrNull { sp -> sp.looks.any { it.key == key } }?.let { stringResource(it.title) }.orEmpty()
     val text = when {
@@ -414,9 +457,10 @@ private fun Note(buying: Buying, armed: String?, priceOf: (String) -> Int, elsew
         buying == Buying.Failed -> stringResource(R.string.pond_note_failed)
         buying == Buying.NoPrice -> stringResource(R.string.pond_note_no_price)
         buying == Buying.Full -> stringResource(R.string.pond_note_full)
+        buying == Buying.Enough -> stringResource(R.string.pond_note_enough)
         elsewhere != null -> elsewhere
-        armed == FOOD -> stringResource(R.string.pond_note_armed, priceOf(FOOD), stringResource(R.string.pond_note_food_thing))
-        armed != null -> stringResource(R.string.pond_note_armed_fish, priceOf(armed), nameOfLook(armed))
+        armed == FOOD -> stringResource(R.string.pond_note_armed, price, stringResource(R.string.pond_note_food_thing))
+        armed != null -> stringResource(R.string.pond_note_armed_fish, price, nameOfLook(armed))
         else -> null
     }
     // The last words stay while the line goes, so it does not go blank on the way out.
@@ -453,6 +497,7 @@ private fun Stall(
     tones: Tones,
     foodPrice: Int,
     pail: List<String>,
+    day: PondDay,
     buying: Buying,
     armed: String?,
     still: Boolean,
@@ -472,6 +517,8 @@ private fun Stall(
             else -> lift.animateTo(0f, beat())
         }
     }
+    // At night (as the pond's night, 19:00 to 5:00) a lantern hangs from the awning.
+    val night = remember { java.time.LocalTime.now().hour.let { it >= 19 || it < 5 } }
     val foodLabel = stringResource(R.string.pond_buy_food_label, foodPrice)
     val pailLabel = stringResource(R.string.pond_market_your_pail, pail.size)
     val again = stringResource(R.string.pond_buy_again)
@@ -479,9 +526,14 @@ private fun Stall(
         val w = maxWidth.value
         Canvas(Modifier.fillMaxSize()) {
             scale(density, density, Offset.Zero) {
+                // At night the stall's back is dusk under the awning, so its lantern reads as evening's.
+                if (night) {
+                    wash(listOf(Offset(0f, 46f), Offset(w, 46f), Offset(w, COUNTER_TOP + 4f), Offset(0f, COUNTER_TOP + 4f)), tones.clay(0xFF2E3A48), 0.16f)
+                }
                 paintPoles(tones, w, 40f, COUNTER_TOP + 6f)
                 paintAwning(tones, w, 46f)
                 paintCounter(tones, w, COUNTER_TOP, 34f)
+                if (night) paintLantern(tones, w * 0.52f, 52f)
                 // The pail hops as a creature is put in it; the sack as a handful is bought.
                 val pailUp = if (item != null && item != FOOD) lift.value * 6f else 0f
                 val sackUp = if (item == FOOD) lift.value * 6f else if (armed == FOOD) 3f else 0f
@@ -521,6 +573,8 @@ private fun Stall(
                 .semantics { contentDescription = said },
         )
         PriceTag(tones, foodPrice, turned, still, Modifier.offset(x = (w * 0.72f - TAG_W / 2f).dp, y = (COUNTER_TOP + 46f).dp))
+        // What today still gives, painted small along the counter's front board.
+        TodayRow(tones, day, Modifier.fillMaxWidth().offset(y = (COUNTER_TOP + 12f).dp).wrapContentWidth(Alignment.CenterHorizontally))
     }
 }
 
@@ -541,12 +595,15 @@ private fun PriceTag(tones: Tones, price: Int, turned: Boolean, still: Boolean, 
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp).graphicsLayer { if (back) rotationY = 180f },
         ) {
-            Canvas(Modifier.size(14.dp)) { scale(density, density, Offset.Zero) { translate(7f, 7f) { paintCoin(tones, 6f) } } }
-            Spacer(Modifier.width(4.dp))
+            if (price > 0 || back) {
+                Canvas(Modifier.size(14.dp)) { scale(density, density, Offset.Zero) { translate(7f, 7f) { paintCoin(tones, 6f) } } }
+                Spacer(Modifier.width(4.dp))
+            }
             if (back) {
                 Canvas(Modifier.size(18.dp)) { scale(density, density, Offset.Zero) { paintTick(tones) } }
             } else {
-                Text(if (price > 0) price.toString() else "…", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = TAG_INK)
+                // Before the service has said the price the board is simply blank.
+                Text(if (price > 0) price.toString() else "", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = TAG_INK)
             }
         }
     }
@@ -556,29 +613,29 @@ private fun PriceTag(tones: Tones, price: Int, turned: Boolean, still: Boolean, 
 private val TAG_INK = androidx.compose.ui.graphics.Color(0xFF4A3424)
 
 /**
- * What today still gives, drawn: a small pail for each pail left and a small jar for each handful, those used
- * pale beside them; what was bought beyond comes after, as many as there are (to six).
+ * What today still gives, painted on the counter's front board: a small pail for each pail left and a small jar for
+ * each handful, those used pale beside them; what was bought beyond comes after, as many as there are (to six).
  */
 @Composable
 private fun TodayRow(tones: Tones, day: PondDay, modifier: Modifier) {
     val label = stringResource(R.string.pond_market_today, day.pailsLeft, day.feedsLeft)
     Row(modifier.semantics { contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
         Marks(day.freePails, PondDay.FREE, min(day.boughtPails, 3), PondStage.PAIL_RADIUS) { paintPail(tones) }
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(18.dp))
         Marks(day.freeFeeds, PondDay.FREE, min(day.boughtFood, 3), PondStage.JAR_RADIUS + 2f) { paintJar(tones) }
     }
 }
 
 @Composable
 private fun Marks(left: Int, of: Int, bought: Int, radius: Float, paint: DrawScope.() -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (k in 0 until of + bought) {
             val there = k >= of || k < left
-            Canvas(Modifier.size(26.dp)) {
-                // Each drawn to fill its 26dp, whatever its own size.
-                val k = 12f / radius
+            Canvas(Modifier.size(MARK.dp)) {
+                // Each drawn to fill its place, whatever its own size.
+                val k = (MARK / 2f - 1f) / radius
                 scale(density * k, density * k, Offset.Zero) {
-                    translate(13f / k, 13f / k) {
+                    translate(MARK / 2f / k, MARK / 2f / k) {
                         if (there) paint() else {
                             drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(-radius * 1.6f, -radius * 1.6f, radius * 1.6f, radius * 1.6f), androidx.compose.ui.graphics.Paint().apply { alpha = 0.22f })
                             paint()
@@ -641,10 +698,11 @@ private fun SpeciesCard(
     buying: Buying,
     armed: String?,
     still: Boolean,
-    priceOf: (String) -> Int,
+    fishPrices: Map<String, Int>,
     purse: @Composable () -> Unit,
     onTap: (String) -> Unit,
     onAgain: () -> Unit,
+    onShop: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var chosen by rememberSaveable(sp) { mutableStateOf(sp.sample.key) }
@@ -718,7 +776,7 @@ private fun SpeciesCard(
                     Tip(name) {
                         Box(Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = name }) {
                             PondStill(Modifier.fillMaxSize(), place = p, fish = "")
-                            if (!open) Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(22f, 22f) { paintMist(tones, 22f, 1f) } } }
+                            if (!open) Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(22f, 22f) { paintMist(tones, 22f, 0.55f) } } }
                         }
                     }
                 }
@@ -734,7 +792,11 @@ private fun SpeciesCard(
                     DrawnButton(stringResource(R.string.pond_market_failed), onAgain) { paintAgain(tones) }
                     Spacer(Modifier.width(6.dp))
                 }
-                val price = priceOf(look.key)
+                if (buying == Buying.NotEnough) {
+                    DrawnButton(stringResource(R.string.pond_market_to_shop), onShop) { paintBag(tones) }
+                    Spacer(Modifier.width(6.dp))
+                }
+                val price = fishPrices[look.key] ?: 0
                 val again = stringResource(R.string.pond_buy_again)
                 val label = stringResource(R.string.pond_put_label, stringResource(sp.title), price)
                 val turned = armed == look.key
@@ -750,21 +812,21 @@ private fun SpeciesCard(
                         ) { onTap(look.key) }
                         .semantics { contentDescription = elsewhere ?: if (turned) "$again $label" else label },
                     contentAlignment = Alignment.Center,
-                ) { PriceTag(tones, price, turned, still, Modifier, pale = elsewhere != null) }
+                ) { PriceTag(tones, price, turned, still, Modifier, pale = elsewhere != null || inPail >= PondStage.PAIL_HOLDS) }
                 Spacer(Modifier.width(4.dp))
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(26f, 36f) { paintPailSide(tones, 40f) } } }
                     // How full it is, as five small dots under it.
                     Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         for (k in 0 until PondStage.PAIL_HOLDS) {
-                            Box(Modifier.size(5.dp).clip(CircleShape).background(TAG_INK.copy(alpha = if (k < inPail) 0.8f else 0.2f)))
+                            Box(Modifier.size(5.dp).clip(CircleShape).background(Lotus.colors.ink.copy(alpha = if (k < inPail) 0.7f else 0.18f)))
                         }
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
-                Note(buying, armed?.takeIf { it == look.key }, priceOf, elsewhere, Modifier)
+            Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
+                Note(buying, armed?.takeIf { it == look.key }, fishPrices[look.key] ?: 0, elsewhere, Modifier)
             }
         }
     }
@@ -840,6 +902,9 @@ internal fun CreatureStill(look: FishLook, modifier: Modifier = Modifier, plain:
 private const val HALF_TURN = 1.5708f
 
 private const val STALL = 300f
+
+/** The size of each of today's small pails and jars on the counter's front. */
+private const val MARK = 20f
 private const val COUNTER_TOP = 214f
 private const val TAG_W = 64f
 private const val TAG_H = 34f

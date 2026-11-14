@@ -395,7 +395,7 @@ test("the pond gives three pails and three handfuls a day, then what was bought,
   assert.equal(pondStep(s, { id: "c", kind: "buy_food" }, { ...w, free: 0 }, prices).result, "not_enough");
   // A new day: the free ones again, what was bought kept.
   const next = pondOn({ ...s, boughtFood: 2, released: 40 }, "2026-11-14");
-  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40, waiting: [] });
+  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40, waiting: [], countedToday: 0, fishToday: 0, foodToday: 0 });
 });
 
 test("one creature is bought at its own price, waits for the pail, and a pail holds no more than five", () => {
@@ -438,4 +438,31 @@ test("what was let go is counted only in believable amounts", () => {
   assert.equal(pondStep(s, { id: "r", kind: "released", n: 5 }, w, { pail: 5, food: 1 }).state.released, 5);
   assert.equal(pondStep(s, { id: "r", kind: "released", n: 500 }, w, { pail: 5, food: 1 }).result, "bad");
   assert.equal(pondStep(s, { id: "r", kind: "launch" }, w, { pail: 5, food: 1 }).result, "bad");
+});
+
+test("a day's letting-go counts toward the places only up to its free pails, so no place is bought", () => {
+  let s = emptyPond("2026-11-14");
+  const w = { free: 50, paid: 0, memberLeft: 0, memberNext: 0 } as any;
+  const prices = { pail: 5, food: 1 };
+  for (let k = 0; k < 4; k++) s = pondStep(s, { id: `r${k}`, kind: "released", n: 5 }, w, prices).state;
+  assert.equal(s.released, 15);
+  s = pondOn(s, "2026-11-15");
+  s = pondStep(s, { id: "r9", kind: "released", n: 5 }, w, prices).state;
+  assert.equal(s.released, 20);
+});
+
+test("no more than a day's ceiling of creatures and handfuls is bought", () => {
+  let s = emptyPond("2026-11-14");
+  let w = { free: 0, paid: 500, memberLeft: 0, memberNext: 0 } as any;
+  const prices = { pail: 5, food: 1 };
+  for (let k = 0; k < 15; k++) {
+    const step = pondStep(s, { id: `f${k}`, kind: "buy_fish", look: "sn" }, w, prices);
+    assert.equal(step.result, "ok");
+    s = { ...step.state, waiting: [] };
+    w = step.wallet;
+  }
+  assert.equal(pondStep(s, { id: "f16", kind: "buy_fish", look: "sn" }, w, prices).result, "enough");
+  for (let k = 0; k < 10; k++) s = pondStep(s, { id: `h${k}`, kind: "buy_food" }, w, prices).state;
+  assert.equal(pondStep(s, { id: "h11", kind: "buy_food" }, w, prices).result, "enough");
+  assert.equal(pondStep(pondOn(s, "2026-11-15"), { id: "f17", kind: "buy_fish", look: "sn" }, w, prices).result, "ok");
 });

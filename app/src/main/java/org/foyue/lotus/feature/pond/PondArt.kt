@@ -53,7 +53,7 @@ internal class PondArt(
     val height: Float,
     val bank: Float,
     val scale: Float,
-    dark: Boolean,
+    val dark: Boolean,
     leaves: List<Leaf>,
     val place: Place = Place.Pond,
     val season: Season = Season.Summer,

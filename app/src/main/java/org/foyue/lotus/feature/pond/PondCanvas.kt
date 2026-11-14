@@ -318,15 +318,15 @@ private const val JAR_SMALL = 0.42f
  * [kept] writes them, laid where they always lie. Nothing to touch.
  */
 @Composable
-internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond, fish: String = STILL_FISH) {
+internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond, fish: String = STILL_FISH, month: Int = 7, hour: Int = 12) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current.density
         val zoom = maxWidth.value / STILL_SIZE
-        val stage = remember(place, fish) {
+        val stage = remember(place, fish, month, hour) {
             PondStage(Random(7)).also {
                 it.resize(STILL_SIZE, STILL_SIZE, 0f)
-                it.setScene(place, month = 7, hour = 12)
+                it.setScene(place, month = month, hour = hour)
                 it.setGoods(PondGoods.FISH.toSet(), null)
                 it.holdStill(true)
                 it.restore(fish)
@@ -341,7 +341,7 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
         }
         val art by produceState<PondArt?>(null, zoom, density, dark, stage) {
             val leaves = stage.leaves
-            value = withContext(Dispatchers.Default) { PondArt(STILL_SIZE, STILL_SIZE, 0f, density * zoom, dark, leaves, place, Season.Summer) }
+            value = withContext(Dispatchers.Default) { PondArt(STILL_SIZE, STILL_SIZE, 0f, density * zoom, dark, leaves, place, stage.season) }
         }
         val shapes = remember { ArrayList<FishShape>() }
         val pailWater = remember { Path() }
@@ -404,6 +404,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
     val t = art.fishTones
     drawImage(art.backdrop)
     if (stage.place == Place.Sea) drawSea(stage, art, unit)
+    if (!stage.night) drawDapple(stage, art, unit)
 
     val fish = stage.fish
     scale(unit, unit, Offset.Zero) {
@@ -466,6 +467,8 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
         val sway = sin(stage.time * (0.7f + 0.13f * r.seed) + r.seed * 2.1f) * 1.3f + sin(stage.time * 1.9f + r.seed) * 0.4f
         piece(sprite, unit, r.x, r.y, turn = sway + r.rock * 9f)
     }
+    // The dragonfly, only where its reeds are drawn (not in a still picture of the place).
+    if (art.reeds.isNotEmpty()) stage.dragonfly?.let { drawDragonfly(stage, it, art, unit) }
 
     // The hour: mist at dawn, and at night the dark on the water with the moon in it.
     if (stage.dawn) drawMist(stage, art, unit)
@@ -637,6 +640,77 @@ private fun DrawScope.drawSea(stage: PondStage, art: PondArt, unit: Float) {
         drawPath(art.swell, t.line, alpha = 0.18f, style = Stroke(0.8f, cap = StrokeCap.Round))
     }
 }
+
+/**
+ * Sunlight through the water by day: a few soft pale patches on the bed, drifting slowly and brightening and dimming
+ * as the surface moves, under the fish. Drawn as two ovals each, one inside the other, so that it has no hard edge.
+ */
+private fun DrawScope.drawDapple(stage: PondStage, art: PondArt, unit: Float) {
+    val foot = stage.waterFoot
+    val light = if (art.dark) 0.5f else 1f
+    scale(unit, unit, Offset.Zero) {
+        for (i in 0 until DAPPLES) {
+            val bx = stage.width * (0.12f + 0.76f * ((i * 0.618f) % 1f))
+            val by = foot * (0.12f + 0.7f * ((i * 0.382f + 0.21f) % 1f))
+            val x = bx + sin(stage.time * 0.11f + i) * 26f
+            val y = by + cos(stage.time * 0.08f + i * 1.7f) * 16f
+            if (y > foot - 30f) continue
+            val a = light * (0.5f + 0.5f * sin(stage.time * 0.33f + i * 2.3f))
+            val w = 58f + (i % 3) * 14f
+            val h = w * 0.42f
+            drawOval(DAPPLE, Offset(x - w / 2f, y - h / 2f), Size(w, h), alpha = 0.08f * a)
+            drawOval(DAPPLE, Offset(x - w * 0.3f, y - h * 0.28f), Size(w * 0.6f, h * 0.56f), alpha = 0.1f * a)
+        }
+    }
+}
+
+/**
+ * The dragonfly: resting it turns with its reed's sway at the reed's tip, its wings held flat; aloft its wings are a
+ * blur and its shadow lies on the water below it. Seen from above, as the fish are.
+ */
+private fun DrawScope.drawDragonfly(stage: PondStage, d: Dragonfly, art: PondArt, unit: Float) {
+    var x = d.x
+    var y = d.y
+    val resting = d.perch >= 0
+    if (resting) {
+        val r = stage.reeds.getOrNull(d.perch) ?: return
+        val turn = (sin(stage.time * (0.7f + 0.13f * r.seed) + r.seed * 2.1f) * 1.3f + sin(stage.time * 1.9f + r.seed) * 0.4f + r.rock * 9f) * (PI.toFloat() / 180f)
+        val dx = stage.reedTipX(d.perch) - r.x
+        val dy = stage.reedTipY(d.perch) - r.y
+        x = r.x + dx * cos(turn) - dy * sin(turn)
+        y = r.y + dx * sin(turn) + dy * cos(turn)
+    }
+    val line = art.tones.line
+    scale(unit, unit, Offset.Zero) {
+        if (!resting) drawOval(line, Offset(x + 6f - 9f, y + 16f - 2.5f), Size(18f, 5f), alpha = 0.1f)
+        withTransform({
+            translate(x, y)
+            rotate(d.heading * 180f / PI.toFloat(), Offset.Zero)
+        }) {
+            // Wings, two pairs from the thorax, flat at rest and a blur aloft.
+            val beat = if (resting) 1f else 0.45f + 0.3f * sin(stage.time * 70f)
+            for (side in listOf(-1f, 1f)) {
+                for ((at, long) in listOf(3f to 13f, -1f to 12f)) {
+                    val tl = Offset(at - 2.6f, if (side < 0) -long else 0.5f)
+                    val sz = Size(5.2f, long - 0.5f)
+                    drawOval(WING, tl, sz, alpha = 0.6f * beat)
+                    drawOval(line, tl, sz, alpha = 0.35f * beat, style = Stroke(0.5f))
+                }
+            }
+            // Its long body, thorax and the round head with its great eyes.
+            drawLine(DRAGONFLY, Offset(-14f, 0f), Offset(1f, 0f), 2.2f, StrokeCap.Round)
+            drawOval(DRAGONFLY, Offset(-1f, -2.2f), Size(6.5f, 4.4f))
+            drawCircle(DRAGONFLY_EYE, 2.1f, Offset(6.6f, 0f))
+            drawLine(line, Offset(-14f, 0f), Offset(1f, 0f), 0.4f, StrokeCap.Round, alpha = 0.5f)
+        }
+    }
+}
+
+private const val DAPPLES = 6
+private val DAPPLE = Color(0xFFFFFBEA)
+private val WING = Color(0xFFF2F6F4)
+private val DRAGONFLY = Color(0xFFC0482F)
+private val DRAGONFLY_EYE = Color(0xFF8E2F22)
 
 /** The 七寶池's gold sand glinting, a grain here and there for a moment, by day and night alike. */
 private fun DrawScope.drawGlints(stage: PondStage, art: PondArt, unit: Float) {

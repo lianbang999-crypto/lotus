@@ -446,7 +446,8 @@ export class Quota extends DurableObject<Env> {
       results[op.id] = step.result;
       if (step.charged > 0) {
         this.store(owner, wallet);
-        this.note(owner, now, -step.charged, op.kind === "buy_pail" ? "pond_pail" : op.kind === "buy_fish" ? "pond_fish" : "pond_food");
+        // A creature's line names it ("pond_fish:r"), so the record says what was bought.
+        this.note(owner, now, -step.charged, op.kind === "buy_pail" ? "pond_pail" : op.kind === "buy_fish" ? `pond_fish:${op.look ?? ""}` : "pond_food");
       }
       this.ctx.storage.sql.exec("INSERT INTO pond_ops (owner, id, result, at) VALUES (?, ?, ?, ?)", owner, op.id, step.result, now);
     }

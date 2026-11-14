@@ -112,7 +112,9 @@ private const val TAU = (2 * PI).toFloat()
  */
 
 /** 市場: a little stall, its striped awning over a counter, basins on it with a fish in each, and a sack of food. */
-internal fun DrawScope.pictureMarket(t: Tones, @Suppress("UNUSED_PARAMETER") on: Boolean) {
+internal fun DrawScope.pictureMarket(t: Tones, @Suppress("UNUSED_PARAMETER") on: Boolean, night: Boolean = false) {
+    // At night the stall's back is dusk, and its lantern lit.
+    if (night) wash(listOf(Offset(5f, 16f), Offset(43f, 16f), Offset(43f, 36f), Offset(5f, 36f)), t.clay(0xFF2E3A48), 0.22f)
     translate(4f, 8f) {
         scale(0.5f, 0.5f, Offset.Zero) {
             paintPoles(t, 80f, 18f, 58f)
@@ -132,6 +134,7 @@ internal fun DrawScope.pictureMarket(t: Tones, @Suppress("UNUSED_PARAMETER") on:
     brush(listOf(Offset(9.6f, 33.6f), Offset(10.4f, 31f), Offset(9.2f, 29.4f)), 1.3f, t.clay(0xFFD9744A), taper = 30f)
     brush(listOf(Offset(10.4f, 31f), Offset(12f, 29.6f)), 1.1f, t.clay(0xFFD9744A), taper = 30f)
     translate(34f, 35f) { paintSack(t, 13f) }
+    if (night) translate(24f, 13f) { scale(0.28f, 0.28f, Offset.Zero) { paintLantern(t, 0f, 0f) } }
 }
 
 /** 為牠們念佛: a mala, its beads round a ring with the guru bead below. */

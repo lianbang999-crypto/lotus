@@ -383,12 +383,20 @@ private fun HistoryList(vm: ShopViewModel) {
                 val day = java.time.Instant.ofEpochMilli(line.at).atZone(zone).toLocalDate()
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.journal_date, day.monthValue, day.dayOfMonth), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.width(64.dp))
-                    Text(stringResource(kindLabel(line.kind, line.delta)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(historyLabel(line.kind, line.delta), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Text(if (line.delta > 0) "+${line.delta}" else "${line.delta}", style = MaterialTheme.typography.bodyMedium, color = if (line.delta > 0) Lotus.colors.ink else Lotus.colors.inkSoft)
                 }
             }
         }
     }
+}
+
+/** A line's words: a creature bought at the pond is named ("pond_fish:r" is 放生池 · 鯉魚). */
+@Composable
+private fun historyLabel(kind: String, delta: Int): String {
+    val look = kind.removePrefix("pond_fish:").takeIf { kind.startsWith("pond_fish:") }
+    val species = look?.let { k -> org.foyue.lotus.feature.pond.Species.entries.firstOrNull { sp -> sp.looks.any { it.key == k } } }
+    return if (species != null) stringResource(R.string.shop_kind_pond_fish, stringResource(species.title)) else stringResource(kindLabel(kind, delta))
 }
 
 private fun kindLabel(kind: String, delta: Int): Int = when (kind) {
@@ -399,7 +407,8 @@ private fun kindLabel(kind: String, delta: Int): Int = when (kind) {
     "member" -> R.string.shop_kind_member
     "moved" -> if (delta > 0) R.string.shop_kind_moved_in else R.string.shop_kind_moved_out
     "asking" -> R.string.shop_kind_asking
-    "pond_pail", "pond_fish", "pond_food" -> R.string.shop_kind_pond
+    "pond_pail", "pond_fish" -> R.string.shop_kind_pond
+    "pond_food" -> R.string.shop_kind_pond_food
     "pond_set_refund" -> R.string.shop_kind_pond_refund
     else -> R.string.shop_kind_other
 }

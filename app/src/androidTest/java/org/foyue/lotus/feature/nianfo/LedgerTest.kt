@@ -50,9 +50,20 @@ class LedgerTest {
     }
 
     @Test
-    fun theWindowSaysNothingOfTheDayAndOpensIt() {
+    fun theTileSaysNothingOfTheDayAndOpensIt() {
         var opened = false
-        rule.setContent { LotusTheme(dark = false) { LedgerWindow(Vessel.Bowl, onOpen = { opened = true }) } }
+        rule.setContent {
+            LotusTheme(dark = false) {
+                PracticeArea(
+                    shown = listOf(PracticeModule.Counter, PracticeModule.Ledger),
+                    state = AreaState("南無阿彌陀佛", org.foyue.lotus.data.PracticeUnit.Sheng, org.foyue.lotus.data.CounterMode.Mala, 0, 0, CounterStage(), null, Vessel.Bowl),
+                    anyLedger = false,
+                    onOpen = { if (it == PracticeModule.Ledger) opened = true },
+                    onShow = { _, _ -> },
+                    onDeleteLedger = {},
+                )
+            }
+        }
         rule.onNodeWithContentDescription("功過格").assertIsDisplayed().assertHasClickAction().performClick()
         assertTrue(opened)
     }

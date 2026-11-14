@@ -179,6 +179,51 @@ class PondStageTest {
     }
 
     @Test
+    fun aDragonflyRestsOnASummerReedFliesWhenItsReedIsTouchedAndComesBack() {
+        val p = pond()
+        p.setScene(Place.Pond, month = 7, hour = 12)
+        val d = p.dragonfly!!
+        assertEquals(0, d.perch)
+        val reed = p.reeds[0]
+        p.tap(reed.x, reed.y - 40f)
+        assertEquals(-1, d.perch)
+        p.run(1f)
+        assertTrue(d.y < p.waterFoot)
+        // Within the half minute it has darted about and settled on a reed again.
+        var back = false
+        repeat(60) {
+            p.run(0.5f)
+            if (d.perch >= 0) back = true
+        }
+        assertTrue(back)
+        // None in winter, at night, or by the sea.
+        p.setScene(Place.Pond, month = 1, hour = 12)
+        assertNull(p.dragonfly)
+        p.setScene(Place.Lake, month = 7, hour = 22)
+        assertNull(p.dragonfly)
+        p.setScene(Place.Sea, month = 7, hour = 12)
+        assertNull(p.dragonfly)
+    }
+
+    @Test
+    fun noCreatureIsLetGoIntoTheJewelPondAndItsPailStaysEmpty() {
+        val p = pond()
+        p.setScene(Place.Jewel, month = 7, hour = 12)
+        assertTrue(FishLook.entries.none { Place.Jewel.holds(it) })
+        p.fillPail()
+        assertEquals(0, p.inPail)
+        assertEquals(0, p.restorePail("r:1:100,k:2:100"))
+        assertFalse(p.addToPail(FishLook.of("r")!!))
+        // Flowers come down there at any hour.
+        p.run(30f)
+        assertTrue(p.floaters.any { !it.autumn })
+        // Back by other water, the pail is filled as ever.
+        p.setScene(Place.Pond, month = 7, hour = 12)
+        p.fillPail()
+        assertEquals(PondStage.PAIL_HOLDS, p.inPail)
+    }
+
+    @Test
     fun reedsStandAtTheShoreAndATouchRustlesThemBackToRest() {
         val p = pond()
         assertEquals(2, p.reeds.size)
@@ -420,7 +465,8 @@ class PondStageTest {
     @Test
     fun theCreatureShownByEachPlaceOnTheMapLivesThereAndNeedsNoSet() {
         for (place in Place.entries) {
-            val who = heraldOf(place)
+            // The 七寶池 shows none: no creature lives there.
+            val who = heraldOf(place) ?: continue.also { assertEquals(Place.Jewel, place) }
             assertTrue(place.name, place.holds(who))
             assertNull(place.name, who.set)
         }
@@ -440,7 +486,7 @@ class PondStageTest {
         }
         // A goldfish only into a pond; the sea's only into the sea.
         assertFalse(Place.River.holds(FishLook.Ryukin))
-        assertTrue(Place.Jewel.holds(FishLook.Ryukin))
+        assertFalse(Place.Jewel.holds(FishLook.Ryukin))
         assertFalse(Place.Pond.holds(FishLook.Grouper))
         assertTrue(Place.Sea.holds(FishLook.SeaTurtle))
         assertFalse(Place.Sea.holds(FishLook.Vermilion))
