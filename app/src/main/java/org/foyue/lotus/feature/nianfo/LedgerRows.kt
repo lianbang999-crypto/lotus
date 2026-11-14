@@ -84,43 +84,27 @@ internal fun BeanRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TurnableBean(bean.white, animate, onTurn)
-        if (slip) {
-            // The hour it was put down, and what was said of it, or a brush to say it.
-            Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onWords).padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(bean.whenPut(), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint)
-                if (bean.title.isBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StageMark(WritingBrush, size = 18.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.ledger_add_words), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
-                    }
-                } else {
-                    Text(
-                        bean.title,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingFont),
-                        color = Lotus.colors.ink,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            PaperWord(onClick = onRemove) { Text(stringResource(R.string.ledger_remove)) }
-            return@Row
-        }
-        Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onWords).padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // The hour it was put down, and what was said of it, or a brush to say it: the same on the list and the slip.
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onWords).padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                bean.title.ifBlank { stringResource(R.string.ledger_time_and_words, bean.whenPut(), stringResource(R.string.ledger_add_words)) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (bean.title.isBlank()) Lotus.colors.inkFaint else Lotus.colors.ink,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(bean.whenPut(), style = MaterialTheme.typography.labelMedium, color = Lotus.colors.inkFaint)
+            if (bean.title.isBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StageMark(WritingBrush, size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.ledger_add_words), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+                }
+            } else {
+                Text(
+                    bean.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingFont),
+                    color = Lotus.colors.ink,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         PaperWord(onClick = onRemove) { Text(stringResource(R.string.ledger_remove)) }
     }

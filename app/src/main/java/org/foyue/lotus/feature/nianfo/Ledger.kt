@@ -44,7 +44,8 @@ import org.foyue.lotus.ui.theme.Lotus
  */
 @Composable
 internal fun Bean(white: Boolean, size: Dp, modifier: Modifier = Modifier, named: Boolean = false) {
-    val ring = Lotus.colors.inkFaint
+    // Ringed in the brush's brown, as the beans in the bowl are, so that a white one on paper reads as a bean.
+    val ring = stageTones().line
     val name = stringResource(if (white) R.string.ledger_white else R.string.ledger_black)
     Canvas(modifier.size(size).then(if (named) Modifier.semantics { contentDescription = name } else Modifier)) { smallBean(white, ring) }
 }

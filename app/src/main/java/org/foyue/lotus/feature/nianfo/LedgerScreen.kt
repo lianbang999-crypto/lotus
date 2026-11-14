@@ -306,6 +306,7 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun turnTo(v: Vessel) {
+        stage.putDown()
         closeJar()
         c.appScope.launch { c.settings.setLedgerVessel(v.key) }
     }
@@ -537,7 +538,11 @@ internal fun LedgerScreen(
         // The page does not move for the keyboard: the line being written lies over the foot, above the keys.
         Column(Modifier.fillMaxSize()) {
             val water = vessel == Vessel.Water
-            val turnOver = { vm.turnTo(if (water) Vessel.Bowl else Vessel.Water) }
+            val turnOver = {
+                // A bean taken up goes back down first: the water has no rim to hold it over.
+                if (under is Under.Touched) under = Under.Nothing
+                vm.turnTo(if (water) Vessel.Bowl else Vessel.Water)
+            }
             StageBar(
                 onBack = ::leave,
                 action = StageItem(if (water) SmallBowl else SmallWater, stringResource(if (water) R.string.ledger_to_bowl else R.string.ledger_to_water), onClick = turnOver),

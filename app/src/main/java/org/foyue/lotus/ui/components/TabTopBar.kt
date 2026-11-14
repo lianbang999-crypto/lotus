@@ -67,22 +67,25 @@ val TabBarTop = 14.dp
 val TabBarSide = 16.dp
 
 /**
- * 蓮寶's place in the bar, as Muse's own (91dp there): its top level with the circles', so it hangs below the bar's
- * foot over the page, where the bust has already faded; and how far its top lies above the bar's foot.
+ * 蓮寶's place in the bar: its top level with the circles', so it hangs a little below the bar's foot over the page,
+ * where the bust has already faded; and how far its top lies above the bar's foot. Smaller than Muse's 91dp (the
+ * user, 11-14: 「尺寸要再小一點」).
  */
-val LotusSlotSize = 92.dp
+val LotusSlotSize = 76.dp
 val LotusSlotAbove = TabBarHeight - TabBarTop
 
 /**
- * The bar on every tab, as in Muse: ≡ for the side panel on the left, 蓮寶 whole in the middle with
- * no name (a tap opens it, and a count on it says what waits for a yes), and the page's one action on the right.
- * [lotusShown] lets a page hide 蓮寶 while its own big one is in view; with [lotusDrawn] false something
+ * The bar on every tab, as in Muse: ≡ for the side panel on the left and the page's one action on the right. Only
+ * the 蓮寶 tab has 蓮寶 whole in the middle with no name ([lotus]; a tap opens it, and a count on it says what waits
+ * for a yes); the other tabs are its own pages, not 蓮寶's (the user, 11-14: 「只在蓮寶頁出現」).
+ * [lotusShown] lets the page hide 蓮寶 while its own big one is in view; with [lotusDrawn] false something
  * else draws the child in the same place, and only the button is here.
  */
 @Composable
 fun TabTopBar(
     modifier: Modifier = Modifier,
     mood: LotusMood = LotusMood.Idle,
+    lotus: Boolean = false,
     lotusShown: Boolean = true,
     lotusDrawn: Boolean = true,
     pending: Int = 0,
@@ -104,7 +107,7 @@ fun TabTopBar(
             Icon(LotusIcons.Menu, stringResource(R.string.panel_side_open), modifier = Modifier.size(24.dp))
         }
         // Its round place comes up softly as the big one on the day's page flies into it.
-        AnimatedVisibility(lotusShown, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
+        if (lotus) AnimatedVisibility(lotusShown, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
             LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.lotusSlot(), drawn = lotusDrawn, hasMood = mood != LotusMood.Idle)
         }
         if (action != null) {
@@ -184,12 +187,12 @@ internal fun LotusFigureButton(
 /** How far 蓮寶 hangs below the bar's foot. */
 val LotusSlotBelow = LotusSlotSize - LotusSlotAbove
 
-/** The page's name, large and to the left under the bar, below where 蓮寶 hangs (Muse's "Goals", "Ideas"). */
+/** The page's name, large and to the left under the bar (Muse's "Goals", "Ideas"); no 蓮寶 hangs over it there. */
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = LotusSlotBelow + 8.dp, bottom = 8.dp).semantics { heading() },
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp).semantics { heading() },
     )
 }

@@ -362,6 +362,7 @@ fun ChatScreen(
                         }
                         TabTopBar(
                             mood = mood,
+                            lotus = true,
                             lotusShown = collapsed,
                             // The child itself is drawn by the flight, under this bar.
                             lotusDrawn = false,

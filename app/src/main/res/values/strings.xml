@@ -586,7 +586,7 @@
     <string name="settings_ledger_hint">白豆記善，黑豆記過，只有你看得到</string>
     <string name="ledger_add_white">放一顆白豆</string>
     <string name="ledger_add_black">放一顆黑豆</string>
-    <string name="ledger_words_hint">一念、一句話、一件事，可不寫</string>
+    <string name="ledger_words_hint">寫一句</string>
     <string name="ledger_add_words">加一句</string>
     <string name="ledger_recite">念佛</string>
     <string name="ledger_other_day">其他日子</string>
@@ -598,7 +598,6 @@
     <string name="ledger_that_day_empty">這天還沒有豆子</string>
     <string name="ledger_vow_add">寫一句自己的願</string>
     <string name="ledger_vow_hint">一句自己的願，只有你看得到</string>
-    <string name="ledger_time_and_words">%1$s · %2$s</string>
     <string name="ledger_words_done">放好</string>
     <string name="ledger_to_water">換成水</string>
     <string name="ledger_to_bowl">換成缽</string>
