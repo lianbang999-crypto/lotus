@@ -1,5 +1,21 @@
 package org.foyue.lotus.feature.nianfo
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import org.foyue.lotus.ui.BEAT_MS
+import org.foyue.lotus.ui.Decelerate
+import org.foyue.lotus.ui.beat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -49,62 +65,55 @@ import org.foyue.lotus.ui.theme.Lotus
  * up only when there is something to take back.
  */
 
-/** One thing in a stage's menu. */
+/** One thing in a stage's menu, with its painted picture. */
 internal class StageItem(
-    val icon: ImageVector,
+    val picture: StagePicture,
     val label: String,
-    /** For something turned on or off: whether it is on. The menu stays up, with a tick beside the word. */
+    /** For something turned on or off: whether it is on. The menu stays up, and the picture goes pale when off. */
     val checked: Boolean? = null,
-    /** What it looks like when off, where that can be shown: a speaker with no waves. */
-    val iconOff: ImageVector? = null,
     val onClick: () -> Unit,
 )
 
 /** One of a few ways to show the page, at the head of its menu: the one in use marked, a quiet note after another's name. */
 internal class StageChoice(val label: String, val chosen: Boolean, val note: String? = null, val onClick: () -> Unit)
 
-/** Back, the page's name in the middle, and one menu. */
+/** Back, the page's name in the middle on a slip of paper, and one menu, all painted. */
 @Composable
 internal fun StageBar(
     onBack: () -> Unit,
     items: List<StageItem>,
-    /** Which picture the page is told on, above the menu's other rows and apart from them by a hairline. */
+    /** Which picture the page is told on, above the menu's other rows and apart from them by a brush line. */
     choices: List<StageChoice> = emptyList(),
     /** The one thing wanted often enough to stand beside the menu rather than in it. */
     action: StageItem? = null,
+    /** With nothing for a menu, what stands on the right in its place (keeping its room when it is not there). */
+    end: (@Composable () -> Unit)? = null,
     center: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val tones = stageTones()
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FloatingCircle(onClick = onBack) {
-            Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
-        }
+        PaperButton(stringResource(R.string.back), onBack, picture = Back)
         // As wide as the one beside the menu, so that the name stays in the middle.
-        if (action != null) Spacer(Modifier.size(48.dp))
-        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { center() }
-        if (action != null) {
-            FloatingCircle(onClick = action.onClick) {
-                Icon(action.icon, contentDescription = action.label, modifier = Modifier.size(22.dp))
-            }
+        if (action != null) Spacer(Modifier.size(52.dp))
+        Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { center() }
+        if (action != null) PaperButton(action.label, action.onClick, picture = action.picture)
+        if (items.isEmpty() && choices.isEmpty()) {
+            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { end?.invoke() }
+            return@Row
         }
         val press = rememberMenuPress()
         Box(Modifier.menuPress(press) { open = true }) {
-            FloatingCircle(onClick = { open = true }) {
-                Icon(LotusIcons.DotsVertical, contentDescription = stringResource(R.string.stage_more), modifier = Modifier.size(22.dp))
-            }
-            LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
+            PaperButton(stringResource(R.string.stage_more), { open = true }, picture = More)
+            LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press, paper = { paintPaper(tones, size) }) {
                 choices.forEach { choice ->
                     LotusMenuItem(
                         text = { Text(choice.label) },
-                        // The one in use wears the tick in the icons' place, so the words stand in line with the rows below.
-                        leadingIcon = {
-                            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                                if (choice.chosen) Icon(LotusIcons.Check, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
-                            }
-                        },
+                        // The one in use wears the tick in the pictures' place, so the words stand in line with the rows below.
+                        leadingIcon = { Box(Modifier.size(24.dp)) { if (choice.chosen) StageMark(Tick) } },
                         trailingIcon = choice.note?.let { { Text(it, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint) } },
                         onClick = {
                             open = false
@@ -112,17 +121,23 @@ internal fun StageBar(
                         },
                     )
                 }
-                if (choices.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Lotus.colors.hairline))
+                if (choices.isNotEmpty()) {
+                    Canvas(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).height(4.dp)) {
+                        brush(listOf(Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f + 0.6f)), 1.1f * density, tones.line, alpha = 0.45f, taper = 30f)
+                    }
+                }
                 items.forEach { item ->
                     LotusMenuItem(
-                        item.label,
-                        if (item.checked == false) item.iconOff ?: item.icon else item.icon,
+                        text = { Text(item.label) },
+                        leadingIcon = { StageMark(item.picture, on = item.checked != false) },
                         onClick = {
                             // Something turned on or off leaves the menu up, for the other switch beside it.
                             if (item.checked == null) open = false
                             item.onClick()
                         },
                         checked = item.checked,
+                        // The picture says on or off by itself: no tick is drawn beside it.
+                        tick = {},
                     )
                 }
             }
@@ -130,16 +145,44 @@ internal fun StageBar(
     }
 }
 
+/**
+ * The page's name on a slip of paper, with a brush stroke bent down after it: a tap opens what it holds (the 功課 to
+ * recite, the day's beans). As the bar's buttons, it gives a little under the finger.
+ */
+@Composable
+internal fun StageSlip(onClickLabel: String, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    val tones = stageTones()
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val give by animateFloatAsState(if (pressed) 0.96f else 1f, beat(), label = "give")
+    Row(
+        modifier
+            .graphicsLayer {
+                scaleX = give
+                scaleY = give
+            }
+            .drawBehind { paintPaper(tones, size, radius = size.height / 2f) }
+            .clip(CircleShape)
+            .clickable(interactionSource = touch, indication = null, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        content()
+        StageMark(Downward, size = 20.dp)
+    }
+}
+
 /** Taking back, there only for a little while after something was done. It keeps its room so that nothing moves when it goes. */
 @Composable
 internal fun StageUndo(visible: Boolean, label: String, animate: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible,
-            enter = fadeIn(tween(if (animate) 160 else 0)),
+            enter = fadeIn(tween(if (animate) 160 else 0)) + scaleIn(tween(if (animate) BEAT_MS else 0, easing = Decelerate), initialScale = 0.8f),
             exit = fadeOut(tween(if (animate) 280 else 0)),
         ) {
-            TipIconButton(LotusIcons.Undo, label, onClick, tint = Lotus.colors.inkSoft)
+            PaperButton(label, onClick, size = 48.dp, picture = TakeBack)
         }
     }
 }

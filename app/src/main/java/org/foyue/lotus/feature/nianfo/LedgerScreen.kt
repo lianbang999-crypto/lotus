@@ -1,5 +1,15 @@
 package org.foyue.lotus.feature.nianfo
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.Canvas
+import org.foyue.lotus.ui.Decelerate
+import org.foyue.lotus.ui.BREATH_MS
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.produceState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -262,6 +272,8 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
 
     fun today(): LocalDate = c.time.now().toLocalDate()
 
+    fun minuteNow(): Int = c.time.now().let { it.hour * 60 + it.minute }
+
     fun show(day: LocalDate?) {
         if (day == picked.value) return
         stage.shutJarAtOnce()
@@ -418,7 +430,6 @@ internal fun LedgerScreen(
     val earlier by vm.earlier.collectAsStateWithLifecycle()
     val vow by vm.vow.collectAsStateWithLifecycle()
     val soundOn by vm.soundOn.collectAsStateWithLifecycle()
-    val hapticsOn by vm.hapticsOn.collectAsStateWithLifecycle()
     val month by vm.month.collectAsStateWithLifecycle()
     val months by vm.months.collectAsStateWithLifecycle()
     val poured by vm.poured.collectAsStateWithLifecycle()
@@ -504,33 +515,35 @@ internal fun LedgerScreen(
     BackHandler(enabled = writingId != null) { doneWriting() }
     BackHandler(enabled = writingId == null && (earlier != null || day != null || stage.viewing)) { leave() }
 
-    Box(Modifier.fillMaxSize()) {
+    // The light the page lies in follows the hour, looked at again every few minutes.
+    val minute by produceState(vm.minuteNow()) {
+        while (true) {
+            delay(LIGHT_EVERY_MS)
+            value = vm.minuteNow()
+        }
+    }
+    val dark = Lotus.colors.paper.luminance() < 0.5f
+    val light = remember(minute, dark) { hourLight(minute, dark) }
+    val drift = remember { Drift.of(vm.today().monthValue) }
+    Box(Modifier.fillMaxSize().drawBehind { paintHourLight(light) }) {
         // The page does not move for the keyboard: the line being written lies over the foot, above the keys.
         Column(Modifier.fillMaxSize()) {
             val water = vessel == Vessel.Water
             val turnOver = { vm.turnTo(if (water) Vessel.Bowl else Vessel.Water) }
             StageBar(
                 onBack = ::leave,
-                action = StageItem(if (water) LotusIcons.Bowl else LotusIcons.Ripple, stringResource(if (water) R.string.ledger_to_bowl else R.string.ledger_to_water), onClick = turnOver),
-                items = buildList {
-                    if (vow.isBlank()) add(StageItem(LotusIcons.Pencil, stringResource(R.string.ledger_vow_add), onClick = ::writeVow))
-                    add(StageItem(LotusIcons.Volume, stringResource(R.string.nianfo_sound), checked = soundOn, iconOff = LotusIcons.VolumeOff) { vm.setSound(!soundOn) })
-                    add(StageItem(LotusIcons.Vibrate, stringResource(R.string.nianfo_haptics), checked = hapticsOn, iconOff = LotusIcons.VibrateOff) { vm.setHaptics(!hapticsOn) })
-                },
+                action = StageItem(if (water) SmallBowl else SmallWater, stringResource(if (water) R.string.ledger_to_bowl else R.string.ledger_to_water), onClick = turnOver),
+                // No menu: the vow is its slip over the bowl, touch answers as the phone's own setting says, and the
+                // sound is a drop in the corner, its rings there while it is on.
+                items = emptyList(),
+                end = { PaperButton(stringResource(R.string.nianfo_sound), { vm.setSound(!soundOn) }, on = soundOn, picture = Sound) },
             ) {
                 // The day's name opens the day: its beans, and from there any other day.
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = stringResource(if (earlier == null) R.string.ledger_today else R.string.ledger_that_day)) {
-                            doneWriting()
-                            vm.closeJar()
-                            listing = true
-                        }
-                        .heightIn(min = 48.dp)
-                        .padding(start = 14.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                StageSlip(stringResource(if (earlier == null) R.string.ledger_today else R.string.ledger_that_day), {
+                    doneWriting()
+                    vm.closeJar()
+                    listing = true
+                }) {
                     Text(
                         earlier?.let { shortDate(it) } ?: stringResource(R.string.journal_section_reflection),
                         style = MaterialTheme.typography.titleMedium,
@@ -539,24 +552,10 @@ internal fun LedgerScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Icon(LotusIcons.ChevronDown, contentDescription = null, tint = Lotus.colors.inkFaint)
                 }
             }
-            if (vow.isNotBlank() && writingId != VOW) {
-                Text(
-                    vow,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingFont),
-                    color = Lotus.colors.inkSoft,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = ::writeVow)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 32.dp, vertical = 12.dp),
-                )
-            }
+            // The user's own vow on a slip of paper hung over the bowl; with none yet, the slip is blank but for a brush.
+            if (writingId != VOW && earlier == null) VowSlip(vow, ::writeVow)
             if (vessel != null) {
                 LedgerCanvas(
                     stage = stage,
@@ -579,8 +578,8 @@ internal fun LedgerScreen(
                     onCloseJar = vm::closeJar,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     jarShown = vessel == Vessel.Bowl && earlier == null,
-                    haptics = hapticsOn,
                     sound = sound,
+                    drift = drift,
                 )
             } else {
                 Spacer(Modifier.weight(1f))
@@ -698,7 +697,7 @@ internal fun LedgerScreen(
         }
     }
     if (listing) {
-        ModalBottomSheet(onDismissRequest = { listing = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        ModalBottomSheet(onDismissRequest = { listing = false }, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
             // Opened to read a day, Back goes back the way the reader came: to the day it opened on, then away,
             // not first to a bowl that was never asked for. A finger drawing the list down still shows the bowl.
             BackHandler(enabled = lookUp) { leave() }
@@ -712,18 +711,13 @@ internal fun LedgerScreen(
                             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                         )
                         if (deeds.isNotEmpty() || reflection != null) {
-                            TipIconButton(LotusIcons.Trash, stringResource(R.string.ledger_clear_day), onClick = { clearing = true }, tint = Lotus.colors.inkSoft)
+                            MarkButton(stringResource(R.string.ledger_clear_day), { clearing = true }, Broom)
                         }
                         // Any other day, to look it up or add to it; the list follows to it.
-                        TipIconButton(
-                            LotusIcons.Calendar,
-                            stringResource(R.string.ledger_other_day),
-                            onClick = {
-                                listing = false
-                                picking = true
-                            },
-                            tint = Lotus.colors.inkSoft,
-                        )
+                        MarkButton(stringResource(R.string.ledger_other_day), {
+                            listing = false
+                            picking = true
+                        }, DayLeaf)
                     }
                 }
                 takenInList?.let { taken ->
@@ -776,11 +770,11 @@ internal fun LedgerScreen(
     }
 
     if (clearing) {
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = { clearing = false },
             title = { Text(stringResource(if (reflection != null) R.string.reflection_delete_title else R.string.ledger_clear_day_title)) },
             confirmButton = {
-                TextButton(onClick = {
+                PaperWord(onClick = {
                     clearing = false
                     listing = false
                     takenInList = null
@@ -788,7 +782,7 @@ internal fun LedgerScreen(
                     vm.clearDay(beans) { back -> under = Under.Cleared(beans, back) }
                 }) { Text(stringResource(R.string.ledger_clear), color = Lotus.colors.fault) }
             },
-            dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { PaperWord(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -867,12 +861,16 @@ private fun JustPutRow(white: Boolean, sayIt: Boolean, animate: Boolean, onUndo:
             Text(said, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
             Spacer(Modifier.width(8.dp))
         }
-        TipIconButton(LotusIcons.Pencil, stringResource(R.string.ledger_add_words), onClick = onWords, tint = Lotus.colors.inkSoft)
+        PaperButton(stringResource(R.string.ledger_add_words), onWords, size = 48.dp, picture = WritingBrush)
+        Spacer(Modifier.width(4.dp))
         if (white) {
-            TipIconButton(LotusIcons.Lotus, stringResource(R.string.ledger_dedicate), onClick = onDedicate, tint = Lotus.colors.inkSoft)
+            // A lotus that opens where it comes: 回向, for whoever likes.
+            val open = remember { Animatable(if (animate) 0f else 1f) }
+            LaunchedEffect(Unit) { if (animate) open.animateTo(1f, tween(BREATH_MS * 3, easing = Decelerate)) }
+            PaperButton(stringResource(R.string.ledger_dedicate), onDedicate, size = 48.dp, picture = { t, _ -> paintOpening(t, open.value) })
         } else {
-            // 改過 has somewhere to go, and it goes to the 佛號, with no word of blame.
-            TipIconButton(LotusIcons.Mala, stringResource(R.string.ledger_recite), onClick = onRecite, tint = Lotus.colors.inkSoft)
+            // 改過 has somewhere to go, and it goes to the 佛號, with no word of blame: a string of beads opens the counter.
+            PaperButton(stringResource(R.string.ledger_recite), onRecite, size = 48.dp, picture = Mala)
         }
     }
 }
@@ -883,7 +881,7 @@ private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMont
     val at = months.indexOf(month)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         months.getOrNull(at - 1)?.let { m ->
-            TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.ledger_prev_month), onClick = { onMonth(m) }, tint = Lotus.colors.inkSoft)
+            MarkButton(stringResource(R.string.ledger_prev_month), { onMonth(m) }, Leftward)
         } ?: Spacer(Modifier.size(48.dp))
         Text(
             stringResource(R.string.ledger_month, month.year, month.monthValue),
@@ -892,7 +890,7 @@ private fun JarRow(month: YearMonth, months: List<YearMonth>, onMonth: (YearMont
             modifier = Modifier.padding(horizontal = 8.dp),
         )
         months.getOrNull(at + 1)?.let { m ->
-            TipIconButton(LotusIcons.ChevronRight, stringResource(R.string.ledger_next_month), onClick = { onMonth(m) }, tint = Lotus.colors.inkSoft)
+            MarkButton(stringResource(R.string.ledger_next_month), { onMonth(m) }, Rightward)
         } ?: Spacer(Modifier.size(48.dp))
     }
 }
@@ -918,7 +916,7 @@ private fun PickedRow(bean: JarBean, onOpenDay: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium,
                 color = Lotus.colors.inkSoft,
             )
-            Icon(LotusIcons.ChevronRight, contentDescription = null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+            StageMark(Rightward, size = 16.dp)
         }
         if (bean.words.isNotBlank()) {
             Text(
@@ -952,12 +950,56 @@ private fun DayChip(day: LocalDate, today: LocalDate, onClick: () -> Unit) {
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(LotusIcons.Calendar, contentDescription = null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp))
+            StageMark(DayLeaf, size = 20.dp)
             Spacer(Modifier.width(4.dp))
             Text(name, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         }
     }
 }
+
+/**
+ * The user's own vow, on a slip of paper hung by a cord over the bowl: written in the reading face, a tap writes it
+ * again. With none, the slip is small and blank but for a brush, and a tap writes one; it asks nothing.
+ */
+@Composable
+private fun VowSlip(vow: String, onClick: () -> Unit) {
+    val tones = stageTones()
+    val blank = vow.isBlank()
+    val label = stringResource(R.string.ledger_vow_add)
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The cord it hangs by.
+        Canvas(Modifier.size(width = 12.dp, height = 10.dp)) {
+            brush(listOf(Offset(size.width / 2f, 0f), Offset(size.width / 2f + 0.4f * density, size.height)), 1f * density, tones.line, alpha = 0.5f, taper = 20f)
+        }
+        Box(
+            Modifier
+                .widthIn(max = 320.dp)
+                .drawBehind { paintSlip(tones, size, 0f) }
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClickLabel = if (blank) label else null, onClick = onClick)
+                .then(if (blank) Modifier.semantics { contentDescription = label } else Modifier)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = if (blank) 14.dp else 20.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (blank) {
+                StageMark(WritingBrush, size = 26.dp, modifier = Modifier.graphicsLayer { alpha = 0.85f })
+            } else {
+                Text(
+                    vow,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ReadingFont),
+                    color = Lotus.colors.inkSoft,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** How often the page's light is looked at again. */
+private const val LIGHT_EVERY_MS = 5 * 60_000L
 
 /** How long a new day's page rests before yesterday's bowl goes over. */
 private const val POUR_AFTER_MS = 700L

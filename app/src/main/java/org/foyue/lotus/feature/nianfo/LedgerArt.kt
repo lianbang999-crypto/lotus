@@ -44,7 +44,7 @@ internal const val POND_RY = 100f
 internal class Sprite(val image: ImageBitmap, val box: Rect)
 
 /** The pieces of the page, painted for [scale] pixels to the unit. Heavy to make, so made off the main thread. */
-internal class LedgerArt(val scale: Float, dark: Boolean) {
+internal class LedgerArt(val scale: Float, dark: Boolean, drift: Drift = Drift.Petal) {
     private val tones = Tones(dark)
 
     /** What a bean's shadow is made of. */
@@ -63,7 +63,15 @@ internal class LedgerArt(val scale: Float, dark: Boolean) {
         paintLeaf(tones, 256f, 90f, 46f, 19f, 0.35f, 7f)
         paintBloom(tones, 255f, 78f, 1.12f)
     }
-    val petal = sprite(Rect(-13f, -13f, 13f, 13f)) { paintPetal(tones, 9f) }
+    /** What comes down now and then: the season's. */
+    val petal = sprite(Rect(-16f, -16f, 16f, 16f)) {
+        when (drift) {
+            Drift.Petal -> paintPetal(tones, 9f)
+            Drift.Lotus -> paintLotusPetal(tones, 11f)
+            Drift.Leaf -> paintGinkgo(tones, 11f)
+            Drift.Snow -> paintFlake(tones, 7f)
+        }
+    }
 
     /**
      * Beans in the bowl, one picture to each way they can lie: the bean and its scar turn, the light on them does
@@ -405,6 +413,68 @@ internal fun DrawScope.paintBloom(t: Tones, cx: Float, cy: Float, s: Float) {
     one(0f, 36f, 11.5f, 0xFFF8DED2)
     for (a in listOf(-0.78f, 0.78f)) one(a, 21f, 10f, 0xFFF7DCD0)
     for (a in listOf(-0.32f, 0.32f)) one(a, 20f, 9.5f, 0xFFFAE6DB)
+}
+
+/**
+ * What comes down on the page with the season (雨天曼陀羅華, as the land's flowers rain, and as our own year turns):
+ * a round petal in spring, a lotus petal in summer, a ginkgo leaf in autumn, a flake of snow in winter.
+ */
+internal enum class Drift {
+    Petal, Lotus, Leaf, Snow;
+
+    companion object {
+        fun of(month: Int): Drift = when (month) {
+            in 3..5 -> Petal
+            in 6..8 -> Lotus
+            in 9..11 -> Leaf
+            else -> Snow
+        }
+    }
+}
+
+/** A lotus's own petal, long and pointed, blushing towards its tip. */
+internal fun DrawScope.paintLotusPetal(t: Tones, s: Float) {
+    val p = petal(0f, s, 0f, -s, s * 0.5f)
+    wash(p, t.plant(0xFFF8DED2))
+    inside(p) {
+        wash(oval(0f, -s * 0.78f, s * 0.5f, s * 0.5f, n = 16), t.plant(0xFFE9A794), 0.6f)
+        wash(oval(0f, s * 0.7f, s * 0.4f, s * 0.4f, n = 16), t.plant(0xFFFBF0E6), 0.8f)
+    }
+    brush(listOf(Offset(0f, s * 0.75f), Offset(0.3f, -s * 0.4f)), 0.6f, t.line, alpha = 0.3f, taper = 8f)
+    brush(p, 1.05f, t.line, closed = true, alpha = 0.8f, phase = 2f, breath = 4f)
+}
+
+/** A ginkgo leaf: a fan with a notch in its edge, on its stalk. */
+internal fun DrawScope.paintGinkgo(t: Tones, s: Float) {
+    val base = Offset(0f, s * 0.35f)
+    val edge = List(25) { i ->
+        val a = -1.05f + 2.1f * i / 24f
+        val notch = 1f - 0.16f * kotlin.math.exp(-(a * a) / 0.006f)
+        val wave = 1f + 0.035f * sin(a * 11f)
+        Offset(sin(a) * s * notch * wave, base.y - cos(a) * s * notch * wave)
+    }
+    val fan = listOf(base) + edge
+    wash(fan, t.plant(0xFFE6BC52))
+    inside(fan) { wash(oval(0f, base.y - s, s * 0.9f, s * 0.38f, n = 18), t.plant(0xFFD39A3A), 0.5f) }
+    for (k in -2..2) brush(listOf(base, Offset(sin(k * 0.38f) * s * 0.8f, base.y - cos(k * 0.38f) * s * 0.8f)), 0.45f, t.line, alpha = 0.28f, taper = 8f)
+    brush(fan, 1.05f, t.line, closed = true, alpha = 0.8f, phase = 3f, breath = 4f)
+    brush(curve(base, Offset(0.5f, s * 0.6f), Offset(1.5f, s * 0.8f), Offset(2.6f, s), 8), 1f, t.line, alpha = 0.8f, taper = 6f)
+}
+
+/** A flake of snow: six arms, each with a pair of twigs, in a pale ink that still shows on white paper. */
+internal fun DrawScope.paintFlake(t: Tones, s: Float) {
+    val ink = t.clay(0xFF8EA6B8)
+    for (i in 0 until 6) {
+        val a = i * 1.0472f
+        val dir = Offset(sin(a), -cos(a))
+        brush(listOf(Offset.Zero, dir * s), 1.1f, ink, alpha = 0.85f, taper = 5f)
+        val at = dir * (s * 0.58f)
+        for (side in listOf(-0.75f, 0.75f)) {
+            val b = a + side
+            brush(listOf(at, at + Offset(sin(b), -cos(b)) * (s * 0.32f)), 0.8f, ink, alpha = 0.75f, taper = 5f)
+        }
+    }
+    wash(oval(0f, 0f, 1.2f, 1.2f, n = 10), ink, 0.8f)
 }
 
 /** A petal of the flowers that rain there: round and light, so that it is not taken for a leaf. */

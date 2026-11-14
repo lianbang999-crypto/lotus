@@ -109,6 +109,8 @@ internal fun LedgerCanvas(
     haptics: Boolean = true,
     /** A sound when a bean lands, for those who asked for one. */
     sound: org.foyue.lotus.core.TapSound? = null,
+    /** What comes down now and then, the season's. */
+    drift: Drift = Drift.Petal,
 ) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val feel = LocalHapticFeedback.current
@@ -156,8 +158,8 @@ internal fun LedgerCanvas(
         // Spare height goes under the bowl, so that the beans wait nearer the thumb.
         stage.seedY = 322f + restFit.spare * 0.7f / restFit.shown * 0.7f
 
-        val art by produceState<LedgerArt?>(null, artScale, dark) {
-            value = withContext(Dispatchers.Default) { LedgerArt(artScale, dark) }
+        val art by produceState<LedgerArt?>(null, artScale, dark, drift) {
+            value = withContext(Dispatchers.Default) { LedgerArt(artScale, dark, drift) }
             // New art has an empty picture of the jar's beans: it is painted again, whatever the stage last painted.
             stage.jarDirty = true
             stage.redraw()

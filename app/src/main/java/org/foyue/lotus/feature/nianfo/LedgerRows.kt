@@ -67,7 +67,7 @@ internal fun BeanRow(bean: Record, animate: Boolean, onWords: () -> Unit, onTurn
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        TextButton(onClick = onRemove) { Text(stringResource(R.string.ledger_remove), color = Lotus.colors.inkSoft) }
+        PaperWord(onClick = onRemove) { Text(stringResource(R.string.ledger_remove)) }
     }
 }
 
@@ -136,6 +136,6 @@ internal fun WordsField(value: String, onChange: (String) -> Unit, onDone: () ->
             keyboardActions = KeyboardActions(onDone = { onDone() }),
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
-        TipIconButton(LotusIcons.Check, stringResource(R.string.ledger_words_done), onClick = onDone)
+        MarkButton(stringResource(R.string.ledger_words_done), onDone, Tick)
     }
 }

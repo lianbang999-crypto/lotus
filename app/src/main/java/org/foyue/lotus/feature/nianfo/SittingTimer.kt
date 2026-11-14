@@ -28,6 +28,11 @@ class SittingTimer(private val scope: CoroutineScope, private val ring: suspend 
     /** When the sitting running now ends, as the wall clock has it; null when none is running. */
     val endsAt: StateFlow<Long?> = _endsAt.asStateFlow()
 
+    private val _length = MutableStateFlow<Long?>(null)
+
+    /** How long the sitting running now was given, in milliseconds, so its incense can be drawn burning down. */
+    val length: StateFlow<Long?> = _length.asStateFlow()
+
     private val _rung = MutableStateFlow(0)
 
     /** How many sittings have run their length since the app started, so a page can tell one has just ended. */
@@ -39,11 +44,13 @@ class SittingTimer(private val scope: CoroutineScope, private val ring: suspend 
         require(minutes > 0)
         cancel()
         val end = now() + minutes * 60_000L
+        _length.value = minutes * 60_000L
         _endsAt.value = end
         job = scope.launch {
             // Read against the wall clock in short steps, so that a phone that slept a while still rings on time.
             while (now() < end) delay(min(STEP_MS, end - now()))
             _endsAt.value = null
+            _length.value = null
             _rung.value++
             ring()
         }
@@ -53,13 +60,14 @@ class SittingTimer(private val scope: CoroutineScope, private val ring: suspend 
         job?.cancel()
         job = null
         _endsAt.value = null
+        _length.value = null
     }
 
     companion object {
         private const val STEP_MS = 1_000L
 
-        /** The lengths offered, in minutes: an incense stick is about half an hour. */
-        val LENGTHS = listOf(10, 15, 20, 30, 45, 60)
+        /** The three sticks the counter's censer offers, short, middling and long: an incense stick is about half an hour. */
+        val STICKS = listOf(15, 30, 60)
 
         /** Whole minutes left, never 0 while any time is: "還有 1 分" until the bell. */
         fun minutesLeft(endsAt: Long, now: Long): Int = ((endsAt - now + 59_999L) / 60_000L).toInt().coerceAtLeast(1)

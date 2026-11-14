@@ -1,5 +1,8 @@
 package org.foyue.lotus.ui.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
@@ -262,6 +265,8 @@ fun LotusMenu(
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset.Zero,
     press: MenuPress? = null,
+    /** Drawn under the rows in place of the white card, for a page in a painted hand (the counter's, the 功過格's). */
+    paper: (DrawScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -294,9 +299,9 @@ fun LotusMenu(
         CompositionLocalProvider(LocalMenuPress provides press, LocalMenuAnimate provides !still) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (paper != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 0.dp,
-                shadowElevation = 8.dp,
+                shadowElevation = if (paper != null) 0.dp else 8.dp,
                 modifier = Modifier
                     .graphicsLayer {
                         val k = FOLDED + (1f - FOLDED) * open
@@ -308,6 +313,7 @@ fun LotusMenu(
             ) {
                 Column(
                     modifier
+                        .then(if (paper != null) Modifier.drawBehind { paper() } else Modifier)
                         .padding(vertical = 8.dp)
                         .width(IntrinsicSize.Max)
                         .verticalScroll(rememberScrollState()),
@@ -329,6 +335,8 @@ fun LotusMenuItem(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     checked: Boolean? = null,
+    /** In place of the drawn-on tick of an on-or-off row, for a page in a painted hand. */
+    tick: (@Composable (Boolean) -> Unit)? = null,
 ) {
     val press = LocalMenuPress.current
     val row = remember { MenuPress.MenuRow(Any()) }
@@ -368,7 +376,7 @@ fun LotusMenuItem(
                 content = text,
             )
         }
-        if (checked != null) MenuTick(checked)
+        if (checked != null) tick?.invoke(checked) ?: MenuTick(checked)
         trailingIcon?.invoke()
     }
 }
