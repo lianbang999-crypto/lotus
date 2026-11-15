@@ -621,6 +621,8 @@
     <string name="ledger_shelf">甕架</string>
     <string name="ledger_shelf_empty">這一年還沒有甕。</string>
     <string name="ledger_scroll">這個月寫下的</string>
+    <string name="ledger_month_record">這個月的豆子</string>
+    <string name="ledger_heaps">這個月的白豆和黑豆，各倒成一堆</string>
     <string name="ledger_scroll_empty">這個月的甕還是空的。</string>
     <string name="ledger_put_failed">沒有放下，再放一次</string>
     <string name="ledger_put_white">放了一顆白豆</string>

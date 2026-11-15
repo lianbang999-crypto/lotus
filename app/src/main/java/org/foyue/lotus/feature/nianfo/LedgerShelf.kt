@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -236,24 +237,115 @@ private fun Roller() {
 }
 
 /**
- * 月卷: a month's days that hold beans, from its first, each with its beans in the order they were put down (only
- * their colours, no number) and the lines written for them. A tap on a day opens it. The shelf is at its head.
+ * A month's beans poured out of its jar onto the paper, white to the left and black to the right, each heap as large
+ * as its beans make it: the month's contrast at a glance, with no figure. Past [HEAP_MOST] the two keep their true
+ * proportion. In the heap's own units, its foot at 0.
+ */
+private fun DrawScope.paintHeap(t: Tones, white: Boolean, n: Int, x: Float) {
+    if (n <= 0) return
+    val ring = if (white) (if (t.dark) Color(0xFF8C7D6E) else t.line) else t.blackRing
+    val body = if (white) Color(0xFFF6EEDD) else Color(0xFF3D342D)
+    val shade = if (white) Color(0xFFDCCCAD) else Color(0xFF2C2520)
+    // The widest row that the beans need, then each row one fewer, as beans poured from a jar lie.
+    var base = 1
+    while (base * (base + 1) / 2 < n) base++
+    wash(oval(x, 2f, base * 4.6f + 6f, 4.2f, n = 30, wob = 0.4f, p = x), t.shadow, 0.10f)
+    var left = n
+    var row = 0
+    while (left > 0) {
+        val count = minOf(left, base - row)
+        for (i in 0 until count) {
+            val bx = x + (i - (count - 1) / 2f) * 8.4f + mix(row * 31 + i) * 1.6f - 0.8f
+            val by = -3.6f - row * 5.6f + mix(row * 17 + i + 3) * 1.2f
+            val shape = oval(bx, by, 4.6f, 3.4f, n = 14, wob = 0.15f, p = bx)
+            wash(shape, body)
+            inside(shape) { wash(oval(bx + 0.6f, by + 2f, 4.4f, 2f, n = 12), shade, 0.6f) }
+            brush(shape, 0.7f, ring, closed = true, alpha = 0.75f)
+        }
+        left -= count
+        row++
+    }
+}
+
+private const val HEAP_MOST = 66
+
+/** How large the poured beans are drawn, in dp to a unit of the heap. */
+private const val HEAP_SCALE = 1.7f
+
+/** How many of each colour the heaps show: all while they fit, else in their true proportion. */
+internal fun heapShares(white: Int, black: Int): Pair<Int, Int> {
+    val n = white + black
+    if (n <= HEAP_MOST) return white to black
+    val w = Math.round(HEAP_MOST.toFloat() * white / n).coerceIn(if (white > 0) 1 else 0, HEAP_MOST - if (black > 0) 1 else 0)
+    return w to HEAP_MOST - w
+}
+
+/**
+ * 月卷, what a tap on the jar asks for: the month's beans, poured out by colour at its head, then the days that hold
+ * beans from the first, each with its beans in the order they were put down (only their colours, no number) and the
+ * lines written for them; a tap on a day opens it. Another month is the arrows or a finger across the head, and the
+ * year's shelf is at its corner.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MonthScroll(month: YearMonth, beans: List<Record>, onDay: (LocalDate) -> Unit, onShelf: () -> Unit) {
+internal fun MonthScroll(
+    month: YearMonth,
+    beans: List<Record>,
+    months: List<YearMonth>,
+    onMonth: (YearMonth) -> Unit,
+    onDay: (LocalDate) -> Unit,
+    onShelf: () -> Unit,
+) {
+    val tones = stageTones()
     val byDay = beans.groupBy { it.date }.toSortedMap()
+    val at = months.indexOf(month)
     Column(Modifier.fillMaxWidth()) {
         Roller()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.ledger_month, month.year, month.monthValue),
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = ReadingFont,
-                color = Lotus.colors.ink,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-            )
-            MarkButton(stringResource(R.string.ledger_shelf), onShelf, JarShelfPicture)
+        Column(
+            Modifier.fillMaxWidth().pointerInput(month, months) {
+                var drawn = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { drawn = 0f },
+                    onDragEnd = {
+                        if (abs(drawn) > 64.dp.toPx()) months.getOrNull(at + if (drawn < 0) 1 else -1)?.let(onMonth)
+                    },
+                ) { _, d -> drawn += d }
+            },
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                months.getOrNull(at - 1)?.let { m -> MarkButton(stringResource(R.string.ledger_prev_month), { onMonth(m) }, Leftward) }
+                    ?: Spacer(Modifier.size(48.dp))
+                Text(
+                    stringResource(R.string.ledger_month, month.year, month.monthValue),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = ReadingFont,
+                    color = Lotus.colors.ink,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                months.getOrNull(at + 1)?.let { m -> MarkButton(stringResource(R.string.ledger_next_month), { onMonth(m) }, Rightward) }
+                    ?: Spacer(Modifier.size(48.dp))
+                MarkButton(stringResource(R.string.ledger_shelf), onShelf, JarShelfPicture)
+            }
+            if (byDay.isNotEmpty()) {
+                val (white, black) = remember(beans) { heapShares(beans.count { it.white }, beans.count { !it.white }) }
+                val said = stringResource(R.string.ledger_heaps)
+                // As tall as the taller heap, so that a few beans lie low and many stand high.
+                var rows = 1
+                while (rows * (rows + 1) / 2 < maxOf(white, black)) rows++
+                Canvas(
+                    Modifier.fillMaxWidth().height((rows * 5.6f * HEAP_SCALE + 26f).dp).padding(horizontal = 24.dp).semantics { contentDescription = said },
+                ) {
+                    val k = density * HEAP_SCALE
+                    translate(0f, size.height - 8f * density) {
+                        scale(k, k, Offset.Zero) {
+                            val w = size.width / k
+                            paintHeap(tones, true, white, w * 0.27f)
+                            paintHeap(tones, false, black, w * 0.73f)
+                        }
+                    }
+                }
+            }
         }
         if (byDay.isEmpty()) {
             Text(

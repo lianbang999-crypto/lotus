@@ -591,6 +591,11 @@ internal fun LedgerScreen(
                         under = bean?.let { Under.Touched(it.id) } ?: Under.Nothing
                     },
                     onCloseJar = vm::closeJar,
+                    onJar = { looking = "m:$month" },
+                    onLook = {
+                        under = Under.Nothing
+                        listing = true
+                    },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     jarShown = vessel == Vessel.Bowl && earlier == null,
                     sound = sound,
@@ -861,6 +866,8 @@ internal fun LedgerScreen(
                 MonthScroll(
                     m,
                     all.filter { it.date.startsWith(m.toString()) },
+                    months = (months + m).distinct().sorted(),
+                    onMonth = { looking = "m:$it" },
                     onDay = { d ->
                         looking = null
                         under = Under.Nothing
@@ -884,10 +891,8 @@ internal fun LedgerScreen(
                     jars,
                     current,
                     onYear = { looking = "y:$it" },
-                    onMonth = { m ->
-                        vm.showMonth(m)
-                        looking = "m:$m"
-                    },
+                    // Only the record: the jar on the page stays the month it is.
+                    onMonth = { m -> looking = "m:$m" },
                 )
             }
         }

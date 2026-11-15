@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -85,6 +86,9 @@ private val FLICK = 700.dp
 /** A finger drawn this far up or down the open jar sends it back. */
 private const val JAR_DOWN = 70f
 
+/** A finger held this long on the jar takes it up in the hand to play with; let go sooner, it asks for the month's record. */
+private const val JAR_HOLD_MS = 420L
+
 /** How far a touch goes before it is known which way it means. */
 private const val WHICH_WAY = 12f
 
@@ -104,6 +108,10 @@ internal fun LedgerCanvas(
     onTouched: (PiledBean?) -> Unit,
     /** The open jar is to go back. */
     onCloseJar: () -> Unit,
+    /** The jar tapped: what the month holds is wanted, its record. */
+    onJar: () -> Unit,
+    /** The bowl or the water tapped where no bean is: what today holds is wanted, its list. */
+    onLook: () -> Unit,
     modifier: Modifier = Modifier,
     /** Whether the jar is on the page: not on the water, nor on an earlier day's bowl. */
     jarShown: Boolean = true,
@@ -125,6 +133,8 @@ internal fun LedgerCanvas(
     val putNow by rememberUpdatedState(onPut)
     val touchedNow by rememberUpdatedState(onTouched)
     val closeJarNow by rememberUpdatedState(onCloseJar)
+    val jarNow by rememberUpdatedState(onJar)
+    val lookNow by rememberUpdatedState(onLook)
     val jarShownNow by rememberUpdatedState(jarShown)
 
     LaunchedEffect(stage, animate) {
@@ -245,9 +255,24 @@ internal fun LedgerCanvas(
                         }
                         if (white == null) {
                             if (jarShownNow && stage.overJar(start)) {
-                                touchAnswer(HapticFeedbackType.SegmentTick)
                                 touchedNow(null)
-                                stage.openJar()
+                                // A tap asks what the month holds, so its record comes up. Held, the jar is taken up
+                                // in the hand instead, over the bowl, to pour, stir and pick from.
+                                var held = true
+                                val up = withTimeoutOrNull(JAR_HOLD_MS) {
+                                    waitForUpOrCancellation().also { held = false }
+                                }
+                                when {
+                                    up != null -> {
+                                        touchAnswer(HapticFeedbackType.SegmentTick)
+                                        jarNow()
+                                    }
+                                    held -> {
+                                        touchAnswer(HapticFeedbackType.LongPress)
+                                        stage.openJar()
+                                        follow(down.id) { }
+                                    }
+                                }
                                 return@awaitEachGesture
                             }
                             val bean = stage.touch(start)
@@ -272,6 +297,10 @@ internal fun LedgerCanvas(
                             }
                             stage.handTip = 0f
                             touchedNow(if (across || along) null else bean)
+                            // A tap on the bowl or the water where no bean lies asks what today holds.
+                            if (!across && !along && bean == null && (stage.overBowl(start) || (stage.vessel == Vessel.Water && stage.onWater(start, 1f)))) {
+                                lookNow()
+                            }
                             return@awaitEachGesture
                         }
                         val bean = CarriedBean(white, stage.seed(white), stage.clock)
@@ -361,7 +390,7 @@ internal fun LedgerCanvas(
             )
         }
         if (jarShown) {
-            val label = stringResource(if (viewing) R.string.ledger_pick else R.string.ledger_open_jar)
+            val label = stringResource(if (viewing) R.string.ledger_pick else R.string.ledger_month_record)
             Box(
                 Modifier
                     .offset {
@@ -375,7 +404,7 @@ internal fun LedgerCanvas(
                         role = Role.Button
                         contentDescription = label
                         onClick {
-                            if (stage.viewing) stage.pickOne() else stage.openJar()
+                            if (stage.viewing) stage.pickOne() else jarNow()
                             true
                         }
                     },
