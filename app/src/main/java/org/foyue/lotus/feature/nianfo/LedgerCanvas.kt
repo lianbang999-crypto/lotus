@@ -170,20 +170,17 @@ internal fun LedgerCanvas(
         // Spare height goes under the bowl, so that the beans wait nearer the thumb.
         stage.seedY = 322f + restFit.spare * 0.7f / restFit.shown * 0.7f
 
-        val art by produceState<LedgerArt?>(null, artScale, dark, drift) {
-            value = withContext(Dispatchers.Default) { LedgerArt(artScale, dark, drift) }
-            // New art has an empty picture of the jar's beans: it is painted again, whatever the stage last painted.
+        // Kept from the last opening, or painted ahead while the 功課 page showed its tile, so that the page opens on
+        // its picture rather than blank paper with the tile's bowl still fading over it.
+        val key = LedgerArtKey(artScale, dark, drift)
+        val art by produceState(LedgerArtCache.get(key), key) {
+            if (value == null) value = LedgerArtCache.of(key)
+            // The jar's beans are painted again on the art this page has, whatever the stage last painted.
             stage.jarDirty = true
             stage.redraw()
         }
         // Painting takes a moment; what comes then comes gently.
         val shownArt by animateFloatAsState(if (art != null) 1f else 0f, tween(if (animate) 180 else 0), label = "art")
-        val front = remember(artScale) {
-            Path().apply {
-                addPath(bowlFront())
-                transform(Matrix().apply { scale(artScale, artScale) })
-            }
-        }
         val pond = remember(artScale) {
             Path().apply {
                 addOval(
@@ -354,7 +351,7 @@ internal fun LedgerCanvas(
                 translate(fit.ox, fit.oy)
                 scale(fit.fit, fit.fit, Offset.Zero)
             }) {
-                drawStage(stage, a, front, pond)
+                drawStage(stage, a, pond)
             }
         }
 
@@ -503,7 +500,7 @@ private const val POUR_PAST = 0.8f
 private const val POUR_Z = 5f
 
 /** The whole page, in art pixels ([LedgerArt.scale] to the unit). */
-private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path, pond: Path) {
+private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, pond: Path) {
     val s = art.scale
     val e = stage.change * stage.change * (3f - 2f * stage.change)
     val pivot = Offset(PAGE_WIDTH / 2f * s, 150f * s)
@@ -511,7 +508,7 @@ private fun DrawScope.drawStage(stage: LedgerStage, art: LedgerArt, front: Path,
         withTransform({ scale(1f - e * 0.04f, 1f - e * 0.04f, pivot) }) {
             // Behind the bowl: on its way up it passes at the back.
             if (stage.showJar) drawJar(stage, art, (1f - e) * stage.jarAlpha)
-            drawBowl(stage, art, front, 1f - e)
+            drawBowl(stage, art, 1f - e)
         }
     }
     if (e > 0f) {
@@ -664,7 +661,7 @@ private fun DrawScope.bean(
     }
 }
 
-private fun DrawScope.drawBowl(stage: LedgerStage, art: LedgerArt, front: Path, alpha: Float) {
+private fun DrawScope.drawBowl(stage: LedgerStage, art: LedgerArt, alpha: Float) {
     val s = art.scale
     val foot = Offset(BowlShape.CENTER_X * s, (BowlShape.RIM_Y + BowlShape.HEIGHT) * s)
     withTransform({
@@ -689,7 +686,7 @@ private fun DrawScope.drawBowl(stage: LedgerStage, art: LedgerArt, front: Path, 
             bean(art, b.white, BowlShape.CENTER_X + b.u, ground - b.z, BowlShape.BEAN * (1f + b.z / 380f), b.rot, clear, b.squash)
         }
         // What lies in front of the beans goes over them: the near lip hides the ones beneath it.
-        clipPath(front) { piece(art.bowl, s, alpha) }
+        piece(art.bowlLip, s, alpha)
     }
 }
 
@@ -759,3 +756,30 @@ private fun DrawScope.drawPond(stage: LedgerStage, art: LedgerArt, pond: Path, a
 
 /** How loud a bean is: not more than a bean. */
 private const val TAP_VOLUME = 0.6f
+
+/** What a page's art is painted for. */
+internal data class LedgerArtKey(val scale: Float, val dark: Boolean, val drift: Drift)
+
+/** The 功過格's art, kept between openings: it takes a moment to paint, and opening the page should not wait for it. */
+internal object LedgerArtCache {
+    @Volatile private var kept: Pair<LedgerArtKey, LedgerArt>? = null
+
+    fun get(key: LedgerArtKey): LedgerArt? = kept?.takeIf { it.first == key }?.second
+
+    suspend fun of(key: LedgerArtKey): LedgerArt =
+        get(key) ?: withContext(Dispatchers.Default) { LedgerArt(key.scale, key.dark, key.drift) }.also { kept = key to it }
+}
+
+/** Paints the 功過格 ahead at its page's size, a little after the page asking for it has settled. */
+@Composable
+internal fun WarmLedger() {
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current.density
+    val dark = Lotus.colors.paper.luminance() < 0.5f
+    LaunchedEffect(window, density, dark) {
+        if (window.width <= 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        val scale = min(window.width.toFloat(), MAX_WIDTH_DP * density) / PAGE_WIDTH
+        LedgerArtCache.of(LedgerArtKey(scale, dark, Drift.of(java.time.LocalDate.now().monthValue)))
+    }
+}

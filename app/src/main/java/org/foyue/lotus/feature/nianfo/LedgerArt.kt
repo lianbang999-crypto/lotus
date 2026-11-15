@@ -56,6 +56,9 @@ internal class LedgerArt(val scale: Float, dark: Boolean, drift: Drift = Drift.P
     val droplet = tones.droplet
     val underWater = tones.water(0xFFC2DADB)
     val bowl = sprite(Rect(26f, 62f, 314f, 268f)) { paintBowl(tones) }
+
+    /** The bowl's near lip and side alone, laid over the beans; painted once rather than clipped out every frame. */
+    val bowlLip = sprite(Rect(26f, 62f, 314f, 268f)) { clipPath(bowlFront()) { paintBowl(tones) } }
     val pond = sprite(Rect(8f, 28f, 332f, 250f)) { paintPond(tones) }
     val leafLarge = sprite(Rect(14f, 152f, 150f, 236f)) { paintLeaf(tones, 82f, 194f, 58f, 26f, -0.2f, 1f) }
     val leafSmall = sprite(Rect(212f, 154f, 312f, 206f)) { paintLeaf(tones, 262f, 180f, 38f, 16f, 2.7f, 4f) }

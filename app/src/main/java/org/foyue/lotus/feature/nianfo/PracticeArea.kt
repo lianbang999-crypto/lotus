@@ -166,6 +166,8 @@ private fun BoxScope.ModulePicture(m: PracticeModule, s: AreaState) {
         PracticeModule.Ledger -> {
             val dark = Lotus.colors.paper.luminance() < 0.5f
             Canvas(Modifier.fillMaxSize()) { paintEmptyVessel(s.vessel, dark) }
+            // Its page's picture painted ahead, so the page opening out of this tile finds it there.
+            WarmLedger()
         }
     }
 }

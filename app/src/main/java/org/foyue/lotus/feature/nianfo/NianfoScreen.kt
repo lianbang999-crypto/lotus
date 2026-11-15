@@ -469,7 +469,8 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     // A 補記 put on an earlier day can be taken back too, though today shows none.
     val canUndo = shown > 0 || settings.phrase in undoable
     val canUndoAny = canUndo
-    Column(Modifier.fillMaxSize()) {
+    // Its own paper, so that nothing of the 功課 page shows through as it grows out of its window.
+    Column(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
         // A sitting ends with its 回向, as the teachers ask; the sheet only offers the words.
         val finish = {
             vm.cancelTimer()

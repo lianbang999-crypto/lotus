@@ -272,7 +272,8 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
     }
 
     /** Every bean there is, for the shelf and a month's scroll. */
-    val all: StateFlow<List<Record>> = c.agenda.allDeeds().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // Read from the start, so that a month's record opens on its beans, never first on an empty jar. Null until read.
+    val all: StateFlow<List<Record>?> = c.agenda.allDeeds().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun today(): LocalDate = c.time.now().toLocalDate()
 
@@ -534,7 +535,8 @@ internal fun LedgerScreen(
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val light = remember(minute, dark) { hourLight(minute, dark) }
     val drift = remember { Drift.of(vm.today().monthValue) }
-    Box(Modifier.fillMaxSize().drawBehind { paintHourLight(light) }) {
+    // The page's own paper under its light: without it, the 功課 page showed through as this one grew out of its window.
+    Box(Modifier.fillMaxSize().background(Lotus.colors.paper).drawBehind { paintHourLight(light) }) {
         // The page does not move for the keyboard: the line being written lies over the foot, above the keys.
         Column(Modifier.fillMaxSize()) {
             val water = vessel == Vessel.Water
@@ -858,8 +860,15 @@ internal fun LedgerScreen(
     }
 
     looking?.let { l ->
-        ModalBottomSheet(onDismissRequest = { looking = null }, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
-            val all by vm.all.collectAsStateWithLifecycle()
+        // Whole at once: a record is read down, and a sheet stopping halfway only asks for a second gesture.
+        val record = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { looking = null },
+            sheetState = record,
+            containerColor = paperOf(stageTones()),
+            dragHandle = { PaperHandle() },
+        ) {
+            val all = vm.all.collectAsStateWithLifecycle().value ?: return@ModalBottomSheet
             val today = vm.today()
             if (l.startsWith("m:")) {
                 val m = YearMonth.parse(l.drop(2))
@@ -869,10 +878,13 @@ internal fun LedgerScreen(
                     months = (months + m).distinct().sorted(),
                     onMonth = { looking = "m:$it" },
                     onDay = { d ->
-                        looking = null
-                        under = Under.Nothing
-                        if (d.isBefore(today)) vm.show(d) else vm.closeJar()
-                        listing = true
+                        // One sheet after the other: the record goes down, then the day's list comes up.
+                        scope.launch { record.hide() }.invokeOnCompletion {
+                            looking = null
+                            under = Under.Nothing
+                            if (d.isBefore(today)) vm.show(d) else vm.closeJar()
+                            listing = true
+                        }
                     },
                     onShelf = { looking = "y:${m.year}" },
                 )

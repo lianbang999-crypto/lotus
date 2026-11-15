@@ -506,10 +506,15 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
     val sameTab = from.route.tab == to.route.tab
     return when {
         !sameTab || to.depth == from.depth -> EnterTransition.None togetherWith ExitTransition.None
+        // A 功課 page grows out of its window as a solid sheet, over a page that stays: faded in over the whole beat, the
+        // window's picture and the page's own showed through each other at two sizes, a double image.
         from.route is Route.Nianfo && to.route.opensFromWindow ->
-            (scaleIn(tween(PAGE_MS + 60, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeIn(tween(PAGE_MS))) togetherWith fadeOut(tween(PAGE_MS), 0.9f)
+            (scaleIn(tween(PAGE_MS + 60, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeIn(tween(SOLID_MS))) togetherWith
+                fadeOut(tween(PAGE_MS), targetAlpha = 1f)
+        // Back, it goes into its window whole and only fades at the last, as it reaches it.
         to.route is Route.Nianfo && from.route.opensFromWindow ->
-            fadeIn(tween(PAGE_MS), 0.9f) togetherWith (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(PAGE_MS)))
+            EnterTransition.None togetherWith
+                (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(SOLID_MS, delayMillis = PAGE_MS - SOLID_MS)))
         // The 放生池's market and map open out of the pail, the jar, the signpost or the stall, over the pond, which stays.
         to.depth > from.depth && to.route.opensInScene ->
             (scaleIn(tween(BREATH_MS, easing = PageEasing), SCENE_SCALE, to.route.sceneOrigin) + fadeIn(tween(BREATH_MS))) togetherWith
@@ -532,6 +537,9 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
 
 /** How small a place of the 放生池 is as it opens out of what was touched. */
 private const val SCENE_SCALE = 0.3f
+
+/** How quickly a page out of a window is solid, and how late it fades going back into it. */
+private const val SOLID_MS = 70
 
 /** How small a page is as it starts out of a window on the 功課 tab. */
 private const val WINDOW_SCALE = 0.4f
