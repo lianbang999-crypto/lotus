@@ -14,7 +14,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -556,8 +556,10 @@ private fun CartRow(tones: Tones, cart: List<Pick>, total: Int, buying: Buying, 
 /**
  * The stall: awning, poles and counter. On the counter, the user's own pail, the creatures waiting to go into it
  * shown under it as five small rounds (bought ones filled, picked ones in a ring, a tap taking one back out), a tap
- * on the pail going back to the pond; and the sack of food over its tag. What is being picked lifts a little, and
- * once paid for gives a small hop.
+ * on the pail going back to the pond; then the stall's sack of food with its price on a wooden tag tied to its neck,
+ * and beside it the user's own jar, the celadon one from the bank. Food is one thing wherever it is: a tap on the sack
+ * or its tag scoops a handful over into the jar, and under the jar its rounds say what it holds today and what is
+ * picked and not yet paid for (a tap on those taking one back out). Nothing grows or scrolls as more is picked.
  */
 @Composable
 internal fun Stall(
@@ -573,28 +575,40 @@ internal fun Stall(
     onUnpick: (String) -> Unit,
     onPail: () -> Unit,
 ) {
-    // What was picked into hops once: the pail for a creature, the sack for a handful; both, as they are paid for.
-    val lift = remember { Animatable(0f) }
-    var item by remember { mutableStateOf("") }
+    // What was picked into hops once: the pail for a creature, the jar for a handful, once the scoop has reached it;
+    // both, as what each holds is paid for.
+    val pailUp = remember { Animatable(0f) }
+    val jarUp = remember { Animatable(0f) }
+    val pour = remember { Animatable(1f) }
     LaunchedEffect(picks) {
         if (still || picks.first == 0) return@LaunchedEffect
-        item = picks.second
-        lift.animateTo(1.6f, beat())
-        lift.animateTo(0f, beat())
+        if (picks.second == FOOD) {
+            pour.snapTo(0f)
+            pour.animateTo(1f, tween(BEAT_MS * 2, easing = androidx.compose.animation.core.LinearEasing))
+            jarUp.animateTo(1.3f, beat())
+            jarUp.animateTo(0f, beat())
+        } else {
+            pailUp.animateTo(1.6f, beat())
+            pailUp.animateTo(0f, beat())
+        }
     }
     LaunchedEffect(buying) {
-        if (still || buying !is Buying.Bought) return@LaunchedEffect
-        item = ""
-        lift.animateTo(2.2f, beat())
-        lift.animateTo(0f, beat())
+        val bought = buying as? Buying.Bought ?: return@LaunchedEffect
+        if (still) return@LaunchedEffect
+        launch { if (bought.items.any { it != FOOD }) { pailUp.animateTo(2.2f, beat()); pailUp.animateTo(0f, beat()) } }
+        if (bought.items.any { it == FOOD }) { jarUp.animateTo(2.2f, beat()); jarUp.animateTo(0f, beat()) }
     }
     // At night (as the pond's night, 19:00 to 5:00) a lantern hangs from the awning.
     val night = remember { java.time.LocalTime.now().hour.let { it >= 19 || it < 5 } }
     val foodLabel = stringResource(R.string.pond_buy_food_label, foodPrice)
     val pailLabel = stringResource(R.string.pond_market_your_pail, waiting.size)
     val foodPicks = cart.filter { it.food }
-    BoxWithConstraints(Modifier.fillMaxWidth().height((STALL + if (foodPicks.isEmpty()) 0f else 60f).dp)) {
+    val held = day.feedsLeft
+    BoxWithConstraints(Modifier.fillMaxWidth().height(STALL.dp)) {
         val w = maxWidth.value
+        val pailX = w * PAIL_AT
+        val sackX = w * SACK_AT
+        val jarX = w * JAR_AT
         Canvas(Modifier.fillMaxSize()) {
             scale(density, density, Offset.Zero) {
                 // At night the stall's back is dusk under the awning, so its lantern reads as evening's.
@@ -605,64 +619,122 @@ internal fun Stall(
                 paintPoles(tones, w, 40f, COUNTER_TOP + 6f)
                 paintAwning(tones, w, 46f)
                 paintCounter(tones, w, COUNTER_TOP, 34f)
-                if (night) paintLantern(tones, w * 0.52f, 52f)
-                // The pail hops as a creature is put in it; the sack as a handful is bought.
-                val pailUp = if (item != FOOD) lift.value * 6f else 0f
-                val sackUp = if (item == FOOD || item == "") lift.value * 6f else 0f
-                translate(w * 0.32f, COUNTER_TOP + 4f - pailUp) { paintPailSide(tones, 104f) }
-                translate(w * 0.72f, COUNTER_TOP + 4f - sackUp) { paintSack(tones, 74f) }
+                if (night) paintLantern(tones, w * 0.45f, 52f)
+                translate(pailX, COUNTER_TOP + 4f - pailUp.value * 6f) { paintPailSide(tones, 104f) }
+                translate(sackX, COUNTER_TOP + 4f) { paintSack(tones, SACK) }
+                translate(jarX, COUNTER_TOP + 8f - jarUp.value * 5f) { paintJarSide(tones, JAR, full = held + foodPicks.size > 0) }
+                // A scoop's worth on its way from the heap to the jar's mouth, a few pellets one after another.
+                val p = pour.value
+                if (p < 1f) {
+                    val from = Offset(sackX + SACK * 0.04f, COUNTER_TOP + 4f - SACK * 0.92f)
+                    val to = Offset(jarX, COUNTER_TOP + 8f - JAR * 0.92f)
+                    for (i in 0 until 4) {
+                        val u = ((p - i * 0.09f) / 0.73f).coerceIn(0f, 1f)
+                        if (u <= 0f || u >= 1f) continue
+                        val x = from.x + (to.x - from.x) * u + (i - 1.5f) * 1.6f
+                        val y = from.y + (to.y - from.y) * u - sin(u * Math.PI.toFloat()) * 26f
+                        paintGrain(tones, x, y, 2.5f)
+                    }
+                }
             }
         }
         // The pail: back to the pond with it.
         Box(
             Modifier
-                .offset(x = (w * 0.32f - 60f).dp, y = 30.dp)
-                .size(120.dp, (COUNTER_TOP + 40f).dp)
+                .offset(x = (pailX - 56f).dp, y = 90.dp)
+                .size(112.dp, (COUNTER_TOP + 8f - 90f).dp)
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = pailLabel, onClick = onPail)
                 .semantics { contentDescription = pailLabel },
         )
         // What is in it and what waits for it, then what is picked and not yet paid for (pale, in a ring, a tap taking it
         // out again), under it as small rounds; empty places pale.
         val fishPicks = cart.filterNot { it.food }
-        PailRounds(tones, waiting, fishPicks, Modifier.offset(x = (w * 0.32f - 2.5f * 26f).dp, y = (COUNTER_TOP + 44f).dp), onUnpick)
-        // The sack's tag, and where a finger picks a handful.
-        val said = foodLabel
+        PailRounds(tones, waiting, fishPicks, Modifier.offset(x = (pailX - 2.5f * 26f).dp, y = (COUNTER_TOP + 44f).dp), onUnpick)
+        // The sack and its tag: where a finger picks a handful. No grey square under it: the tag swinging and the
+        // scoop going over are the answer.
         Box(
             Modifier
-                .offset(x = (w * 0.72f - 60f).dp, y = 30.dp)
-                .size(120.dp, (COUNTER_TOP + 70f - 30f).dp)
-                // No grey square under the finger: the tag turning and the sack lifting are the answer.
-                .clickable(interactionSource = null, indication = null, enabled = buying != Buying.Working, role = Role.Button, onClickLabel = said) { onPick(FOOD) }
-                .semantics { contentDescription = said },
+                .offset(x = (sackX - SACK * 0.68f).dp, y = (COUNTER_TOP - SACK * 1.25f).dp)
+                .size((SACK * 1.36f).dp, (SACK * 1.25f + 8f).dp)
+                .clickable(interactionSource = null, indication = null, enabled = buying != Buying.Working, role = Role.Button, onClickLabel = foodLabel) { onPick(FOOD) }
+                .semantics { contentDescription = foodLabel },
         )
-        PriceTag(tones, foodPrice, if (picks.second == FOOD) picks.first else 0, still, Modifier.offset(x = (w * 0.72f - TAG_W / 2f).dp, y = (COUNTER_TOP + 46f).dp))
-        // Handfuls stay below the sack, inside the stall; more can be scrolled to and taken back.
-        if (foodPicks.isNotEmpty()) {
-            val out = stringResource(R.string.pond_unpick, stringResource(R.string.pond_cart_food))
-            Row(
+        // Its tag tied at the neck, hanging down the sack's left flank and leaning out over its bulge.
+        PriceTag(
+            tones, foodPrice, if (picks.second == FOOD) picks.first else 0, still,
+            Modifier.offset(x = (sackX - SACK * 0.4f - TAG_W / 2f).dp, y = (COUNTER_TOP + 4f - SACK * 0.48f).dp),
+            string = SACK * 0.2f,
+            lean = 7f,
+        )
+        // What the jar holds today and what is picked into it, under the sack and the jar.
+        FoodRounds(
+            tones, held, foodPicks,
+            Modifier.fillMaxWidth().offset(x = ((sackX + jarX) / 2f - w / 2f).dp, y = (COUNTER_TOP + 32f).dp).wrapContentWidth(Alignment.CenterHorizontally),
+            onUnpick,
+        )
+    }
+}
+
+/**
+ * Under the jar, a round of the jar's glaze for each handful it holds today (the day's given ones and any bought), then
+ * the ones picked and not yet paid for, pale in the cart's ring of brush dots. Handfuls are all alike, so the picked
+ * ones are one place to touch, at least a finger wide, and a tap there takes one back out. More than five in all, each
+ * kind stands as one round with how many beside it, so the row never grows past the stall.
+ */
+@Composable
+private fun FoodRounds(tones: Tones, held: Int, picked: List<Pick>, modifier: Modifier, onUnpick: (String) -> Unit) {
+    val heldSaid = stringResource(R.string.pond_market_food_left, held)
+    val out = stringResource(R.string.pond_unpick, stringResource(R.string.pond_cart_food))
+    val few = held + picked.size <= PondStage.PAIL_HOLDS
+    Row(modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (held > 0) {
+            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = heldSaid }, verticalAlignment = Alignment.CenterVertically) {
+                Rounds(tones, if (few) held else 1, picked = false)
+                if (!few && held > 1) Times(held)
+            }
+        }
+        if (picked.isNotEmpty()) {
+            Box(
                 Modifier
-                    .offset(x = (w * 0.5f).dp, y = (COUNTER_TOP + 94f).dp)
-                    .width((w * 0.44f).dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(role = Role.Button, onClickLabel = out) { onUnpick(picked.last().id) }
+                    .semantics(mergeDescendants = true) { contentDescription = out }
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                for (p in foodPicks) {
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button, onClickLabel = out) { onUnpick(p.id) }
-                            .semantics { contentDescription = out },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(Modifier.size(18.dp)) { scale(density, density, Offset.Zero) { translate(9f, 9f) { paintPicked(tones, 8f) { paintHandful(tones) } } } }
-                    }
+                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Rounds(tones, if (few) picked.size else 1, picked = true)
+                    if (!few && picked.size > 1) Times(picked.size)
                 }
             }
         }
-        // What today still gives, painted small along the counter's front board.
-        TodayRow(tones, day, Modifier.fillMaxWidth().offset(y = (COUNTER_TOP + 12f).dp).wrapContentWidth(Alignment.CenterHorizontally))
     }
+}
+
+@Composable
+private fun Rounds(tones: Tones, n: Int, picked: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        repeat(n) {
+            Canvas(Modifier.size(24.dp).graphicsLayer { if (picked) { alpha = 0.62f; compositingStrategy = CompositingStrategy.Offscreen } }) {
+                scale(density, density, Offset.Zero) {
+                    translate(12f, 12f) { if (picked) paintPicked(tones, 11f) { paintHandfulDish(tones, 9f) } else paintHandfulDish(tones, 11f) }
+                }
+            }
+        }
+    }
+}
+
+/** How many a round stands for, when it stands for more than one: ×3, in the brush's brown. */
+@Composable
+private fun Times(n: Int) {
+    Text(
+        stringResource(R.string.pond_times, n),
+        style = MaterialTheme.typography.bodySmall,
+        color = TAG_INK.copy(alpha = 0.85f),
+        modifier = Modifier.padding(start = 3.dp, end = 4.dp),
+    )
 }
 
 /**
@@ -701,20 +773,13 @@ internal fun DrawScope.paintPicked(t: Tones, r: Float, inside: DrawScope.() -> U
     }
 }
 
-/** A small handful of food, a few pellets heaped. */
-internal fun DrawScope.paintHandful(t: Tones) {
-    for ((x, y) in listOf(-2.5f to 1.5f, 2f to 1.8f, 0f to -1f, -0.5f to 3.5f, 3f to -1.5f)) {
-        drawCircle(t.clay(0xFFB4824E), 1.9f, Offset(x, y))
-        drawCircle(t.clay(0xFFE2C08F), 0.8f, Offset(x - 0.5f, y - 0.6f))
-    }
-}
-
 /**
- * The wooden tag with a copper coin and the price, or a quiet mark before the service has said it; [turned] it swings
- * over on its string to its back, where a tick stands by the coin: a second tap buys. It turns in one beat.
+ * The wooden tag with a copper coin and the price, or blank before the service has said it, hung by a [string]. When
+ * something is picked from it ([nod] counting up) it swings once on its string, in one beat: the tap answered where
+ * the finger is.
  */
 @Composable
-private fun PriceTag(tones: Tones, price: Int, nod: Int, still: Boolean, modifier: Modifier, pale: Boolean = false) {
+private fun PriceTag(tones: Tones, price: Int, nod: Int, still: Boolean, modifier: Modifier, pale: Boolean = false, string: Float = 10f, lean: Float = 0f) {
     // Something picked from it, it swings once on its string: the tap answered where the finger is.
     val swing = remember { Animatable(0f) }
     LaunchedEffect(nod) {
@@ -725,13 +790,13 @@ private fun PriceTag(tones: Tones, price: Int, nod: Int, still: Boolean, modifie
     }
     Box(
         modifier.size(TAG_W.dp, TAG_H.dp).graphicsLayer {
-            rotationZ = swing.value
+            rotationZ = swing.value + lean
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
             alpha = if (pale) 0.45f else 1f
         },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { paintTag(tones, TAG_W, TAG_H) } }
+        Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { paintTag(tones, TAG_W, TAG_H, string) } }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             if (price > 0) {
                 Canvas(Modifier.size(14.dp)) { scale(density, density, Offset.Zero) { translate(7f, 7f) { paintCoin(tones, 6f) } } }
@@ -745,39 +810,6 @@ private fun PriceTag(tones: Tones, price: Int, nod: Int, still: Boolean, modifie
 
 /** Ink on the wooden tag, which stays light in either theme. */
 private val TAG_INK = androidx.compose.ui.graphics.Color(0xFF4A3424)
-
-/**
- * What today still gives, painted on the counter's front board: a small pail for each pail left and a small jar for
- * each handful, those used pale beside them; what was bought beyond comes after, as many as there are (to six).
- */
-@Composable
-private fun TodayRow(tones: Tones, day: PondDay, modifier: Modifier) {
-    val label = stringResource(R.string.pond_market_today, day.pailsLeft, day.feedsLeft)
-    Row(modifier.semantics { contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
-        Marks(day.freePails, PondDay.FREE, min(day.boughtPails, 3), PondStage.PAIL_RADIUS) { paintPail(tones) }
-        Spacer(Modifier.width(18.dp))
-        Marks(day.freeFeeds, PondDay.FREE, min(day.boughtFood, 3), PondStage.JAR_RADIUS + 2f) { paintJar(tones) }
-    }
-}
-
-@Composable
-private fun Marks(left: Int, of: Int, bought: Int, radius: Float, paint: DrawScope.() -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        for (k in 0 until of + bought) {
-            val there = k >= of || k < left
-            // One used stands pale: the layer is `graphicsLayer`'s, so nothing is composited by hand each frame.
-            Canvas(Modifier.size(MARK.dp).graphicsLayer { if (!there) { alpha = 0.22f; compositingStrategy = CompositingStrategy.Offscreen } }) {
-                // Each drawn to fill its place, whatever its own size.
-                val k = (MARK / 2f - 1f) / radius
-                scale(density * k, density * k, Offset.Zero) {
-                    translate(MARK / 2f / k, MARK / 2f / k) {
-                        paint()
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * A creature in its basin, its name and the cheapest of its colours under it (「N 起」 where they differ). One whose
@@ -1142,8 +1174,14 @@ internal fun rememberStillClock(on: Boolean): androidx.compose.runtime.FloatStat
 
 private const val STALL = 300f
 
-/** The size of each of today's small pails and jars on the counter's front. */
-private const val MARK = 20f
+/** Where on the counter, across its width, the pail, the sack and the jar stand. */
+private const val PAIL_AT = 0.28f
+private const val SACK_AT = 0.62f
+private const val JAR_AT = 0.86f
+
+/** The sack's height to its cuff, and the jar's. */
+private const val SACK = 74f
+private const val JAR = 40f
 private const val COUNTER_TOP = 214f
 private const val TAG_W = 64f
 private const val TAG_H = 34f

@@ -101,6 +101,23 @@ fun fold(text: String, convert: (String) -> String): String {
 /** The one-script fold a find uses, held so a composable can keep it between frames. */
 class ScriptFold(val fold: (String) -> String)
 
+/**
+ * Each row of a 目錄 as one script, kept so that a letter typed into the filter does not fold the
+ * whole book again. The part a row stands under is folded with it, so 「書一」 finds its letters.
+ */
+fun foldedContents(entries: List<ArticleEntry>, convert: (String) -> String): List<String> =
+    entries.map { fold(it.title + "\u0000" + it.part, convert) }
+
+/**
+ * The rows of a 目錄 that answer [query]: 大安法師問答 holds 820 of them and 600問 621, and neither is
+ * read by scrolling. 繁體 and 簡體 alike ([folded] from [foldedContents]); nothing typed is every row.
+ */
+fun filterContents(entries: List<ArticleEntry>, folded: List<String>, query: String, convert: (String) -> String): List<ArticleEntry> {
+    val q = fold(query.trim(), convert)
+    if (q.isEmpty()) return entries
+    return entries.filterIndexed { i, _ -> folded.getOrNull(i)?.contains(q, ignoreCase = true) == true }
+}
+
 /** One run of text as the page shows it: which paragraph it belongs to, which layer, and its words. */
 data class Shown(val paragraph: Int, val layer: Layer, val text: String)
 

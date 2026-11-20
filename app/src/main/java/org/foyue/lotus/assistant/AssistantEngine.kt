@@ -145,7 +145,7 @@ class AssistantEngine(
                 toolCalls = json.encodeToString(CALLS, listOf(StoredCall(call, onPhone = true))),
             ),
         )
-        val outcome = carryOut(call)
+        val outcome = carryOut(threadId, call)
         saveOutcome(threadId, call.id, outcome)
         tools.saidOnPhone(call, outcome)?.let { said ->
             dao.save(ChatMessage(id = UUID.randomUUID().toString(), threadId = threadId, fromUser = false, text = said, createdAt = next()))
@@ -172,7 +172,7 @@ class AssistantEngine(
         val history = dao.messagesNow(threadId)
         if (history.any { it.toolCallId == callId }) return@launch
         val call = history.flatMap { it.calls() }.firstOrNull { it.call.id == callId }?.call ?: return@launch
-        val outcome = if (accept) Outcome.confirmed(carryOut(call)) else Outcome.declined("用戶選擇不要")
+        val outcome = if (accept) Outcome.confirmed(carryOut(threadId, call)) else Outcome.declined("用戶選擇不要")
         saveOutcome(threadId, callId, outcome)
         // Go on once every card of that answer is settled.
         goOn(threadId)
@@ -183,7 +183,7 @@ class AssistantEngine(
      * Each change is carried out on its own, in order; the answer goes on once.
      */
     fun acceptAll(threadId: String) = launch(threadId, queue = true) {
-        openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, Outcome.confirmed(carryOut(s.call))) }
+        openCalls(dao.messagesNow(threadId)).forEach { s -> saveOutcome(threadId, s.call.id, Outcome.confirmed(carryOut(threadId, s.call))) }
         goOn(threadId)
     }
 
@@ -337,7 +337,7 @@ class AssistantEngine(
                     s.call.id in problems && !waitsForYes(s) ->
                         saveOutcome(threadId, s.call.id, Outcome.error(problems.getValue(s.call.id)))
                     !waitsForYes(s) -> {
-                        val outcome = carryOut(s.call)
+                        val outcome = carryOut(threadId, s.call)
                         saveOutcome(threadId, s.call.id, outcome)
                         // Choices on screen: the user's tap is the next message. Unusable ones go back to the model.
                         if (tools.endsTurn(s.call.name) && Outcome.statusOf(outcome) == Outcome.DONE) waiting = true
@@ -395,10 +395,11 @@ class AssistantEngine(
     /** A call shown as a card: every change, and words held back from going out. */
     private fun waitsForYes(s: StoredCall): Boolean = tools.needsConfirmation(s.call.name) || s.preview != null
 
-    private suspend fun carryOut(call: ToolCall): String {
+    private suspend fun carryOut(threadId: String, call: ToolCall): String {
         _busy.update { it + call.id }
         return try {
-            tools.execute(call)
+            // Numbered on from the sources this turn has already found, so one [n] never names two things.
+            TurnSources.renumber(tools.execute(call), from = sourcesSoFar(threadId))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -407,6 +408,13 @@ class AssistantEngine(
         } finally {
             _busy.update { it - call.id }
         }
+    }
+
+    /** How many sources the tools of this turn (since the user's last words) have already returned. */
+    private suspend fun sourcesSoFar(threadId: String): Int {
+        val history = dao.messagesNow(threadId)
+        val turn = history.indexOfLast { it.fromUser }
+        return history.drop(turn + 1).filter { it.toolCallId != null }.sumOf { TurnSources.count(it.text) }
     }
 
     private suspend fun saveOutcome(threadId: String, callId: String, outcome: String) {

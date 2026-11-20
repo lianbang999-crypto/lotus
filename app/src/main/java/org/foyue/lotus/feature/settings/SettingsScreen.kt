@@ -290,32 +290,89 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** What the last account request came to, in the service's words, until the next one. */
     val accountSaid: StateFlow<String?> = _accountSaid.asStateFlow()
+    private val _accountAt = MutableStateFlow<AccountPart?>(null)
 
-    /** Runs one account request at a time; [done] is said when it went through, and [after] runs. */
-    fun account(done: String? = null, after: () -> Unit = {}, request: suspend Accounts.() -> AccountResult) {
+    /** Which part of the page the request running, or the last said, belongs to: its words stand under its button. */
+    internal val accountAt: StateFlow<AccountPart?> = _accountAt.asStateFlow()
+    private val _codeSentAt = MutableStateFlow(0L)
+
+    /** When a code last went to an email, so the button waits the minute the service does before another. */
+    val codeSentAt: StateFlow<Long> = _codeSentAt.asStateFlow()
+
+    /**
+     * Runs one account request at a time, for [at]; [done] is said when it went through, under [doneAt] (the part that
+     * is on the page by then), and [after] runs. [code]: a code went to an email when it went through.
+     */
+    internal fun account(
+        at: AccountPart,
+        done: String? = null,
+        doneAt: AccountPart = at,
+        code: Boolean = false,
+        after: () -> Unit = {},
+        request: suspend Accounts.() -> AccountResult,
+    ) {
         if (_accountBusy.value) return
         _accountBusy.value = true
         _accountSaid.value = null
+        _accountAt.value = at
         viewModelScope.launch {
             when (val r = c.accounts.request()) {
-                AccountResult.Done -> { _accountSaid.value = done; after() }
+                AccountResult.Done -> {
+                    _accountSaid.value = done
+                    _accountAt.value = doneAt
+                    if (code) _codeSentAt.value = System.currentTimeMillis()
+                    // Signed in: sync looks at once whether it is still this account's, and goes on if it is.
+                    if (at == AccountPart.Enter || at == AccountPart.Reset) c.sync.request(0)
+                    after()
+                }
+                // Signed up by email: the code for binding it has gone, and binding is what the page shows next.
+                is AccountResult.Mailed -> {
+                    _accountSaid.value = c.appContext.getString(R.string.account_mailed, r.email)
+                    _accountAt.value = AccountPart.Bind
+                    _codeSentAt.value = System.currentTimeMillis()
+                    after()
+                }
                 is AccountResult.Refused -> _accountSaid.value = c.interfaceScript()(r.message)
             }
             _accountBusy.value = false
         }
     }
 
-    fun logout() = viewModelScope.launch { c.accounts.logout(); _accountSaid.value = null; _syncStep.value = SyncStep.Idle }
+    fun logout() = viewModelScope.launch {
+        c.accounts.logout()
+        _syncStep.value = SyncStep.Idle
+        _accountSaid.value = c.appContext.getString(R.string.account_signed_out_said)
+        _accountAt.value = AccountPart.Enter
+    }
+
+    /** The account deleted on the service; sync here is let go with it, and this phone's own data stays. */
+    fun deleteAccount(password: String, after: () -> Unit) = account(
+        AccountPart.Delete,
+        done = c.appContext.getString(R.string.account_deleted),
+        doneAt = AccountPart.Enter,
+        after = after,
+    ) {
+        delete(password).also {
+            if (it == AccountResult.Done) {
+                c.sync.accountGone()
+                _syncStep.value = SyncStep.Idle
+            }
+        }
+    }
 
     /** Sync as it stands, and where turning it on has got to (docs/SYNC.md). */
     val sync: StateFlow<SyncStatus> get() = c.sync.status
     private val _syncStep = MutableStateFlow<SyncStep>(SyncStep.Idle)
     internal val syncStep: StateFlow<SyncStep> = _syncStep.asStateFlow()
 
-    /** The switch turned on: first what sync means, in a few plain lines. */
-    fun syncAsk() {
+    /**
+     * The switch turned on: first what sync means, in a few plain lines, and, when this phone's rows came from another
+     * account's sync, that they would go into this one.
+     */
+    fun syncAsk() = viewModelScope.launch {
         _accountSaid.value = null
-        _syncStep.value = SyncStep.Explain
+        _accountAt.value = AccountPart.Sync
+        _syncStep.value = SyncStep.Explain(other = c.sync.heldForAnother())
     }
 
     fun syncBack() {
@@ -328,12 +385,20 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         _syncStep.value = SyncStep.Idle
     }
 
+    /** Photos and files sent and fetched on mobile data too; Wi-Fi only until turned on. */
+    val syncFilesOnMobile: StateFlow<Boolean> = c.settings.syncFilesOnMobile.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setSyncFilesOnMobile(on: Boolean) = viewModelScope.launch {
+        c.settings.setSyncFilesOnMobile(on)
+        if (on) c.sync.request(0)
+    }
+
     fun syncStart() = opening { c.sync.open() }
 
     /** The account's password, so this phone has the key it makes; then on as far as it goes. */
     fun syncPassword(password: String) = opening {
         when (val r = c.accounts.confirm(password)) {
-            AccountResult.Done -> if (c.sync.status.value.on) Opening.Started.also { c.sync.request(0) } else c.sync.open()
+            AccountResult.Done, is AccountResult.Mailed -> if (c.sync.status.value.on) Opening.Started.also { c.sync.request(0) } else c.sync.open()
             is AccountResult.Refused -> Opening.Failed(SyncProblem.Failed, r.message)
         }
     }
@@ -358,6 +423,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         if (_accountBusy.value) return
         _accountBusy.value = true
         _accountSaid.value = null
+        _accountAt.value = AccountPart.Sync
         viewModelScope.launch {
             when (val r = step()) {
                 Opening.Started -> _syncStep.value = SyncStep.Idle
@@ -726,6 +792,21 @@ private fun DisplayPage(vm: SettingsViewModel) {
         AppLook.entries.forEach { l -> Choice(stringResource(l.label()), look == l) { vm.setLook(l) } }
     }
     Text(stringResource(R.string.settings_look_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+
+    // The interface's own letters are the phone's word, and from Android 13 on the phone lets each
+    // app have its own (系統設定 › 應用程式 › 蓮寶 › 語言). Below that there is nothing here to change,
+    // so nothing is offered; the scripture's 繁簡 below is the app's own and is always there.
+    val context = LocalContext.current
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        SettingRow(
+            stringResource(R.string.settings_interface_language),
+            subtitle = stringResource(R.string.settings_interface_language_hint),
+        ) {
+            runCatching {
+                context.startActivity(Intent(SystemSettings.ACTION_APP_LOCALE_SETTINGS, "package:${context.packageName}".toUri()))
+            }.onFailure { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+        }
+    }
 
     val script by vm.script.collectAsStateWithLifecycle()
     Text(stringResource(R.string.settings_script), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))

@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -52,6 +54,7 @@ import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.feature.home.isPractice
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.feature.journal.dayTitle
@@ -130,7 +133,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.ui.components.LotusFigureButton
-import org.foyue.lotus.ui.lotus.LotusPage
+import org.foyue.lotus.ui.lotus.LotusFrom
+import org.foyue.lotus.ui.lotus.flightOf
 import org.foyue.lotus.ui.lotus.LotusAt
 import org.foyue.lotus.ui.lotus.LotusFlight
 import org.foyue.lotus.ui.lotus.LotusHeroHeight
@@ -147,6 +151,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import java.time.YearMonth
@@ -245,15 +250,17 @@ fun ChatScreen(
     val reply = { quoted: String -> draft = quoted + draft; focusKey += 1 }
     var follow by remember { mutableStateOf(false) }
     var openCitation by remember { mutableStateOf<Citation?>(null) }
-    var panel by rememberSaveable { mutableStateOf(false) }
+    // 蓮寶's one page ([LotusPanel]), and where the 蓮寶 tapped was, for it to grow out of and go back into.
+    var home by rememberSaveable { mutableStateOf(false) }
+    var homeFrom by remember { mutableStateOf<LotusFrom>(LotusFrom.Bar) }
     LaunchedEffect(openPanel) {
         if (openPanel) {
-            panel = true
+            homeFrom = LotusFrom.Bar
+            home = true
             onPanelOpened()
         }
     }
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val upcoming by vm.upcoming.collectAsStateWithLifecycle()
     val streaming = messages.any { it.status == MessageStatus.Streaming }
     val defaultQuestion = stringResource(R.string.chat_quote_default_question)
     // A tapped choice is sent as the user's own words.
@@ -285,11 +292,11 @@ fun ChatScreen(
     var talking by remember { mutableStateOf(false) }
     val talk = { microphone { talking = true } }
     val editCall = { call: CallUi -> thread?.let { t -> call.preview?.let { onEditDraft(AssistantDraft(t, call.id, it)) } }; Unit }
-    // A tap on 蓮寶 in the bar opens its own page, as Muse's profile; from there, or from the big one on the day's page,
-    // its page to play with. The big one goes straight to what matters when a card waits or an answer is under way.
-    var lotusPage by remember { mutableStateOf(false) }
-    val tapLotus = { panel = true }
-    val tapHero = { if (mood == LotusMood.Waiting || mood == LotusMood.Working) panel = true else lotusPage = true }
+    // Every 蓮寶 opens the same page, as Muse's profile: the small one in the bar and the big one on the day's page alike,
+    // each growing out of where it is.
+    val heroPlace = remember { HeroPlace() }
+    val tapLotus = { homeFrom = LotusFrom.Bar; home = true }
+    val tapHero = { homeFrom = heroPlace.now() ?: LotusFrom.Bar; home = true }
 
     // The long conversations lie a day to a page: 蓮寶's main one and each book's one. A side chat is short and stays whole.
     val time = container.time
@@ -308,6 +315,11 @@ fun ChatScreen(
     val openDays = rememberSaveable(saver = openSaver(LocalDate::parse)) { mutableStateListOf<LocalDate>() }
     val openMonths = rememberSaveable(saver = openSaver(YearMonth::parse)) { mutableStateListOf<YearMonth>() }
     val chain = remember(pages, day) { timeChain(pages.earlier, day) }
+    // An earlier day unfolded reads its own cited passages: only the newest are read at the start.
+    val openDay = { d: TalkDay ->
+        openDays += d.date
+        vm.lookUp(messages.part(d.from, d.until).flatMap { it.citations })
+    }
     val offerSaying = main && pages.current >= messages.size && draft.isEmpty()
     // Where things are in the list: the days folded above, then the page's own items, then the words in hand.
     val dayItems = { d: TalkDay -> 1 + if (d.date in openDays) d.until - d.from else 0 }
@@ -380,6 +392,8 @@ fun ChatScreen(
                             mood = mood,
                             onLotus = tapLotus,
                             onLotusHold = talk,
+                            // While its page is open the child is there, not here.
+                            lotusDrawn = !home,
                         )
                     }
 
@@ -442,7 +456,7 @@ fun ChatScreen(
                         placed = true
                         stick = false
                         pages.earlier.firstOrNull { i in it.from until it.until }?.let { d ->
-                            if (d.date !in openDays) openDays += d.date
+                            if (d.date !in openDays) openDay(d)
                             val month = YearMonth.from(d.date)
                             if (chain.any { it is ChainRow.Month && it.month == month } && month !in openMonths) openMonths += month
                         }
@@ -504,7 +518,7 @@ fun ChatScreen(
                                     val opened = d.date in openDays
                                     item(key = "day-${d.date}") {
                                         ChainLine("${d.date.monthValue}/${d.date.dayOfMonth}", dayTitle(d.date), dayWords(messages.part(d.from, d.until)), opened) {
-                                            if (opened) openDays -= d.date else openDays += d.date
+                                            if (opened) openDays -= d.date else openDay(d)
                                         }
                                     }
                                     if (opened) words(messages, d.from, d.until, said)
@@ -552,6 +566,26 @@ fun ChatScreen(
                     }
                 }
                 // Drawn over the words and the fade under the bar, so the bust hangs whole as Muse's does; it takes no touch.
+                val lotusAt = {
+                    val l = list.layoutInfo
+                    val item = l.visibleItemsInfo.firstOrNull { it.key == "lotus" }
+                    when {
+                        l.totalItemsCount == 0 -> null
+                        !hero -> LotusAt(listTop, listTop, 1f)
+                        item != null -> LotusAt(listTop + item.offset - l.viewportStartOffset, listTop, goingFromBelow)
+                        hiddenBelow -> LotusAt(listTop + l.viewportSize.height, listTop, goingFromBelow)
+                        else -> LotusAt(listTop, listTop, 1f)
+                    }
+                }
+                heroPlace.now = {
+                    val heroWidth = with(density) { LotusHeroWidth.toPx() }
+                    val heroHeight = with(density) { LotusHeroHeight.toPx() }
+                    lotusAt()?.let { a ->
+                        // Mostly gone into the bar already, it opens from there.
+                        if (maxOf(flightOf(a.heroTop, a.listTop, heroHeight), a.atLeast) > .5f) LotusFrom.Bar
+                        else LotusFrom.Hero(heroPlace.top + a.heroTop, heroWidth, heroHeight)
+                    }
+                }
                 if (main) {
                     LotusFlight(
                         if (greeting) LotusMood.Greeting else mood,
@@ -559,18 +593,14 @@ fun ChatScreen(
                         barSize = with(density) { LotusSlotSize.toPx() },
                         heroWidth = with(density) { LotusHeroWidth.toPx() },
                         heroHeight = with(density) { LotusHeroHeight.toPx() },
-                        modifier = Modifier.fillMaxSize().clipToBounds(),
-                    ) {
-                        val l = list.layoutInfo
-                        val item = l.visibleItemsInfo.firstOrNull { it.key == "lotus" }
-                        when {
-                            l.totalItemsCount == 0 -> null
-                            !hero -> LotusAt(listTop, listTop, 1f)
-                            item != null -> LotusAt(listTop + item.offset - l.viewportStartOffset, listTop, goingFromBelow)
-                            hiddenBelow -> LotusAt(listTop + l.viewportSize.height, listTop, goingFromBelow)
-                            else -> LotusAt(listTop, listTop, 1f)
-                        }
-                    }
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .onGloballyPositioned { heroPlace.top = it.positionInWindow().y }
+                            // While its page is open the child is there, not here.
+                            .graphicsLayer { alpha = if (home) 0f else 1f },
+                        at = lotusAt,
+                    )
                 }
             }
 
@@ -614,37 +644,33 @@ fun ChatScreen(
             )
         }
 
-        if (panel) {
+        if (home) {
             LotusPanel(
                 calls = calls,
-                upcoming = upcoming,
                 working = streaming || calls.any { it.state == CallState.Running },
+                from = homeFrom,
+                mood = mood,
                 onRespond = vm::respond,
                 onAcceptAll = vm::acceptAll,
                 onStop = vm::stop,
-                onEdit = { panel = false; editCall(it) },
-                onOpenDay = { panel = false; onOpenDay(it) },
-                onAboutMe = { panel = false; onAboutMe() },
-                onLotusPage = { lotusPage = true },
-                onDismiss = { panel = false },
-            )
-        }
-        // Over the panel when opened from it, so that closing it goes back there.
-        if (lotusPage) {
-            LotusPage(
-                mood,
-                onPanel = {
-                    lotusPage = false
-                    panel = true
-                },
-                onClose = { lotusPage = false },
+                onEdit = { home = false; editCall(it) },
+                onOpenDay = { home = false; onOpenDay(it) },
+                onAboutMe = { home = false; onAboutMe() },
+                onDismiss = { home = false },
             )
         }
     }
 
     openCitation?.let { c ->
+        // Looked up again as the card opens: the book it stands in may have been downloaded since,
+        // and the card then follows the conversation's own citation as the lookup fills it in.
+        LaunchedEffect(c.n, c.key) { vm.recheck(c) }
+        // Matched on what a lookup never changes: a found citation is the same source, now placed.
+        val shown = messages.firstNotNullOfOrNull { m ->
+            m.citations.firstOrNull { it.n == c.n && it.ref == c.ref && it.title == c.title }
+        } ?: c
         CitationSheet(
-            c,
+            shown,
             onOpen = { id, p -> openCitation = null; onOpenSource(id, p) },
             onLibrary = { openCitation = null; onLibrary() },
             onDismiss = { openCitation = null },
@@ -664,6 +690,7 @@ private fun ChatTopBar(
     mood: LotusMood,
     onLotus: () -> Unit,
     onLotusHold: () -> Unit,
+    lotusDrawn: Boolean = true,
 ) {
     // As every tab's bar, for 蓮寶 and a book alike: one round place of the same size hangs below its foot over the
     // words, as each of Muse's characters stands in the same place; a book's name laps the foot of its place.
@@ -680,7 +707,7 @@ private fun ChatTopBar(
             Icon(LotusIcons.ArrowLeft, stringResource(R.string.back), modifier = Modifier.size(24.dp))
         }
         if (agent == Agent.Lotus) {
-            LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.align(Alignment.TopCenter).lotusSlot())
+            LotusFigureButton(mood, pending, onLotus, onLotusHold, Modifier.align(Alignment.TopCenter).lotusSlot(), drawn = lotusDrawn)
         } else {
             Column(
                 Modifier.align(Alignment.TopCenter).wrapContentHeight(Alignment.Top, unbounded = true),
@@ -1082,8 +1109,11 @@ private fun AnswerMessage(
             FilledTonalButton(onClick = onAcceptAll) { Text(stringResource(R.string.panel_accept_all, pending)) }
         }
 
-        // In 蓮寶's tool rounds the sources belong to the final answer, not to every step.
-        if (m.citations.isNotEmpty() && (agent != Agent.Lotus || (m.calls.isEmpty() && m.text.isNotEmpty()))) SourcesRow(m.citations, onCite)
+        // In 蓮寶's tool rounds the sources belong to the answer that ends the turn, not to a step
+        // along the way, and not only to one that ends with no card of its own.
+        if (m.citations.isNotEmpty() && (agent != Agent.Lotus || m.turnEnd)) {
+            SourcesRow(m.citations, remember(m.text) { AnswerFormat.cited(m.text) }, onCite)
+        }
         if (m.faithful == false) Caption(stringResource(R.string.chat_unfaithful), Lotus.colors.fault)
 
         when (m.status) {
@@ -1169,12 +1199,24 @@ private fun AnswerAction(icon: ImageVector, label: String, enabled: Boolean = tr
     }
 }
 
-/** 「依 N 篇原文」: the articles an answer rests on, folded until asked for. */
+/** How many of a passage's first words stand under its book in a source's row. */
+private const val LEAD_CHARS = 40
+
+/**
+ * 「依 N 篇原文」: what the answer itself points at, folded until asked for. The sources a lookup
+ * returned but the answer never cited are not counted here: they would say the answer rests on
+ * more than it does. One row to a passage, so every mark in the words has a row of its own; an
+ * answer that marks nothing shows what was read for it.
+ */
 @Composable
-private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
+private fun SourcesRow(citations: List<Citation>, cited: List<Int>, onCite: (Int) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    // Several passages often come from one article; list each article once.
-    val articles = citations.distinctBy { it.articleId ?: it.title }
+    val shown = remember(citations, cited) {
+        val pointed = cited.mapNotNull { n -> citations.firstOrNull { it.n == n } }
+        (pointed.ifEmpty { citations }).distinctBy { it.url ?: it.at ?: "${it.articleId}/${it.title}" }
+    }
+    // Counted by article and by page, not by passage: two passages of one letter are one 篇.
+    val articles = shown.filter { it.url == null }.distinctBy { it.articleId ?: it.title }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier
@@ -1185,10 +1227,10 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Scripture and web pages are counted apart: a web page is not 原文.
-            val pages = articles.count { it.url != null }
+            val pages = shown.count { it.url != null }
             Text(
                 listOfNotNull(
-                    (articles.size - pages).takeIf { it > 0 }?.let { stringResource(R.string.chat_sources_count, it) },
+                    articles.size.takeIf { it > 0 }?.let { stringResource(R.string.chat_sources_count, it) },
                     pages.takeIf { it > 0 }?.let { stringResource(R.string.chat_sources_web, it) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium,
@@ -1201,7 +1243,7 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
                 modifier = Modifier.padding(start = 2.dp).size(16.dp).rotate(if (open) 180f else 0f),
             )
         }
-        if (open) articles.forEach { c ->
+        if (open) shown.forEach { c ->
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1216,7 +1258,15 @@ private fun SourcesRow(citations: List<Citation>, onCite: (Int) -> Unit) {
                     // A web page's title stays as the site wrote it; a book's is lettered as scripture is.
                     val letter = if (c.url == null) LocalScript.current else ScriptDisplay.Source
                     Text(letter(c.title), style = MaterialTheme.typography.bodyMedium, fontFamily = if (c.url == null) ReadingFont else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(letter(c.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1)
+                    // The passage's own first words under the book, so two passages of one letter are told apart.
+                    val lead = (c.passage ?: c.excerpt).replace('\n', ' ').trim()
+                    Text(
+                        if (lead.isEmpty()) letter(c.bookTitle) else letter(c.bookTitle) + " · " + letter(Clip.to(lead, LEAD_CHARS)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lotus.colors.inkFaint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -1406,13 +1456,19 @@ private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onLibrary
             val script = LocalScript.current
             Text("[${c.n}] ${script(c.title)}", style = MaterialTheme.typography.titleMedium, fontFamily = ReadingFont)
             Text(script(c.bookTitle), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-            // Set as scripture only when found in the text on the phone; otherwise the agent's words for it.
+            // The paragraph as the book on the phone has it, 文言, whole: 印光大師 answers in 文言 and the
+            // 白話 stands beside it in the reader, 對照, which is where 打開原文 opens. Failing that, the
+            // service's own excerpt, which says only what it said.
             if (c.exact) Text(
-                script(c.excerpt),
+                script(c.passage ?: c.excerpt),
                 style = MaterialTheme.typography.bodyLarge,
                 fontFamily = ReadingFont,
                 color = Lotus.colors.inkSoft,
-                modifier = Modifier.drawLeftRule(Lotus.colors.accent).padding(start = 12.dp),
+                modifier = Modifier
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
+                    .drawLeftRule(Lotus.colors.accent)
+                    .padding(start = 12.dp),
             ) else Text(script(c.excerpt), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
             val status = when {
                 c.articleId == null -> R.string.chat_source_missing
@@ -1482,3 +1538,10 @@ private const val END = Int.MAX_VALUE / 2
 
 /** The end of the conversation in view: the bottom of its last message, not only its top. */
 private suspend fun toEnd(list: LazyListState, last: Int) = list.scrollToItem(last, END)
+
+/** Where the big 蓮寶 on the day's page is, read only at the tap that opens its page. */
+private class HeroPlace {
+    /** The top of the layer it is drawn in, in the window. */
+    var top = 0f
+    var now: () -> LotusFrom? = { null }
+}

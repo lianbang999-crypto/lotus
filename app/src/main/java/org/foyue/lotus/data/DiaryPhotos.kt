@@ -61,18 +61,20 @@ class DiaryPhotos(private val root: File, private val now: () -> Long = System::
 
     /**
      * Makes [photos] the photos of record [id]: staged ones move under it, and any of its own not among them go.
-     * Called once the record itself is saved.
+     * Called once the record itself is saved. With [known], the page's photos as its editor knew them, only those
+     * taken off there go: one that came from another phone while it was open is no photo the user took away.
      */
-    fun keep(id: String, photos: List<File>) {
+    fun keep(id: String, photos: List<File>, known: Collection<File>? = null) {
         val dir = File(root, id)
         if (photos.isEmpty() && !dir.exists()) return
         dir.mkdirs()
         val names = photos.map { it.name }.toSet()
+        val seen = known?.map { it.name }?.toSet()
         photos.filter { it.parentFile != dir }.forEach { f ->
             val target = File(dir, f.name)
             if (!f.renameTo(target)) f.copyTo(target, overwrite = true).also { f.delete() }
         }
-        dir.listFiles().orEmpty().filter { it.name !in names }.forEach { it.delete() }
+        dir.listFiles().orEmpty().filter { it.name !in names && NAME.matches(it.name) && (seen == null || it.name in seen) }.forEach { it.delete() }
         if (dir.listFiles().isNullOrEmpty()) dir.delete()
     }
 

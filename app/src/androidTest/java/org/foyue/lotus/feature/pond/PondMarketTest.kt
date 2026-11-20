@@ -10,13 +10,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.foyue.lotus.R
 import org.foyue.lotus.feature.nianfo.Tones
 import org.foyue.lotus.ui.theme.LotusTheme
 import org.junit.Assert.assertEquals
@@ -29,14 +29,18 @@ import org.junit.runner.RunWith
 class PondMarketTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun removeTheLastHandful(width: Int) {
-        val picks = mutableStateOf(List(40) { Pick("food-$it", FOOD_ITEM) })
+    /**
+     * However many handfuls are picked, they stand in one place under the jar, inside the stall and a finger wide, and
+     * a tap there takes the last one back out; the stall keeps its height.
+     */
+    private fun takeOneBack(width: Int, picked: Int) {
+        val picks = mutableStateOf(List(picked) { Pick("food-$it", FOOD_ITEM) })
         val removed = mutableListOf<String>()
         rule.setContent {
             LotusTheme(dark = false) {
                 Box(Modifier.width(width.dp).testTag("stall")) {
                     Stall(
-                        tones = Tones(false), foodPrice = 1, waiting = emptyList(), day = PondDay(),
+                        tones = Tones(false), foodPrice = 1, waiting = emptyList(), day = PondDay(feeds = 1),
                         buying = Buying.Idle, cart = picks.value, picks = 0 to "", still = true,
                         onPick = {}, onPail = {},
                         onUnpick = { id -> removed += id; picks.value = picks.value.filterNot { it.id == id } },
@@ -45,24 +49,26 @@ class PondMarketTest {
             }
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val out = context.getString(org.foyue.lotus.R.string.pond_unpick,
-            context.getString(org.foyue.lotus.R.string.pond_cart_food))
-        val last = rule.onAllNodesWithContentDescription(out)[39]
-        last.performScrollTo().assertIsDisplayed()
-        val bounds = last.fetchSemanticsNode().boundsInRoot
+        val out = context.getString(R.string.pond_unpick, context.getString(R.string.pond_cart_food))
+        val place = rule.onNodeWithContentDescription(out)
+        place.assertIsDisplayed()
+        val bounds = place.fetchSemanticsNode().boundsInRoot
         val stall = rule.onNodeWithTag("stall").fetchSemanticsNode().boundsInRoot
-        assertTrue("The whole handful must stay inside the stall",
+        assertTrue("The handfuls picked must stay inside the stall",
             bounds.left >= stall.left && bounds.right <= stall.right && bounds.top >= stall.top && bounds.bottom <= stall.bottom)
-        java.io.File(context.cacheDir, "pond-market-$width.png").outputStream().use {
+        val density = context.resources.displayMetrics.density
+        assertTrue("A finger wide", bounds.height >= 48 * density - 1 && bounds.width >= 48 * density - 1)
+        java.io.File(context.cacheDir, "pond-market-$width-$picked.png").outputStream().use {
             rule.onNodeWithTag("stall").captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
-        last.performTouchInput { click() }
+        place.performTouchInput { click() }
         rule.runOnIdle {
-            assertEquals(listOf("food-39"), removed)
-            assertEquals(39, picks.value.size)
+            assertEquals(listOf("food-${picked - 1}"), removed)
+            assertEquals(picked - 1, picks.value.size)
         }
     }
 
-    @Test fun manyHandfulsStayReachableOnANarrowPhone() = removeTheLastHandful(320)
-    @Test fun manyHandfulsStayReachableOnARegularPhone() = removeTheLastHandful(360)
+    @Test fun oneHandfulOnANarrowPhone() = takeOneBack(320, 1)
+    @Test fun manyHandfulsOnANarrowPhone() = takeOneBack(320, 40)
+    @Test fun manyHandfulsOnARegularPhone() = takeOneBack(360, 40)
 }

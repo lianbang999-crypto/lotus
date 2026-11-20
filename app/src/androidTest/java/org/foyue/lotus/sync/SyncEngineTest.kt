@@ -13,6 +13,7 @@ import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.Secrets
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.ChatThread
+import org.foyue.lotus.data.DiaryPhotos
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordTag
@@ -25,7 +26,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * Two phones of one account through a vault that keeps rows as the service does (server/src/vault-store.ts): the
@@ -48,7 +53,9 @@ class SyncEngineTest {
         val kept = HashMap<String, String>()
         val settings = HashMap<String, Any>()
         val dir = File(context.cacheDir, "sync-test-$device").apply { deleteRecursively() }
+        val photos = File(context.cacheDir, "sync-photos-$device").apply { deleteRecursively() }
         var wrapKey: ByteArray? = wrap
+        var names: List<String>? = listOf("a@b.org")
         val engine = SyncEngine(
             database = db,
             vault = vault,
@@ -62,12 +69,14 @@ class SyncEngineTest {
             sharedSettings = { HashMap(settings) },
             putSettings = { values -> values.forEach { (k, v) -> if (v == null) settings.remove(k) else settings[k] = v } },
             signedIn = { true },
-            accountNames = { listOf("a@b.org") },
+            accountNames = { names },
             wrapKey = { wrapKey },
             device = { device },
             dir = dir,
             scope = scope,
             pullLimit = pullLimit,
+            shelves = listOf(FolderShelf("photo", photos, DiaryPhotos.NAME) { id -> count("SELECT COUNT(*) FROM record WHERE id = '$id'") > 0 }),
+            mayTransfer = { true },
         )
 
         fun sql(q: String) = db.openHelper.writableDatabase.execSQL(q)
@@ -79,6 +88,7 @@ class SyncEngineTest {
         fun close() {
             db.close()
             dir.deleteRecursively()
+            photos.deleteRecursively()
         }
     }
 
@@ -106,6 +116,28 @@ class SyncEngineTest {
         assertEquals(Opening.Started, b.engine.open())
         b.engine.sync()
         a.engine.sync()
+    }
+
+    @Test
+    fun aPagesPhotoGoesToTheOtherPhoneSealedAndItsDeletionFollows() = runBlocking {
+        a.db.records().save(record("r1", "日記"))
+        val bytes = ByteArray(150_000) { (it * 31 % 251).toByte() }
+        val photo = File(a.photos, "r1/1763600000000-0a1b2c3d.jpg").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+
+        bothOn()
+
+        val there = File(b.photos, "r1/1763600000000-0a1b2c3d.jpg")
+        assertTrue(there.isFile)
+        assertTrue(bytes.contentEquals(there.readBytes()))
+        val held = vault.files().values.single()
+        // The vault holds it sealed: none of the photo's bytes as they are.
+        assertTrue(held.size > bytes.size && !held.copyOfRange(9, 9 + 64).contentEquals(bytes.copyOfRange(0, 64)))
+
+        there.delete()
+        b.engine.sync()
+        a.engine.sync()
+        assertTrue(!photo.exists())
+        assertTrue(vault.files().isEmpty())
     }
 
     @Test
@@ -247,6 +279,30 @@ class SyncEngineTest {
     }
 
     @Test
+    fun anotherAccountSigningInStopsSyncAndIsToldBeforeThePhonesDataGoesToIt() = runBlocking {
+        a.db.records().save(record("r", "買香"))
+        bothOn()
+        assertTrue(!a.engine.heldForAnother())
+        // Another account on phone A: nothing is sent into it; sync stops and says why; the phone keeps its data.
+        a.names = listOf("c@d.org", "+8613812345678")
+        a.db.records().save(record("mine", "念佛"))
+        a.engine.sync()
+        assertEquals(SyncStopped.OtherAccount, a.engine.status.value.stopped)
+        assertTrue(!a.engine.status.value.on)
+        assertNull(a.kept[SecretStore.SYNC_DATA])
+        assertEquals("買香", a.text("SELECT title FROM record WHERE id = 'r'"))
+        b.engine.sync()
+        assertNull(b.text("SELECT title FROM record WHERE id = 'mine'"))
+        // Turning it on is asked about first; the same person's names (a phone that bound an email) are not another.
+        assertTrue(a.engine.heldForAnother())
+        a.names = listOf("+8613800000000", "a@b.org")
+        assertTrue(!a.engine.heldForAnother())
+        // Not yet told whose the session is: not taken for another.
+        a.names = null
+        assertTrue(!a.engine.heldForAnother())
+    }
+
+    @Test
     fun aPausedPhoneSendsWhatItWroteWhenTurnedOnAgain() = runBlocking {
         bothOn()
         b.engine.pause()
@@ -329,7 +385,34 @@ class FakeVault : Vault {
     override suspend fun delete(): Boolean = synchronized(this) {
         rows.clear()
         packs.clear()
+        files.clear()
         keys = null
         return true
+    }
+
+    private val files = HashMap<String, ByteArray>()
+
+    fun files(): Map<String, ByteArray> = synchronized(this) { HashMap(files) }
+
+    override suspend fun putFile(id: String, keyId: String, size: Long, write: (OutputStream) -> Unit): Boolean {
+        synchronized(this) {
+            if (keyId != keys?.keyId) throw VaultRefused("key_changed", "")
+            if (id in files) return true
+        }
+        val out = ByteArrayOutputStream().also(write)
+        if (out.size().toLong() != size) throw VaultRefused("short", "")
+        synchronized(this) { files[id] = out.toByteArray() }
+        return false
+    }
+
+    override suspend fun getFile(id: String, read: (InputStream) -> Unit) {
+        val bytes = synchronized(this) { files[id] } ?: throw VaultRefused("not_found", "")
+        read(ByteArrayInputStream(bytes))
+    }
+
+    override suspend fun hasFile(id: String): Boolean = synchronized(this) { id in files }
+
+    override suspend fun deleteFile(id: String) {
+        synchronized(this) { files.remove(id) }
     }
 }

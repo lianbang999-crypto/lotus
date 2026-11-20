@@ -9,7 +9,7 @@ import {
 } from "./rules";
 import {
   CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, kdfFromText, kdfOf, kdfText, loginKeyOf,
-  loginOf, newEmailCode, newSessionToken, passwordMatches, passwordProblem, SESSION_TTL_MS, standInKdf, WRONG_PASSWORDS_PER_DAY,
+  loginOf, newEmailCode, newSessionToken, passwordMatches, passwordProblem, SESSION_RENEW_MS, SESSION_TTL_MS, standInKdf, WRONG_PASSWORDS_ANYWHERE_PER_DAY, WRONG_PASSWORDS_PER_DAY,
 } from "./accounts";
 import { fileBytesOf, KEY_ID, MAX_FILE_BYTES, MAX_PULL_LIMIT, packOf, PULL_LIMIT, type VaultKeys, wrapOf } from "./vault";
 import { Vault } from "./vault-store";
@@ -698,10 +698,27 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("UPDATE users SET pass = ?, kdf = ? WHERE id = ? AND kdf IS NULL", pass, kdf, user);
   }
 
-  /** Wrong passwords for [login] today; [add] counts one more. */
-  wrongPasswords(login: string, day: string, add: boolean): number {
-    if (add) this.ctx.storage.sql.exec("INSERT INTO tries (owner, day, n) VALUES (?, ?, 1) ON CONFLICT (owner, day) DO UPDATE SET n = n + 1", `login:${login}`, day);
-    return this.one("SELECT n FROM tries WHERE owner = ? AND day = ?", `login:${login}`, day);
+  /**
+   * Whether [login] may be tried again today from [device]. Wrong passwords are counted for the name on this install
+   * and for the name from anywhere: the first stops one install guessing, the second many. An install the account has
+   * already signed in on is held only by its own count, so a stranger typing the name wrong cannot lock its owner out.
+   */
+  mayTryPassword(login: string, device: string, day: string, user: string | null): boolean {
+    if (this.one("SELECT n FROM tries WHERE owner = ? AND day = ?", `login:${login}:${device}`, day) >= WRONG_PASSWORDS_PER_DAY) return false;
+    const known = user !== null && this.one("SELECT COUNT(*) AS n FROM links WHERE device = ? AND user = ?", device, user) > 0;
+    return known || this.one("SELECT n FROM tries WHERE owner = ? AND day = ?", `login:${login}`, day) < WRONG_PASSWORDS_ANYWHERE_PER_DAY;
+  }
+
+  /** One wrong password for [login] from [device], counted both ways. */
+  wrongPassword(login: string, device: string, day: string): void {
+    for (const owner of [`login:${login}:${device}`, `login:${login}`]) {
+      this.ctx.storage.sql.exec("INSERT INTO tries (owner, day, n) VALUES (?, ?, 1) ON CONFLICT (owner, day) DO UPDATE SET n = n + 1", owner, day);
+    }
+  }
+
+  /** The wrong passwords counted against [names] forgotten: a new password set by email proves whose they are. */
+  clearTries(names: string[]): void {
+    for (const name of names) this.ctx.storage.sql.exec("DELETE FROM tries WHERE owner = ? OR owner LIKE ?", `login:${name}`, `login:${name}:%`);
   }
 
   startSession(user: string, hash: string, now: number): void {
@@ -709,8 +726,16 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("INSERT INTO sessions (hash, user, expiresAt) VALUES (?, ?, ?)", hash, user, now + SESSION_TTL_MS);
   }
 
+  /** Whose session [hash] is; a session in use is renewed, at most once a day, so only one left unused runs out. */
   sessionUser(hash: string, now: number): string | null {
-    return this.ctx.storage.sql.exec<{ user: string }>("SELECT user FROM sessions WHERE hash = ? AND expiresAt > ?", hash, now).toArray()[0]?.user ?? null;
+    const row = this.ctx.storage.sql.exec<{ user: string; expiresAt: number }>(
+      "SELECT user, expiresAt FROM sessions WHERE hash = ? AND expiresAt > ?", hash, now,
+    ).toArray()[0];
+    if (!row) return null;
+    if (row.expiresAt < now + SESSION_TTL_MS - SESSION_RENEW_MS) {
+      this.ctx.storage.sql.exec("UPDATE sessions SET expiresAt = ? WHERE hash = ?", now + SESSION_TTL_MS, hash);
+    }
+    return row.user;
   }
 
   endSession(hash: string): void {
@@ -754,6 +779,24 @@ export class Quota extends DurableObject<Env> {
       "UPDATE vault_keys SET wrap = ?, wrapKdf = ?, rwrap = ? WHERE user = ?", keys.wrap, kdf, keys.rwrap ?? held.rwrap, user,
     );
     return { ok: true, made: false };
+  }
+
+  /**
+   * An account deleted at its own word: the account, its sessions, its credits and their record, its unlocks and its
+   * pond, its vault's keys, and what was counted against its names. Payments stay in `purchases` as the payment
+   * service's own record, so a refund is still matched once; they name no one but the removed id.
+   */
+  dropUser(user: string, names: string[]): void {
+    const owner = `u:${user}`;
+    for (const table of ["wallet", "unlocks", "pond", "pond_ops", "ledger", "charges"]) {
+      this.ctx.storage.sql.exec(`DELETE FROM ${table} WHERE owner = ?`, owner);
+    }
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE user = ?", user);
+    this.ctx.storage.sql.exec("DELETE FROM links WHERE user = ?", user);
+    this.dropVault(user);
+    this.clearTries(names);
+    for (const name of names) this.ctx.storage.sql.exec("DELETE FROM mail_codes WHERE email = ?", name);
+    this.ctx.storage.sql.exec("DELETE FROM users WHERE id = ?", user);
   }
 
   dropVault(user: string): void {
@@ -1642,6 +1685,7 @@ function accountJson(a: Account): Record<string, unknown> {
 }
 
 const UPDATE_TO_SIGN_IN = "這個帳號要用新版蓮寶登入，請先更新。";
+const TOO_MANY_TRIES = "密碼錯太多次了，請明天再試，或用郵箱重設密碼。";
 const BAD_KEY = "登入的資料不完整，請更新蓮寶後再試。";
 
 /**
@@ -1684,13 +1728,13 @@ async function codeMatches(env: Env, email: string, purpose: CodePurpose, code: 
 }
 
 /** Signs this install in to [user]: a new session, and its bought credits moved over once. */
-async function signedIn(env: Env, device: string, user: string): Promise<Response> {
+async function signedIn(env: Env, device: string, user: string, extra: Record<string, unknown> = {}): Promise<Response> {
   const token = newSessionToken();
   const now = Date.now();
   await quotaOf(env).startSession(user, await sha256(token), now);
   await quotaOf(env).link(device, user, dayOf(now), now, creditRules(env));
   const a = await quotaOf(env).userBy("id", user);
-  return json({ session: token, account: a ? accountJson(a) : {} });
+  return json({ session: token, account: a ? accountJson(a) : {}, ...extra });
 }
 
 async function account(request: Request, env: Env, device: string, path: string): Promise<Response> {
@@ -1725,9 +1769,10 @@ async function account(request: Request, env: Env, device: string, path: string)
       const pass = await hashPassword(next ? next.key : String(body.password));
       const user = await q.createUser(login.kind, login.value, pass, Date.now(), next ? next.kdf : null);
       if (!user) return failure(409, "taken", login.kind === "email" ? "這個郵箱已經註冊過了，請直接登入。" : "這個手機號已經註冊過了，請直接登入。");
-      // An email given at sign-up is proven by a code, sent now; signing in does not wait for it.
-      if (login.kind === "email") await mailCode(env, login.value, "verify");
-      return signedIn(env, device, user);
+      // An email given at sign-up is proven by a code, sent now; signing in does not wait for it. Whether it went is
+      // said, so the app says it was sent only when it was.
+      const mailed = login.kind === "email" && (await mailCode(env, login.value, "verify")) === null;
+      return signedIn(env, device, user, { mailed });
     }
     case "login": {
       const login = loginOf(body.login);
@@ -1735,15 +1780,13 @@ async function account(request: Request, env: Env, device: string, path: string)
       if (!login || (body.key !== undefined && !key) || (!key && typeof body.password !== "string")) {
         return failure(400, "bad_login", "請填寫手機號或郵箱和密碼");
       }
-      if ((await q.wrongPasswords(login.value, day, false)) >= WRONG_PASSWORDS_PER_DAY) {
-        return failure(429, "too_many_tries", "密碼錯太多次了，請明天再試，或用郵箱重設密碼。");
-      }
       const a = await q.userBy(login.kind, login.value);
+      if (!(await q.mayTryPassword(login.value, device, day, a?.id ?? null))) return failure(429, "too_many_tries", TOO_MANY_TRIES);
       // An account on login keys is proven by its key; its password was never kept, so an older app cannot sign in.
       if (a?.kdf && !key) return failure(426, "update_app", UPDATE_TO_SIGN_IN);
       const right = !a ? false : a.kdf ? await passwordMatches(key!, a.pass) : typeof body.password === "string" && (await passwordMatches(body.password, a.pass));
       if (!a || !right) {
-        await q.wrongPasswords(login.value, day, true);
+        await q.wrongPassword(login.value, device, day);
         return failure(401, "wrong_password", "帳號或密碼不對");
       }
       if (!a.kdf && key) {
@@ -1754,6 +1797,25 @@ async function account(request: Request, env: Env, device: string, path: string)
         await q.upgradeLogin(a.id, await hashPassword(key), kdfText(kdf));
       }
       return signedIn(env, device, a.id);
+    }
+    case "delete": {
+      // The account and everything the service keeps for it, at its own word: the session and the password once more.
+      if (!me) return failure(401, "signed_out", "請重新登入");
+      const a = await q.userBy("id", me);
+      if (!a) return failure(401, "signed_out", "請重新登入");
+      const name = a.email ?? a.phone ?? me;
+      if (!(await q.mayTryPassword(name, device, day, me))) return failure(429, "too_many_tries", TOO_MANY_TRIES);
+      const key = body.key === undefined ? null : loginKeyOf(body.key);
+      if (a.kdf && !key) return failure(426, "update_app", "請先更新蓮寶再刪除帳號。");
+      const right = a.kdf ? await passwordMatches(key!, a.pass) : typeof body.password === "string" && (await passwordMatches(body.password, a.pass));
+      if (!right) {
+        await q.wrongPassword(name, device, day);
+        return failure(401, "wrong_password", "密碼不對");
+      }
+      // The vault's files first; what one request cannot finish, the next does, and the account goes only after.
+      if (!(await emptyVault(env, me))) return json({ done: false }, 202);
+      await q.dropUser(me, [a.email, a.phone].filter((n): n is string => !!n));
+      return json({ done: true });
     }
     case "logout": {
       if (tokenHash) await q.endSession(tokenHash);
@@ -1801,8 +1863,9 @@ async function account(request: Request, env: Env, device: string, path: string)
       // vault sealed with the old one, to be opened by the recovery code or by a device that has the key.
       if (next) await q.setPassword(a.id, await hashPassword(next.key), next.kdf, wrap);
       else await q.setPassword(a.id, await hashPassword(String(body.password)));
-      // The code proved the mailbox, so the email is now verified too.
+      // The code proved the mailbox, so the email is now verified too, and the wrong passwords were not a stranger's.
       await q.setEmail(a.id, login.value);
+      await q.clearTries([a.email, a.phone, login.value].filter((n): n is string => !!n));
       return signedIn(env, device, a.id);
     }
     case "password/change": {
@@ -1857,6 +1920,23 @@ function keysJson(keys: KeptKeys, kdf: string | null): Record<string, unknown> {
   return { wrap: keys.wrap, rwrap: keys.rwrap, keyId: keys.keyId, wrapKdf: kdfFromText(keys.wrapKdf), current: keys.wrapKdf === kdf };
 }
 
+/**
+ * Empties [user]'s vault: the files first, a thousand at a time; what a request cannot finish, the next one does, and
+ * the rows and the keys go only once no file is left, so asking again always finishes it. True once it is empty.
+ */
+async function emptyVault(env: Env, user: string): Promise<boolean> {
+  for (let round = 0; round < 20; round++) {
+    const listed = await env.VAULT_FILES.list({ prefix: `v/${user}/`, limit: 1000 });
+    if (listed.objects.length > 0) await env.VAULT_FILES.delete(listed.objects.map((o) => o.key));
+    if (!listed.truncated) {
+      await vaultOf(env, user).clear();
+      await quotaOf(env).dropVault(user);
+      return true;
+    }
+  }
+  return false;
+}
+
 const NO_VAULT = "同步還沒有開始。";
 const KEY_CHANGED = "同步的鑰匙換過了，請在這台裝置上重新開始同步。";
 
@@ -1881,20 +1961,7 @@ async function vault(request: Request, env: Env, ctx: ExecutionContext, user: st
     });
   }
 
-  if (part === "" && method === "DELETE") {
-    // The files first, a thousand at a time; what a request cannot finish, the next one does, and the rows and the
-    // keys go only once no file is left, so asking again always finishes it.
-    for (let round = 0; round < 20; round++) {
-      const listed = await env.VAULT_FILES.list({ prefix: `v/${user}/`, limit: 1000 });
-      if (listed.objects.length > 0) await env.VAULT_FILES.delete(listed.objects.map((o) => o.key));
-      if (!listed.truncated) {
-        await store.clear();
-        await q.dropVault(user);
-        return json({ done: true });
-      }
-    }
-    return json({ done: false }, 202);
-  }
+  if (part === "" && method === "DELETE") return (await emptyVault(env, user)) ? json({ done: true }) : json({ done: false }, 202);
 
   if (part === "keys" && method === "POST") {
     const body = (await request.json<Record<string, unknown>>().catch(() => null)) ?? {};

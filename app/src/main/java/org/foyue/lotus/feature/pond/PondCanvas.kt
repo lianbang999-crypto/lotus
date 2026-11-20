@@ -534,7 +534,8 @@ private fun shapeAt(shapes: ArrayList<FishShape>, i: Int): FishShape {
     return shapes[i]
 }
 
-private val FOOD = Color(0xFFC9925A)
+private val FOOD = Color(GRAIN)
+private val FOOD_LIGHT = Color(GRAIN_LIGHT)
 
 private fun DrawScope.drawPond(
     stage: PondStage,
@@ -581,6 +582,7 @@ private fun DrawScope.drawPond(
             if (!p.shown) continue
             val fade = ((40f - p.age) / 6f).coerceIn(0f, 1f)
             drawCircle(FOOD, 2.3f, Offset(p.x, p.y), alpha = 0.95f * fade)
+            drawCircle(FOOD_LIGHT, 0.85f, Offset(p.x - 0.75f, p.y - 0.8f), alpha = 0.9f * fade)
             drawCircle(art.tones.line, 2.3f, Offset(p.x, p.y), alpha = 0.4f * fade, style = Stroke(0.6f))
         }
         for (r in stage.ripples) {
@@ -744,7 +746,8 @@ private fun DrawScope.drawPond(
         if (pinch != null) {
             for (k in 0 until 6) {
                 val a = TAU * k / 6f
-                drawCircle(FOOD, 2.3f, Offset(pinch.x + cos(a) * 4f, pinch.y + sin(a) * 4f))
+                // The same pellets as in the jar: lit from the upper left.
+                paintGrain(art.tones, pinch.x + cos(a) * 4f, pinch.y + sin(a) * 4f, 2.5f)
             }
         }
     }

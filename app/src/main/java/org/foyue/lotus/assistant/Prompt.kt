@@ -63,7 +63,7 @@ object Prompt {
      * Which tools the app has, as the service's words name them. A wording change on the service
      * keeps it; a tool added or changed here raises it, with new words on the service first.
      */
-    const val VERSION = 1
+    const val VERSION = 2
 
     private val WEEKDAYS = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
 

@@ -525,8 +525,8 @@ class LotusService(
     }
 
     companion object {
-        /** Not a secret: the address of the proxy, which holds the key. */
-        const val BASE_URL = "https://lotus-api.foyue.org/v1"
+        /** Not a secret: the address of the proxy, which holds the key (a debug build may name a local one). */
+        val BASE_URL: String = org.foyue.lotus.BuildConfig.SERVICE_URL
 
         /** SiliconFlow's speech recognizer, as `server/` names it. */
         const val LISTEN_MODEL = "FunAudioLLM/SenseVoiceSmall"

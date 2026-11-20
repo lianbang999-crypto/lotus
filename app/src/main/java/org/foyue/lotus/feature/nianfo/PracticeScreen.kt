@@ -260,7 +260,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     val goal = counter.goalOf(p)
                     val unit = stringResource(counter.unitOf(p).label())
                     GoalRow(
-                        title = LocalInterfaceScript.current(p),
+                        title = LocalInterfaceScript.current(counter.nameOf(p)),
                         lines = listOfNotNull(
                             if (goal > 0) stringResource(R.string.practice_nianfo_goal, number.format(n), number.format(goal), unit)
                             else stringResource(R.string.practice_nianfo, number.format(n), unit),

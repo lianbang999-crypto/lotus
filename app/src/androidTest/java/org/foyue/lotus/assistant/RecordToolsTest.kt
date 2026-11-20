@@ -439,6 +439,39 @@ class RecordToolsTest {
     }
 
     @Test
+    fun aPassageIsReadWholeFromTheBookOnThePhoneAndIsItsOwnSource() = runTest {
+        val corpus = CorpusStore(context)
+        val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
+        val tools = RecordTools(
+            agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time,
+            searchBooks = { text, limit -> corpus.search(text, limit, titleLimit = 2) },
+            readArticle = { id -> corpus.article(id) },
+        )
+        val found = obj(tools.execute(call(RecordTools.SEARCH, """{"text":"念佛","limit":5}""")))
+        val hit = found["sources"]!!.jsonArray.map { it.jsonObject }.first { it["paragraph"] != null }
+        val id = hit["articleId"]!!.jsonPrimitive.content
+        val at = hit["paragraph"]!!.jsonPrimitive.int
+        val read = obj(tools.execute(call(RecordTools.READ_PASSAGE, """{"article_id":"$id","paragraph":$at}""")))
+        val passages = read["paragraphs"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(1, passages.size)
+        assertEquals(at, passages.first()["paragraph"]!!.jsonPrimitive.int)
+        // The whole paragraph, not the forty characters a search gives: enough to quote word for word.
+        val whole = passages.first()["text"]!!.jsonPrimitive.content
+        assertTrue(whole.length >= hit["excerpt"]!!.jsonPrimitive.content.trim('…').length)
+        assertTrue(whole.contains("念佛"))
+        // Each paragraph read is a source of its own, checked, so a quote of it opens where it stands.
+        val source = read["sources"]!!.jsonArray.single().jsonObject
+        assertEquals(id, source["articleId"]!!.jsonPrimitive.content)
+        assertEquals(at, source["paragraph"]!!.jsonPrimitive.int)
+        assertEquals("true", source["verified"]!!.jsonPrimitive.content)
+        // Several paragraphs at once, and a book that is not on the phone said so in words.
+        val several = obj(tools.execute(call(RecordTools.READ_PASSAGE, """{"article_id":"$id","paragraph":0,"count":5}""")))
+        assertTrue(several["paragraphs"]!!.jsonArray.size in 1..5)
+        val missing = obj(tools.execute(call(RecordTools.READ_PASSAGE, """{"article_id":"not-a-book-on-this-phone"}""")))
+        assertEquals("error", missing["status"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun webResultsAreSourcesWithTheirAddressAndAHeldSearchShowsItsWords() = runTest {
         val corpus = CorpusStore(context)
         val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)

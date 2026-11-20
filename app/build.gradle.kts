@@ -15,9 +15,10 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.3.0"
+        versionCode = 13
+        versionName = "0.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SERVICE_URL", "\"https://lotus-api.foyue.org/v1\"")
     }
 
     // The release key lives outside the repo (../keys/keystore.properties beside the project, or
@@ -38,6 +39,9 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".dev"
+            // A debug build may talk to the service run on this machine (`wrangler dev`, reached through
+            // `adb reverse`): ./gradlew -PlotusService=http://localhost:8787/v1 … Release builds never can.
+            providers.gradleProperty("lotusService").orNull?.let { buildConfigField("String", "SERVICE_URL", "\"$it\"") }
         }
         release {
             isMinifyEnabled = true

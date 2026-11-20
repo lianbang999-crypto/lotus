@@ -217,4 +217,60 @@ class AccountsTest {
         assertNull(session.token)
         assertNull(a.account.value)
     }
+
+    @Test
+    fun aSignUpByEmailSaysTheCodeWentOnlyWhenTheServiceSentIt() = runBlocking {
+        val (a, _) = accounts()
+        server.enqueue(keyed())
+        server.enqueue(ok(signedIn.dropLast(1) + ""","mailed":true}"""))
+        server.enqueue(ok("""{"used":0,"limit":30}"""))
+        assertEquals(AccountResult.Mailed("a@b.org"), a.register(" a@b.org", "password1"))
+        server.enqueue(ok("""{"ok":true}"""))
+        server.enqueue(ok("""{"used":0,"limit":30}"""))
+        a.logout()
+        repeat(5) { server.takeRequest() }
+        server.enqueue(keyed())
+        server.enqueue(ok(signedIn.dropLast(1) + ""","mailed":false}"""))
+        server.enqueue(ok("""{"used":0,"limit":30}"""))
+        assertEquals(AccountResult.Done, a.register("a@b.org", "password1"))
+    }
+
+    @Test
+    fun deletingTheAccountProvesThePasswordAsksUntilTheVaultIsEmptyAndSignsOut() = runBlocking {
+        kept[SecretStore.ACCOUNT_SESSION] = "s1"
+        kept[SecretStore.SYNC_WRAP] = "aa"
+        val (a, session) = accounts()
+        server.enqueue(ok("""{"account":{"email":"a@b.org","phone":null,"emailVerified":true}}"""))
+        a.restore()
+        server.takeRequest()
+        server.enqueue(keyed())
+        server.enqueue(MockResponse.Builder().code(202).body("""{"done":false}""").build())
+        server.enqueue(ok("""{"done":true}"""))
+        server.enqueue(ok("""{"used":0,"limit":30}"""))
+        assertEquals(AccountResult.Done, a.delete("password1"))
+        server.takeRequest()
+        val first = server.takeRequest()
+        assertEquals("/v1/account/delete", first.url.encodedPath)
+        assertEquals("s1", first.headers[AccountSession.HEADER])
+        assertEquals(Seal.loginKey(Seal.masterKey("password1", salt, 1000)), first.json().text("key"))
+        assertFalse(first.body!!.utf8().contains("password1"))
+        assertEquals("/v1/account/delete", server.takeRequest().url.encodedPath)
+        assertNull(kept[SecretStore.ACCOUNT_SESSION])
+        assertNull(kept[SecretStore.SYNC_WRAP])
+        assertNull(session.token)
+        assertNull(a.account.value)
+    }
+
+    @Test
+    fun aWrongPasswordDeletesNothingAndStaysSignedIn() = runBlocking {
+        kept[SecretStore.ACCOUNT_SESSION] = "s1"
+        val (a, _) = accounts()
+        server.enqueue(ok("""{"account":{"email":"a@b.org","phone":null,"emailVerified":true}}"""))
+        a.restore()
+        server.enqueue(keyed())
+        server.enqueue(MockResponse.Builder().code(401).body("""{"error":{"code":"wrong_password","message":"密碼不對"}}""").build())
+        assertEquals(AccountResult.Refused("密碼不對"), a.delete("password2"))
+        assertEquals("s1", kept[SecretStore.ACCOUNT_SESSION])
+        assertEquals("a@b.org", a.account.value?.name)
+    }
 }

@@ -11,11 +11,11 @@ fun PracticeUnit.label(): Int = when (this) {
     PracticeUnit.Bai -> R.string.unit_bai
 }
 
-/** The one sound a tap makes on this picture, if any is wanted. */
+/** The one sound a tap makes on this picture, if any is wanted: recordings for the beads and the fish (tools/sound/SOURCES.md). */
 fun CounterMode.soundRes(): Int = when (this) {
-    CounterMode.Mala -> R.raw.bead
+    CounterMode.Mala -> R.raw.bead_rosary
     CounterMode.Lotus -> R.raw.lotus
-    CounterMode.Fish -> R.raw.woodfish
+    CounterMode.Fish -> R.raw.woodfish_sansa
 }
 
 fun CounterMode.label(): Int = when (this) {

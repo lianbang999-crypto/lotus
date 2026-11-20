@@ -129,8 +129,12 @@ export const CODE_TTL_MS = 10 * 60_000;
 export const CODES_PER_DAY = 5;
 export const CODE_GAP_MS = 60_000;
 export const CODE_TRIES = 5;
+/** Wrong passwords a day for one name from one install, and for one name from anywhere (see `Quota.mayTryPassword`). */
 export const WRONG_PASSWORDS_PER_DAY = 10;
+export const WRONG_PASSWORDS_ANYWHERE_PER_DAY = 50;
+/** A session not used for this long runs out; one in use is renewed, at most once a [SESSION_RENEW_MS]. */
 export const SESSION_TTL_MS = 180 * 86400_000;
+export const SESSION_RENEW_MS = 86400_000;
 
 export type CodePurpose = "verify" | "reset";
 

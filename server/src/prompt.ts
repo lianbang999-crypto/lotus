@@ -31,8 +31,8 @@ export interface Brief {
   closing: boolean;
 }
 
-/** The versions the service has words for. */
-export const PROMPT_VERSIONS = [1];
+/** The versions the service has words for. 2 added read_passage. */
+export const PROMPT_VERSIONS = [1, 2];
 
 const TASKS: Task[] = ["answer", "small_talk", "memory_keep", "memory_tidy"];
 const LENGTHS: Length[] = ["short", "usual", "long"];

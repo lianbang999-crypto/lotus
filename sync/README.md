@@ -7,6 +7,9 @@ format every device seals with, so that a phone and a browser open each other's 
 - `vectors/seal.json`: fixed inputs and their outputs, written by `vectors/make.ts` from the reference. The app's
   `org.foyue.lotus.sync.Seal` is held to the same bytes by `SealTest` (the file is on the JVM tests' classpath).
 - `seal.test.ts`: the reference against the vectors, and what must not open.
+- `device.ts`: a second device on the command line for checking sync end to end against the service run on this machine
+  (`wrangler dev`): signs in by login key, opens the vault with the password, lists every row opened, puts or deletes one.
+  How in `docs/SYNC.md` (在這台電腦上對一遍); never pointed at the real service or someone else's account.
 
 ```sh
 node --experimental-strip-types --test sync/seal.test.ts
@@ -43,6 +46,13 @@ file key, AAD `"lotus/file/v1|" + id`, nonce `prefix || chunk index (4 bytes, bi
 name (`counter.phrases`, `assistant.main_thread`…, the list in `Settings.SHARED`): `{"t": "setting", "k": name, "r":
 {"v": value}}`, the value tagged with its kind, one of `{"s": text}`, `{"b": bool}`, `{"i": int}`, `{"l": long}`,
 `{"f": float}`; a setting taken away is a deletion.
+
+**Files' rows** are rows of another table no database has, `file`, one to a file, keyed by where the file lives:
+`photo/<record>/<name>`, `attachment/<message>/<name>`, `book/<book>` (a book of the user's own, `mine-` and 8 hex):
+`{"t": "file", "k": key, "r": {"id": the file's id, "size": its bytes as they are}}`, or a deletion when it is gone. A
+row is sent only once its sealed file is in the vault, so a device that sees the row can fetch the file; a device takes
+a key's file only into a place of that kind (a name a backup would take), and only while what it belongs to is there. A
+file no row names any more is deleted from the vault by the device that sent the last row naming it.
 
 **Clocks.** Each row sent carries an HLC, `13 digits of ms-6 digits of counter-16 hex of device`, its milliseconds the
 moment the change was made on the device (not when it was sent), and always later than every clock that device has

@@ -135,6 +135,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
+import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.feature.chat.ChatScreen
@@ -312,8 +313,12 @@ fun LotusRoot(
     val resources = LocalResources.current
     // Reading aloud is asked for from many places; wherever it was, say why nothing is heard.
     LaunchedEffect(container) {
-        container.speaker.unavailable.collect {
-            Toast.makeText(context, R.string.speech_unavailable, Toast.LENGTH_LONG).show()
+        container.speaker.trouble.collect { why ->
+            val word = when (why) {
+                Speaker.Trouble.NoVoice -> R.string.speech_unavailable
+                Speaker.Trouble.Silent -> R.string.speech_silent
+            }
+            Toast.makeText(context, word, Toast.LENGTH_LONG).show()
         }
     }
     // 蓮寶's panel asked for from another tab: the 蓮寶 page opens with it.
@@ -594,6 +599,7 @@ private fun Screen(
             articleId = r.articleId,
             jumpTo = r.paragraph,
             recite = r.recite,
+            paired = r.paired,
             onBack = { nav.back() },
             onOpenArticle = { nav.replace(Route.Reader(it, tab = r.tab)) },
             onOpenPassage = { id, p -> nav.replace(Route.Reader(id, p, tab = r.tab)) },
@@ -606,7 +612,8 @@ private fun Screen(
             quote = r.quote,
             shared = r.shared,
             onBack = { nav.back() },
-            onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab)) },
+            // A citation opens the article at its passage, 文白對照 where the article has a 白話.
+            onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab, paired = true)) },
             onLibrary = { open(Route.Library) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },

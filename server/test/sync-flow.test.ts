@@ -296,3 +296,79 @@ test("an account kept before the kdf column is read as one made with a password"
     db.close();
   }
 });
+
+test("an account is deleted at its own word, with its vault, sessions and credits, and its name is free again", async () => {
+  const s = service();
+  try {
+    const { install, session } = await keyedAccount(s);
+    await s.call("/v1/vault/keys", { install, session, body: { wrap: wrap("a"), rwrap: wrap("r"), keyId: KEY_ID } });
+    const id = "ab".repeat(32);
+    const bytes = new Uint8Array(100).fill(7);
+    await s.call(`/v1/vault/file/${id}`, { install, session, method: "PUT", body: bytes, headers: { "content-length": "100", "x-lotus-key": KEY_ID } });
+    const { token: other } = await newDevice(SECRET);
+    const second = (await s.call("/v1/account/login", { install: other, body: { login: "vault@example.org", key: keyOne } })).data.session;
+    const user = s.quota.userBy("email", "vault@example.org")!.id;
+    // Not without the session, and not with another password.
+    assert.equal((await s.call("/v1/account/delete", { install, body: { key: keyOne } })).status, 401);
+    assert.equal((await s.call("/v1/account/delete", { install, session, body: { key: keyTwo } })).data.error.code, "wrong_password");
+    assert.equal((await s.call("/v1/account/delete", { install, session, body: { password: "lotus-2026" } })).status, 426);
+    assert.deepEqual((await s.call("/v1/account/delete", { install, session, body: { key: keyOne } })).data, { done: true });
+    assert.equal(s.files.objects.size, 0);
+    assert.equal(s.quota.userBy("email", "vault@example.org"), null);
+    assert.equal(s.quota.vaultKeys(user), null);
+    assert.equal(s.quota.ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM links WHERE user = ?", user).toArray()[0].n, 0);
+    for (const t of [session, second]) {
+      assert.equal((await s.call("/v1/account/me", { install, session: t, method: "POST", body: {} })).status, 401);
+    }
+    // The name can be taken again, from the same phone, and the new account links to it.
+    const again = await s.call("/v1/account/register", { install, body: { login: "vault@example.org", key: keyTwo, kdf: kdf2 } });
+    assert.equal(again.status, 200);
+    assert.equal((await s.call("/v1/vault", { install, session: again.data.session })).data.keys, null);
+  } finally {
+    s.close();
+  }
+});
+
+test("a stranger's wrong passwords do not lock the owner's phone, and a password set by email clears them", async () => {
+  const s = service();
+  try {
+    const { install: owner } = await keyedAccount(s);
+    const tries = async (install: string, n: number) => {
+      for (let i = 0; i < n; i++) await s.call("/v1/account/login", { install, body: { login: "vault@example.org", key: keyTwo } });
+    };
+    const { token: stranger } = await newDevice(SECRET);
+    await tries(stranger, 10);
+    assert.equal((await s.call("/v1/account/login", { install: stranger, body: { login: "vault@example.org", key: keyOne } })).data.error.code, "too_many_tries");
+    // Many strangers: the name is held from anywhere new, but not on the phone it signed in on.
+    for (let i = 0; i < 4; i++) await tries((await newDevice(SECRET)).token, 10);
+    const { token: newPhone } = await newDevice(SECRET);
+    assert.equal((await s.call("/v1/account/login", { install: newPhone, body: { login: "vault@example.org", key: keyOne } })).status, 429);
+    assert.equal((await s.call("/v1/account/login", { install: owner, body: { login: "vault@example.org", key: keyOne } })).status, 200);
+    const user = s.quota.userBy("email", "vault@example.org")!.id;
+    s.quota.clearTries(["vault@example.org"]);
+    assert.ok(s.quota.mayTryPassword("vault@example.org", "anywhere", new Date().toISOString().slice(0, 10), user));
+    assert.equal((await s.call("/v1/account/login", { install: newPhone, body: { login: "vault@example.org", key: keyOne } })).status, 200);
+  } finally {
+    s.close();
+  }
+});
+
+test("a session in use is renewed, at most once a day; one left unused runs out", async () => {
+  const s = service();
+  try {
+    const now = Date.now();
+    const day = 86400_000;
+    s.quota.startSession("u1", "h1", now);
+    s.quota.startSession("u1", "h2", now);
+    const expiry = (h: string) => s.quota.ctx.storage.sql.exec("SELECT expiresAt FROM sessions WHERE hash = ?", h).toArray()[0].expiresAt;
+    const first = expiry("h1");
+    assert.equal(s.quota.sessionUser("h1", now + day / 2), "u1");
+    assert.equal(expiry("h1"), first);
+    assert.equal(s.quota.sessionUser("h1", now + 100 * day), "u1");
+    assert.equal(expiry("h1"), now + 100 * day + 180 * day);
+    assert.equal(s.quota.sessionUser("h2", now + 181 * day), null);
+    assert.equal(s.quota.sessionUser("h1", now + 181 * day), "u1");
+  } finally {
+    s.close();
+  }
+});

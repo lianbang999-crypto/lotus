@@ -32,9 +32,10 @@ data class AccountInfo(val email: String?, val phone: String?, val emailVerified
     val name: String get() = email ?: phone.orEmpty()
 }
 
-/** How an account request went: done, or refused in the service's own words. */
+/** How an account request went: done, done with a code sent to [Mailed.email], or refused in the service's own words. */
 sealed interface AccountResult {
     data object Done : AccountResult
+    data class Mailed(val email: String) : AccountResult
     data class Refused(val message: String) : AccountResult
 }
 
@@ -235,7 +236,37 @@ class Accounts(
         }
     }
 
-    private suspend fun signIn(path: String, body: JsonObject, wrap: ByteArray?): AccountResult = call(path, body).also { keep(it, wrap) }.result()
+    /** A reply that signs in; one to a sign-up by email says whether the service sent its code. */
+    private suspend fun signIn(path: String, body: JsonObject, wrap: ByteArray?): AccountResult {
+        val r = call(path, body).also { keep(it, wrap) }
+        val mailed = r is Reply.Ok && (r.body?.get("mailed") as? JsonPrimitive)?.booleanOrNull == true
+        val email = (body["login"] as? JsonPrimitive)?.content
+        return if (mailed && email != null) AccountResult.Mailed(email) else r.result()
+    }
+
+    /**
+     * The account deleted on the service, with the vault and the credits it holds, proven once more by its password;
+     * then signed out here. This phone's own data stays. The vault's files may take the service more than one request.
+     */
+    suspend fun delete(password: String): AccountResult {
+        val name = _account.value?.name ?: return AccountResult.Refused(unavailable)
+        val body = when (val pre = prelogin(name)) {
+            is Pre.No -> return pre.reply.result()
+            Pre.Before, Pre.Legacy -> buildJsonObject { put("password", password) }
+            is Pre.Keyed -> buildJsonObject { put("key", made(password, pre.kdf).login) }
+        }
+        repeat(DELETE_ROUNDS) {
+            when (val r = call("delete", body)) {
+                is Reply.No -> return r.result()
+                is Reply.Ok -> if ((r.body?.get("done") as? JsonPrimitive)?.booleanOrNull == true) {
+                    forget()
+                    service.refreshQuota()
+                    return AccountResult.Done
+                }
+            }
+        }
+        return AccountResult.Refused(unavailable)
+    }
 
     /** A reply that signs in: its session is kept, and the credits shown become the account's. */
     private suspend fun keep(r: Reply, wrap: ByteArray?) {
@@ -356,6 +387,7 @@ class Accounts(
 
     private companion object {
         const val MAX_ITERATIONS = 10_000_000
+        const val DELETE_ROUNDS = 10
         val SALT = Regex("^[0-9a-f]{32}$")
     }
 }

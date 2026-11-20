@@ -53,10 +53,21 @@ test("關於我 is kept by its own words, asking for the JSON the app reads", ()
 });
 
 test("a version the service has no words for is refused, not answered without rules", () => {
-  assert.equal(compose(brief({ v: 2 })), null);
+  assert.equal(compose(brief({ v: 3 })), null);
   assert.equal(briefOf({ task: "answer" }), null);
   assert.equal(briefOf("v=1"), null);
   assert.equal(briefOf(null), null);
+});
+
+test("a tool the asker does not have is not spoken of", () => {
+  // read_passage came with v2; an older app is not told to use a tool it cannot call.
+  const old = compose(brief({ v: 1 }))!;
+  const now = compose(brief({ v: 2 }))!;
+  assert.ok(!old.includes("read_passage"));
+  assert.ok(now.includes("read_passage"));
+  // The rest of the rules are the same words for both.
+  assert.ok(old.includes("ask_scripture"), "the older version keeps every other rule");
+  assert.ok(now.includes("標 [n]") && old.includes("標 [n]"));
 });
 
 test("nothing an asker sends can stretch the instructions", () => {

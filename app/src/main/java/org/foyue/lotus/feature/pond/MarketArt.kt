@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sin
 import org.foyue.lotus.feature.nianfo.Tones
 import org.foyue.lotus.feature.nianfo.brush
@@ -87,31 +88,148 @@ internal fun DrawScope.paintCounter(t: Tones, w: Float, top: Float, h: Float) {
     brush(plank.take(31), 2.2f, t.line, taper = 20f)
 }
 
-/** A cloth sack of food, open at the mouth, its neck rolled down; [s] its size, the sack's base at the origin. */
+/*
+ * Food, wherever it is seen (the sack at the stall, the user's jar, a handful in its round, a pinch on the water), is
+ * one thing: round golden pellets, each lit from the upper left, heaped on their own shade. Never a dark disc.
+ */
+internal const val GRAIN = 0xFFD7A15A
+internal const val GRAIN_LIGHT = 0xFFF3D69E
+private const val GRAIN_SHADE = 0xFFA77443
+
+/** One pellet of food, [r] across half, at [x], [y]. */
+internal fun DrawScope.paintGrain(t: Tones, x: Float, y: Float, r: Float) {
+    drawCircle(t.clay(GRAIN_SHADE), r, Offset(x + r * 0.18f, y + r * 0.22f))
+    drawCircle(t.clay(GRAIN), r * 0.9f, Offset(x, y))
+    drawCircle(t.clay(GRAIN_LIGHT), r * 0.36f, Offset(x - r * 0.32f, y - r * 0.34f))
+}
+
+/**
+ * A heap of pellets standing up out of a mouth: its foot an ellipse at ([cx], [cy]), [rx] by [ry], domed [rise]
+ * above it. The pellets are laid from the back to the front, so the near ones lie over the far, on a wash of their
+ * own shade; [grain] the size of one, and [seed] which way they happen to lie.
+ */
+internal fun DrawScope.paintHeap(t: Tones, cx: Float, cy: Float, rx: Float, ry: Float, rise: Float, grain: Float, seed: Int) {
+    val dome = List(25) { i -> val u = i / 24f; val x = -1f + 2f * u; Offset(cx + x * rx, cy - (1f - x * x) * rise) } +
+        oval(cx, cy, rx, ry, 0f, PI.toFloat(), 16)
+    wash(dome, t.clay(GRAIN_SHADE), 0.85f)
+    val r = kotlin.random.Random(seed)
+    val n = ((rx * (rise + ry)) / (grain * grain * 1.9f)).toInt().coerceIn(4, 70)
+    val grains = List(n) {
+        val x = r.nextFloat() * 2f - 1f
+        // Anywhere over the dome, from its foot (a little in front, on the near half of the mouth) to its top.
+        val top = cy - (1f - x * x) * rise
+        val y = top + r.nextFloat() * (cy + ry * 0.5f * (1f - x * x) - top)
+        Offset(cx + x * (rx - grain * 0.6f), y)
+    }.sortedBy { it.y }
+    for (g in grains) paintGrain(t, g.x, g.y, grain)
+}
+
+/**
+ * A sack of hemp cloth with food in it, slumped on the counter under its own weight, its neck rolled down into a thick
+ * cuff and the food heaped up out of the mouth, a wooden scoop resting on the heap with a few pellets in it; [s] its
+ * height to the cuff, the sack's base at the origin. Its line keeps its weight at any size, so that a small one on the
+ * map is the same sack.
+ */
 internal fun DrawScope.paintSack(t: Tones, s: Float) {
-    val body = curve(Offset(-s * 0.42f, -s * 0.78f), Offset(-s * 0.62f, -s * 0.3f), Offset(-s * 0.6f, 0f), Offset(-s * 0.3f, 0f), 14) +
-        curve(Offset(s * 0.3f, 0f), Offset(s * 0.6f, 0f), Offset(s * 0.62f, -s * 0.3f), Offset(s * 0.42f, -s * 0.78f), 14)
-    wash(oval(4f, 2f, s * 0.6f, s * 0.12f, n = 30), t.shadow, 0.18f)
-    wash(body, t.clay(0xFFE7D4AF))
+    val k = (s / 74f).coerceIn(0.32f, 1f)
+    fun at(x: Float, y: Float) = Offset(s * x, s * y)
+    // Narrow at the neck, full at the shoulders, and spreading where it sits, a little more to the right.
+    val body = curve(at(-0.4f, -0.72f), at(-0.52f, -0.6f), at(-0.72f, -0.32f), at(-0.68f, -0.08f), 14) +
+        curve(at(-0.68f, -0.08f), at(-0.66f, 0.01f), at(-0.54f, 0.01f), at(-0.42f, 0f), 8) +
+        listOf(at(0.44f, 0f)) +
+        curve(at(0.44f, 0f), at(0.58f, 0.01f), at(0.73f, 0.0f), at(0.72f, -0.08f), 8) +
+        curve(at(0.72f, -0.08f), at(0.74f, -0.34f), at(0.54f, -0.6f), at(0.4f, -0.72f), 14)
+    wash(oval(s * 0.06f, s * 0.02f, s * 0.74f, s * 0.1f, n = 30), t.shadow, 0.16f)
+    wash(body, t.clay(0xFFE3CDA3))
     inside(body) {
-        wash(oval(-s * 0.2f, -s * 0.45f, s * 0.3f, s * 0.35f, n = 30, wob = 2f, p = 1f), t.clay(0xFFF2E5CA), 0.8f)
-        for (k in 0..2) brush(listOf(Offset(-s * 0.35f + k * s * 0.3f, -s * 0.7f), Offset(-s * 0.28f + k * s * 0.3f, -s * 0.06f)), 0.9f, t.line, alpha = 0.3f, phase = k.toFloat())
-    }
-    brush(body, 2f, t.line, closed = true, phase = 2f, breath = 6f)
-    // The mouth, rolled, with the food heaped in it.
-    val mouth = oval(0f, -s * 0.8f, s * 0.44f, s * 0.14f, n = 40, wob = 0.4f, p = 2f)
-    wash(mouth, t.clay(0xFFD9C29A))
-    val food = oval(0f, -s * 0.84f, s * 0.36f, s * 0.1f, n = 30)
-    wash(food, t.clay(0xFF7A6A52))
-    val r = kotlin.random.Random(9)
-    inside(food) {
-        repeat(18) {
-            val a = r.nextFloat() * TAU
-            val d = r.nextFloat()
-            wash(oval(cos(a) * d * s * 0.34f, -s * 0.84f + sin(a) * d * s * 0.09f, 2.2f, 2f, n = 10), t.clay(0xFFC9925A))
+        // The light on its left shoulder, the shade low on its right and under the cuff.
+        wash(oval(-s * 0.28f, -s * 0.42f, s * 0.3f, s * 0.3f, n = 30, wob = 2f * k, p = 1f), t.clay(0xFFF1E3C6), 0.85f)
+        wash(oval(s * 0.5f, -s * 0.1f, s * 0.42f, s * 0.32f, n = 30), t.clay(0xFFCCAE84), 0.6f)
+        wash(oval(0f, -s * 0.62f, s * 0.6f, s * 0.1f, n = 30), t.clay(0xFFC8A97E), 0.55f)
+        if (s > 30f) {
+            // The hemp's weave, very faint, both ways.
+            for (row in 1..7) {
+                val y = -s * 0.66f + row * s * 0.09f
+                brush(List(13) { i -> Offset(-s * 0.74f + s * 1.48f * i / 12f, y + sin(i * 1.3f + row) * 0.6f) }, 0.6f, t.line, alpha = 0.13f, taper = 3f)
+            }
+            for (col in -6..6) {
+                val x = col * s * 0.11f
+                brush(listOf(Offset(x * 0.8f, -s * 0.66f), Offset(x * 1.04f, -s * 0.3f), Offset(x, 0f)), 0.5f, t.line, alpha = 0.09f, taper = 3f)
+            }
+        }
+        // Where the cloth gathers under the cuff and falls into folds.
+        for ((x0, x1) in listOf(-0.26f to -0.42f, -0.04f to -0.08f, 0.2f to 0.36f)) {
+            brush(listOf(at(x0, -0.64f), at((x0 * 0.4f + x1 * 0.6f), -0.4f), at(x1, -0.18f)), 1.1f * k, t.line, alpha = 0.3f, taper = 4f)
         }
     }
-    brush(mouth, 1.6f, t.line, closed = true, phase = 1f, breath = 5f)
+    brush(body, 2f * k, t.line, closed = true, phase = 2f, breath = 6f)
+    // The cuff rolled out over the neck: its back and the dark of the mouth, the food and the scoop, then its front over them.
+    val cuffY = -s * 0.8f
+    val back = oval(0f, cuffY, s * 0.5f, s * 0.14f, n = 40, wob = 0.4f * k, p = 2f)
+    wash(back, t.clay(0xFFD8C096))
+    val mouth = oval(0f, cuffY - s * 0.01f, s * 0.39f, s * 0.085f, n = 30)
+    wash(mouth, t.clay(0xFF6E5A42))
+    val grain = max(1.1f, 2.6f * k)
+    paintHeap(t, 0f, cuffY - s * 0.01f, s * 0.38f, s * 0.08f, s * 0.2f, grain, seed = 9)
+    // The scoop resting on the heap, its bowl holding a few pellets and its handle reaching out to the right.
+    val handle = listOf(at(0.2f, -1.01f), at(0.36f, -1.12f), at(0.52f, -1.22f))
+    brush(handle, 5.4f * k, t.clay(0xFFB98D5E), taper = 60f, breath = 3f)
+    brush(handle, 1.1f * k, t.line, alpha = 0.75f, taper = 20f, phase = 1f)
+    wash(oval(s * 0.53f, -s * 1.225f, 2.8f * k, 2.6f * k, n = 12), t.clay(0xFFB98D5E))
+    val bowl = oval(s * 0.08f, -s * 0.98f, s * 0.14f, s * 0.06f, n = 30, wob = 0.2f, p = 3f)
+    wash(bowl, t.clay(0xFFC69A68))
+    wash(oval(s * 0.08f, -s * 0.985f, s * 0.11f, s * 0.04f, n = 24), t.clay(0xFF8E6744))
+    if (s > 30f) for ((dx, dy) in listOf(-0.05f to -0.985f, 0.03f to -0.99f, 0.11f to -0.98f, 0.18f to -0.985f, 0.0f to -1.0f, 0.08f to -1.005f)) paintGrain(t, s * dx + s * 0.02f, s * dy, grain * 0.85f)
+    brush(bowl, 1.3f * k, t.line, closed = true, phase = 2f, breath = 4f)
+    // The front of the cuff: a band of rolled cloth from the mouth's near edge out to the cuff's.
+    val front = oval(0f, cuffY + s * 0.06f, s * 0.5f, s * 0.13f, 0f, PI.toFloat(), 24, wob = 0.4f * k, p = 2f) +
+        oval(0f, cuffY - s * 0.01f, s * 0.39f, s * 0.085f, PI.toFloat(), 0f, 24)
+    wash(front, t.clay(0xFFD8C096))
+    inside(front) {
+        wash(oval(-s * 0.22f, cuffY + s * 0.08f, s * 0.24f, s * 0.05f, n = 20), t.clay(0xFFEADBBA), 0.85f)
+        wash(oval(s * 0.3f, cuffY + s * 0.14f, s * 0.3f, s * 0.06f, n = 20), t.clay(0xFFBFA078), 0.5f)
+    }
+    brush(back.drop(20), 1.6f * k, t.line, phase = 1f, breath = 5f, taper = 30f)
+    brush(oval(0f, cuffY + s * 0.06f, s * 0.5f, s * 0.13f, -0.25f, PI.toFloat() + 0.25f, 30, wob = 0.4f * k, p = 2f), 1.7f * k, t.line, phase = 3f, breath = 5f, taper = 30f)
+    brush(oval(0f, cuffY - s * 0.01f, s * 0.39f, s * 0.085f, 0.05f, PI.toFloat() - 0.05f, 24), 1.1f * k, t.line, alpha = 0.75f, taper = 10f)
+}
+
+/**
+ * The user's own jar of food, the celadon one that stands on the bank by the pail, here seen from the side: a round
+ * belly on a biscuit foot, a short neck and an open mouth; with [full] the food heaped in its mouth, else its mouth
+ * dark. [s] its height, its foot at the origin.
+ */
+internal fun DrawScope.paintJarSide(t: Tones, s: Float, full: Boolean) {
+    val k = (s / 40f).coerceIn(0.4f, 1.4f)
+    wash(oval(s * 0.06f, 0.5f, s * 0.42f, s * 0.07f, n = 24), t.shadow, 0.18f)
+    val mouthY = -s * 0.9f
+    val body = curve(Offset(-s * 0.26f, mouthY), Offset(-s * 0.24f, -s * 0.78f), Offset(-s * 0.56f, -s * 0.66f), Offset(-s * 0.54f, -s * 0.38f), 14) +
+        curve(Offset(-s * 0.54f, -s * 0.38f), Offset(-s * 0.52f, -s * 0.12f), Offset(-s * 0.36f, 0f), Offset(-s * 0.26f, 0f), 10) +
+        curve(Offset(s * 0.26f, 0f), Offset(s * 0.36f, 0f), Offset(s * 0.52f, -s * 0.12f), Offset(s * 0.54f, -s * 0.38f), 10) +
+        curve(Offset(s * 0.54f, -s * 0.38f), Offset(s * 0.56f, -s * 0.66f), Offset(s * 0.24f, -s * 0.78f), Offset(s * 0.26f, mouthY), 14)
+    wash(body, t.clay(0xFFB5C9BC))
+    inside(body) {
+        // The glaze stops short of the foot, which shows the fired clay; the light on the left of the belly.
+        wash(listOf(Offset(-s, -s * 0.1f), Offset(s, -s * 0.13f), Offset(s, s), Offset(-s, s)), t.clay(0xFFCFAE84))
+        wash(oval(-s * 0.22f, -s * 0.48f, s * 0.18f, s * 0.24f, n = 24, wob = 0.6f * k, p = 2f), t.clay(0xFFDCE7DE), 0.85f)
+        wash(oval(s * 0.4f, -s * 0.36f, s * 0.2f, s * 0.3f, n = 24), t.clay(0xFF97AE9F), 0.5f)
+    }
+    brush(listOf(Offset(-s * 0.5f, -s * 0.11f), Offset(0f, -s * 0.125f), Offset(s * 0.5f, -s * 0.12f)), 0.8f * k, t.line, alpha = 0.45f, taper = 6f)
+    brush(body, 1.6f * k, t.line, closed = true, phase = 2f, breath = 6f)
+    val lip = oval(0f, mouthY, s * 0.29f, s * 0.075f, n = 36, wob = 0.2f, p = 1f)
+    wash(lip, t.clay(0xFFC3D4C8))
+    wash(oval(0f, mouthY + s * 0.005f, s * 0.22f, s * 0.05f, n = 30), t.clay(0xFF55473A))
+    if (full) paintHeap(t, 0f, mouthY, s * 0.21f, s * 0.045f, s * 0.12f, 1.9f * k, seed = 5)
+    brush(lip, 1.3f * k, t.line, closed = true, phase = 4f, breath = 5f)
+}
+
+/** A handful of food in a small round of the jar's glaze, [r] across half: a few pellets heaped in it. */
+internal fun DrawScope.paintHandfulDish(t: Tones, r: Float) {
+    drawCircle(t.clay(0xFFDCE7DE), r, Offset.Zero)
+    val g = r * 0.2f
+    for ((x, y) in listOf(-0.36f to 0.3f, 0.02f to 0.36f, 0.38f to 0.28f, -0.2f to -0.02f, 0.2f to 0.0f, 0f to -0.32f)) {
+        paintGrain(t, x * r, y * r, g)
+    }
 }
 
 /** A copper coin with its square hole, [r] across half; a credit, as the market reckons. */
@@ -125,9 +243,12 @@ internal fun DrawScope.paintCoin(t: Tones, r: Float) {
     brush(oval(0f, 0f, r * 0.72f, r * 0.72f, n = 30), r * 0.07f, t.line, closed = true, alpha = 0.5f)
 }
 
-/** A wooden tag [w] by [h], hung by a string from above its middle; its hole and grain. Origin at its top left. */
-internal fun DrawScope.paintTag(t: Tones, w: Float, h: Float) {
-    brush(listOf(Offset(w / 2f, -10f), Offset(w / 2f - 1f, 4f)), 1.2f, t.line, taper = 30f)
+/**
+ * A wooden tag [w] by [h], hung by a string [string] long from above its middle; its hole and grain. Origin at its
+ * top left.
+ */
+internal fun DrawScope.paintTag(t: Tones, w: Float, h: Float, string: Float = 10f) {
+    brush(listOf(Offset(w / 2f, -string), Offset(w / 2f - 1f, 4f)), 1.2f, t.line, taper = 30f)
     val r = h * 0.3f
     val tag = curve(Offset(r, 0f), Offset(w * 0.4f, -1f), Offset(w * 0.6f, 1f), Offset(w - r, 0f), 10) +
         oval(w - r, r, r, r, -PI.toFloat() / 2f, 0f, 6) +

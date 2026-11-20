@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.magnifier
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -519,7 +520,10 @@ fun BoxScope.SelectionBar(visible: Boolean, actions: List<SelectionAction>) {
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // The bar stands on the reader's own paper, so a shadow alone would leave it edgeless on
+            // a 夜 page, where nothing casts one: the hairline is what lifts it off the text.
+            border = BorderStroke(1.dp, Lotus.colors.hairline),
             shadowElevation = 6.dp,
             tonalElevation = 0.dp,
         ) {

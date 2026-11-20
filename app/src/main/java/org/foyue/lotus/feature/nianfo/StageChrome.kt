@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -404,16 +406,92 @@ internal fun DrawScope.paintSlip(t: Tones, size: Size, chosen: Float) {
     brush(edge.dropLast(3), (1.1f + 0.4f * chosen) * density, t.line, alpha = 0.45f + 0.4f * chosen, breath = 5f, taper = 30f)
 }
 
+/**
+ * A line written on paper, the page's own box (no outlined Material field on these pages): a slip, one pale stroke of
+ * the brush under the words, the hint in faint ink, the caret in the brush's brown, and what the number counts in at
+ * its end. It takes the keyboard as it opens, as a dialog that asks for words means them to be written.
+ */
+@Composable
+internal fun PaperField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String = "",
+    suffix: String? = null,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+) {
+    val tones = stageTones()
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val style = MaterialTheme.typography.bodyLarge.copy(fontFamily = org.foyue.lotus.ui.theme.ReadingFont, color = Lotus.colors.ink)
+    androidx.compose.foundation.layout.Row(
+        modifier
+            .fillMaxWidth()
+            .drawBehind { paintSlip(tones, size, 0f) }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        // Held as a value with its caret, so a box opened with words in it (a name to write otherwise) starts at their end.
+        var field by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+        if (field.text != value) field = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
+        androidx.compose.foundation.text.BasicTextField(
+            value = field,
+            onValueChange = {
+                val line = it.text.replace("\n", "")
+                field = it.copy(text = line)
+                onValueChange(line)
+            },
+            textStyle = style,
+            singleLine = true,
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(tones.line),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 52.dp)
+                .focusRequester(focus)
+                // The line it is written on: one stroke of the brush, pale, under the words.
+                .drawBehind {
+                    val y = size.height - 12.dp.toPx()
+                    brush(listOf(Offset(0f, y), Offset(size.width, y + 0.8f)), 1.1f * density, tones.line, alpha = 0.35f, taper = 40f)
+                },
+            decorationBox = { field ->
+                Box(Modifier.padding(top = 14.dp, bottom = 16.dp), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(hint, style = style.copy(color = Lotus.colors.inkFaint), maxLines = 1)
+                    field()
+                }
+            },
+        )
+        if (suffix != null) Text(suffix, style = style.copy(color = tones.line), modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
 /** A word to press in a dialog, in the brush's brown ink; pale while it cannot be pressed. */
 @Composable
 internal fun PaperWord(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
     val tones = stageTones()
-    androidx.compose.material3.TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = tones.line, disabledContentColor = Lotus.colors.inkFaint),
-        content = { content() },
-    )
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    // As the paper buttons do: it gives a little under the finger on the beat, and the slip shows under it while held.
+    val give by animateFloatAsState(if (pressed) 0.94f else 1f, beat(), label = "give")
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = give
+                scaleY = give
+            }
+            .clickable(interactionSource = touch, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .drawBehind { if (pressed) paintSlip(tones, Size(size.width, size.height - 8.dp.toPx()).let { it }, 0.5f) }
+            .padding(horizontal = 14.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides if (enabled) tones.line else Lotus.colors.inkFaint,
+            androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.titleSmall.copy(fontFamily = org.foyue.lotus.ui.theme.ReadingFont),
+        ) { content() }
+    }
 }
 
 /** A dialog on a sheet of paper, laid out as Android's are: a title, what it holds, and its words at the foot. */

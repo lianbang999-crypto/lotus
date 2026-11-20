@@ -36,9 +36,19 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
     private val _completed = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val completed: SharedFlow<String> = _completed.asSharedFlow()
 
-    /** Told when the phone's speech engine could not start or has no Chinese voice, once for each try. */
-    private val _unavailable = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val unavailable: SharedFlow<Unit> = _unavailable.asSharedFlow()
+    /** Why nothing was heard, said once for each try. */
+    enum class Trouble {
+        /** No speech engine started, or it has no Chinese voice at all. */
+        NoVoice,
+
+        /** A voice there is, but it could not say the words: most often one that needs a network. */
+        Silent,
+    }
+
+    private val _trouble = MutableSharedFlow<Trouble>(extraBufferCapacity = 2)
+
+    /** Told when a reading could not be heard, so that whoever asked for it can say why. */
+    val trouble: SharedFlow<Trouble> = _trouble.asSharedFlow()
 
     /**
      * How fast the voice reads, as a share of its own pace. The reader sets it; it holds for whatever
@@ -117,7 +127,7 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
             tts.shutdown()
             _speaking.value = null
             pending = null
-            _unavailable.tryEmit(Unit)
+            _trouble.tryEmit(Trouble.NoVoice)
             return
         }
         tts.voices?.firstOrNull { it.locale.language == "zh" && !it.isNetworkConnectionRequired }?.let { tts.voice = it }
@@ -142,7 +152,14 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
         if (_speaking.value != id) return
         if (failed || i >= lastPart) {
             _speaking.value = null
-            if (!failed) _completed.tryEmit(id)
+            // A voice that cannot say the words leaves the page silent with nothing said: a Chinese
+            // voice that needs a network is the usual reason, and the phone is often offline.
+            if (failed) {
+                Log.w(TAG, "The voice could not say part $i")
+                _trouble.tryEmit(Trouble.Silent)
+            } else {
+                _completed.tryEmit(id)
+            }
         }
     }
 

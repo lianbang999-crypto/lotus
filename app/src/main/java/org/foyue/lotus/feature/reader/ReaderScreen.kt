@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,12 +149,7 @@ import org.foyue.lotus.ui.components.Loading
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Message
 import org.foyue.lotus.ui.components.TipIconButton
-import org.foyue.lotus.ui.components.LotusMenu
-import org.foyue.lotus.ui.components.LotusMenuItem
-import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.components.TopBar
-import org.foyue.lotus.ui.components.menuPress
-import org.foyue.lotus.ui.components.rememberMenuPress
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.text
@@ -179,6 +175,8 @@ fun ReaderScreen(
     onAsk: (Quote, Agent) -> Unit,
     recite: Boolean = false,
     onRecite: (articleId: String, on: Boolean) -> Unit = { _, _ -> },
+    /** Opened from a citation: 文白對照 for this opening, where the article has a 白話. */
+    paired: Boolean = false,
 ) {
     val vm = lotusViewModel(key = "reader-$articleId-$jumpTo") { ReaderViewModel(it, articleId, jumpTo) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -202,7 +200,15 @@ fun ReaderScreen(
     /** The paragraph at the top of the page, where a bookmark goes. */
     var top by remember { mutableIntStateOf(0) }
     // 讀誦: the original alone, at its own size (a page held further off), the bars away and the screen kept on.
-    val shown = if (recite) settings.copy(mode = ReadingMode.Original, fontSize = settings.reciteSize) else settings
+    // A citation's quote is 文言 and its 白話 stands beside it: opened from one, the page is 對照 until
+    // the reader chooses a mode on it, and the choice they keep in 設定 is untouched.
+    var pairHere by remember { mutableStateOf(paired) }
+    val hasTrans = (state as? ReaderState.Ready)?.article?.hasTrans == true
+    val shown = when {
+        recite -> settings.copy(mode = ReadingMode.Original, fontSize = settings.reciteSize)
+        pairHere && hasTrans -> settings.copy(mode = ReadingMode.Paired)
+        else -> settings
+    }
     val view = LocalView.current
     DisposableEffect(recite) {
         if (recite) view.keepScreenOn = true
@@ -294,9 +300,6 @@ fun ReaderScreen(
                     if (recite) {
                         TipIconButton(LotusIcons.Book, stringResource(R.string.reader_recite_end), onClick = { onRecite(articleId, false) })
                     } else {
-                        if (ready?.article?.hasTrans == true) {
-                            ModeSwitch(settings.mode, vm::setMode)
-                        }
                         if (ready != null) {
                             TipIconButton(
                                 if (readingHere) LotusIcons.StopFilled else LotusIcons.Volume,
@@ -324,9 +327,15 @@ fun ReaderScreen(
 
         if (showSettings) {
             ReaderSettingsSheet(
-                settings = settings,
+                // What the page is actually set in, so a citation opened 對照 shows 對照 ticked.
+                settings = shown,
                 recite = recite,
                 script = scriptMode,
+                paired = hasTrans,
+                onMode = { mode ->
+                    pairHere = false
+                    vm.setMode(mode)
+                },
                 onFontSize = if (recite) vm::setReciteSize else vm::setFontSize,
                 onLineSpacing = vm::setLineSpacing,
                 onScript = vm::setScript,
@@ -338,11 +347,19 @@ fun ReaderScreen(
                 onDismiss = { showSettings = false },
             )
         }
+        // The 目錄's filter reads 繁體 and 簡體 as one; the table is loaded once for the page.
+        val app = LocalAppContainer.current
+        val contentsFold by produceState(ScriptFold { it }, app) {
+            val table = runCatching { app.script.toSimplified() }.getOrNull()
+            if (table != null) value = ScriptFold { table.convert(it) }
+        }
         val article = (state as? ReaderState.Ready)?.article
         if (showContents && article != null) {
             ContentsSheet(
                 entries = contents,
                 currentId = article.id,
+                marked = remember(bookBookmarks) { bookBookmarks.map { it.articleId }.toSet() },
+                fold = contentsFold.fold,
                 onOpen = { id ->
                     showContents = false
                     if (id != article.id) {
@@ -383,47 +400,6 @@ fun ReaderScreen(
 
 /** The bar a reading page wears, before it is measured: `TopBar`'s own least height. */
 private val TopBarHeight = 64.dp
-
-/**
- * 原文 / 對照 / 白話: one small slip in the bar saying which the page is in, with the three behind it
- * in the app's one menu. A row of three buttons took the whole bar on a narrow phone and left the
- * article's title — and the 目錄 it opens — no room at all.
- */
-@Composable
-private fun ModeSwitch(mode: ReadingMode, onMode: (ReadingMode) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val press = rememberMenuPress()
-    val label = stringResource(R.string.reader_mode)
-    val word = stringResource(mode.label())
-    Box {
-        Tip(label) {
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Button) { open = true }
-                    .menuPress(press) { open = true }
-                    .semantics { contentDescription = "$label，$word" }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(word, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.ink)
-            }
-        }
-        LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
-            ReadingMode.entries.forEach { m ->
-                LotusMenuItem(
-                    text = { Text(stringResource(m.label())) },
-                    onClick = {
-                        open = false
-                        onMode(m)
-                    },
-                    trailingIcon = if (m == mode) ({ Icon(LotusIcons.Check, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp)) }) else null,
-                )
-            }
-        }
-    }
-}
 
 fun ReadingMode.label(): Int = when (this) {
     ReadingMode.Original -> R.string.reader_mode_original
@@ -1354,6 +1330,9 @@ private fun ReaderSettingsSheet(
     /** In 讀誦 the size shown and set is 讀誦's own, which is held further off than a page read close. */
     recite: Boolean,
     script: ScriptMode,
+    /** Whether this article has a 白話 at all: with none there is nothing to choose. */
+    paired: Boolean,
+    onMode: (ReadingMode) -> Unit,
     onFontSize: (Int) -> Unit,
     onLineSpacing: (Float) -> Unit,
     onScript: (ScriptMode) -> Unit,
@@ -1391,6 +1370,16 @@ private fun ReaderSettingsSheet(
                         Text(stringResource(R.string.reader_recite_line), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                     }
                     Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint)
+                }
+            }
+            // Which text is on the page, beside which letters it is written in: both belong here, and
+            // the bar above is then all icons, with the article's own title the room to be read.
+            if (paired && !recite) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.reader_mode))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReadingMode.entries.forEach { m -> Choice(stringResource(m.label()), settings.mode == m) { onMode(m) } }
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1559,7 +1548,13 @@ private fun BoxScope.FootnoteCard(note: Footnote?, onClose: () -> Unit) {
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 16.dp),
     ) {
         val n = shown ?: return@AnimatedVisibility
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 6.dp) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // On the reader's own paper a shadow is not enough to tell the card from the page.
+            border = BorderStroke(1.dp, Lotus.colors.hairline),
+            shadowElevation = 6.dp,
+        ) {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1616,7 +1611,12 @@ private fun BoxScope.ReadingBar(
         exit = fadeOut() + slideOutVertically { it / 2 },
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
     ) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 6.dp) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, Lotus.colors.hairline),
+            shadowElevation = 6.dp,
+        ) {
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 TipIconButton(
                     if (paused) LotusIcons.PlayFilled else LotusIcons.PauseFilled,

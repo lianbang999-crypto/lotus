@@ -127,7 +127,16 @@ fun ReaderTheme(paper: ReaderPaper, ink: ReaderInk, font: ReaderFont, content: @
     val page = remember(paper, look, dark) { pageColor(paper, look, dark) }
     val inks = remember(page, ink, base, dark) { inksOn(page, ink, base, dark) }
     // The page's ground is the paper the reader chose, so every surface on it agrees with the text.
-    val colors = remember(base, page) { base.copy(paper = page, ground = page) }
+    // A chosen chip and a hairline are washes of that paper, not the app's greys: on 米黃 the app's
+    // pale grey read as a white patch laid on the page, and nothing on a reading page should.
+    val colors = remember(base, page) {
+        base.copy(
+            paper = page,
+            ground = page,
+            hairline = lerp(page, base.ink, 0.10f),
+            accentSoft = lerp(page, base.ink, 0.14f),
+        )
+    }
     // A 夜 page on a phone whose theme is light: the clock and the gesture marks must still read on it.
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -158,7 +167,7 @@ fun ReaderTheme(paper: ReaderPaper, ink: ReaderInk, font: ReaderFont, content: @
         LocalContentColor provides colors.ink,
     ) {
         MaterialTheme(
-            colorScheme = remember(colors, dark, base) { scheme(colors, dark).onPaper(colors.paper, base.ink) },
+            colorScheme = remember(colors, dark, base) { scheme(colors, dark).onPaper(colors.paper, base.ink, dark) },
             typography = MaterialTheme.typography,
             content = content,
         )
@@ -167,15 +176,21 @@ fun ReaderTheme(paper: ReaderPaper, ink: ReaderInk, font: ReaderFont, content: @
 
 /**
  * The reader's own surfaces: a 目錄, an Aa sheet or a quiet word at the foot stands on the paper the
- * reader chose, not on the app's white, so nothing pale opens over a 米黃 or a 夜 page.
+ * reader chose, not on the app's white, so nothing pale opens over a 米黃 or a 夜 page. A sheet fills
+ * the page and is that paper itself; what floats over the text is lifted a little off it, towards
+ * the light either way, since on a dark page a shadow falls on nothing and a pill of the paper's own
+ * colour would leave its icons standing bare among the words.
  */
-private fun ColorScheme.onPaper(page: Color, ink: Color): ColorScheme = copy(
-    surfaceContainerLowest = page,
-    surfaceContainerLow = page,
-    surfaceContainer = lerp(page, ink, 0.03f),
-    surfaceContainerHigh = lerp(page, ink, 0.06f),
-    surfaceContainerHighest = lerp(page, ink, 0.09f),
-)
+private fun ColorScheme.onPaper(page: Color, ink: Color, dark: Boolean): ColorScheme {
+    val lift = if (dark) ink else Color.White
+    return copy(
+        surfaceContainerLowest = page,
+        surfaceContainerLow = page,
+        surfaceContainer = lerp(page, lift, 0.04f),
+        surfaceContainerHigh = lerp(page, lift, 0.07f),
+        surfaceContainerHighest = lerp(page, lift, 0.10f),
+    )
+}
 
 /**
  * How many reading pages have the system bars' marks: one article opens over another while the

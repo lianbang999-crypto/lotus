@@ -383,11 +383,15 @@ class Stone(val x: Float, val y: Float, val rx: Float, val ry: Float) {
 
 /** Where the stone stands in [place], if it has one: by a pond, a lake or a great river, clear of its far bank. */
 internal fun stoneOf(place: Place, w: Float, foot: Float): Stone? = when (place) {
-    Place.Pond -> Stone(w * 0.38f, foot * 0.11f, 27f, 19f)
+    // Below the page's bar, so that it never stands in the bar's row as a third round thing beside back and the sound.
+    Place.Pond -> Stone(w * 0.38f, (foot * 0.11f).coerceAtLeast(STONE_BELOW_BAR).coerceAtMost(foot * 0.3f), 27f, 19f)
     Place.Lake -> Stone(w * 0.55f, foot * 0.22f, 28f, 20f)
     Place.River -> Stone(w * 0.3f, foot * 0.25f, 30f, 21f)
     else -> null
 }
+
+/** How far down the page a stone lies at least: clear of the bar (back and the sound) at the top. */
+private const val STONE_BELOW_BAR = 156f
 
 /** What the frog is doing: sitting on its leaf, in the air, under the water, or climbing back onto a leaf. */
 enum class FrogDoing { Sitting, Leaping, Under, Climbing }

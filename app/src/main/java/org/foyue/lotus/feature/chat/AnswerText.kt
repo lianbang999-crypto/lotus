@@ -71,26 +71,34 @@ object AnswerFormat {
      * passages in 「」, and the sources it cites listed after it so the marks still lead somewhere.
      */
     fun plain(text: String, citations: List<Citation> = emptyList()): String {
-        val body = blocks(text).joinToString("\n") { b ->
-            when (b) {
-                is Block.Heading -> flat(b.text)
-                is Block.Quote -> flat(b.text).let { if (it.startsWith("「") || it.startsWith("“")) it else "「$it」" }
-                is Block.Item -> "${b.marker} ${flat(b.text)}"
-                is Block.Para -> flat(b.text)
-            }
-        }
-        val cited = inline.findAll(text).mapNotNull { it.groups[2]?.value }.flatMap(::numbers).toSet()
-        val sources = citations.filter { it.n in cited }.distinctBy { it.n }.sortedBy { it.n }
+        val body = body(text, citations)
+        val sources = sourceLines(text, citations)
         if (sources.isEmpty()) return body
-        return body + "\n\n" + sources.joinToString("\n") { "[${it.n}] 《${it.bookTitle}》〈${it.title}〉" }
+        return body + "\n\n" + sources
     }
 
     /** The answer as a picture holds it: its words, and apart, its sources and [from], who gave it. */
-    fun pictured(text: String, citations: List<Citation>, from: String): Pair<String, String> {
-        val all = plain(text, citations)
-        val body = plain(text)
-        val sources = all.removePrefix(body).trim()
-        return body to listOf(sources, from).filter { it.isNotEmpty() }.joinToString("\n")
+    fun pictured(text: String, citations: List<Citation>, from: String): Pair<String, String> =
+        body(text, citations) to listOf(sourceLines(text, citations), from).filter { it.isNotEmpty() }.joinToString("\n")
+
+    /** The words alone, with any mark that names no source left out: it would lead nowhere. */
+    private fun body(text: String, citations: List<Citation>): String {
+        val known = citations.takeIf { it.isNotEmpty() }?.mapTo(HashSet()) { it.n }
+        return blocks(text).joinToString("\n") { b ->
+            when (b) {
+                is Block.Heading -> flat(b.text, known)
+                is Block.Quote -> flat(b.text, known).let { if (it.startsWith("「") || it.startsWith("“")) it else "「$it」" }
+                is Block.Item -> "${b.marker} ${flat(b.text, known)}"
+                is Block.Para -> flat(b.text, known)
+            }
+        }
+    }
+
+    /** One line to each source the answer points at, in its order; empty when it points at none. */
+    private fun sourceLines(text: String, citations: List<Citation>): String {
+        val marks = cited(text)
+        return citations.filter { it.n in marks }.distinctBy { it.n }.sortedBy { it.n }
+            .joinToString("\n") { "[${it.n}] 《${it.bookTitle}》〈${it.title}〉" }
     }
 
     /** The answer as it is read aloud: plain text with no citation marks. */
@@ -103,6 +111,10 @@ object AnswerFormat {
         }
         inline.replace(t) { m -> m.groups[1]?.value ?: "" }.replace("**", "")
     }
+
+    /** The sources the answer itself points at, in the order its marks appear. */
+    fun cited(text: String): List<Int> =
+        inline.findAll(text).mapNotNull { it.groups[2]?.value }.flatMap(::numbers).distinct().toList()
 
     private fun numbers(marks: String) = marks.split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }
 
@@ -117,14 +129,23 @@ object AnswerFormat {
         val words = letters(flat(quote).replace(Regex("\\[\\d+]"), ""))
         if (words.length < 6) return null
         return citations.firstOrNull { c ->
-            c.exact && (letters(c.excerpt).contains(words) || letterings.any { letters(it(c.excerpt)).contains(words) })
+            c.exact && against(c).any { text ->
+                letters(text).contains(words) || letterings.any { letters(it(text)).contains(words) }
+            }
         }
     }
 
+    /**
+     * What a quote is checked against: the cited paragraph as the book on the phone has it, 白話 and
+     * all, and failing that the service's own excerpt. A search excerpt is forty characters with
+     * ellipses, so checking against it alone left all but the shortest quotes unset.
+     */
+    private fun against(c: Citation): List<String> = listOfNotNull(c.passage, c.passageTrans, c.excerpt)
+
     private fun letters(s: String) = buildString(s.length) { for (ch in s) if (Character.isLetterOrDigit(ch)) append(ch) }
 
-    private fun flat(s: String): String = inline.replace(s) { m ->
-        m.groups[1]?.value ?: numbers(m.groupValues[2]).joinToString("") { "[$it]" }
+    private fun flat(s: String, known: Set<Int>? = null): String = inline.replace(s) { m ->
+        m.groups[1]?.value ?: numbers(m.groupValues[2]).filter { known == null || it in known }.joinToString("") { "[$it]" }
     }.replace("**", "")
 }
 
@@ -140,27 +161,39 @@ fun AnswerText(
     val blocks = remember(text) { AnswerFormat.blocks(text) }
     val script = LocalScript.current
     val letterings = listOf<(String) -> String>(script::invoke, LocalInterfaceScript.current::invoke)
+    // A mark that names no source would lead nowhere, so it is not drawn at all.
+    val known = remember(citations) { citations.mapTo(HashSet()) { it.n } }
+    /**
+     * A passage quoted inside a sentence, 「so」, and found in our text: the common form in Chinese.
+     * Each quote is looked up once: checking it reads whole paragraphs, in both scripts, and an
+     * answer being written would do it again at every word.
+     */
+    val found = remember(citations, script) { HashMap<String, Citation?>() }
+    val quoted: (String) -> Citation? = { q -> found.getOrPut(q) { AnswerFormat.sourceOf(q, citations, letterings) } }
+    val write: (String) -> AnnotatedString = { t -> inline(t, citeColor, onCite, known, quoted) }
+    // A quoted line already stands as scripture with its source under it; nothing inside it is a link of its own.
+    val writeQuote: (String) -> AnnotatedString = { t -> inline(t, citeColor, onCite, known) { null } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.6f)) {
         blocks.forEach { b ->
             when (b) {
                 is Block.Heading -> Text(
-                    inline(b.text, citeColor, onCite),
+                    write(b.text),
                     style = style.copy(fontWeight = FontWeight.SemiBold, fontSize = style.fontSize * 1.05f),
                     modifier = Modifier.padding(top = 6.dp),
                 )
                 is Block.Item -> Row {
                     Text(b.marker, style = style.copy(color = citeColor), modifier = Modifier.width(style.fontSize.value.dp * 1.6f))
-                    Text(inline(b.text, citeColor, onCite), style = style)
+                    Text(write(b.text), style = style)
                 }
-                is Block.Para -> Text(inline(b.text, citeColor, onCite), style = style)
+                is Block.Para -> Text(write(b.text), style = style)
                 is Block.Quote -> {
-                    val source = AnswerFormat.sourceOf(b.text, citations, letterings)
+                    val source = quoted(b.text)
                     if (source == null) {
-                        Text(inline(b.text, citeColor, onCite), style = style)
+                        Text(write(b.text), style = style)
                     } else {
                         // Checked against our text: set as scripture, in the reading face, with where it is from.
                         Column(Modifier.drawLeftRule(Lotus.colors.inkFaint.copy(alpha = 0.4f), 2.dp).padding(start = 14.dp)) {
-                            Text(inline(b.text, citeColor, onCite), style = style.copy(fontFamily = ReadingFont))
+                            Text(writeQuote(b.text), style = style.copy(fontFamily = ReadingFont))
                             Text(
                                 script("《${source.bookTitle}》${source.title}"),
                                 style = MaterialTheme.typography.labelMedium,
@@ -177,7 +210,37 @@ fun AnswerText(
     }
 }
 
-private fun inline(text: String, citeColor: Color, onCite: (Int) -> Unit): AnnotatedString = buildAnnotatedString {
+/** A run of words in 「」 long enough to be a quotation; at most a paragraph of it. */
+private val QUOTED = Regex("[「『“]([^「」『』“”]{6,240})[」』”]")
+
+/**
+ * A line as it is shown: bold, citation marks that lead somewhere, and a quoted passage found in
+ * our own text set in the reading face, so scripture reads as scripture even inside a sentence.
+ */
+private fun inline(
+    text: String,
+    citeColor: Color,
+    onCite: (Int) -> Unit,
+    known: Set<Int>,
+    quoted: (String) -> Citation?,
+): AnnotatedString = buildAnnotatedString {
+    var at = 0
+    for (m in QUOTED.findAll(text)) {
+        marks(text.substring(at, m.range.first), citeColor, onCite, known)
+        val source = quoted(m.value)
+        if (source == null) {
+            marks(m.value, citeColor, onCite, known)
+        } else {
+            withLink(
+                LinkAnnotation.Clickable(tag = "cite:${source.n}", styles = TextLinkStyles(SpanStyle(fontFamily = ReadingFont))) { onCite(source.n) },
+            ) { marks(m.value, citeColor, onCite, known) }
+        }
+        at = m.range.last + 1
+    }
+    marks(text.substring(at), citeColor, onCite, known)
+}
+
+private fun AnnotatedString.Builder.marks(text: String, citeColor: Color, onCite: (Int) -> Unit, known: Set<Int>) {
     var at = 0
     for (m in AnswerFormat.inline.findAll(text)) {
         append(text.substring(at, m.range.first).replace("**", ""))
@@ -185,16 +248,19 @@ private fun inline(text: String, citeColor: Color, onCite: (Int) -> Unit): Annot
         if (bold != null) {
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(bold.value) }
         } else {
-            m.groupValues[2].split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }.forEach { n ->
-                withLink(
-                    LinkAnnotation.Clickable(
-                        tag = "cite:$n",
-                        styles = TextLinkStyles(
-                            SpanStyle(color = citeColor, fontSize = 0.72.em, baselineShift = BaselineShift(0.35f), fontWeight = FontWeight.SemiBold),
-                        ),
-                    ) { onCite(n) },
-                ) { append("[$n]") }
-            }
+            m.groupValues[2].split(',', '，', '、').mapNotNull { it.trim().toIntOrNull() }
+                // Nothing of that number was found: the mark is left out rather than tapped in vain.
+                .filter { it in known }
+                .forEach { n ->
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "cite:$n",
+                            styles = TextLinkStyles(
+                                SpanStyle(color = citeColor, fontSize = 0.72.em, baselineShift = BaselineShift(0.35f), fontWeight = FontWeight.SemiBold),
+                            ),
+                        ) { onCite(n) },
+                    ) { append("[$n]") }
+                }
         }
         at = m.range.last + 1
     }

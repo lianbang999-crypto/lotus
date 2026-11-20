@@ -87,6 +87,46 @@ class AnswerFormatTest {
     }
 
     @Test
+    fun aQuoteIsCheckedAgainstTheTextOnThePhone() {
+        // A search excerpt is forty characters with ellipses; the paragraph itself is the whole of it.
+        val snippet = Citation(
+            n = 1,
+            title = "復高邵麟居士書",
+            bookTitle = "印光大師文鈔",
+            excerpt = "…念佛之人，當孝養父母…",
+            articleId = "a1",
+            paragraph = 3,
+            exact = true,
+            passage = "念佛之人，當孝養父母，奉事師長，慈心不殺，修十善業。",
+        )
+        assertEquals(snippet, AnswerFormat.sourceOf("「奉事師長，慈心不殺，修十善業」[1]", listOf(snippet)))
+        // A 白話 of that same paragraph is still from it.
+        val withTrans = snippet.copy(passageTrans = "念佛的人，應當孝養父母，奉事師長。")
+        assertEquals(withTrans, AnswerFormat.sourceOf("「應當孝養父母，奉事師長」", listOf(withTrans)))
+        // Words that are in neither: not set as scripture, whatever the citation says.
+        assertEquals(null, AnswerFormat.sourceOf("「念佛之人，當日日打坐」", listOf(snippet)))
+    }
+
+    @Test
+    fun theMarksTheAnswerPointsAtAreReadInOrder() {
+        assertEquals(listOf(2, 1, 3), AnswerFormat.cited("甲[2]乙[1，3]丙[2]"))
+        assertEquals(emptyList<Int>(), AnswerFormat.cited("沒有標號"))
+    }
+
+    @Test
+    fun aMarkNamingNoSourceIsLeftOut() {
+        val sources = listOf(Citation(1, "復某居士書", "印光大師文鈔", ""))
+        assertEquals(
+            "念佛要信願[1]。\n\n[1] 《印光大師文鈔》〈復某居士書〉",
+            AnswerFormat.plain("念佛要信願[1][7]。", sources),
+        )
+        // The picture's words are the same words, so its sources stand apart from them.
+        val (body, foot) = AnswerFormat.pictured("念佛要信願[1][7]。", sources, "——蓮寶的回答")
+        assertEquals("念佛要信願[1]。", body)
+        assertEquals("[1] 《印光大師文鈔》〈復某居士書〉\n——蓮寶的回答", foot)
+    }
+
+    @Test
     fun readAloudLeavesOutMarksAndCitations() {
         val text = "## 要點\n念佛貴在**至誠**[1]。\n- 敦倫盡分[2，3]"
         assertEquals("要點\n念佛貴在至誠。\n敦倫盡分", AnswerFormat.spoken(text))

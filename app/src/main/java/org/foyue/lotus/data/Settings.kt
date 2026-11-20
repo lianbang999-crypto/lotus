@@ -367,6 +367,14 @@ class Settings(context: Context) {
 
     suspend fun setRecordingAgreed(on: Boolean) = store.edit { it[RECORDING_AGREED] = on }
 
+    /**
+     * Sync sends and fetches photos and files on mobile data too, not only on Wi-Fi. This phone's own (its network is),
+     * off until the user turns it on; a diary page being opened fetches its photos on any network all the same.
+     */
+    val syncFilesOnMobile: Flow<Boolean> = store.data.map { it[SYNC_FILES_MOBILE] ?: false }.distinctUntilChanged()
+
+    suspend fun setSyncFilesOnMobile(on: Boolean) = store.edit { it[SYNC_FILES_MOBILE] = on }
+
     /** 功過格: the 功課 page keeps today's 白豆 and 黑豆. Off unless the user turns it on; 蓮寶 never asks. */
     val ledger: Flow<Boolean> = store.data.map { it[LEDGER] ?: false }.distinctUntilChanged()
 
@@ -902,6 +910,7 @@ class Settings(context: Context) {
         val BORN = booleanPreferencesKey("assistant.born")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
+        val SYNC_FILES_MOBILE = booleanPreferencesKey("sync.filesOnMobile")
         val LEDGER = booleanPreferencesKey("practice.ledger")
         val PRACTICE_MODULES = stringPreferencesKey("practice.modules")
         val LEDGER_VESSEL = stringPreferencesKey("practice.ledger.vessel")

@@ -273,8 +273,24 @@ class AppContainer(context: Context) {
             dir = org.foyue.lotus.data.SyncDevice.dir(appContext),
             scope = appScope,
             changed = { tables -> if ("record" in tables) runCatching { reminders.rescheduleAll() } },
+            shelves = listOf(
+                org.foyue.lotus.sync.FolderShelf("photo", java.io.File(appContext.filesDir, org.foyue.lotus.data.DiaryPhotos.FOLDER), org.foyue.lotus.data.DiaryPhotos.NAME) { id ->
+                    exists("SELECT 1 FROM record WHERE id = ?", id)
+                },
+                org.foyue.lotus.sync.FolderShelf("attachment", java.io.File(appContext.filesDir, "attachments"), org.foyue.lotus.sync.FolderShelf.ATTACHED) { id ->
+                    exists("SELECT 1 FROM chat_message WHERE id = ?", id)
+                },
+                org.foyue.lotus.sync.OwnBookShelf({ corpus.packDir }, corpus),
+            ),
+            mayTransfer = {
+                val metered = appContext.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false
+                !metered || settings.syncFilesOnMobile.first()
+            },
         )
     }
+
+    private fun exists(sql: String, id: String): Boolean =
+        database.openHelper.readableDatabase.query(sql, arrayOf(id)).use { it.moveToFirst() }
 
     /** A note when an answer is ready while the app is off the screen; `LotusApp` tells it which. */
     val answerNotice: AnswerNotice by lazy { AnswerNotice(appContext, database.chat(), agents, appScope) }
@@ -340,6 +356,9 @@ class AppContainer(context: Context) {
                     RecordTools(
                         agenda, database, agents, ::scripture, CitationResolver(corpus), time,
                         searchBooks = { text, limit -> corpus.search(text, limit, variants = script.variants(text), titleLimit = 2, withOwn = false) },
+                        // A passage read word for word, to be quoted or read out; a book of the user's
+                        // own is left out of 蓮寶's reach, as it is left out of its search.
+                        readArticle = { id -> corpus.article(id)?.takeIf { it.book.collectionId != CorpusStore.OWN } },
                         // Through the project's service, whoever's model answers: the search key is the project's.
                         web = service,
                         counter = settings.counter,

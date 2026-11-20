@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -26,7 +28,10 @@ import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.ask.Citation
+import org.foyue.lotus.ask.Label
+import org.foyue.lotus.ask.TextLocator
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantEngine.Companion.calls
 import org.foyue.lotus.assistant.Outcome
@@ -40,7 +45,6 @@ import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.assistant.Attachment
 import org.foyue.lotus.assistant.AttachmentStore
 
@@ -75,6 +79,8 @@ data class MessageUi(
     val attachments: List<Attachment> = emptyList(),
     /** The few fixed words after a card made on the phone ("記好了。"): no model said them. */
     val byPhone: Boolean = false,
+    /** The last answer of its turn that has words: where the turn's sources are shown. */
+    val turnEnd: Boolean = false,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -122,18 +128,22 @@ private fun lotusUi(
     val outcomes = list.filter { it.toolCallId != null }.associate { it.toolCallId!! to it.text }
     val toolOf = list.flatMap { it.calls() }.associate { it.call.id to it.call.name }
     var turnSources = emptyList<Citation>()
+    /** What a book agent said of its own citation check, when 蓮寶 asked one. */
+    var turnFaithful: Boolean? = null
     // Whether the turn's cards so far were all made on the phone, with no model.
     var phoneTurn = false
     val out = ArrayList<MessageUi>()
     for (m in list) {
         if (m.toolCallId != null) {
             if (toolOf[m.toolCallId] in SOURCE_TOOLS) {
-                turnSources = turnSources + sourcesOf(m.text, turnSources.size)
+                turnSources = turnSources + numbered(sourcesOf(m.text), turnSources)
+                faithfulOf(m.text)?.let { if (!it) turnFaithful = false }
             }
             continue
         }
         if (m.fromUser) {
             turnSources = emptyList()
+            turnFaithful = null
             phoneTurn = false
             out.add(m.toUi(null).copy(attachments = attached(m.id)))
             continue
@@ -155,7 +165,27 @@ private fun lotusUi(
         val stored = m.calls()
         val byPhone = phoneTurn && stored.isEmpty() && m.status == MessageStatus.Done
         if (stored.isNotEmpty()) phoneTurn = stored.all { it.onPhone }
-        out.add(m.toUi(live[m.id], calls, turnSources).copy(byPhone = byPhone))
+        out.add(m.toUi(live[m.id], calls, turnSources).copy(byPhone = byPhone, faithful = m.faithful ?: turnFaithful))
+    }
+    return turnEnds(out)
+}
+
+/**
+ * Which answer ends its turn: the last one with words in it, whether or not it also carries a card.
+ * The turn's sources are shown there, and not under a step along the way ("我查一下").
+ */
+internal fun turnEnds(list: List<MessageUi>): List<MessageUi> {
+    val out = list.toMutableList()
+    var ended = false
+    for (k in out.indices.reversed()) {
+        val m = out[k]
+        when {
+            m.fromUser -> ended = false
+            !ended && m.text.isNotBlank() -> {
+                out[k] = m.copy(turnEnd = true)
+                ended = true
+            }
+        }
     }
     return out
 }
@@ -180,21 +210,50 @@ internal fun superseded(list: List<ChatMessage>): Set<String> {
     return gone
 }
 
-/** The tools whose outcomes carry sources for the answer's [n] marks. */
-private val SOURCE_TOOLS = setOf(RecordTools.ASK, RecordTools.SEARCH, RecordTools.WEB_SEARCH)
+/** A citation looked up in the books on the phone: where it is, and the paragraph's own words. */
+private data class Found(val articleId: String, val paragraph: Int?, val orig: String?, val trans: String?)
 
-/** Sources from an ask_scripture, search_corpus or web_search outcome, numbered after those already in the turn. */
-private fun sourcesOf(outcome: String, offset: Int): List<Citation> {
+/** How many of a conversation's newest citations are read from the books at once. */
+private const val MOST_PASSAGES = 300
+
+/** The tools whose outcomes carry sources for the answer's [n] marks. */
+private val SOURCE_TOOLS = setOf(
+    RecordTools.ASK,
+    RecordTools.SEARCH,
+    RecordTools.READ_PASSAGE,
+    RecordTools.WEB_SEARCH,
+    RecordTools.READ_PAGE,
+)
+
+/**
+ * The turn's sources with [next] added to them. The tools number their sources on from what the
+ * turn already found, so the marks the model writes are the ones shown; a conversation from before
+ * that (or a source that numbers its own way) is moved past what is there, as two sources sharing
+ * one number would leave a mark pointing at either.
+ */
+internal fun numbered(next: List<Citation>, have: List<Citation>): List<Citation> {
+    if (have.isEmpty() || next.none { s -> have.any { it.n == s.n } }) return next
+    val from = have.maxOf { it.n }
+    return next.map { it.copy(n = it.n + from) }
+}
+
+/** A book agent's own citation check, as the ask_scripture outcome carries it. */
+private fun faithfulOf(outcome: String): Boolean? =
+    runCatching { (json.parseToJsonElement(outcome) as? JsonObject)?.get("faithful")?.jsonPrimitive?.booleanOrNull }.getOrNull()
+
+/** Sources from an ask_scripture, search_corpus, web_search or read_page outcome. */
+private fun sourcesOf(outcome: String): List<Citation> {
     val o = runCatching { json.parseToJsonElement(outcome) as? JsonObject }.getOrNull() ?: return emptyList()
     return (o["sources"] as? JsonArray).orEmpty().mapNotNull { e ->
         val s = e as? JsonObject ?: return@mapNotNull null
         Citation(
-            n = (s["n"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null) + offset,
+            n = s["n"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
             title = s["title"]?.jsonPrimitive?.content.orEmpty(),
             bookTitle = s["book"]?.jsonPrimitive?.content.orEmpty(),
             excerpt = s["excerpt"]?.jsonPrimitive?.content.orEmpty(),
             articleId = s["articleId"]?.jsonPrimitive?.content,
             paragraph = s["paragraph"]?.jsonPrimitive?.intOrNull,
+            ref = s["ref"]?.jsonPrimitive?.content.orEmpty(),
             exact = s["verified"]?.jsonPrimitive?.booleanOrNull == true,
             url = s["url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
         )
@@ -220,6 +279,17 @@ class ChatViewModel(
     private val _quote = MutableStateFlow(quote)
     val quote: StateFlow<Quote?> = _quote.asStateFlow()
 
+    /**
+     * The cited passages as the books on the phone have them, by [Citation.key]. Looked up when an
+     * answer is shown and never stored: a quote is checked against the text itself, the card shows
+     * the 原文 rather than the service's short excerpt, and a source from a book that was not on the
+     * phone is found once the book is downloaded. A book still missing simply has no entry.
+     */
+    private val passages = MutableStateFlow<Map<String, Found>>(emptyMap())
+
+    /** Keys looked up already, found or not, so an answer being written looks nothing up twice. */
+    private val looked = HashSet<String>()
+
     val messages: StateFlow<List<MessageUi>> = _thread
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else c.database.chat().messages(id) }
         .combine(combine(c.chat.live, c.assistant.live, c.assistant.busy, ::Triple)) { list, (live, assistantLive, busy) ->
@@ -230,21 +300,73 @@ class ChatViewModel(
                 shown.map { it.toUi(live[it.id]) }
             }
         }
+        .onEach { list -> lookUp(recentCitations(list)) }
+        .combine(passages) { list, texts -> list.map { m -> m.withPassages(texts) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private fun MessageUi.withPassages(texts: Map<String, Found>): MessageUi {
+        if (citations.isEmpty()) return this
+        return copy(
+            citations = citations.map { cit ->
+                val f = cit.key?.let(texts::get) ?: return@map cit
+                cit.copy(
+                    articleId = f.articleId,
+                    paragraph = f.paragraph ?: cit.paragraph,
+                    // Found in the text on the phone, whether at the answer or after the book came.
+                    exact = cit.exact || f.paragraph != null,
+                    passage = f.orig,
+                    passageTrans = f.trans,
+                )
+            },
+        )
+    }
+
+    /**
+     * The citations of the newest answers, at most [MOST_PASSAGES]. A conversation of a year holds
+     * more passages than are worth reading, or holding, for days the user is not looking at; an
+     * older answer keeps the service's excerpt, as it did before any of this was read.
+     */
+    private fun recentCitations(list: List<MessageUi>): List<Citation> {
+        val out = ArrayList<Citation>()
+        for (m in list.asReversed()) {
+            out += m.citations
+            if (out.size >= MOST_PASSAGES) break
+        }
+        return out
+    }
+
+    /** Looks each citation up once, in the background; the answer is shown meanwhile. */
+    fun lookUp(citations: List<Citation>) {
+        val missing = synchronized(looked) { citations.filter { it.key != null && looked.add(it.key!!) } }
+            .distinctBy { it.key }
+        if (missing.isEmpty()) return
+        viewModelScope.launch {
+            val found = missing.mapNotNull { cit ->
+                val key = cit.key ?: return@mapNotNull null
+                // A book downloaded since the answer: the article is found again by the id its service uses.
+                val id = cit.articleId ?: cit.ref.takeIf { it.isNotBlank() }?.let { c.corpus.articleIdForSource(it) }
+                    ?: return@mapNotNull null
+                val index = cit.paragraph ?: TextLocator.locate(c.corpus.paragraphTexts(id), cit.excerpt)
+                val text = index?.let { c.corpus.passageText(id, it) }
+                key to Found(id, index, text?.first, text?.second)
+            }
+            if (found.isNotEmpty()) passages.update { it + found }
+        }
+    }
+
+    /**
+     * Looks a source up again, now, as the user opens its card: they may have just downloaded the
+     * book it stands in, and a lookup that found nothing is not tried again by itself.
+     */
+    fun recheck(citation: Citation) {
+        val key = citation.key ?: return
+        synchronized(looked) { looked.remove(key) }
+        lookUp(listOf(citation))
+    }
 
     val categories: StateFlow<Map<String, Category>> = c.agenda.categories()
         .map { list -> list.associateBy { it.id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    /** Timed items still ahead in the coming week, each at its next occurrence, for the panel's 「稍後」. */
-    val upcoming: StateFlow<List<Occurrence>> = c.agenda.occurrences(c.time.today(), c.time.today().plusDays(6))
-        .map { list ->
-            val now = c.time.now()
-            val minute = now.hour * 60 + now.minute
-            list.filter { o -> o.item.time != null && !o.done && (o.day > now.toLocalDate() || o.item.time >= minute) }
-                .distinctBy { it.item.id }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** A book agent is one conversation: asked from anywhere, it goes on from where it was. */
     private val finding = if (threadId == null && !main && agent != Agent.Lotus) {
@@ -387,10 +509,15 @@ class ChatViewModel(
      * exactly, so the note opens there; the answer's own words stay as they were.
      */
     fun saveNote(m: MessageUi, onSaved: () -> Unit) {
-        val body = AnswerFormat.plain(m.text, m.citations).trim()
-        if (body.isEmpty()) return
+        val words = AnswerFormat.plain(m.text, m.citations).trim()
+        if (words.isEmpty()) return
         viewModelScope.launch {
-            val cite = m.citations.firstOrNull { it.exact && it.articleId != null && it.paragraph != null }
+            // Kept among the user's own notes, it says whose words these are, as a shared picture does:
+            // what the AI put together is never left to read as the user's own, or as the text itself.
+            val body = words + "\n\n" + c.appContext.getString(R.string.chat_shared_from, agentName())
+            // The first passage the answer points at, not merely the first one looked up.
+            val order = AnswerFormat.cited(m.text).mapNotNull { n -> m.citations.firstOrNull { it.n == n } }
+            val cite = (order + m.citations).firstOrNull { it.exact && it.articleId != null && it.paragraph != null }
             val article = cite?.articleId?.let { c.corpus.article(it) }
             val passage = article?.paragraphs?.firstOrNull { it.index == cite.paragraph }
             var note = c.agenda.create(RecordType.Note, c.time.today()).copy(body = body)
@@ -399,13 +526,22 @@ class ChatViewModel(
                     refArticle = article.id,
                     refParagraph = passage.index,
                     refTitle = article.title,
-                    refQuote = passage.orig.take(EXCERPT_CHARS),
+                    refQuote = Clip.to(passage.orig, EXCERPT_CHARS),
                     refHash = article.contentHash,
                 )
             }
             withContext(NonCancellable) { c.agenda.save(note) }
             onSaved()
         }
+    }
+
+    /** The agent's name as it is written off screen, in the interface's own script. */
+    private suspend fun agentName(): String {
+        val name = when (val n = c.agents.of(_agent.value).name) {
+            is Label.Res -> c.appContext.getString(n.id)
+            is Label.Plain -> n.text
+        }
+        return c.interfaceScript()(name)
     }
 
     /** One message taken back by the user, with what its cards came to; it is gone from the phone. */

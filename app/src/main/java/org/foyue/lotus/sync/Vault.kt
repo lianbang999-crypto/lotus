@@ -17,10 +17,14 @@ import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import org.foyue.lotus.ask.LenientJson
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 // The account's vault on the service (server/README.md, Accounts and sync): sealed rows it cannot open. An interface,
 // so the engine's tests can put a vault of their own behind it.
@@ -28,8 +32,18 @@ import java.io.IOException
 /** The data key as the vault keeps it: sealed with the password's key and with the recovery code's. */
 data class VaultKeys(val wrap: String, val rwrap: String?, val keyId: String, val current: Boolean)
 
-/** Whether the account may keep a vault ([keyed]: on login keys), its keys if it has one, and the newest database it has seen. */
-data class VaultInfo(val keyed: Boolean, val keys: VaultKeys?, val schema: Int)
+/**
+ * Whether the account may keep a vault ([keyed]: on login keys), its keys if it has one, the newest database it has seen,
+ * and its files: the bytes kept, the bytes it may keep, and the largest one file may be.
+ */
+data class VaultInfo(
+    val keyed: Boolean,
+    val keys: VaultKeys?,
+    val schema: Int,
+    val fileBytes: Long = 0,
+    val fileRoom: Long = 5L shl 30,
+    val fileLargest: Long = 64L shl 20,
+)
 
 data class VaultChange(val seq: Long, val slot: String, val hlc: String, val deleted: Boolean, val blob: String)
 
@@ -59,6 +73,20 @@ interface Vault {
 
     /** Empties the vault, its files and keys; false while files are still being let go of (ask again). */
     suspend fun delete(): Boolean
+
+    /**
+     * Keeps a sealed file under [id] ([size] its sealed length, [write] writing it), unless the vault holds it already:
+     * true then, and nothing was sent. `full` when the account's room is used, `too_big` for one file too large.
+     */
+    suspend fun putFile(id: String, keyId: String, size: Long, write: (OutputStream) -> Unit): Boolean
+
+    /** Hands the sealed file [id] to [read]; `not_found` when the vault has none. */
+    suspend fun getFile(id: String, read: (InputStream) -> Unit)
+
+    /** Whether the vault holds the file [id], asked without fetching it. */
+    suspend fun hasFile(id: String): Boolean
+
+    suspend fun deleteFile(id: String)
 }
 
 /** The project's service, as this install and the signed-in account (the session is added by `AccountSession`). */
@@ -70,10 +98,16 @@ class ServiceVault(
 ) : Vault {
     override suspend fun info(): VaultInfo {
         val o = send("GET", "", null)
+        val usage = o["usage"] as? JsonObject
+        val limits = o["limits"] as? JsonObject
+        fun long(from: JsonObject?, k: String) = (from?.get(k) as? JsonPrimitive)?.longOrNull
         return VaultInfo(
             keyed = o.bool("keyed") == true,
             keys = (o["keys"] as? JsonObject)?.let(::keysOf),
             schema = (o["schema"] as? JsonPrimitive)?.intOrNull ?: 0,
+            fileBytes = long(usage, "fileBytes") ?: 0,
+            fileRoom = long(limits, "fileBytes") ?: (5L shl 30),
+            fileLargest = long(limits, "fileSize") ?: (64L shl 20),
         )
     }
 
@@ -129,6 +163,43 @@ class ServiceVault(
 
     override suspend fun delete(): Boolean = send("DELETE", "", null).bool("done") == true
 
+    override suspend fun putFile(id: String, keyId: String, size: Long, write: (OutputStream) -> Unit): Boolean {
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+
+            // Sealed as it goes: a photo is never held whole. Once only, so a retry never sends half of one again.
+            override fun isOneShot() = true
+
+            override fun writeTo(sink: BufferedSink) {
+                val out = sink.outputStream()
+                write(out)
+                out.flush()
+            }
+        }
+        return call("PUT", "/file/$id", body, mapOf("x-lotus-key" to keyId)) { answer(it).bool("there") == true }
+    }
+
+    override suspend fun getFile(id: String, read: (InputStream) -> Unit) {
+        call("GET", "/file/$id", null, emptyMap()) { r ->
+            if (!r.isSuccessful) answer(r)
+            r.body.byteStream().use(read)
+        }
+    }
+
+    // Only the answer's head is read: the file itself is left unfetched.
+    override suspend fun hasFile(id: String): Boolean = call("GET", "/file/$id", null, emptyMap()) { r ->
+        when {
+            r.isSuccessful -> true
+            r.code == 404 -> false
+            else -> answer(r).let { false }
+        }
+    }
+
+    override suspend fun deleteFile(id: String) {
+        call("DELETE", "/file/$id", null, emptyMap(), ::answer)
+    }
+
     private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull
 
     private fun keysOf(k: JsonObject): VaultKeys? {
@@ -137,7 +208,10 @@ class ServiceVault(
         return VaultKeys(wrap, (k["rwrap"] as? JsonPrimitive)?.contentOrNull, keyId, k.bool("current") == true)
     }
 
-    private suspend fun send(method: String, path: String, body: JsonObject?): JsonObject {
+    private suspend fun send(method: String, path: String, body: JsonObject?): JsonObject =
+        call(method, path, body?.toString()?.toRequestBody("application/json".toMediaType()), emptyMap(), ::answer)
+
+    private suspend fun <T> call(method: String, path: String, body: RequestBody?, headers: Map<String, String>, use: (Response) -> T): T {
         val token = try {
             install()
         } catch (e: Exception) {
@@ -147,10 +221,11 @@ class ServiceVault(
             val request = Request.Builder()
                 .url(baseUrl.trimEnd('/') + "/vault" + path)
                 .header("Authorization", "Bearer $token")
-                .method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
+                .apply { headers.forEach { (k, v) -> header(k, v) } }
+                .method(method, body)
                 .build()
             try {
-                http.newCall(request).execute().use(::answer)
+                http.newCall(request).execute().use(use)
             } catch (e: IOException) {
                 throw VaultOffline(e)
             }

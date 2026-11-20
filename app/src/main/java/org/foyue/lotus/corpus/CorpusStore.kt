@@ -330,6 +330,17 @@ class CorpusStore(
         ).map { it.str(0) to it.str(1) }.firstOrNull()
     }
 
+    /**
+     * One paragraph as (original, vernacular), whatever kind it is (a 600問 answer as well as plain
+     * text), for checking a quote against the text itself and showing the 原文 of a citation.
+     */
+    suspend fun passageText(articleId: String, paragraph: Int): Pair<String, String?>? = query { db ->
+        db.rawQuery(
+            "SELECT orig, trans FROM paragraph WHERE article_id = ? AND idx = ?",
+            arrayOf(articleId, paragraph.toString()),
+        ).map { it.str(0) to it.strOrNull(1) }.firstOrNull()
+    }
+
     /** (original, vernacular) per paragraph, for locating quoted passages. */
     suspend fun paragraphTexts(articleId: String): List<Pair<String, String?>> = query { db ->
         db.rawQuery("SELECT orig, trans FROM paragraph WHERE article_id = ? ORDER BY idx", arrayOf(articleId))

@@ -55,6 +55,16 @@
       ],
       "port": 5596,
       "autoPort": false
+    },
+    {
+      "name": "lotus-page-trial",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang--claude-spares-spare-Q12Xwm/8925f98b-74a6-495e-bb8b-484dac5ae432/scratchpad/lotus-trial' && exec python3 -m http.server 5597 --bind 127.0.0.1"
+      ],
+      "port": 5597,
+      "autoPort": false
     }
   ]
 }

@@ -350,4 +350,11 @@ object Seal {
 
     fun openFile(fileKey: ByteArray, id: String, sealed: ByteArray): ByteArray =
         ByteArrayOutputStream().also { openFile(fileKey, id, ByteArrayInputStream(sealed), it) }.toByteArray()
+
+    /** How long [size] bytes are once sealed: the header, and a tag to each chunk (an empty file is one empty chunk). */
+    fun sealedSize(size: Long, log2: Int = FILE_LOG2): Long {
+        val chunk = 1L shl log2
+        val chunks = if (size == 0L) 1 else (size + chunk - 1) / chunk
+        return 9 + size + 16 * chunks
+    }
 }

@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
@@ -33,8 +34,11 @@ import java.io.File
 /** Why sync could not go on just now; it tries again by itself, or says what the user can do. */
 enum class SyncProblem { Offline, SignedOut, Password, Recovery, UpdateApp, Clock, Full, Unavailable, Failed }
 
-/** Why sync turned itself off on this phone: the vault deleted or begun again elsewhere, or a backup restored here. */
-enum class SyncStopped { Gone, KeyChanged, Restored }
+/**
+ * Why sync turned itself off on this phone: the vault deleted or begun again elsewhere, a backup restored here, or
+ * another account signed in on this phone than the one its sync belonged to.
+ */
+enum class SyncStopped { Gone, KeyChanged, Restored, OtherAccount }
 
 data class SyncStatus(
     val on: Boolean = false,
@@ -65,7 +69,10 @@ sealed interface Opening {
 internal data class SyncMemo(
     val on: Boolean = false,
     val keyId: String? = null,
-    /** The account's names (email, phone), so a password set by email on this phone may seal the key it holds. */
+    /**
+     * The names (email, phone) of the account this phone's sync belongs to, so a password set by email here may seal
+     * the key it holds, and so another account signing in is known. Kept when sync stops: the rows it brought are here.
+     */
     val names: List<String> = emptyList(),
     val after: Long = 0,
     val clock: String? = null,
@@ -104,8 +111,13 @@ class SyncEngine(
     private val changed: suspend (Set<String>) -> Unit = {},
     private val pullLimit: Int = 500,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** The kinds of file sync carries (photos, attachments, books of the user's own); none, and only rows go. */
+    shelves: List<FileShelf> = emptyList(),
+    /** Files may be sent and fetched in the background on the network there is now. */
+    mayTransfer: suspend () -> Boolean = { false },
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val files = SyncFiles(shelves, dir, now, mayTransfer, io)
     private val file = File(dir, "state.json")
     private val restoredMark = File(dir, RESTORED)
     private val lock = Mutex()
@@ -226,6 +238,8 @@ class SyncEngine(
         val restored = memo.stopped == SyncStopped.Restored
         val again = memo.keyId == keyId && !restored
         withContext(io) {
+            // The files as the rows: after a restore this phone's are the latest, joining the vault's are preferred.
+            if (!again) files.reset(if (restored) now() else 0)
             database.runInTransaction {
                 val db = database.openHelper.writableDatabase
                 val rows = SyncRows(db)
@@ -272,10 +286,17 @@ class SyncEngine(
         Opening.Started
     }
 
+    /** The account deleted, its vault with it: off here, its bookkeeping and key gone; this phone's own data stays. */
+    suspend fun accountGone() = lock.withLock {
+        waiting?.cancel()
+        forgetVault(null)
+    }
+
     /** No vault any more, or another one: off, its bookkeeping gone, the key with it. */
     private suspend fun forgetVault(why: SyncStopped?) {
         secrets.set(SecretStore.SYNC_DATA, null)
         withContext(io) {
+            files.clear()
             database.runInTransaction {
                 val db = database.openHelper.writableDatabase
                 db.execSQL("UPDATE sync_state SET recording = 0 WHERE id = 1")
@@ -283,7 +304,7 @@ class SyncEngine(
                 db.execSQL("DELETE FROM sync_outbox")
             }
         }
-        memo = SyncMemo(clock = memo.clock, stopped = why)
+        memo = SyncMemo(clock = memo.clock, stopped = why, names = memo.names)
         save()
         _status.value = SyncStatus(on = false, stopped = why)
     }
@@ -302,6 +323,18 @@ class SyncEngine(
         runCatching { Seal.unwrap(old, keys.wrap) }.getOrNull()?.takeIf { Seal.dataKeys(it).keyId == keys.keyId }
     }
 
+    /**
+     * Whether what sync brought to this phone belongs to another account than the one signed in now: the account it
+     * was last on shares no name with this one. Unknown names (before they were kept, or not yet told) are no.
+     */
+    private fun fromAnotherAccount(): Boolean {
+        val now = accountNames()?.map(String::lowercase)?.takeIf { it.isNotEmpty() } ?: return false
+        return memo.names.isNotEmpty() && memo.names.none { it in now }
+    }
+
+    /** Asked before sync is turned on: whether this phone's rows would go into another account than they came from. */
+    suspend fun heldForAnother(): Boolean = lock.withLock { fromAnotherAccount() }
+
     /** A backup put back on this phone: its rows are not what the vault was told, so sync stops until turned on again. */
     private suspend fun tidyAfterRestore() {
         if (!restoredMark.exists()) return
@@ -314,12 +347,30 @@ class SyncEngine(
 
     // A run.
 
+    /** Files were left for another run (more to read, send or fetch than one run takes). */
+    private var moreFiles = false
+
     /** Pulls and sends now, if sync is on; one run at a time. */
-    suspend fun sync() = lock.withLock {
+    suspend fun sync() {
+        runOnce()
+        // Asked once the run is over, as the run may be the one a request started.
+        if (moreFiles) {
+            moreFiles = false
+            request(MORE_AFTER)
+        }
+    }
+
+    private suspend fun runOnce() = lock.withLock {
         tidyAfterRestore()
         if (!memo.on) return@withLock
         if (!signedIn()) {
             _status.update { it.copy(on = true, busy = false, problem = SyncProblem.SignedOut) }
+            return@withLock
+        }
+        // Another account signed in here: this phone's rows are the other one's, and are not sent into it unasked.
+        if (fromAnotherAccount()) {
+            waiting?.cancel()
+            forgetVault(SyncStopped.OtherAccount)
             return@withLock
         }
         _status.update { it.copy(on = true, busy = true) }
@@ -331,7 +382,8 @@ class SyncEngine(
             when (e.code) {
                 "update_app" -> SyncProblem.UpdateApp
                 "clock" -> SyncProblem.Clock
-                "full", "too_big" -> SyncProblem.Full
+                // Only files fill the account's room; a pack of rows too large is no such thing (the files say their own).
+                "full" -> SyncProblem.Full
                 "signed_out" -> SyncProblem.SignedOut
                 "not_found" -> SyncProblem.Unavailable
                 "key_changed" -> null.also { forgetVault(SyncStopped.KeyChanged) }
@@ -380,13 +432,52 @@ class SyncEngine(
         val keys = Seal.dataKeys(data)
         val clock = HlcClock(device(), memo.clock)
         try {
+            // The files are looked at before the pull, as a row's change is noted when it is made.
+            val unread = withContext(io) { files.scan(keys.fileId) }
             if (!pull(keys, clock)) return SyncProblem.UpdateApp
             push(keys, clock)
+            memo = memo.copy(lastAt = now())
+            save()
+            // Then the files, which take longer: the words never wait for a photo.
+            val sent = withContext(io) { files.push(vault, keys, clock) { rows -> sendFiles(keys, rows) } }
+            val fetched = withContext(io) { files.fetch(vault, keys) }
+            moreFiles = unread || sent.more || fetched.more
+            return if (sent.full) SyncProblem.Full else null
         } finally {
             memo = memo.copy(clock = clock.last?.toString())
         }
-        memo = memo.copy(lastAt = now())
-        return null
+    }
+
+    /** Sends rows of `file`; the keys the vault kept a later row of come back. */
+    private suspend fun sendFiles(keys: Seal.DataKeys, rows: List<FileRow>): Set<String> {
+        val sent = rows.map { r ->
+            val payload = buildJsonObject {
+                put("t", FILE)
+                put("k", r.key)
+                if (r.id == null) put("d", true)
+                else put("r", buildJsonObject {
+                    put("id", r.id)
+                    put("size", r.size)
+                })
+            }
+            val slot = Seal.slotOf(keys.slot, FILE, r.key)
+            r.key to Sent(slot, r.hlc, r.id == null, Seal.sealRowSmall(keys.row, slot, payload.toString().toByteArray(Charsets.UTF_8)))
+        }
+        val answer = vault.push(Seal.b64url(Seal.randomBytes(12)), schema, keys.keyId, sent.map { it.second })
+        return sent.filter { it.second.slot in answer.stale }.map { it.first }.toSet()
+    }
+
+    /**
+     * Fetches now, on any network, the files of [kind] that belong to [owner] (a diary page being opened) and that
+     * another phone added. The number that came.
+     */
+    suspend fun fetchFor(kind: String, owner: String): Int = lock.withLock {
+        if (!memo.on || !signedIn()) return@withLock 0
+        val data = memo.keyId?.let { held(it) } ?: return@withLock 0
+        val prefix = kind + SyncFiles.SEP + owner + SyncFiles.SEP
+        runCatching { withContext(io) { files.fetch(vault, Seal.dataKeys(data), only = { it.startsWith(prefix) }) }.came }
+            .onFailure { Log.w(TAG, "could not fetch $kind files", it) }
+            .getOrDefault(0)
     }
 
     /** A row from the vault, opened. */
@@ -419,12 +510,17 @@ class SyncEngine(
             whole?.let { w -> opened.forEach { w.add(it.table + SEP2 + it.key) } }
             val settings = opened.filter { it.table == SETTING }
             takeSettings(settings, settingsIn, merges)
-            val rows = opened.filter { it.table != SETTING }
+            opened.filter { it.table == FILE }.mapNotNull(::fileRowOf).takeIf { it.isNotEmpty() }?.let { withContext(io) { files.take(it) } }
+            val rows = opened.filter { it.table != SETTING && it.table != FILE }
             held = withContext(io) { applyPage(rows, held, touched) }
             after = page.next
             if (held.isEmpty()) safe = after
             if (!page.more) {
-                whole?.let { w -> withContext(io) { dropMissing(w, touched) } }
+                whole?.let { w ->
+                    withContext(io) { dropMissing(w, touched) }
+                    val prefix = FILE + SEP2
+                    withContext(io) { files.dropMissing(w.filter { it.startsWith(prefix) }.map { it.substring(prefix.length) }.toSet()) }
+                }
                 memo = memo.copy(after = after)
                 break
             }
@@ -435,6 +531,14 @@ class SyncEngine(
         merges.forEach { (from, to) -> withContext(io) { mergeThreads(from, to) } }
         if (touched.isNotEmpty()) changed(touched)
         return true
+    }
+
+    /** A row of `file` as the vault sent it; null for one that names no file rightly. */
+    private fun fileRowOf(o: Opened): FileRow? {
+        val r = o.row ?: return FileRow(o.key, o.hlc, null, 0)
+        val id = (r["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { SyncFiles.ID.matches(it) } ?: return null
+        val size = (r["size"] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 } ?: return null
+        return FileRow(o.key, o.hlc, id, size)
     }
 
     private fun open(keys: Seal.DataKeys, c: VaultChange): Opened? = try {
@@ -643,6 +747,9 @@ class SyncEngine(
         /** The settings' rows in the vault: a table no database has, named so (sync/README.md). */
         const val SETTING = "setting"
         const val MAIN_THREAD = "assistant.main_thread"
+        /** The files' rows: a table no database has either, a row to a file (sync/README.md). */
+        const val FILE = "file"
+        private const val MORE_AFTER = 2_000L
         /** Left in sync's folder by a restore, so sync stops before the restored rows are taken for the vault's. */
         const val RESTORED = "restored"
         private const val SEP2 = '\u001e'

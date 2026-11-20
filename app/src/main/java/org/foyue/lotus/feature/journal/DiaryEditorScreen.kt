@@ -292,6 +292,7 @@ class DiaryEditorViewModel(
                 bringBack()
                 loaded = true
                 keepDrafts()
+                if (r != null) fetchPhotos(r.id)
             }
         } else {
             draft?.let(::apply)
@@ -304,6 +305,20 @@ class DiaryEditorViewModel(
             }
             keepDrafts()
         }
+    }
+
+    /** Photos another phone put on this page and this one has not yet: fetched now, on any network, and shown as they come. */
+    private suspend fun fetchPhotos(id: String) {
+        if (c.sync.fetchFor("photo", id) == 0) return
+        val here = (photos + startPhotos).map { it.name }.toSet()
+        val came = withContext(Dispatchers.IO) { c.photos.of(id) }.filter { it.name !in here }
+        if (came.isEmpty() || settled) return
+        val clean = opened == snapshot()
+        val own = (photos.filterNot(::isStaged) + came).sortedBy { it.name }
+        photos = own + photos.filter(::isStaged)
+        startPhotos = (startPhotos + came).sortedBy { it.name }
+        // As if the page had opened with them: their coming is no change of the user's to ask about on Back.
+        if (clean) opened = snapshot()
     }
 
     private fun apply(d: AssistantDraft) {
@@ -332,7 +347,7 @@ class DiaryEditorViewModel(
                 withContext(NonCancellable) {
                     c.agenda.save(record, tagList)
                     // The record first, then its photos under it: a photo is never kept for a page that is not.
-                    withContext(Dispatchers.IO) { c.photos.keep(record.id, kept) }
+                    withContext(Dispatchers.IO) { c.photos.keep(record.id, kept, known = startPhotos) }
                     settled = true
                     withContext(Dispatchers.IO) { drafts.clear(draftKey) }
                 }

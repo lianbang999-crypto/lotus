@@ -288,24 +288,31 @@ internal fun DrawScope.paintPail(t: Tones) {
     for (side in listOf(-1f, 1f)) wash(oval(side * (r - 3.5f), 3f, 2.6f, 2.6f, n = 16), t.line, 0.9f)
 }
 
-/** A celadon jar of food from above: its glazed shoulder, its mouth, and the food inside. */
+/** A celadon jar of food from above: its glazed shoulder, its mouth, and the food heaped in it, as the market's. */
 internal fun DrawScope.paintJar(t: Tones) {
     val r = PondStage.JAR_RADIUS
     val body = oval(0f, 0f, r, r, n = 60, wob = 0.5f, p = 3f)
-    wash(body, t.clay(0xFFB9CBBE))
-    inside(body) { wash(oval(-r * 0.35f, -r * 0.4f, r * 0.7f, r * 0.55f, n = 30), t.clay(0xFFD3E0D5), 0.8f) }
+    wash(body, t.clay(0xFFB5C9BC))
+    inside(body) {
+        wash(oval(-r * 0.35f, -r * 0.4f, r * 0.7f, r * 0.55f, n = 30), t.clay(0xFFDCE7DE), 0.85f)
+        wash(oval(r * 0.5f, r * 0.5f, r * 0.7f, r * 0.6f, n = 30), t.clay(0xFF97AE9F), 0.45f)
+    }
     brush(body, 1.9f, t.line, closed = true, phase = 2f, breath = 6f)
-    val mouth = oval(0f, 0f, r * 0.55f, r * 0.55f, n = 40, wob = 0.3f, p = 1f)
-    wash(mouth, t.clay(0xFF7A6A52))
+    val lip = oval(0f, 0f, r * 0.6f, r * 0.6f, n = 40, wob = 0.3f, p = 1f)
+    wash(lip, t.clay(0xFFC3D4C8))
+    val mouth = oval(0f, 0f, r * 0.5f, r * 0.5f, n = 40, wob = 0.3f, p = 1f)
+    wash(mouth, t.clay(0xFF55473A))
+    // The food heaped in it, seen from above: pellets over the whole mouth, the near ones last.
     val food = kotlin.random.Random(4)
     inside(mouth) {
-        repeat(14) {
+        val grains = List(16) {
             val a = food.nextFloat() * TAU
-            val d = food.nextFloat() * r * 0.42f
-            wash(oval(cos(a) * d, sin(a) * d, 2.2f, 2f, n = 10), t.clay(0xFFC9925A))
-        }
+            val d = kotlin.math.sqrt(food.nextFloat()) * r * 0.44f
+            Offset(cos(a) * d, sin(a) * d)
+        }.sortedBy { it.y }
+        for (g in grains) paintGrain(t, g.x, g.y, 2.3f)
     }
-    brush(mouth, 1.4f, t.line, closed = true, phase = 4f, breath = 5f)
+    brush(lip, 1.4f, t.line, closed = true, phase = 4f, breath = 5f)
 }
 
 /** A blade from its foot along [points] to its point: [w] wide at the foot, narrowing all the way. */

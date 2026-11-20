@@ -827,15 +827,13 @@ class PondStageTest {
         p.setScene(Place.Pond, 7, 12)
         p.restore("tu:1:100")
         val t = p.fish.single()
-        var basked = false
-        repeat(60 * 600) {
+        // Watched until it is out on the stone (at most ten minutes), and no longer: left, it would slide off again.
+        var frames = 0
+        while (t.bask != 2 && frames < 60 * 600) {
             p.advance(1f / 60f)
-            if (t.bask == 2) {
-                basked = true
-                return@repeat
-            }
+            frames++
         }
-        assertTrue(basked)
+        assertEquals(2, t.bask)
         val st = p.stone!!
         assertTrue(st.holds(t.x, t.y))
         assertEquals(Touched.Stone, p.tap(st.x, st.y))

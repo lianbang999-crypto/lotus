@@ -79,8 +79,18 @@ sealed interface Route {
 
     // Screens reachable from several tabs open on the tab they were opened from,
     // so Back returns to where the user was.
-    /** [recite]: opened for 讀誦, the original alone, large, a page at a time. */
-    data class Reader(val articleId: String, val paragraph: Int? = null, override val tab: Tab = Tab.Read, val recite: Boolean = false) : Route
+    /**
+     * [recite]: opened for 讀誦, the original alone, large, a page at a time.
+     * [paired]: opened from a citation, where the quote is 文言 and its 白話 stands beside it (文白對照),
+     * for this opening only; the switch at the top is the reader's own as ever.
+     */
+    data class Reader(
+        val articleId: String,
+        val paragraph: Int? = null,
+        override val tab: Tab = Tab.Read,
+        val recite: Boolean = false,
+        val paired: Boolean = false,
+    ) : Route
     data class Chat(
         val threadId: String?,
         val agent: Agent,

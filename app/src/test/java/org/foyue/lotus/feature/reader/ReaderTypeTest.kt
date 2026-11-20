@@ -83,6 +83,37 @@ class ReaderTypeTest {
         assertEquals(2, contentsRow(entries, bare, "b"))
     }
 
+    /** A rough 繁→簡 for the tests: the few characters they use, one for one. */
+    private val toSimple = mapOf("願" to "愿", "淨" to "净", "慮" to "虑", "問" to "问")
+    private fun simple(text: String) = toSimple[text] ?: text
+
+    @Test
+    fun `a word of the title finds its article, in either script`() {
+        val entries = listOf(
+            e("a", "書一", "信願行三", 0),
+            e("b", "書一", "淨土法門", 1),
+            e("c", "書二", "臨終切要", 2),
+        )
+        val folded = foldedContents(entries, ::simple)
+        // Nothing typed is the whole book.
+        assertEquals(3, filterContents(entries, folded, "  ", ::simple).size)
+        assertEquals(listOf("a"), filterContents(entries, folded, "信願", ::simple).map { it.id })
+        // 簡體 typed, 繁體 on the page, and the other way round.
+        assertEquals(listOf("a"), filterContents(entries, folded, "信愿", ::simple).map { it.id })
+        assertEquals(listOf("b"), filterContents(entries, folded, "净土", ::simple).map { it.id })
+        // The part a row stands under is matched with it.
+        assertEquals(listOf("c"), filterContents(entries, folded, "書二", ::simple).map { it.id })
+        assertEquals(emptyList<String>(), filterContents(entries, folded, "沒有的", ::simple).map { it.id })
+    }
+
+    @Test
+    fun `a title and the part under it are not read as one word`() {
+        val entries = listOf(e("a", "書一", "信願行", 0))
+        val folded = foldedContents(entries, ::simple)
+        // 「一信」 runs over the join between the part's name and the title: it is not there to find.
+        assertEquals(emptyList<String>(), filterContents(entries, folded, "一信", ::simple).map { it.id })
+    }
+
     @Test
     fun `an article the book does not hold opens the 目錄 at its head`() {
         assertEquals(0, contentsRow(listOf(e("a", "", "書一", 0)), emptySet(), "z"))

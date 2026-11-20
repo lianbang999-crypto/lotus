@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.core.today
 import org.foyue.lotus.corpus.Article
 import org.foyue.lotus.corpus.ArticleEntry
@@ -259,7 +260,7 @@ class ReaderViewModel(
             refParagraph = target.paragraph,
             refTitle = ready.article.title,
             // A marked run keeps its words whole, so it can be found again in the text.
-            refQuote = if (target.span != null) target.quote else target.quote.take(EXCERPT_CHARS),
+            refQuote = if (target.span != null) target.quote else Clip.to(target.quote, EXCERPT_CHARS),
             refHash = ready.article.contentHash,
             data = target.span?.let { PassageMark.of(it).encode() },
         )

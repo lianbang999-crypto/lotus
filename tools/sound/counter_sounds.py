@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Makes the short touch sounds into app/src/main/res/raw: a wooden fish's knock, two wooden beads meeting, one drop
+"""Makes the short touch sounds into app/src/main/res/raw: one drop
 on still water (the 功過格's pond), a harmonic for the lotus pond's count, a bean landing in a glazed bowl, and the 引磬
 that ends a timed sitting. Made by arithmetic with a fixed seed, so they come out the same every time and owe
-nothing to any recording. Usage: counter_sounds.py [directory]; prints each one's length and level to check."""
+nothing to any recording. The counter's wooden fish and beads are recordings now (the user, 11-20): see
+tools/sound/SOURCES.md and cut_bead.py; woodfish() and bead() are kept only to compare against. Usage: counter_sounds.py [directory]; prints each one's length and level to check."""
 import math, os, random, struct, sys, wave
 
 RATE = 44100
@@ -126,8 +127,6 @@ def write(path, make, seconds, level):
 if __name__ == "__main__":
     where = sys.argv[1] if len(sys.argv) > 1 else "app/src/main/res/raw"
     os.makedirs(where, exist_ok=True)
-    write(os.path.join(where, "woodfish.wav"), woodfish, 0.32, 0.86)
-    write(os.path.join(where, "bead.wav"), bead, 0.14, 0.55)
     write(os.path.join(where, "drop.wav"), drop, 0.42, 0.62)
     write(os.path.join(where, "bean.wav"), bowl_bean, 0.16, 0.5)
     write(os.path.join(where, "lotus.wav"), lotus, 0.6, 0.5)

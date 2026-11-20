@@ -52,7 +52,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -115,6 +114,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -258,6 +259,7 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     fun setPractice(p: String) = viewModelScope.launch { c.settings.setPractice(p) }
     fun addPractice(name: String, unit: PracticeUnit) = viewModelScope.launch { c.settings.addPractice(name, unit) }
     fun removePractice(p: String) = viewModelScope.launch { c.settings.removePractice(p) }
+    fun renamePractice(p: String, name: String) = viewModelScope.launch { c.settings.renamePractice(p, name) }
     fun setGoal(g: Int) = viewModelScope.launch { c.settings.setGoal(settings.value.practice, g) }
     fun setMode(mode: CounterMode) = viewModelScope.launch { c.settings.setCounterMode(mode) }
 
@@ -532,7 +534,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     // Nothing shows while it is on, so a write that failed brings the page back to say so.
     LaunchedEffect(failed) { if (failed) quiet = false }
     if (quiet) {
-        QuietCounting(onTap = tap, onExit = { quiet = false })
+        QuietCounting(onTap = tap, onExit = { quiet = false }, words = LocalInterfaceScript.current(settings.name).takeIf { settings.tapsPerCount > 1 }, said = vm.said)
         return
     }
 
@@ -791,7 +793,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit) {
+private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit, words: String? = null, said: Int = 0) {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = view.context.activityWindow()
@@ -816,7 +818,7 @@ private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit) {
         delay(QUIET_HINT_MS)
         hint = false
     }
-    val said = stringResource(R.string.nianfo_quiet_said)
+    val quietLabel = stringResource(R.string.nianfo_quiet_said)
     Box(
         Modifier
             .fillMaxSize()
@@ -827,10 +829,12 @@ private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit) {
                 onLongClick = onExit,
                 onClick = onTap,
             )
-            .semantics { contentDescription = said },
+            .semantics { contentDescription = quietLabel },
         contentAlignment = Alignment.Center,
     ) {
         if (hint) Text(stringResource(R.string.nianfo_quiet_hint), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A8A8A))
+        // 一字一下 in the dark: only the name, barely there, its words lit as they are said; no number, as ever here.
+        else if (words != null) WordsSaid(words, said, ink = Color(0xFF6A6A6A), faint = Color(0xFF1E1E1E))
     }
 }
 
@@ -859,15 +863,15 @@ private fun PhraseAddDialog(counted: Map<String, PracticeUnit>, onAdd: (String, 
     val unit = kept ?: picked ?: PracticeUnit.guess(text)
     PaperDialog(
         onDismissRequest = { onDismiss() },
-        title = { Text(stringResource(R.string.nianfo_phrase_add)) },
+        title = { Text(stringResource(R.string.nianfo_phrase_add_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                PaperField(
                     value = text,
-                    onValueChange = { text = it.replace("\n", "").take(CounterSettings.MAX_LENGTH) },
-                    placeholder = { Text(stringResource(R.string.nianfo_phrase_hint)) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
+                    onValueChange = { text = it.take(CounterSettings.MAX_LENGTH) },
+                    hint = stringResource(R.string.nianfo_phrase_hint),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { name?.let { onAdd(it, unit); onDismiss() } }),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PracticeUnit.entries.forEach { u ->
@@ -939,11 +943,10 @@ private fun CorrectDialog(
                 StageSlip(stringResource(R.string.item_date), { picking = true }) {
                     Text(label, style = MaterialTheme.typography.titleSmall, color = Lotus.colors.ink)
                 }
-                OutlinedTextField(
+                PaperField(
                     value = shownText,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(7) },
-                    singleLine = true,
-                    suffix = { Text(unit) },
+                    suffix = unit,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -979,6 +982,7 @@ private fun CounterSettingsSheet(
 ) {
     var typing by remember { mutableStateOf(false) }
     var typingStep by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     // Everything seldom wanted, on one sheet of paper behind the name: what is recited, what it is told on, and how.
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
@@ -990,15 +994,27 @@ private fun CounterSettingsSheet(
             Column {
                 settings.choices.forEach { p ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onPractice(p) }.heightIn(min = 48.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            // One of the user's own is written otherwise by a long press too; its counts stay with it.
+                            .combinedClickable(
+                                role = Role.Button,
+                                onLongClick = if (settings.isOwn(p)) ({ renaming = p }) else null,
+                                onClick = { onPractice(p) },
+                            )
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { if (p == settings.practice) StageMark(Tick) }
                         // A 功課 not counted in 聲 says its unit, so 大悲咒 reads as 遍 before it is chosen.
                         val u = settings.unitOf(p)
-                        val name = LocalInterfaceScript.current(p)
+                        val name = LocalInterfaceScript.current(settings.nameOf(p))
                         Text(if (u == PracticeUnit.Sheng) name else name + " · " + stringResource(u.label()), fontFamily = ReadingFont, color = Lotus.colors.ink, modifier = Modifier.weight(1f))
-                        if (settings.isOwn(p)) MarkButton(stringResource(R.string.nianfo_phrase_remove, settings.nameOf(p)), { vm.removePractice(p) }, Cross)
+                        if (settings.isOwn(p)) {
+                            MarkButton(stringResource(R.string.nianfo_phrase_rename, settings.nameOf(p)), { renaming = p }, WritingBrush)
+                            MarkButton(stringResource(R.string.nianfo_phrase_remove, settings.nameOf(p)), { vm.removePractice(p) }, Cross)
+                        }
                     }
                 }
                 if (settings.own.size < CounterSettings.MAX_OWN) {
@@ -1078,6 +1094,8 @@ private fun CounterSettingsSheet(
                         modifier = Modifier.weight(1f).semantics { contentDescription = soundVolumeLabel },
                     )
                 }
+                // Where the beads' and the fish's sounds come from, as their licences ask: said, with links, under the sound.
+                SoundCredit()
             }
             ToggleRow(stringResource(R.string.nianfo_haptics), null, settings.haptics, vm::setHaptics)
             ToggleRow(stringResource(R.string.nianfo_volume_keys), stringResource(R.string.nianfo_volume_keys_hint), settings.volumeKeys, vm::setVolumeKeys)
@@ -1092,18 +1110,37 @@ private fun CounterSettingsSheet(
             onDismissRequest = { typing = false },
             title = { Text(stringResource(R.string.nianfo_goal_title, LocalInterfaceScript.current(settings.name))) },
             text = {
-                OutlinedTextField(
+                PaperField(
                     value = text,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(7) },
-                    placeholder = { Text(NumberFormat.getIntegerInstance().format(settings.goal.takeIf { it > 0 } ?: CounterSettings.defaultGoal(settings.unit))) },
-                    singleLine = true,
-                    suffix = { Text(stringResource(settings.unit.label())) },
+                    hint = NumberFormat.getIntegerInstance().format(settings.goal.takeIf { it > 0 } ?: CounterSettings.defaultGoal(settings.unit)),
+                    suffix = stringResource(settings.unit.label()),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { goal?.let(vm::setGoal); typing = false }),
                 )
             },
             confirmButton = { PaperWord(onClick = { goal?.let(vm::setGoal); typing = false }, enabled = goal != null) { Text(stringResource(R.string.confirm)) } },
             dismissButton = { PaperWord(onClick = { typing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    // A 功課 of one's own written otherwise: the same 功課, so every count it holds stays with it.
+    renaming?.let { p ->
+        var text by remember(p) { mutableStateOf(settings.nameOf(p)) }
+        val name = CounterSettings.clean(text)
+        val done = { name?.let { vm.renamePractice(p, it) }; renaming = null }
+        PaperDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text(stringResource(R.string.nianfo_phrase_rename_title)) },
+            text = {
+                PaperField(
+                    value = text,
+                    onValueChange = { text = it.take(CounterSettings.MAX_LENGTH) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { done() }),
+                )
+            },
+            confirmButton = { PaperWord(onClick = { done() }, enabled = name != null) { Text(stringResource(R.string.confirm)) } },
+            dismissButton = { PaperWord(onClick = { renaming = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     // Any number a tap is worth, for one who counts on beads of their own and taps once a round of them.
@@ -1114,12 +1151,11 @@ private fun CounterSettingsSheet(
             onDismissRequest = { typingStep = false },
             title = { Text(stringResource(R.string.nianfo_step)) },
             text = {
-                OutlinedTextField(
+                PaperField(
                     value = text,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(4) },
-                    placeholder = { Text(settings.step.toString()) },
-                    singleLine = true,
-                    suffix = { Text(stringResource(R.string.unit_sheng)) },
+                    hint = settings.step.toString(),
+                    suffix = stringResource(R.string.unit_sheng),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { step?.let(vm::setStep); typingStep = false }),
                 )
@@ -1130,12 +1166,53 @@ private fun CounterSettingsSheet(
     }
 }
 
+/**
+ * The recordings the beads and the fish sound with, said where they are heard: the wooden fish is CC BY 4.0, which asks
+ * for its maker, its source, the licence and what was changed; the beads are CC0 and are named all the same.
+ */
+@Composable
+private fun SoundCredit() {
+    val tones = stageTones()
+    val link = androidx.compose.ui.text.TextLinkStyles(SpanStyle(color = tones.line, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+    fun AnnotatedString.Builder.linked(text: String, url: String) =
+        withLink(androidx.compose.ui.text.LinkAnnotation.Url(url, link)) { append(text) }
+    val fish = stringResource(R.string.nianfo_sound_fish)
+    val bead = stringResource(R.string.nianfo_sound_bead)
+    val fishChanged = stringResource(R.string.nianfo_sound_fish_changed)
+    val beadChanged = stringResource(R.string.nianfo_sound_bead_changed)
+    val words = buildAnnotatedString {
+        append("$fish　김용배〈목탁2〉 · ")
+        linked("공유마당", "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?menuNo=200020&wrtSn=13253416")
+        append(" · ")
+        linked("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/")
+        append(" · $fishChanged\n$bead　jaset13045〈rosary〉 · ")
+        linked("Freesound", "https://freesound.org/people/jaset13045/sounds/347928/")
+        append(" · CC0 · $beadChanged")
+    }
+    Text(words, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+}
+
 /** The name, one word to a tap: those said so far in ink, the rest still faint, as a line being written. */
 @Composable
-private fun WordsSaid(name: String, said: Int, modifier: Modifier = Modifier) {
-    val ink = Lotus.colors.ink
-    val faint = Lotus.colors.inkFaint.copy(alpha = 0.45f)
+private fun WordsSaid(
+    name: String,
+    said: Int,
+    modifier: Modifier = Modifier,
+    ink: Color = Lotus.colors.ink,
+    faint: Color = Lotus.colors.inkFaint.copy(alpha = 0.45f),
+) {
     val words = CounterSettings.wordsOf(name)
+    // A long name (南無藥師琉璃光如來, a 咒's line) stays on one line: smaller and closer set the longer it is.
+    val style = when {
+        words.size <= 7 -> MaterialTheme.typography.titleLarge
+        words.size <= 10 -> MaterialTheme.typography.titleMedium
+        else -> MaterialTheme.typography.bodyLarge
+    }
+    val spacing = when {
+        words.size <= 7 -> 6.sp
+        words.size <= 10 -> 3.sp
+        else -> 1.sp
+    }
     // Ink goes on at once, as a brush puts it; a name said whole fades back together, a breath of it.
     val colors = key(name) {
         words.indices.map { i ->
@@ -1149,10 +1226,10 @@ private fun WordsSaid(name: String, said: Int, modifier: Modifier = Modifier) {
     Text(
         line,
         fontFamily = ReadingFont,
-        style = MaterialTheme.typography.titleLarge,
-        letterSpacing = 6.sp,
+        style = style,
+        letterSpacing = spacing,
         textAlign = TextAlign.Center,
-        modifier = modifier.clearAndSetSemantics { },
+        modifier = modifier.padding(horizontal = 24.dp).clearAndSetSemantics { },
     )
 }
 

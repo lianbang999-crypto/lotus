@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -129,6 +131,8 @@ fun BoxScope.ReaderWord(text: String?, onGone: () -> Unit) {
 fun ContentsSheet(
     entries: List<ArticleEntry>,
     currentId: String,
+    marked: Set<String>,
+    fold: (String) -> String,
     onOpen: (String) -> Unit,
     onFind: () -> Unit,
     onMarks: (() -> Unit)?,
@@ -136,17 +140,23 @@ fun ContentsSheet(
 ) {
     val script = LocalScript.current
     val face = LocalReadingFace.current
-    val bare = remember(entries) { untitledParts(entries) }
-    val at = remember(entries, currentId) { contentsRow(entries, bare, currentId) }
+    // 大安法師問答 holds 820 rows: a word of the title is the way to one of them, not the scrollbar.
+    var query by rememberSaveable { mutableStateOf("") }
+    val folded = remember(entries, fold) { foldedContents(entries, fold) }
+    val rows = remember(entries, folded, query, fold) { filterContents(entries, folded, query, fold) }
+    val bare = remember(rows) { untitledParts(rows) }
+    val at = remember(rows, currentId) { contentsRow(rows, bare, currentId) }
     val list = rememberLazyListState()
     // The 目錄 is read once the book's rows are there, which may be a moment after the sheet is up:
     // when they come, the article open is brought to the top with the row above it for company.
     var went by remember { mutableStateOf(false) }
     LaunchedEffect(entries, at) {
-        if (went || entries.isEmpty()) return@LaunchedEffect
+        if (went || entries.isEmpty() || query.isNotBlank()) return@LaunchedEffect
         went = true
         list.scrollToItem((at - 1).coerceAtLeast(0))
     }
+    // What was typed is answered from the first row, not from wherever the list was left.
+    LaunchedEffect(query) { if (query.isNotBlank()) list.scrollToItem(0) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -170,9 +180,32 @@ fun ContentsSheet(
             // Finding words in the article one is reading starts here too, where one comes to look for something.
             TipIconButton(LotusIcons.Search, stringResource(R.string.reader_find), onClick = onFind)
         }
+        // A word of the title, in either script, instead of the whole book under the thumb. It waits
+        // with the keyboard down: the 目錄 is opened to look as often as to look for something.
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text(stringResource(R.string.reader_contents_filter)) },
+            singleLine = true,
+            shape = CircleShape,
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    TipIconButton(LotusIcons.Close, stringResource(R.string.panel_side_clear), onClick = { query = "" })
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        if (rows.isEmpty()) {
+            Text(
+                stringResource(R.string.reader_contents_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
+            )
+        }
         LazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
             var part: String? = null
-            entries.forEach { e ->
+            rows.forEach { e ->
                 val heading = e.part.takeIf { it.isNotBlank() && it != part && e.part !in bare }
                 if (heading != null) {
                     part = e.part
@@ -193,6 +226,7 @@ fun ContentsSheet(
                         Modifier
                             .fillMaxWidth()
                             .background(if (here) Lotus.colors.accentSoft else MaterialTheme.colorScheme.surfaceContainerLowest)
+                            .semantics { selected = here }
                             .clickable { onOpen(e.id) }
                             .heightIn(min = 48.dp)
                             .padding(horizontal = 24.dp, vertical = 10.dp),
@@ -207,9 +241,17 @@ fun ContentsSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        if (here) {
+                        // The ribbon says what it says everywhere else: this article holds a
+                        // bookmark. Where one is reading is the row's own ground, and TalkBack hears
+                        // it as the one selected.
+                        if (e.id in marked) {
                             Spacer(Modifier.width(12.dp))
-                            Icon(LotusIcons.Bookmark, null, tint = Lotus.colors.ink, modifier = Modifier.size(18.dp))
+                            Icon(
+                                LotusIcons.Bookmark,
+                                stringResource(R.string.reader_bookmark_added),
+                                tint = Lotus.colors.inkFaint,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }

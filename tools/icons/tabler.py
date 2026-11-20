@@ -73,6 +73,8 @@ ICONS = [
     ("Volume", "outline", "volume"),
     ("Bookmark", "outline", "bookmark"),
     ("Lock", "outline", "lock"),
+    ("Eye", "outline", "eye"),
+    ("EyeOff", "outline", "eye-off"),
     ("Notebook", "outline", "notebook"),
     ("MoodSmile", "outline", "mood-smile"),
     ("Trash", "outline", "trash"),

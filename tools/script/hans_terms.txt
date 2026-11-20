@@ -3,6 +3,7 @@
 # Longest match wins, and these come before OpenCC's tables.
 
 設定	设置
+介面	界面
 預設	默认
 專案	项目
 帳號	账号

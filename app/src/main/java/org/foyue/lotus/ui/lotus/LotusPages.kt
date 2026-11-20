@@ -7,7 +7,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -15,15 +14,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
@@ -45,10 +39,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -74,12 +66,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.foyue.lotus.AppContainer
-import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.Lunar
-import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.LotusMood
-import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.ui.theme.Lotus
@@ -215,9 +204,17 @@ private class BustFade {
     }
 }
 
-/** A window of its own over the whole app, on the page's own ground. */
+/**
+ * A window of its own over the whole app, on the page's own ground, or on [ground] when the page paints its own and
+ * comes in by itself ([plain]: the window has no opening of its own, so nothing moves but what the page moves).
+ */
 @Composable
-internal fun LotusWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun LotusWindow(
+    onDismiss: () -> Unit,
+    ground: androidx.compose.ui.graphics.Color = Lotus.colors.paper,
+    plain: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val dark = Lotus.colors.paper.luminance() < .5f
     Dialog(
         onDismissRequest = onDismiss,
@@ -227,6 +224,7 @@ internal fun LotusWindow(onDismiss: () -> Unit, content: @Composable () -> Unit)
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
                 window.setDimAmount(0f)
+                if (plain) window.setWindowAnimations(0)
                 // A dialog's own bars are black unless told otherwise, and it is not edge to edge by itself.
                 @Suppress("DEPRECATION")
                 run {
@@ -252,15 +250,24 @@ internal fun LotusWindow(onDismiss: () -> Unit, content: @Composable () -> Unit)
                 }
             }
         }
-        Box(Modifier.fillMaxSize().background(Lotus.colors.paper), content = { content() })
+        Box(Modifier.fillMaxSize().background(ground), content = { content() })
     }
 }
 
-/** Fingers on the page go to the stage, each answered by a small tick. Two drawn together bring the palms together. */
-private fun Modifier.fingersOn(stage: LotusStage, tick: () -> Unit): Modifier = pointerInput(stage) {
-    fun frame() = LotusFrame.whole(size.width.toFloat(), size.height.toFloat())
+/**
+ * Fingers on the page go to the stage, each answered by a small tick. Two drawn together bring the palms together.
+ * [placed] is where the child is drawn, when not filling the canvas; while [enabled] says no, a finger is not taken.
+ */
+internal fun Modifier.fingersOn(
+    stage: LotusStage,
+    tick: () -> Unit,
+    placed: ((Float, Float) -> LotusFrame)? = null,
+    enabled: () -> Boolean = { true },
+): Modifier = pointerInput(stage) {
+    fun frame() = placed?.invoke(size.width.toFloat(), size.height.toFloat()) ?: LotusFrame.whole(size.width.toFloat(), size.height.toFloat())
     awaitEachGesture {
         val first = awaitFirstDown()
+        if (!enabled()) return@awaitEachGesture
         first.consume()
         val f = frame()
         stage.down(f.worldX(first.position.x), f.worldY(first.position.y))
@@ -297,7 +304,7 @@ private fun Modifier.fingersOn(stage: LotusStage, tick: () -> Unit): Modifier = 
 
 /** The lean of the phone goes to the stage, only while the page is on the screen. No permission is needed. */
 @Composable
-private fun FeelTheLean(stage: LotusStage) {
+internal fun FeelTheLean(stage: LotusStage) {
     val context = LocalContext.current
     LifecycleResumeEffect(stage) {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -373,14 +380,14 @@ internal class LotusLookModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-private fun minuteNow(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
+internal fun minuteNow(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
 /** Today's own bib, if the lunar calendar says today has one. */
 private fun holyBibToday(): String? = Lunar.of(LocalDate.now())?.takeUnless { it.leap }?.let { holyBibOf(it.month, it.day) }
 
 /** The hour of the day and what is worn go to the stage. */
 @Composable
-private fun LotusDay(stage: LotusStage, look: LotusLook?) {
+internal fun LotusDay(stage: LotusStage, look: LotusLook?) {
     val holy = remember { holyBibToday() }
     LaunchedEffect(stage) {
         while (true) {
@@ -389,66 +396,6 @@ private fun LotusDay(stage: LotusStage, look: LotusLook?) {
         }
     }
     LaunchedEffect(stage, look) { look?.let { stage.wear(it, holy) } }
-}
-
-/**
- * 蓮寶 itself, over the whole screen: the flower opens round the child and everything answers a
- * finger or the phone's lean. There is nothing to read here. Only what it wears is kept: a finger across the
- * bib or the flower changes them.
- */
-@Composable
-fun LotusPage(mood: LotusMood, onPanel: () -> Unit, onClose: () -> Unit) {
-    val vm = lotusViewModel(key = "lotus_look") { LotusLookModel(it) }
-    val stage = remember {
-        LotusStage().also { if (nightCloseOf(minuteNow()) >= 1f) it.beginAsleep() else it.beginOpening() }
-    }
-    val feel = LocalHapticFeedback.current
-    SideEffect { stage.show(poseOf(mood)) }
-    val label = stringResource(mood.label)
-    val saved by vm.saved.collectAsState()
-    val listening by LocalAppContainer.current.listenPlayer.state.collectAsState()
-    SideEffect { stage.hearing = listening.playing }
-    LotusDay(stage, saved)
-    DisposableEffect(stage) {
-        stage.onLook = { look -> vm.keep(look) }
-        onDispose { stage.onLook = null }
-    }
-    val nextBibLabel = stringResource(R.string.lotus_action_next_bib)
-    val nextBloomLabel = stringResource(R.string.lotus_action_next_bloom)
-    val palmsLabel = stringResource(R.string.lotus_action_palms)
-    val standLabel = stringResource(R.string.lotus_action_stand)
-    val crossLabel = stringResource(R.string.lotus_action_cross)
-    val sitLabel = stringResource(R.string.lotus_action_sit)
-    LotusWindow(onDismiss = onClose) {
-        BackHandler(onBack = onClose)
-        FeelTheLean(stage)
-        val tick = {
-            if (stage.drainTicks() > 0) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
-        }
-        LotusCanvas(
-            stage,
-            Modifier
-                .fillMaxSize()
-                .fingersOn(stage, tick)
-                .semantics {
-                    stateDescription = label
-                    customActions = listOf(
-                        CustomAccessibilityAction(nextBibLabel) { stage.nextBib(); true },
-                        CustomAccessibilityAction(nextBloomLabel) { stage.nextBloom(); true },
-                        CustomAccessibilityAction(palmsLabel) { stage.joinPalms(); true },
-                        CustomAccessibilityAction(standLabel) { stage.standUp(); true },
-                        CustomAccessibilityAction(crossLabel) { stage.crossLegs(); true },
-                        CustomAccessibilityAction(sitLabel) { stage.sitDown(); true },
-                    )
-                },
-            onTicks = tick,
-        )
-        Row(Modifier.fillMaxWidth().safeDrawingPadding(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TipIconButton(LotusIcons.ArrowLeft, stringResource(R.string.back), onClose, tint = Lotus.colors.inkSoft)
-            // What 蓮寶 has waiting and has done, and 關於我, as from its small self in the bar.
-            TipIconButton(LotusIcons.ClipboardList, stringResource(R.string.panel_open), onPanel, tint = Lotus.colors.inkSoft)
-        }
-    }
 }
 
 /** Palms together on the flower, a small still figure, as above the words of a dedication. */
@@ -486,7 +433,7 @@ val LotusHeroHeight = 176.dp
 
 /**
  * The place of the big 蓮寶 on the day's page: only what a finger and TalkBack reach, scrolling with the page.
- * [LotusFlight] draws the child there. A tap opens [LotusPage], a long press the voice talk.
+ * [LotusFlight] draws the child there. A tap opens 蓮寶's page ([LotusHome]), a long press the voice talk.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
