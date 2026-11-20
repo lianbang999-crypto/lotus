@@ -28,7 +28,7 @@ class RecitationCorrectionDbTest {
     @After
     fun close() = db.close()
 
-    private suspend fun total() = dao.dayByPhrase(day).first().firstOrNull { it.phrase == amitabha }?.total ?: 0L
+    private suspend fun total() = dao.dayByPractice(day).first().firstOrNull { it.practice == amitabha }?.total ?: 0L
 
     @Test
     fun moreBecomesASittingAndLessComesOffTheLatestFirst() = runBlocking {
@@ -45,7 +45,7 @@ class RecitationCorrectionDbTest {
 
         dao.shift(down.map { (id, amount) -> id to -amount }, now = 30)
         assertEquals(1_000L, total())
-        assertEquals(50L, dao.dayByPhrase(day).first().single { it.phrase != amitabha }.total)
+        assertEquals(50L, dao.dayByPractice(day).first().single { it.practice != amitabha }.total)
     }
 
     @Test

@@ -1,0 +1,48 @@
+[
+  {
+    "id": "ledger",
+    "author": "印光法师",
+    "article_id": "jx-007",
+    "article_title": "7、复高邵麟居士书二",
+    "book": "白话精选读本",
+    "paragraph_idx": 0,
+    "field": "orig",
+    "offset_start": 723,
+    "offset_end_exclusive": 764,
+    "quote": "至于止恶修善，刻实检察，虽莫善于功过格。然使心不主于诚敬，纵日记功记过，亦是虚文。",
+    "quote_sha256": "5d506ce270292537655ff49f0d756d46a3c1c96487e615f46be04e9c5c454da1",
+    "paragraph_sha256": "f2f9fb50968f3d0c1cb9457678e9c5a28f43b0ba620b064792abe21fd6300039",
+    "article_content_hash": "49f081b714c7634d",
+    "source_ref": "jx-007",
+    "context_before": "全收，无欠无余。\n若久修大士，缘境不妨宽广。境愈宽而心愈专一。若初心末学，缘境若宽，则心识纷散。而障深慧浅，或致起诸魔事。故我佛世尊，及历代诸祖，皆令一心专念阿弥陀佛者此也。待其念佛得证三昧，则百千法门，无量妙义，咸皆具足。古人谓，已浴大海者，必用百川水。身到含元殿，不须问长安。可谓最善形容者矣。\n",
+    "context_after": "\n功过格此间未有其书。若约予所见，但当主敬存诚，于二六时中，不使有一念虚浮怠忽之相。及与世人酬酢，唯以忠恕为怀。则一切时，一切处，恶念自无从而起。倘或宿习所使，偶尔忽生。而诚敬忠恕在怀，自能念起即觉，觉之即失。决不至发生滋长，举三业而随之矣。\n小人之所以伪为善而实为恶者，意谓人不我知。不知其不知者，",
+    "verified_in": [
+      "app/src/main/assets/corpus/corpus.db",
+      "build/corpus/corpus.db"
+    ],
+    "bundled": true
+  },
+  {
+    "id": "pond",
+    "author": "印光法师",
+    "article_id": "jx-068",
+    "article_title": "68、南浔极乐寺重修放生池疏",
+    "book": "白话精选读本",
+    "paragraph_idx": 0,
+    "field": "orig",
+    "offset_start": 1578,
+    "offset_end_exclusive": 1602,
+    "quote": "须知放生一事，实为发起同人，普护物命之最胜善心。",
+    "quote_sha256": "a6c86b01f6846b5e824cbe59256ab99970dbe17c254e6896a1dd35d2b0935665",
+    "paragraph_sha256": "cce2d4c74a087c1860e53dcac8f6dfae8e8eb2d4c270f48e223a42f6776d6263",
+    "article_content_hash": "52071eb6bf9df02c",
+    "source_ref": "jx-068",
+    "context_before": "加诛戮。又况瘟疫水火诸灾横事，戒杀放生者绝少遭逢。\n是知护生，原属护自。戒杀可免天杀，鬼神杀，盗贼杀，未来怨怨相报杀。鳏寡孤独，贫穷患难，亦当随分随力以行周济。岂戒杀放生之人，绝不作此项功德乎。然鳏寡等虽深可矜悯，尚未至于死地。物则不行救赎，立见登鼎俎以充口腹矣。\n又曰，物类无尽，能放几何。\n答曰，",
+    "context_after": "企其体贴放之之意，中心恻然，不忍食啖。既不食啖，则捕者便息。庶水陆空行一切物类，自在飞走游泳于自所行境，则成不放之普放。非所谓以天下而为池乎。\n纵不能人各如是，而一人不忍食肉，则无量水陆生命，得免杀戮，况不止一人乎。又为现在未来一切同人，断鳏寡孤独，贫穷患难之因。作长寿无病，富贵安乐，父子团圞，夫妻",
+    "verified_in": [
+      "app/src/main/assets/corpus/corpus.db",
+      "build/corpus/corpus.db"
+    ],
+    "bundled": true
+  }
+]

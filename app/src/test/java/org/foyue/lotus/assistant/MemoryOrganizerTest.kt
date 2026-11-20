@@ -31,9 +31,13 @@ class MemoryOrganizerTest {
     private val aboutMe = AboutMe(memories, time)
     private var at = 1L
 
+    /** The 設定 switch, which a test may turn while the organizer runs. */
+    private var on = true
+
     private fun TestScope.organizer(vararg replies: String, on: Boolean = true, fail: Boolean = false): Pair<MemoryOrganizer, Asked> {
+        this@MemoryOrganizerTest.on = on
         val asked = Asked(replies.toList(), fail)
-        return MemoryOrganizer(chats, aboutMe, asked, { on }, backgroundScope) to asked
+        return MemoryOrganizer(chats, aboutMe, asked, { this@MemoryOrganizerTest.on }, backgroundScope) to asked
     }
 
     private suspend fun say(text: String, answer: String = "好的") {
@@ -89,7 +93,23 @@ class MemoryOrganizerTest {
         repeat(5) { say("我住在台中") }
         o.organize("t", force = true)
         assertEquals(0, asked.prompts.size)
-        assertEquals(0L, chats.threadNow("t")!!.memoryUntil)
+        assertEquals(0, memories.rows.size)
+    }
+
+    /** Off means those words are not read, not that they are read later. */
+    @Test
+    fun whatWasSaidWhileItWasOffIsPassedOver() = runTest {
+        thread()
+        val (o, asked) = organizer("{}", on = false)
+        repeat(MemoryOrganizer.EVERY_QUESTIONS) { say("我住在台中") }
+        o.organize("t")
+        assertEquals(0, asked.prompts.size)
+        on = true
+        repeat(MemoryOrganizer.EVERY_QUESTIONS) { say("我每天誦地藏經") }
+        o.organize("t")
+        val prompt = asked.prompts.single()
+        assertFalse(prompt.contains("台中"))
+        assertTrue(prompt.contains("地藏經"))
     }
 
     @Test

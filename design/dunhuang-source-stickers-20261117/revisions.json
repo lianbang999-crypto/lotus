@@ -1,0 +1,21 @@
+{
+  "revisions": [
+    {
+      "id": "07-guoqiao",
+      "kind": "precise-object-edit",
+      "reason": "First output had diffuse brown background glow and filled wheel gaps. This edit did not remove the glow and was not selected.",
+      "prompt": "Use case: background-extraction / precise-object-edit. This sticker has an unwanted beige-brown glowing cloud behind it. REMOVE EVERY TRACE of that diffuse haze, glow, shadow and background. Return actual clean alpha transparency outside the painted silhouettes. Keep the camel, covered cart, seated traveller, bridge planks and mineral-green water brush exactly as they are, including their positions, colors and textured painted interiors. Also make the EMPTY triangular spaces BETWEEN the wheel spokes genuinely transparent rather than filled ivory; keep the wooden rim, hub and spokes. The large ivory arch behind the traveller is the actual inside of the cart cover and SHOULD STAY ivory. Do not delete the real bridge plank, cart floor or water brush. Do not add anything. No new ground rectangle, drop shadow, halo, paper, checkerboard, lettering or white die-cut outline. All body and object edges remain complete. Do not redraw the subject into a different style.",
+      "result": "source/iterations/07-guoqiao-v2.png"
+    },
+    {
+      "id": "07-guoqiao",
+      "kind": "regenerate-from-original",
+      "reason": "Regenerated from the historical mural crop; selected after viewing clean background and open spoke gaps.",
+      "prompt": "Use case: illustration-story. Paint a NEW standalone transparent-background sticker from this historical mural reference, not a photo cutout. Square composition. Redraw ONLY a small ochre camel facing left, pulling a dark-brown arched covered cart on the right, with a tiny charcoal-robed passenger visible inside its ivory opening. Simplify the cart to one large near spoked wheel and a partly visible far wheel. Keep the reference's camel/cart arrangement. Below, two narrow ivory bridge boards cross ONE small green water brush stroke. Keep limbs complete and small heads. Thin warm brown brush outline, FLAT SOLID mineral colors, subtle pigment grain inside each object, elegant compact ancient mural linework. Leave a clear empty transparent margin on all sides. Every area between camel legs, shafts, and wheel spokes is EMPTY TRANSPARENT. NO brown wash or atmosphere surrounding the motif. No gradients, haze, glow, blur, drop shadow, soft cloud, floor, vignette, sky, paper, background scene, white border, frame, text or watermark. The design should look like a clean, flat painted cutout with a clearly bounded edge when placed on pure white or charcoal; all exterior pixels are completely transparent.",
+      "referenced_image_paths": [
+        "research/details/08-guoqiao.png"
+      ],
+      "result": "source/07-guoqiao.png"
+    }
+  ]
+}

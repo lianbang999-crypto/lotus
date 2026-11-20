@@ -22,6 +22,7 @@ import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.data.DefaultCategories
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Memory
+import org.foyue.lotus.data.PracticeId
 import org.foyue.lotus.data.RecitationSession
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -292,13 +293,13 @@ class RecordToolsTest {
     @Test
     fun recitationIsReadNeverWritten() = runTest {
         val (tools, _) = setup()
-        db.recitation().insert(RecitationSession("s1", "2026-10-24", "南無阿彌陀佛", 1080, 1, 2))
-        db.recitation().insert(RecitationSession("s2", "2026-10-25", "南無阿彌陀佛", 540, 3, 4))
-        db.recitation().insert(RecitationSession("s3", "2026-10-25", "南無觀世音菩薩", 108, 5, 6))
+        db.recitation().insert(RecitationSession("s1", "2026-10-24", PracticeId.of("南無阿彌陀佛"), 1080, 1, 2))
+        db.recitation().insert(RecitationSession("s2", "2026-10-25", PracticeId.of("南無阿彌陀佛"), 540, 3, 4))
+        db.recitation().insert(RecitationSession("s3", "2026-10-25", PracticeId.of("南無觀世音菩薩"), 108, 5, 6))
         val stats = obj(tools.execute(call(RecordTools.STATS, """{"from":"2026-10-19","to":"2026-10-25"}""")))
         assertEquals(1728L, stats["total"]!!.jsonPrimitive.long)
         assertEquals(2, stats["days"]!!.jsonArray.size)
-        // Each phrase has its own total, most recited first, and a day of two phrases splits them.
+        // Each 功課 has its own total, most recited first, under the name it is shown by, never its id.
         val phrases = stats["phrases"]!!.jsonArray.map { it.jsonObject["phrase"]!!.jsonPrimitive.content to it.jsonObject["count"]!!.jsonPrimitive.long }
         assertEquals(listOf("南無阿彌陀佛" to 1620L, "南無觀世音菩薩" to 108L), phrases)
         val oct25 = stats["days"]!!.jsonArray.last().jsonObject
@@ -380,7 +381,10 @@ class RecordToolsTest {
         assertEquals("2026-11-02", p.from)
         assertEquals("2026-11-04", p.date)
         val fresh = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
-        assertEquals("2026-11-03", agenda.get(id)!!.repeatUntil)
+        // The old record ends the day before the change was made from, which is what the answer
+        // says too; the days between hold no occurrence either way, and an item moved on to a
+        // later day must not stay standing on the days it left.
+        assertEquals("2026-11-01", agenda.get(id)!!.repeatUntil)
         assertEquals(15 * 60, agenda.get(id)!!.time)
         assertEquals(16 * 60, agenda.get(fresh)!!.time)
         assertEquals(listOf("共修"), agenda.tags(fresh))

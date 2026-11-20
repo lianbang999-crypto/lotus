@@ -1,0 +1,385 @@
+{
+  "title": "功过格",
+  "output": "lotus-ledger-social-60-zh-CN",
+  "style": "caption-news 温和实录改编",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "source_size": [
+    1080,
+    2400
+  ],
+  "review_notes": [
+    "所有 crop 均为源像素坐标，须由 root 视觉核对；不得按 cover 裁掉豆、输入框、颜色或保存后原文。",
+    "输入镜头保留完整字段及实际保存动作；输入与已保存结果分别展示，不合成虚构成功状态。",
+    "源 words 仅用 0–6.5 秒，剔除错误离页尾部；words-result 仅用 0–7.5 秒。black 仅用 0–9 秒，剔除离页尾部。",
+    "white 源片实际仅6.49秒；正文3–6秒只用后一次拖豆，开场0.5–2.5秒用前一次点豆，互不重叠。",
+    "示例仅为已录入的「示例：替家人收好物品」「示例：说话急了」。不评判、评分、累计或宣称功德。",
+    "source_time 是本镜完整使用的源时间；edit 8–12秒只展示重新打开文字，不宣称又保存了新文字。"
+  ],
+  "shots": [
+    {
+      "id": "bean-first",
+      "start": 0,
+      "end": 2,
+      "clip": "../ledger60/raw/white.mp4",
+      "in": 0.5,
+      "source_time": [
+        0.5,
+        2.5
+      ],
+      "crop": [
+        0,
+        650,
+        1080,
+        1250
+      ],
+      "mode": "context",
+      "caption": "一颗豆，轻轻落进碗里",
+      "keyword": "一颗豆"
+    },
+    {
+      "id": "enter",
+      "start": 2,
+      "end": 8,
+      "clip": "../ledger60/raw/open.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        6
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "mode": "context",
+      "caption": "从功课页，打开功过格",
+      "keyword": "功过格"
+    },
+    {
+      "id": "carry-bean",
+      "start": 8,
+      "end": 11,
+      "clip": "../ledger60/raw/white.mp4",
+      "in": 3,
+      "source_time": [
+        3,
+        6
+      ],
+      "crop": [
+        0,
+        650,
+        1080,
+        1250
+      ],
+      "mode": "context",
+      "caption": "也能把豆子拖进碗里",
+      "keyword": "拖进碗里"
+    },
+    {
+      "id": "write-white",
+      "start": 11,
+      "end": 15,
+      "clip": "../ledger60/raw/words.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "打开记录，写下自己的话",
+      "keyword": "自己的话",
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 2.0,
+          "to": 4.0
+        }
+      ]
+    },
+    {
+      "id": "save-white",
+      "start": 15,
+      "end": 17.5,
+      "clip": "../ledger60/raw/words.mp4",
+      "in": 4,
+      "source_time": [
+        4,
+        6.5
+      ],
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "写好这一句，再保存",
+      "keyword": "保存",
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 0,
+          "to": 1.9
+        }
+      ]
+    },
+    {
+      "id": "saved-white",
+      "start": 17.5,
+      "end": 20,
+      "clip": "../ledger60/raw/words-result.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        2.5
+      ],
+      "crop": [
+        40,
+        1650,
+        1000,
+        650
+      ],
+      "mode": "detail",
+      "caption": "刚才的话，留在今天",
+      "keyword": "留在今天"
+    },
+    {
+      "id": "reopen-white",
+      "start": 20,
+      "end": 25,
+      "clip": "../ledger60/raw/words-result.mp4",
+      "in": 2.5,
+      "source_time": [
+        2.5,
+        7.5
+      ],
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "点开这句，还能再看看",
+      "keyword": "再看看",
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 0.6,
+          "to": 2.2
+        },
+        {
+          "rect": [
+            220,
+            2140,
+            730,
+            160
+          ],
+          "from": 3.0,
+          "to": 5.0
+        }
+      ]
+    },
+    {
+      "id": "black-bean",
+      "start": 25,
+      "end": 29,
+      "clip": "../ledger60/raw/black.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        650,
+        1080,
+        1650
+      ],
+      "mode": "context",
+      "caption": "再放一颗，换一种颜色",
+      "keyword": "换一种颜色"
+    },
+    {
+      "id": "write-black",
+      "start": 29,
+      "end": 34,
+      "clip": "../ledger60/raw/black.mp4",
+      "in": 4,
+      "source_time": [
+        4,
+        9
+      ],
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "想留的细节，补上一句",
+      "keyword": "补上一句",
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 0,
+          "to": 3.7
+        }
+      ]
+    },
+    {
+      "id": "saved-and-flip",
+      "start": 34,
+      "end": 38,
+      "clip": "../ledger60/raw/edit.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        40,
+        1670,
+        1000,
+        600
+      ],
+      "mode": "detail",
+      "caption": "当天的豆和话，都在这里",
+      "keyword": "都在这里"
+    },
+    {
+      "id": "flip-and-reopen",
+      "start": 38,
+      "end": 46,
+      "clip": "../ledger60/raw/edit.mp4",
+      "in": 4,
+      "source_time": [
+        4,
+        12
+      ],
+      "crop": [
+        40,
+        1250,
+        1000,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "点一下豆子，颜色也能改",
+      "keyword": "颜色也能改",
+      "focuses": [
+        {
+          "rect": [
+            65,
+            1760,
+            910,
+            140
+          ],
+          "from": 0,
+          "to": 3.7
+        },
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 4.8,
+          "to": 8.0
+        }
+      ]
+    },
+    {
+      "id": "water",
+      "start": 46,
+      "end": 50,
+      "clip": "../ledger60/raw/vessel.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        1950
+      ],
+      "mode": "context",
+      "caption": "换成水面，也是一种样子",
+      "keyword": "换成水面"
+    },
+    {
+      "id": "bowl-and-records",
+      "start": 50,
+      "end": 56,
+      "clip": "../ledger60/raw/vessel.mp4",
+      "in": 4,
+      "source_time": [
+        4,
+        10
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "mode": "context",
+      "caption": "回到碗里，记录仍在原处",
+      "keyword": "记录仍在"
+    },
+    {
+      "id": "ending",
+      "start": 56,
+      "end": 60,
+      "clip": "../ledger60/raw/ending.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        680,
+        1080,
+        760
+      ],
+      "mode": "detail",
+      "caption": "莲宝，留下一句自己的话",
+      "keyword": "莲宝"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "name": "敦煌・人間小事",
+  "date": "2026-11-17",
+  "stickers": [
+    {
+      "key": "dunhuang_life_shishui",
+      "name": "施水",
+      "file512": "individual/01-shishui.png",
+      "file192": "individual-192/01-shishui.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_zhaishu",
+      "name": "栽樹",
+      "file512": "individual/02-zhaishu.png",
+      "file192": "individual-192/02-zhaishu.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_dujing",
+      "name": "讀經",
+      "file512": "individual/03-dujing.png",
+      "file192": "individual-192/03-dujing.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_saoting",
+      "name": "掃庭",
+      "file512": "individual/04-saoting.png",
+      "file192": "individual-192/04-saoting.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_xinglu",
+      "name": "行路",
+      "file512": "individual/05-xinglu.png",
+      "file192": "individual-192/05-xinglu.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_xiangfeng",
+      "name": "相逢",
+      "file512": "individual/06-xiangfeng.png",
+      "file192": "individual-192/06-xiangfeng.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_xiexi",
+      "name": "樹下歇息",
+      "file512": "individual/07-xiexi.png",
+      "file192": "individual-192/07-xiexi.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_chaxie",
+      "name": "茶歇",
+      "file512": "individual/08-chaxie.png",
+      "file192": "individual-192/08-chaxie.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_penglian",
+      "name": "捧蓮",
+      "file512": "individual/09-penglian.png",
+      "file192": "individual-192/09-penglian.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_fanzhou",
+      "name": "泛舟",
+      "file512": "individual/10-fanzhou.png",
+      "file192": "individual-192/10-fanzhou.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_heyu",
+      "name": "荷雨",
+      "file512": "individual/11-heyu.png",
+      "file192": "individual-192/11-heyu.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    },
+    {
+      "key": "dunhuang_life_tingfeng",
+      "name": "聽風",
+      "file512": "individual/12-tingfeng.png",
+      "file192": "individual-192/12-tingfeng.png",
+      "origin": "Original everyday scene; painting language inspired by the supplied video, not a claim this action occurs in Cave 288."
+    }
+  ],
+  "installedInApp": false
+}

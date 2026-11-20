@@ -53,14 +53,25 @@ DAILY_MEMORY = "6"
 MEMORY_MODEL = "Qwen/Qwen3-8B"
 # Greetings and thanks, answered by that small model, per install per day; free.
 DAILY_SMALL_TALK = "40"
+# Sync: the bytes of sealed photos and files one account may keep (5 GiB), free; text is not counted against it.
+VAULT_FILE_BYTES = "5368709120"
 
 [[durable_objects.bindings]]
 name = "QUOTA"
 class_name = "Quota"
 
+# One per account: its sealed rows for sync (docs/SYNC.md).
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "Vault"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Vault"]
 
 [triggers]
 crons = ["17 19 * * *"]
@@ -82,3 +93,9 @@ service = "bojingtai"
 [[r2_buckets]]
 binding = "BOOKS"
 bucket_name = "lotus-v2-books"
+
+# Sync's sealed files (photos, attachments, books of the user's own), apart from the public books.
+# Made once with: npx wrangler@4.45.0 r2 bucket create lotus-v2-vault
+[[r2_buckets]]
+binding = "VAULT_FILES"
+bucket_name = "lotus-v2-vault"

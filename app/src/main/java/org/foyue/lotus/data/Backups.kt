@@ -290,6 +290,7 @@ class Backups(
          */
         fun applyStaged(context: Context, places: Places = Places(context)): Boolean {
             val ready = File(places.home, "$RESTORE/ready")
+            val staged = File(ready, DB).exists()
             return StagedRestore(
                 ready = ready,
                 previous = File(places.home, "$RESTORE/previous"),
@@ -303,7 +304,10 @@ class Backups(
                     bringAttachments(File(ready, ATTACHMENTS), places.attachments)
                     bringAttachments(File(ready, PHOTOS), places.photos, ::photoFiles)
                 },
-            ).run()
+            ).run().also { done ->
+                // Put in place: the rows are a backup's now, not what sync last told the vault.
+                if (done && staged && !File(ready, DB).exists()) SyncDevice.restored(context)
+            }
         }
 
         /**

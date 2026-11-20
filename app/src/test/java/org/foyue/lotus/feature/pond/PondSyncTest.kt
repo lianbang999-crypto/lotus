@@ -42,6 +42,16 @@ class PondSyncTest {
     }
 
     @Test
+    fun thePricesAreKeptOnThePhoneAndReadBackAsTheyWere() {
+        val prices = PondPrices(pail = 5, food = 1, fish = mapOf("r" to 2, "st" to 5))
+        assertEquals(prices, decodePrices(encodePrices(prices)))
+        // Nothing kept yet: no price at all, and the market says so rather than guessing one.
+        assertEquals(PondPrices(), decodePrices(""))
+        // Anything unreadable is left out.
+        assertEquals(PondPrices(food = 1), decodePrices("food:1,broken,:2,r:x"))
+    }
+
+    @Test
     fun thePondsDayIsChinasDay() {
         // 16:30 UTC is already the next day at UTC+8.
         assertEquals("2026-11-14", pondDayOf(Instant.parse("2026-11-13T16:30:00Z")))

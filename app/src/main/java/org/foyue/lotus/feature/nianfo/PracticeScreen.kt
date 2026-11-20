@@ -101,8 +101,8 @@ fun orderPractices(all: List<Occurrence>): List<Occurrence> =
     all.sortedWith(compareBy<Occurrence>({ it.done }, { it.item.time == null }, { it.item.time }, { it.item.title }))
 
 class PracticeViewModel(private val c: AppContainer) : ViewModel() {
-    val today: StateFlow<Map<String, Int>> = c.counter.todayByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-    val lifetime: StateFlow<Map<String, Long>> = c.counter.lifetimeByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val today: StateFlow<Map<String, Int>> = c.counter.todayByPractice.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val lifetime: StateFlow<Map<String, Long>> = c.counter.lifetimeByPractice.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
         viewModelScope.launch { c.settings.settleGoals() }
@@ -116,8 +116,8 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Chooses a 功課 before the counter opens on it. */
-    fun choose(phrase: String) {
-        viewModelScope.launch { c.settings.setPhrase(phrase) }
+    fun choose(practice: String) {
+        viewModelScope.launch { c.settings.setPractice(practice) }
     }
     val counter: StateFlow<CounterSettings> =
         c.settings.counter.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CounterSettings())
@@ -232,10 +232,10 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     PracticeArea(
                         shown = modules,
                         state = AreaState(
-                            phrase = counter.phrase,
+                            name = counter.name,
                             unit = counter.unit,
                             mode = counter.shownMode,
-                            today = today[counter.phrase] ?: 0,
+                            today = today[counter.practice] ?: 0,
                             goal = counter.goal,
                             still = vm.stillCounter,
                             pond = pondWindow,
@@ -254,7 +254,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     )
                 }
                 // Each other 功課 in use, in its own unit and against its own goal. The rest wait in the counter's picker.
-                val others = counter.choices.filter { it != counter.phrase && (counter.goalOf(it) > 0 || (lifetime[it] ?: 0L) > 0L) }
+                val others = counter.choices.filter { it != counter.practice && (counter.goalChosen(it) || (lifetime[it] ?: 0L) > 0L) }
                 items(others, key = { "t-$it" }) { p ->
                     val n = today[p] ?: 0
                     val goal = counter.goalOf(p)

@@ -102,7 +102,7 @@ import org.foyue.lotus.feature.nianfo.label
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Today's count of each 功課; the page shows the one being counted. */
-    val today: StateFlow<Map<String, Int>> = c.counter.todayByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val today: StateFlow<Map<String, Int>> = c.counter.todayByPractice.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val counter: StateFlow<CounterSettings> =
         c.settings.counter.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CounterSettings())
     /** Today's journal items, following the date across midnight. */
@@ -274,7 +274,7 @@ fun HomeScreen(
                     CrashLine(onTell = { onOpen(Route.Settings(Tab.Home, feedback = true)) }, onAside = vm::crashAside, modifier = Modifier.padding(horizontal = 8.dp))
                 }
                 TodayLine(
-                    counted = today[counter.phrase] ?: 0,
+                    counted = today[counter.practice] ?: 0,
                     counter = counter,
                     agenda = agenda,
                     onCounter = { onOpen(Route.Counter(tab = Tab.Home)) },
@@ -388,11 +388,11 @@ private fun TodayLine(
     val parts = todayParts(counted, practices.size, open + events)
     if (parts.isEmpty()) return
 
-    val phrase = LocalInterfaceScript.current(counter.phrase)
+    val practice = LocalInterfaceScript.current(counter.name)
     val amount = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label())
     val line = parts.map { part ->
         when (part) {
-            TodayPart.Count -> "$phrase $amount"
+            TodayPart.Count -> "$practice $amount"
             TodayPart.Practice -> if (left == 0) stringResource(R.string.home_today_practice_done) else stringResource(R.string.home_today_practice_left, left)
             TodayPart.Things -> stringResource(R.string.home_today_things, open + events)
         }
@@ -435,7 +435,7 @@ private fun TodayLine(
                     Hairline()
                     TodayRow(
                         icon = LotusIcons.Mala,
-                        title = phrase,
+                        title = practice,
                         value = amount,
                         progress = if (counter.goal > 0) (counted.toFloat() / counter.goal).coerceAtMost(1f) else null,
                         onClick = onCounter,

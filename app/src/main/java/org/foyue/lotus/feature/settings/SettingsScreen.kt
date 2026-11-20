@@ -1,5 +1,8 @@
 package org.foyue.lotus.feature.settings
 
+import org.foyue.lotus.sync.Opening
+import org.foyue.lotus.sync.SyncProblem
+import org.foyue.lotus.sync.SyncStatus
 import org.foyue.lotus.ui.theme.AppLook
 import android.Manifest
 import android.app.TimePickerDialog
@@ -302,7 +305,70 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun logout() = viewModelScope.launch { c.accounts.logout(); _accountSaid.value = null }
+    fun logout() = viewModelScope.launch { c.accounts.logout(); _accountSaid.value = null; _syncStep.value = SyncStep.Idle }
+
+    /** Sync as it stands, and where turning it on has got to (docs/SYNC.md). */
+    val sync: StateFlow<SyncStatus> get() = c.sync.status
+    private val _syncStep = MutableStateFlow<SyncStep>(SyncStep.Idle)
+    internal val syncStep: StateFlow<SyncStep> = _syncStep.asStateFlow()
+
+    /** The switch turned on: first what sync means, in a few plain lines. */
+    fun syncAsk() {
+        _accountSaid.value = null
+        _syncStep.value = SyncStep.Explain
+    }
+
+    fun syncBack() {
+        _accountSaid.value = null
+        _syncStep.value = SyncStep.Idle
+    }
+
+    fun syncOff() = viewModelScope.launch {
+        c.sync.pause()
+        _syncStep.value = SyncStep.Idle
+    }
+
+    fun syncStart() = opening { c.sync.open() }
+
+    /** The account's password, so this phone has the key it makes; then on as far as it goes. */
+    fun syncPassword(password: String) = opening {
+        when (val r = c.accounts.confirm(password)) {
+            AccountResult.Done -> if (c.sync.status.value.on) Opening.Started.also { c.sync.request(0) } else c.sync.open()
+            is AccountResult.Refused -> Opening.Failed(SyncProblem.Failed, r.message)
+        }
+    }
+
+    fun syncCodeKept() = opening { c.sync.keepCode() }
+
+    fun syncRecover(code: String) = opening {
+        c.sync.recover(code).let { if (it == Opening.Recovery) Opening.Failed(SyncProblem.Recovery, c.appContext.getString(R.string.sync_wrong_code)) else it }
+    }
+
+    /** Deletes the vault; [startOver], this phone's data then begins a new one. */
+    fun syncErase(startOver: Boolean) = opening {
+        val r = c.sync.erase()
+        when {
+            r != Opening.Started -> r
+            startOver -> c.sync.open()
+            else -> r.also { _accountSaid.value = c.appContext.getString(R.string.sync_erased) }
+        }
+    }
+
+    private fun opening(step: suspend () -> Opening) {
+        if (_accountBusy.value) return
+        _accountBusy.value = true
+        _accountSaid.value = null
+        viewModelScope.launch {
+            when (val r = step()) {
+                Opening.Started -> _syncStep.value = SyncStep.Idle
+                Opening.Password -> _syncStep.value = SyncStep.Password
+                Opening.Recovery -> _syncStep.value = SyncStep.Recovery
+                is Opening.NewCode -> _syncStep.value = SyncStep.Code(r.code)
+                is Opening.Failed -> _accountSaid.value = r.message?.let { c.interfaceScript()(it) } ?: c.appContext.getString(problemText(r.problem))
+            }
+            _accountBusy.value = false
+        }
+    }
 
     val recordingAgreed: StateFlow<Boolean> = c.settings.recordingAgreed.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setRecordingAgreed(on: Boolean) = viewModelScope.launch { c.settings.setRecordingAgreed(on) }
@@ -456,7 +522,7 @@ private fun VersionLine(update: UpdateState, checking: Boolean, checked: Checked
     val said = when {
         update is UpdateState.Downloading -> stringResource(R.string.update_downloading, (update.progress * 100).toInt())
         update is UpdateState.Ready -> stringResource(R.string.update_install)
-        update is UpdateState.Failed -> stringResource(R.string.update_retry)
+        update is UpdateState.Failed -> stringResource(if (update.reason != null) R.string.update_install_retry else R.string.update_retry)
         update is UpdateState.Available && checked != null ->
             stringResource(R.string.update_title, update.release.version) + " · " + stringResource(R.string.update_action)
         checking -> stringResource(R.string.update_checking)
@@ -638,12 +704,13 @@ private fun UpdateRow(state: UpdateState, onUpdate: () -> Unit) {
         is UpdateState.Available -> state.release to stringResource(R.string.update_action)
         is UpdateState.Downloading -> state.release to stringResource(R.string.update_downloading, (state.progress * 100).toInt())
         is UpdateState.Ready -> state.release to stringResource(R.string.update_install)
-        is UpdateState.Failed -> state.release to stringResource(R.string.update_retry)
+        // The download failed, or Android turned the install down; either way, 重試, and its own word under it.
+        is UpdateState.Failed -> state.release to stringResource(if (state.reason != null) R.string.update_install_retry else R.string.update_retry)
     }
     SettingRow(
         stringResource(R.string.update_title, release.version),
         value = value,
-        subtitle = stringResource(R.string.update_hint),
+        subtitle = (state as? UpdateState.Failed)?.reason ?: stringResource(R.string.update_hint),
         warn = state is UpdateState.Failed,
         onClick = { if (state !is UpdateState.Downloading) onUpdate() },
     )
@@ -690,7 +757,7 @@ private fun AppLook.label(): Int = when (this) {
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

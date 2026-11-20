@@ -146,12 +146,12 @@ fun LazyListScope.dayEntries(
             val number = NumberFormat.getIntegerInstance()
             val counter by LocalAppContainer.current.settings.counter.collectAsStateWithLifecycle(CounterSettings())
             // Each 功課 with its own count and unit (南無阿彌陀佛 1,080 聲 · 大悲咒 7 遍), never one sum across them.
-            val counts = d.sessions.groupBy { it.phrase }.map { (p, l) -> p to l.sumOf { it.count } }.filter { it.second > 0 }.sortedByDescending { it.second }
+            val counts = d.sessions.groupBy { it.practice }.map { (p, l) -> p to l.sumOf { it.count } }.filter { it.second > 0 }.sortedByDescending { it.second }
             DayRow(
                 timed = timed,
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
-                title = counts.map { (p, n) -> LocalInterfaceScript.current(p) + " " + number.format(n) + " " + stringResource(counter.unitOf(p).label()) }.joinToString(" · "),
+                title = counts.map { (p, n) -> LocalInterfaceScript.current(counter.nameOf(p)) + " " + number.format(n) + " " + stringResource(counter.unitOf(p).label()) }.joinToString(" · "),
                 subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
                 onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
             )

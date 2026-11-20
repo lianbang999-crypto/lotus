@@ -2,7 +2,6 @@ package org.foyue.lotus.feature.reader
 
 import android.content.ClipData
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -60,9 +59,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -104,10 +100,12 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -136,6 +134,8 @@ import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.corpus.Article
 import org.foyue.lotus.corpus.Paragraph
 import org.foyue.lotus.corpus.ParagraphKind
+import org.foyue.lotus.data.ReaderFont
+import org.foyue.lotus.data.ReaderInk
 import org.foyue.lotus.data.ReaderMargin
 import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
@@ -148,13 +148,21 @@ import org.foyue.lotus.ui.components.Loading
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Message
 import org.foyue.lotus.ui.components.TipIconButton
+import org.foyue.lotus.ui.components.LotusMenu
+import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.components.TopBar
+import org.foyue.lotus.ui.components.menuPress
+import org.foyue.lotus.ui.components.rememberMenuPress
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.text
 import org.foyue.lotus.ui.theme.LocalDarkTheme
 import org.foyue.lotus.ui.theme.Lotus
-import org.foyue.lotus.ui.theme.ReadingFont
+import org.foyue.lotus.ui.theme.LocalReadingFace
+import org.foyue.lotus.ui.theme.LocalReadingInks
+import org.foyue.lotus.ui.theme.ReaderTheme
+import org.foyue.lotus.ui.theme.ReadingFaces
 import org.foyue.lotus.feature.nianfo.VowSheet
 
 /** Item 0 of the list is the article header; paragraph i is item i + 1. */
@@ -166,6 +174,8 @@ fun ReaderScreen(
     jumpTo: Int?,
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit,
+    /** A passage of this book at its own paragraph: a 劃線, a note or a bookmark opened from the 目錄. */
+    onOpenPassage: (articleId: String, paragraph: Int) -> Unit = { id, _ -> onOpenArticle(id) },
     onAsk: (Quote, Agent) -> Unit,
     recite: Boolean = false,
     onRecite: (articleId: String, on: Boolean) -> Unit = { _, _ -> },
@@ -176,25 +186,35 @@ fun ReaderScreen(
     val scriptMode by vm.script.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
+    val contents by vm.contents.collectAsStateWithLifecycle()
+    val bookNotes by vm.bookNotes.collectAsStateWithLifecycle()
+    val bookBookmarks by vm.bookBookmarks.collectAsStateWithLifecycle()
     val recited by vm.recited.collectAsStateWithLifecycle()
     val counted by vm.counted.collectAsStateWithLifecycle()
+    val counting by vm.counting.collectAsStateWithLifecycle()
     val script = LocalScript.current
     var showSettings by remember { mutableStateOf(false) }
+    var showContents by remember { mutableStateOf(false) }
+    var showMarks by remember { mutableStateOf(false) }
+    var finding by rememberSaveable { mutableStateOf(false) }
+    /** One quiet line at the foot: what was just done, and gone again. */
+    var said by remember { mutableStateOf<String?>(null) }
     /** The paragraph at the top of the page, where a bookmark goes. */
     var top by remember { mutableIntStateOf(0) }
-    // 讀誦: the original alone, larger, the bars away until a tap in the middle, and the screen kept on.
-    val shown = if (recite) settings.copy(mode = ReadingMode.Original, fontSize = settings.fontSize + RECITE_LARGER) else settings
+    // 讀誦: the original alone, at its own size (a page held further off), the bars away and the screen kept on.
+    val shown = if (recite) settings.copy(mode = ReadingMode.Original, fontSize = settings.reciteSize) else settings
     val view = LocalView.current
     DisposableEffect(recite) {
         if (recite) view.keepScreenOn = true
         onDispose { if (recite) view.keepScreenOn = false }
     }
     LaunchedEffect(recite, state) { if (recite && state is ReaderState.Ready) vm.findRecited() }
-    val context = LocalContext.current
     val bookmarkAdded = stringResource(R.string.reader_bookmark_added)
     val bookmarkRemoved = stringResource(R.string.reader_bookmark_removed)
+    val sizeSaid = stringResource(R.string.reader_font_size)
     val readAloud = LocalAppContainer.current.readAloud
     val session by readAloud.session.collectAsStateWithLifecycle()
+    val paused by readAloud.paused.collectAsStateWithLifecycle()
     val readingHere = session?.articleId == articleId
     /** Bumped to start reading aloud from where the page is. */
     var readFromHere by remember { mutableIntStateOf(0) }
@@ -203,124 +223,212 @@ fun ReaderScreen(
     var barHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val barTop by animateDpAsState(if (bars) with(density) { barHeight.toDp() } else statusTop, label = "bars")
+    // The bar's height before it is measured, so the first screen of text never sits under the clock
+    // (in 讀誦 the bars begin away, and a bar that never composed could not be measured at all).
+    val barDp = if (barHeight > 0) with(density) { barHeight.toDp() } else statusTop + TopBarHeight
+    // 讀誦 reads full-screen: the text starts under the clock and the bars, called up, float over it.
+    val contentTop = if (recite) statusTop else barDp
+    val barTop by animateDpAsState(if (bars) barDp else statusTop, label = "bars")
 
-    Box(Modifier.fillMaxSize().background(paperColor(settings.paper))) {
-        val ready = state as? ReaderState.Ready
-        when (val s = state) {
-            ReaderState.Loading -> Loading()
-            ReaderState.Missing -> Message(stringResource(R.string.not_found))
-            is ReaderState.Ready -> ArticleBody(
-                ready = s,
-                settings = shown,
-                recite = recite,
-                onTop = { top = it },
-                footer = {
-                    if (recite) {
-                        ReciteFooter(
-                            s.article, shown.margin, recited, counted,
-                            onCount = vm::countOnce,
-                            onOpenArticle = onOpenArticle,
-                            onNext = { onRecite(it, true) },
-                        )
-                    } else {
-                        ArticleFooter(s.article, shown.margin, onOpenArticle)
-                    }
-                },
-                notes = notes,
-                contentTop = with(density) { barHeight.toDp() },
-                barTop = barTop,
-                readFromHere = readFromHere,
-                onToggleBars = { bars = !bars },
-                onPosition = vm::savePosition,
-                onOpenArticle = onOpenArticle,
-                onAsk = onAsk,
-                onSaveNote = vm::saveNote,
-                onMark = vm::mark,
-                onDeleteNote = vm::deleteNote,
-            )
-        }
-        // The status bar keeps a strip of paper under it, so text never runs under the clock.
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(paperColor(settings.paper)))
-        AnimatedVisibility(
-            visible = bars,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
-        ) {
-            TopBar(
-                // The book's name opens the page itself, above the article's title, so the bar carries only its actions.
-                title = "",
-                onBack = onBack,
-                modifier = Modifier.background(paperColor(settings.paper)).onSizeChanged { barHeight = it.height },
+    ReaderTheme(settings.paper, settings.ink, settings.font) {
+        Box(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
+            val ready = state as? ReaderState.Ready
+            when (val s = state) {
+                ReaderState.Loading -> Loading()
+                ReaderState.Missing -> Message(stringResource(R.string.not_found))
+                is ReaderState.Ready -> ArticleBody(
+                    ready = s,
+                    settings = shown,
+                    recite = recite,
+                    finding = finding && !recite,
+                    onFindClose = { finding = false },
+                    onFontStep = { step ->
+                        val size = (shown.fontSize + step)
+                        if (recite) vm.setReciteSize(size) else vm.setFontSize(size)
+                        said = "$sizeSaid ${size.coerceIn(ReaderSettings.MIN_FONT, if (recite) ReaderSettings.MAX_RECITE else ReaderSettings.MAX_FONT)}"
+                    },
+                    onTop = { top = it },
+                    footer = {
+                        if (recite) {
+                            ReciteFooter(
+                                s.article, shown.margin, recited, counted, counting,
+                                onCount = vm::countOnce,
+                                onOpenArticle = onOpenArticle,
+                                onNext = { onRecite(it, true) },
+                            )
+                        } else {
+                            ArticleFooter(s.article, shown.margin, onOpenArticle)
+                        }
+                    },
+                    notes = notes,
+                    contentTop = contentTop,
+                    barTop = barTop,
+                    readFromHere = readFromHere,
+                    onToggleBars = { bars = !bars },
+                    onPosition = vm::savePosition,
+                    onOpenArticle = onOpenArticle,
+                    onAsk = onAsk,
+                    onSaveNote = vm::saveNote,
+                    onMark = vm::mark,
+                    onDeleteNote = vm::deleteNote,
+                    onSaid = { said = it },
+                    paused = paused,
+                    rate = settings.speakRate,
+                    onRate = vm::setSpeakRate,
+                )
+            }
+            // The status bar keeps a strip of paper under it, so text never runs under the clock.
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Lotus.colors.paper))
+            AnimatedVisibility(
+                visible = bars,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
             ) {
-                if (recite) {
-                    TipIconButton(LotusIcons.Book, stringResource(R.string.reader_recite_end), onClick = { onRecite(articleId, false) })
-                } else {
-                    if (ready?.article?.hasTrans == true) {
-                        ModeSwitch(settings.mode, vm::setMode)
+                TopBar(
+                    // The article's own title, which opens the book's 目錄 without leaving the page.
+                    title = ready?.article?.title?.let { script(it) }.orEmpty(),
+                    onBack = onBack,
+                    onTitle = if (ready == null) null else ({ showContents = true }),
+                    modifier = Modifier.background(Lotus.colors.paper).onSizeChanged { barHeight = it.height },
+                ) {
+                    if (recite) {
+                        TipIconButton(LotusIcons.Book, stringResource(R.string.reader_recite_end), onClick = { onRecite(articleId, false) })
+                    } else {
+                        if (ready?.article?.hasTrans == true) {
+                            ModeSwitch(settings.mode, vm::setMode)
+                        }
+                        if (ready != null) {
+                            TipIconButton(
+                                if (readingHere) LotusIcons.StopFilled else LotusIcons.Volume,
+                                stringResource(if (readingHere) R.string.chat_stop_reading else R.string.reader_read_all),
+                                onClick = { if (readingHere) readAloud.stop() else readFromHere++ },
+                            )
+                        }
                     }
                     if (ready != null) {
+                        val marked = top in bookmarks
                         TipIconButton(
-                            if (readingHere) LotusIcons.StopFilled else LotusIcons.Volume,
-                            stringResource(if (readingHere) R.string.chat_stop_reading else R.string.reader_read_all),
-                            onClick = { if (readingHere) readAloud.stop() else readFromHere++ },
+                            if (marked) LotusIcons.BookmarkFilled else LotusIcons.Bookmark,
+                            stringResource(if (marked) R.string.reader_bookmark_remove else R.string.reader_bookmark_add),
+                            onClick = {
+                                vm.toggleBookmark(top)
+                                said = if (marked) bookmarkRemoved else bookmarkAdded
+                            },
                         )
                     }
+                    TipIconButton(LotusIcons.Typography, stringResource(R.string.reader_settings), onClick = { showSettings = true })
                 }
-                if (ready != null) {
-                    val marked = top in bookmarks
-                    TipIconButton(
-                        if (marked) LotusIcons.BookmarkFilled else LotusIcons.Bookmark,
-                        stringResource(if (marked) R.string.reader_bookmark_remove else R.string.reader_bookmark_add),
-                        onClick = {
-                            vm.toggleBookmark(top)
-                            Toast.makeText(context, if (marked) bookmarkRemoved else bookmarkAdded, Toast.LENGTH_SHORT).show()
-                        },
-                    )
-                }
-                TipIconButton(LotusIcons.Typography, stringResource(R.string.reader_settings), onClick = { showSettings = true })
             }
+            if (!finding) ReaderWord(said) { said = null }
         }
-    }
 
-    if (showSettings) {
-        ReaderSettingsSheet(
-            settings = settings,
-            script = scriptMode,
-            onFontSize = vm::setFontSize,
-            onLineSpacing = vm::setLineSpacing,
-            onScript = vm::setScript,
-            onPaper = vm::setPaper,
-            onMargin = vm::setMargin,
-            onRecite = if (recite || state !is ReaderState.Ready) null else ({ showSettings = false; onRecite(articleId, true) }),
-            onDismiss = { showSettings = false },
-        )
+        if (showSettings) {
+            ReaderSettingsSheet(
+                settings = settings,
+                recite = recite,
+                script = scriptMode,
+                onFontSize = if (recite) vm::setReciteSize else vm::setFontSize,
+                onLineSpacing = vm::setLineSpacing,
+                onScript = vm::setScript,
+                onPaper = vm::setPaper,
+                onMargin = vm::setMargin,
+                onFont = vm::setFont,
+                onInk = vm::setInk,
+                onRecite = if (recite || state !is ReaderState.Ready) null else ({ showSettings = false; onRecite(articleId, true) }),
+                onDismiss = { showSettings = false },
+            )
+        }
+        val article = (state as? ReaderState.Ready)?.article
+        if (showContents && article != null) {
+            ContentsSheet(
+                entries = contents,
+                currentId = article.id,
+                onOpen = { id ->
+                    showContents = false
+                    if (id != article.id) {
+                        if (recite) onRecite(id, true) else onOpenArticle(id)
+                    }
+                },
+                onFind = {
+                    showContents = false
+                    finding = true
+                },
+                onMarks = if (bookNotes.isEmpty() && bookBookmarks.isEmpty()) null else ({
+                    showContents = false
+                    showMarks = true
+                }),
+                onDismiss = { showContents = false },
+            )
+        }
+        if (showMarks && article != null) {
+            BookNotesSheet(
+                book = article.book,
+                titles = contents.associate { it.id to it.title },
+                notes = bookNotes,
+                bookmarks = bookBookmarks,
+                onOpenBookmark = { b ->
+                    showMarks = false
+                    onOpenPassage(b.articleId, b.paragraph)
+                },
+                onRemoveBookmark = vm::removeBookmark,
+                onOpen = { n ->
+                    showMarks = false
+                    n.refArticle?.let { onOpenPassage(it, n.refParagraph ?: 0) }
+                },
+                onDismiss = { showMarks = false },
+            )
+        }
     }
 }
 
+/** The bar a reading page wears, before it is measured: `TopBar`'s own least height. */
+private val TopBarHeight = 64.dp
+
+/**
+ * 原文 / 對照 / 白話: one small slip in the bar saying which the page is in, with the three behind it
+ * in the app's one menu. A row of three buttons took the whole bar on a narrow phone and left the
+ * article's title — and the 目錄 it opens — no room at all.
+ */
 @Composable
 private fun ModeSwitch(mode: ReadingMode, onMode: (ReadingMode) -> Unit) {
-    val modes = listOf(
-        ReadingMode.Original to R.string.reader_mode_original,
-        ReadingMode.Paired to R.string.reader_mode_paired,
-        ReadingMode.Translation to R.string.reader_mode_translation,
-    )
-    SingleChoiceSegmentedButtonRow(Modifier.padding(end = 4.dp)) {
-        modes.forEachIndexed { i, (m, label) ->
-            SegmentedButton(
-                selected = mode == m,
-                onClick = { onMode(m) },
-                shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                icon = {},
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = Lotus.colors.accentSoft,
-                    activeContentColor = Lotus.colors.ink,
-                    inactiveContainerColor = Color.Transparent,
-                    inactiveContentColor = Lotus.colors.inkSoft,
-                ),
-            ) { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) }
+    var open by remember { mutableStateOf(false) }
+    val press = rememberMenuPress()
+    val label = stringResource(R.string.reader_mode)
+    val word = stringResource(mode.label())
+    Box {
+        Tip(label) {
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button) { open = true }
+                    .menuPress(press) { open = true }
+                    .semantics { contentDescription = "$label，$word" }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(word, style = MaterialTheme.typography.labelLarge, color = Lotus.colors.ink)
+            }
+        }
+        LotusMenu(expanded = open, onDismissRequest = { open = false }, press = press) {
+            ReadingMode.entries.forEach { m ->
+                LotusMenuItem(
+                    text = { Text(stringResource(m.label())) },
+                    onClick = {
+                        open = false
+                        onMode(m)
+                    },
+                    trailingIcon = if (m == mode) ({ Icon(LotusIcons.Check, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(18.dp)) }) else null,
+                )
+            }
         }
     }
+}
+
+fun ReadingMode.label(): Int = when (this) {
+    ReadingMode.Original -> R.string.reader_mode_original
+    ReadingMode.Paired -> R.string.reader_mode_paired
+    ReadingMode.Translation -> R.string.reader_mode_translation
 }
 
 @OptIn(FlowPreview::class, ExperimentalMaterial3Api::class)
@@ -329,6 +437,11 @@ private fun ArticleBody(
     ready: ReaderState.Ready,
     settings: ReaderSettings,
     recite: Boolean,
+    /** Whether the find bar is up, and what closes it. */
+    finding: Boolean,
+    onFindClose: () -> Unit,
+    /** Two fingers on the page: one step larger or smaller. */
+    onFontStep: (Int) -> Unit,
     onTop: (Int) -> Unit,
     footer: @Composable () -> Unit,
     notes: Map<Int, List<Record>>,
@@ -342,6 +455,10 @@ private fun ArticleBody(
     onSaveNote: (NoteTarget, Record?, String, () -> Unit) -> Unit,
     onMark: (Span, String) -> Unit,
     onDeleteNote: (Record, () -> Unit) -> Unit,
+    onSaid: (String) -> Unit,
+    paused: Boolean,
+    rate: Float,
+    onRate: (Float) -> Unit,
 ) {
     val article = ready.article
     val paragraphs = article.paragraphs
@@ -373,6 +490,9 @@ private fun ArticleBody(
         snapshotFlow { currentPosition().first }.distinctUntilChanged().collect { tellTop(it) }
     }
 
+    // The progress line follows characters, not paragraphs: one long letter is not one short verse.
+    // It counts only what this mode shows, so 原文 alone is not read as half an article.
+    val length = remember(paragraphs, settings.mode) { ReadingLength.of(paragraphs, settings.mode) }
     var highlight by remember { mutableStateOf(ready.highlight) }
     LaunchedEffect(ready.highlight) {
         if (ready.highlight != null) {
@@ -383,8 +503,15 @@ private fun ArticleBody(
 
     // The selection works on the text as shown; what is kept, asked and read aloud is the source text.
     val script = LocalScript.current
+    // A turn of the phone builds the page afresh: what was picked is picked up again with it, so a
+    // passage held while turning the phone to read it wider is still held when it comes back.
+    val keptSpan = rememberSaveable(article.id) { mutableStateOf<IntArray?>(null) }
     val selector = remember(article, script) {
         Selector { i, layer -> paragraphs.getOrNull(i)?.layerText(layer)?.let { script(it) } }
+            .apply { span = keptSpan.value?.let(::spanOf) }
+    }
+    LaunchedEffect(selector) {
+        snapshotFlow { selector.span }.collect { s -> keptSpan.value = s?.let(::intsOf) }
     }
     fun mapped(span: Span, toDisplay: Boolean): Span {
         fun move(at: Spot): Spot {
@@ -411,10 +538,21 @@ private fun ArticleBody(
     }
     SideEffect {
         selector.marks = marks
+        // Which 劃線 the selection is follows the marks themselves: one deleted is no longer picked,
+        // and a selection that came back with the page finds its 劃線 again.
+        selector.picked = selector.span?.let { s -> marks.firstOrNull { it.span == s } }
         selector.footnotes = footnotes
         selector.onPlainTap = onToggleBars
     }
-    LaunchedEffect(settings.mode) { selector.clear() }
+    // A change of mode moves the words, so what was picked is no longer the same place; the mode the
+    // page opened in is not a change, or a turn of the phone would drop what it had just picked up.
+    var seenMode by remember { mutableStateOf(settings.mode) }
+    LaunchedEffect(settings.mode) {
+        if (settings.mode != seenMode) {
+            seenMode = settings.mode
+            selector.clear()
+        }
+    }
     BackHandler(enabled = selector.span != null || selector.footnote != null) {
         selector.clear()
         selector.footnote = null
@@ -494,6 +632,45 @@ private fun ArticleBody(
         if (caret.top < top || caret.bottom > bottom) list.animateScrollBy(caret.top - (top + (bottom - top) / 3))
     }
 
+    // Finding words in this article: what is shown is searched, 繁體 and 簡體 alike, and the place the
+    // page is on is brought into view as the reading sentence is.
+    var query by rememberSaveable { mutableStateOf("") }
+    var findAt by remember { mutableIntStateOf(0) }
+    val folder by produceState(ScriptFold { it }, container) {
+        val table = runCatching { container.script.toSimplified() }.getOrNull()
+        if (table != null) value = ScriptFold { table.convert(it) }
+    }
+    val shownTexts = remember(paragraphs, script, settings.mode) {
+        paragraphs.filter { it.kind != ParagraphKind.Source }.flatMap { p ->
+            buildList {
+                if (settings.mode != ReadingMode.Translation || p.trans == null) add(Shown(p.index, Layer.Orig, script(p.orig)))
+                p.trans?.takeIf { settings.mode != ReadingMode.Original }?.let { add(Shown(p.index, Layer.Trans, script(it))) }
+            }
+        }
+    }
+    val matches = remember(shownTexts, query, folder) {
+        if (query.isBlank()) emptyList() else findInArticle(shownTexts, query, folder.fold)
+    }
+    LaunchedEffect(matches) { findAt = 0 }
+    SideEffect {
+        selector.found = if (finding) matches else emptyList()
+        selector.findAt = if (finding) findAt else -1
+    }
+    val atMatch = matches.getOrNull(findAt).takeIf { finding }
+    LaunchedEffect(atMatch) {
+        val span = atMatch ?: return@LaunchedEffect
+        var caret = selector.caret(span.from, span.layer)
+        if (caret == null) {
+            list.scrollToItem(span.from.paragraph + HEADER_ITEMS)
+            withFrameNanos { }
+            caret = selector.caret(span.from, span.layer) ?: return@LaunchedEffect
+        }
+        val box = page?.takeIf { it.isAttached } ?: return@LaunchedEffect
+        val top = viewTop()
+        val bottom = box.localToWindow(Offset(0f, box.size.height.toFloat())).y - with(density) { 160.dp.toPx() }
+        if (caret.top < top || caret.bottom > bottom) list.animateScrollBy(caret.top - (top + (bottom - top) / 3))
+    }
+
     // 讀誦 turns a page at a time: a tap on the right or left third, or a volume key (down on, up back),
     // keeping the last line in sight so the place is not lost. The middle brings the bars.
     val turnScope = rememberCoroutineScope()
@@ -517,6 +694,7 @@ private fun ArticleBody(
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { page = it }
+            .pinchFont(onFontStep)
             .then(
                 if (!recite) Modifier
                 else Modifier.pointerInput(Unit) {
@@ -587,7 +765,7 @@ private fun ArticleBody(
             add(SelectionAction(LotusIcons.Copy, stringResource(R.string.copy)) {
                 scope.launch {
                     clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(article.title, "${script(quote)}\n$citation")))
-                    Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                    onSaid(copiedText)
                 }
                 selector.clear()
             })
@@ -597,17 +775,47 @@ private fun ArticleBody(
                 selector.clear()
             })
         }
-        SelectionBar(visible = actions.isNotEmpty(), actions = actions)
+        SelectionBar(visible = actions.isNotEmpty() && !finding, actions = actions)
         FootnoteCard(selector.footnote) { selector.footnote = null }
-        if (actions.isEmpty() && selector.footnote == null) {
+        if (actions.isEmpty() && selector.footnote == null && !finding) {
             ReadingBar(
                 visible = readingHere,
+                paused = paused,
+                rate = rate,
                 sleepAt = sleepAt,
+                onPlay = { if (paused) readAloud.resume() else readAloud.pause() },
+                // The engine takes a pace only for what it is given next, and the whole article was
+                // given at once: so the pace is kept, and the reading taken up again at it from here.
+                onRate = { r ->
+                    onRate(r)
+                    readAloud.setRate(r)
+                },
                 onStop = readAloud::stop,
                 onSleep = { readAloud.cycleSleep(System.currentTimeMillis()) },
             )
         }
-        ProgressLine(list, Modifier.padding(top = barTop))
+        if (finding) {
+            FindBar(
+                query = query,
+                onQuery = { query = it },
+                count = matches.size,
+                at = findAt,
+                onStep = { forward ->
+                    if (matches.isNotEmpty()) {
+                        findAt = (findAt + if (forward) 1 else -1).let { (it + matches.size) % matches.size }
+                    }
+                },
+                onClose = {
+                    query = ""
+                    onFindClose()
+                },
+            )
+            BackHandler(enabled = true) {
+                query = ""
+                onFindClose()
+            }
+        }
+        ProgressLine(list, length, Modifier.padding(top = barTop))
     }
 
     selected?.let { p ->
@@ -641,7 +849,7 @@ private fun ArticleBody(
             onSave = { text ->
                 onSaveNote(target, existing, text) {
                     writing = null
-                    Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
+                    onSaid(savedText)
                 }
             },
             onDismiss = { writing = null },
@@ -656,7 +864,7 @@ private fun ArticleBody(
                 TextButton(onClick = {
                     onDeleteNote(note) {
                         removing = null
-                        Toast.makeText(context, deletedText, Toast.LENGTH_SHORT).show()
+                        onSaid(deletedText)
                     }
                 }) { Text(stringResource(R.string.delete), color = Lotus.colors.fault) }
             },
@@ -678,7 +886,7 @@ private fun NoteDialog(excerpt: String, initial: String, onSave: (String) -> Uni
                 Text(
                     script(excerpt),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = ReadingFont,
+                    fontFamily = LocalReadingFace.current,
                     color = Lotus.colors.inkSoft,
                     maxLines = 3,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -724,13 +932,13 @@ private fun ArticleHeader(article: Article, settings: ReaderSettings) {
         Spacer(Modifier.height(14.dp))
         Text(
             script(article.title),
-            fontFamily = ReadingFont,
+            fontFamily = LocalReadingFace.current,
             fontWeight = FontWeight.SemiBold,
             fontSize = (size * 1.4f).sp,
             lineHeight = (size * 1.4f * 1.45f).sp,
             letterSpacing = 0.06.em,
             textAlign = TextAlign.Center,
-            color = Lotus.colors.ink,
+            color = LocalReadingInks.current.ink,
         )
         if (article.translator.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
@@ -742,10 +950,11 @@ private fun ArticleHeader(article: Article, settings: ReaderSettings) {
             Spacer(Modifier.height(20.dp))
             Text(
                 script(article.summary),
-                fontFamily = ReadingFont,
+                fontFamily = LocalReadingFace.current,
                 fontSize = (size * 0.86f).sp,
                 lineHeight = (size * 0.86f * 1.7f).sp,
-                color = Lotus.colors.inkSoft,
+                color = LocalReadingInks.current.trans,
+                style = TextStyle(lineBreak = ReadingBreak),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -754,9 +963,6 @@ private fun ArticleHeader(article: Article, settings: ReaderSettings) {
 
 /** The text keeps to a column a book could hold, even on a tablet; its side margin is the reader's (`ReaderMargin`). */
 private val TextWidth = 640.dp
-
-/** How much larger 讀誦 sets the text than the reader's own size. */
-private const val RECITE_LARGER = 4
 
 private fun Modifier.textColumn(): Modifier = fillMaxWidth().wrapContentWidth().widthIn(max = TextWidth)
 
@@ -782,23 +988,30 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
         label = "highlight",
     )
     val size = settings.fontSize.sp
-    // A little air between characters, as Chinese is set in print; the line spacing is the reader's.
+    val inks = LocalReadingInks.current
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    // A little air between characters, as Chinese is set in print; the line spacing is the reader's,
+    // and the breaking is a printed book's (禁則處理), so no 。or 」 ever begins a line.
     val origStyle = TextStyle(
-        fontFamily = ReadingFont,
+        fontFamily = LocalReadingFace.current,
         fontSize = size,
         lineHeight = size * settings.lineSpacing,
         letterSpacing = 0.03.em,
-        color = Lotus.colors.ink,
+        color = inks.ink,
+        lineBreak = ReadingBreak,
     )
     val transStyle = origStyle.copy(
         fontSize = size * 0.9f,
         lineHeight = size * 0.9f * settings.lineSpacing,
-        color = Lotus.colors.transInk,
+        color = inks.trans,
     )
     val showOrig = settings.mode != ReadingMode.Translation || p.trans == null
     val showTrans = p.trans != null && settings.mode != ReadingMode.Original
-    val orig = script(p.orig)
-    val trans = script(p.trans.orEmpty())
+    // 繁簡 conversion is work: a paragraph is converted when it or the script changes, not on every
+    // recomposition (the highlight's fade alone would redo it sixty times).
+    val orig = remember(p, script) { script(p.orig) }
+    val trans = remember(p, script) { script(p.trans.orEmpty()) }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Column(
@@ -808,24 +1021,25 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
             .onGloballyPositioned { coords = it }
             .then(
                 if (selector == null || p.kind == ParagraphKind.Source) Modifier
-                else Modifier.selectable(selector) { coords },
+                else Modifier.selectable(selector, haptics) { coords },
             )
-            // Paragraphs stand apart by a little under half a line, as in a printed page.
-            .padding(horizontal = settings.margin.dp.dp, vertical = (settings.fontSize * 0.4f).dp),
+            // Paragraphs stand apart by a little under half a line, as in a printed page; in sp, so the
+            // gaps grow with the type when the phone's own font scale is turned up.
+            .padding(horizontal = settings.margin.dp.dp, vertical = with(density) { (size * 0.4f).toDp() }),
     ) {
         when (p.kind) {
             // A heading inside an article is centred, with a line's room above it.
             ParagraphKind.Heading -> PieceText(
                 orig,
-                style = origStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = size * 1.1f, letterSpacing = 0.08.em),
+                style = origStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = size * 1.1f, letterSpacing = 0.08.em, lineBreak = HeadingBreak),
                 paragraph = p.index, layer = Layer.Orig, base = 0,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = (settings.fontSize * 0.9f).dp, bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = with(density) { (size * 0.9f).toDp() }, bottom = 2.dp),
             )
             // A 偈 is centred and spaced wider, so its lines read as verse.
             ParagraphKind.Verse -> PieceText(
                 orig,
-                style = origStyle.copy(letterSpacing = 0.12.em),
+                style = origStyle.copy(letterSpacing = 0.12.em, lineBreak = HeadingBreak),
                 paragraph = p.index, layer = Layer.Orig, base = 0,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -845,7 +1059,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
                     color = Lotus.colors.inkSoft,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .padding(top = ((settings.lineSpacing - 1f) * settings.fontSize / 2f + 1f).dp)
+                        .padding(top = with(density) { (size * ((settings.lineSpacing - 1f) / 2f)).toDp() + 1.dp })
                         .border(1.dp, Lotus.colors.hairline, RoundedCornerShape(4.dp))
                         .padding(horizontal = 4.dp, vertical = 3.dp),
                 )
@@ -899,7 +1113,7 @@ private fun ParagraphView(p: Paragraph, settings: ReaderSettings, highlighted: B
 private fun Paired(paragraph: Int, orig: String, trans: String, origStyle: TextStyle, transStyle: TextStyle) {
     val o = orig.split('\n')
     val t = trans.split('\n')
-    val gap = origStyle.fontSize.value.dp * 0.55f
+    val gap = with(LocalDensity.current) { (origStyle.fontSize * 0.55f).toDp() }
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         if (o.size == t.size) {
             var ob = 0
@@ -927,13 +1141,24 @@ private fun Translation(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** Lines of one passage, each indented two characters as in printed Chinese. [base] is where [text] starts in the paragraph. */
+/**
+ * Lines of one passage, each indented two characters as in printed Chinese and set to both edges, as
+ * full-width characters are meant to be. [base] is where [text] starts in the paragraph.
+ */
 @Composable
 private fun Lines(paragraph: Int, layer: Layer, text: String, style: TextStyle, base: Int = 0) {
-    Column(verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.55f)) {
+    val gap = with(LocalDensity.current) { (style.fontSize * 0.55f).toDp() }
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         var at = base
         text.split('\n').forEach { line ->
-            PieceText(line, style = style.copy(textIndent = TextIndent(firstLine = 2.em)), paragraph = paragraph, layer = layer, base = at)
+            PieceText(
+                line,
+                style = style.copy(textIndent = TextIndent(firstLine = 2.em)),
+                paragraph = paragraph,
+                layer = layer,
+                base = at,
+                textAlign = TextAlign.Justify,
+            )
             at += line.length + 1
         }
     }
@@ -996,7 +1221,7 @@ private fun ArticleFooter(article: Article, margin: ReaderMargin, onOpenArticle:
                     Text(
                         nextTitle?.let { script(it) }.orEmpty(),
                         style = MaterialTheme.typography.titleMedium,
-                        fontFamily = ReadingFont,
+                        fontFamily = LocalReadingFace.current,
                         color = Lotus.colors.ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1047,7 +1272,7 @@ private fun ParagraphSheet(
             Text(
                 script(p.orig.take(80)) + if (p.orig.length > 80) "…" else "",
                 style = MaterialTheme.typography.bodyMedium,
-                fontFamily = ReadingFont,
+                fontFamily = LocalReadingFace.current,
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
@@ -1060,13 +1285,16 @@ private fun ParagraphSheet(
                     SheetAction(LotusIcons.Messages, stringResource(R.string.reader_ask), primary = true, onClick = onAsk)
                 }
                 SheetAction(LotusIcons.FilePencil, stringResource(R.string.reader_write_note)) { onWrite(null) }
-                SheetAction(LotusIcons.Copy, stringResource(R.string.copy)) { copy(p.orig) }
-                if (p.trans != null) {
+                SheetAction(LotusIcons.Copy, stringResource(R.string.copy)) { copy(p.orig.ifBlank { p.trans.orEmpty() }) }
+                if (p.trans != null && p.orig.isNotBlank()) {
                     SheetAction(LotusIcons.Copy, stringResource(R.string.reader_copy_translation)) { copy(p.trans) }
                 }
                 SheetAction(LotusIcons.Share, stringResource(R.string.share)) {
+                    // A few passages are in the 白話 column alone; sharing must send the words that
+                    // are there, not an empty line with a citation under it.
+                    val words = p.orig.ifBlank { p.trans.orEmpty() }
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "${script(p.orig)}\n$citation")
+                        .putExtra(Intent.EXTRA_TEXT, "${script(words)}\n$citation")
                     context.startActivity(Intent.createChooser(send, null))
                     onDismiss()
                 }
@@ -1123,16 +1351,23 @@ private fun RowScope.SheetAction(icon: ImageVector, label: String, primary: Bool
 @Composable
 private fun ReaderSettingsSheet(
     settings: ReaderSettings,
+    /** In 讀誦 the size shown and set is 讀誦's own, which is held further off than a page read close. */
+    recite: Boolean,
     script: ScriptMode,
     onFontSize: (Int) -> Unit,
     onLineSpacing: (Float) -> Unit,
     onScript: (ScriptMode) -> Unit,
     onPaper: (ReaderPaper) -> Unit,
     onMargin: (ReaderMargin) -> Unit,
+    onFont: (ReaderFont) -> Unit,
+    onInk: (ReaderInk) -> Unit,
     /** Opens this article for 讀誦; null where it is open so already. */
     onRecite: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    val size = if (recite) settings.reciteSize else settings.fontSize
+    val most = if (recite) ReaderSettings.MAX_RECITE else ReaderSettings.MAX_FONT
+    val kai = ReadingFaces.kaiOnPhone
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
@@ -1159,28 +1394,65 @@ private fun ReaderSettingsSheet(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.reader_font_size), modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.reader_font_size))
+                    // Two fingers do the same on the page itself, which is where one notices the size.
+                    Text(stringResource(R.string.reader_font_size_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                }
                 FilledTonalIconButton(
-                    onClick = { onFontSize(settings.fontSize - 1) },
-                    enabled = settings.fontSize > ReaderSettings.MIN_FONT,
+                    onClick = { onFontSize(size - 1) },
+                    enabled = size > ReaderSettings.MIN_FONT,
                 ) { Icon(LotusIcons.Minus, stringResource(R.string.reader_smaller)) }
-                Text("${settings.fontSize}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = TextAlign.Center)
+                Text("$size", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(48.dp), textAlign = TextAlign.Center)
                 FilledTonalIconButton(
-                    onClick = { onFontSize(settings.fontSize + 1) },
-                    enabled = settings.fontSize < ReaderSettings.MAX_FONT,
+                    onClick = { onFontSize(size + 1) },
+                    enabled = size < most,
                 ) { Icon(LotusIcons.Plus, stringResource(R.string.reader_larger)) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.reader_script))
+                Text(stringResource(R.string.reader_font))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { onScript(m) } }
+                    ReaderFont.entries.forEach { f ->
+                        val label = when (f) {
+                            ReaderFont.Song -> R.string.reader_font_song
+                            ReaderFont.Sans -> R.string.reader_font_sans
+                            ReaderFont.Kai -> R.string.reader_font_kai
+                        }
+                        // 楷 is only offered where the phone carries one: better said than quietly set in 宋.
+                        Choice(
+                            stringResource(label),
+                            settings.font == f,
+                            enabled = f != ReaderFont.Kai || kai,
+                        ) { onFont(f) }
+                    }
+                }
+                if (!kai) {
+                    Text(stringResource(R.string.reader_font_kai_missing), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.reader_ink))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReaderInk.entries.forEach { i ->
+                        val label = when (i) {
+                            ReaderInk.Ink -> R.string.reader_ink_normal
+                            ReaderInk.Soft -> R.string.reader_ink_soft
+                            ReaderInk.Sepia -> R.string.reader_ink_sepia
+                        }
+                        Choice(stringResource(label), settings.ink == i) { onInk(i) }
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.reader_paper))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReaderPaper.entries.forEach { p ->
-                        Choice(stringResource(if (p == ReaderPaper.White) R.string.reader_paper_white else R.string.reader_paper_warm), settings.paper == p) { onPaper(p) }
+                        val label = when (p) {
+                            ReaderPaper.White -> R.string.reader_paper_white
+                            ReaderPaper.Paper -> R.string.reader_paper_warm
+                            ReaderPaper.Night -> R.string.reader_paper_night
+                        }
+                        Choice(stringResource(label), settings.paper == p) { onPaper(p) }
                     }
                 }
             }
@@ -1208,27 +1480,29 @@ private fun ReaderSettingsSheet(
                     steps = 7,
                 )
             }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.reader_script))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { onScript(m) } }
+                }
+            }
+            // The page as it will read: its own ground, its own ink, its own letters.
             Text(
                 LocalScript.current(stringResource(R.string.reader_preview_sample)),
-                fontFamily = ReadingFont,
-                fontSize = settings.fontSize.sp,
-                lineHeight = settings.fontSize.sp * spacing,
+                fontFamily = LocalReadingFace.current,
+                fontSize = size.sp,
+                lineHeight = size.sp * spacing,
+                letterSpacing = 0.03.em,
+                color = LocalReadingInks.current.ink,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(paperColor(settings.paper))
+                    .background(Lotus.colors.paper)
                     .padding(horizontal = settings.margin.dp.dp, vertical = 16.dp),
             )
             Spacer(Modifier.height(8.dp))
         }
     }
-}
-
-/** The reading ground: white like the rest of the app, or warm paper (a warm dark in dark mode). */
-@Composable
-private fun paperColor(paper: ReaderPaper): Color = when (paper) {
-    ReaderPaper.White -> MaterialTheme.colorScheme.background
-    ReaderPaper.Paper -> if (LocalDarkTheme.current) Color(0xFF1E1B16) else Color(0xFFF7F1E3)
 }
 
 fun ScriptMode.label(): Int = when (this) {
@@ -1237,23 +1511,24 @@ fun ScriptMode.label(): Int = when (this) {
     ScriptMode.Simplified -> R.string.script_simplified
 }
 
-/** How far into the article the page is: a hairline, nothing counted; none when the article fits on the screen. */
+/**
+ * How far into the article the page is: a hairline, nothing counted; none when the article fits on
+ * the screen. It is measured in characters, so a page through one long letter moves evenly and does
+ * not jump as the paragraphs change length.
+ */
 @Composable
-private fun BoxScope.ProgressLine(list: LazyListState, modifier: Modifier = Modifier) {
+private fun BoxScope.ProgressLine(list: LazyListState, length: ReadingLength, modifier: Modifier = Modifier) {
     val scrolls by remember(list) { derivedStateOf { list.canScrollForward || list.canScrollBackward } }
     if (!scrolls) return
-    val progress by remember(list) {
+    val progress by remember(list, length) {
         derivedStateOf {
-            val info = list.layoutInfo
-            val total = info.totalItemsCount
-            val first = info.visibleItemsInfo.firstOrNull()
+            val first = list.layoutInfo.visibleItemsInfo.firstOrNull()
+            val index = list.firstVisibleItemIndex - HEADER_ITEMS
             when {
-                total == 0 || first == null -> 0f
+                first == null -> 0f
                 !list.canScrollForward -> 1f
-                else -> {
-                    val within = list.firstVisibleItemScrollOffset.toFloat() / first.size.coerceAtLeast(1)
-                    ((list.firstVisibleItemIndex + within) / (total - info.visibleItemsInfo.size).coerceAtLeast(1)).coerceIn(0f, 1f)
-                }
+                index < 0 -> 0f
+                else -> readingProgress(length, index, list.firstVisibleItemScrollOffset.toFloat() / first.size.coerceAtLeast(1))
             }
         }
     }
@@ -1298,7 +1573,7 @@ private fun BoxScope.FootnoteCard(note: Footnote?, onClose: () -> Unit) {
                 Text(
                     n.body,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = ReadingFont,
+                    fontFamily = LocalReadingFace.current,
                     color = Lotus.colors.inkSoft,
                     modifier = Modifier
                         .padding(end = 16.dp)
@@ -1311,9 +1586,22 @@ private fun BoxScope.FootnoteCard(note: Footnote?, onClose: () -> Unit) {
     }
 }
 
-/** While an article is read aloud: stop, and a sleep timer that steps 15 → 30 → 60 minutes → off. */
+/**
+ * While an article is read aloud: held where it stands and taken up again, the pace, a sleep timer
+ * that steps 15 → 30 → 60 minutes → off, and stop. The phone's voice cannot truly pause, so 繼續
+ * begins the sentence it was on again — a line heard twice rather than a line lost.
+ */
 @Composable
-private fun BoxScope.ReadingBar(visible: Boolean, sleepAt: Long?, onStop: () -> Unit, onSleep: () -> Unit) {
+private fun BoxScope.ReadingBar(
+    visible: Boolean,
+    paused: Boolean,
+    rate: Float,
+    sleepAt: Long?,
+    onPlay: () -> Unit,
+    onRate: (Float) -> Unit,
+    onStop: () -> Unit,
+    onSleep: () -> Unit,
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(sleepAt) {
         while (sleepAt != null) {
@@ -1330,6 +1618,26 @@ private fun BoxScope.ReadingBar(visible: Boolean, sleepAt: Long?, onStop: () -> 
     ) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 6.dp) {
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                TipIconButton(
+                    if (paused) LotusIcons.PlayFilled else LotusIcons.PauseFilled,
+                    stringResource(if (paused) R.string.reader_read_resume else R.string.reader_read_pause),
+                    onClick = onPlay,
+                )
+                val rateLabel = stringResource(R.string.reader_read_rate)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(role = Role.Button, onClickLabel = rateLabel) { onRate(nextRate(rate)) }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        rateText(rate),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (rate == 1f) Lotus.colors.inkSoft else Lotus.colors.ink,
+                    )
+                }
                 TipIconButton(LotusIcons.StopFilled, stringResource(R.string.chat_stop_reading), onClick = onStop)
                 val sleepLabel = stringResource(R.string.reader_sleep)
                 Row(
@@ -1364,6 +1672,7 @@ private fun ReciteFooter(
     margin: ReaderMargin,
     practice: String?,
     counted: Boolean,
+    counting: Boolean,
     onCount: (String) -> Unit,
     onOpenArticle: (String) -> Unit,
     onNext: (String) -> Unit,
@@ -1383,7 +1692,7 @@ private fun ReciteFooter(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = { vow = true }) { Text(stringResource(R.string.reader_recite_dedicate)) }
             if (practice != null) {
-                OutlinedButton(onClick = { onCount(practice) }, enabled = !counted) {
+                OutlinedButton(onClick = { onCount(practice) }, enabled = !counted && !counting) {
                     Text(if (counted) stringResource(R.string.reader_recite_counted) else stringResource(R.string.reader_recite_count, script(practice)))
                 }
             }
@@ -1404,7 +1713,7 @@ private fun ReciteFooter(
                     Text(
                         nextTitle?.let { script(it) }.orEmpty(),
                         style = MaterialTheme.typography.titleMedium,
-                        fontFamily = ReadingFont,
+                        fontFamily = LocalReadingFace.current,
                         color = Lotus.colors.ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

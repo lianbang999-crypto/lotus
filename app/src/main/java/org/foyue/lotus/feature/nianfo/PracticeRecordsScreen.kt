@@ -39,7 +39,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.R
 import org.foyue.lotus.data.CounterSettings
-import org.foyue.lotus.data.PhraseDayTotal
+import org.foyue.lotus.data.PracticeDayTotal
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.feature.home.isPractice
 import org.foyue.lotus.feature.journal.Occurrence
@@ -54,8 +54,8 @@ import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
 
-/** One 功課's count, in its own unit. */
-data class PracticeCount(val phrase: String, val count: Long, val unit: PracticeUnit)
+/** One 功課's count, in its own unit, under the name it is shown by. */
+data class PracticeCount(val name: String, val count: Long, val unit: PracticeUnit)
 
 /** A day of the record: what was counted, and the 定課 done. */
 data class RecordDay(val day: LocalDate, val counts: List<PracticeCount>, val routines: List<String>)
@@ -67,16 +67,16 @@ data class RecordMonth(val totals: List<PracticeCount>, val days: List<RecordDay
  * Puts a month together from the counts and the 定課 done. Each 功課 keeps its own unit; counts
  * of different units are never added together. Nothing here is a score or a run of days.
  */
-fun recordMonth(rows: List<PhraseDayTotal>, done: List<Occurrence>, settings: CounterSettings): RecordMonth {
-    val totals = rows.groupBy { it.phrase }
-        .map { (p, l) -> PracticeCount(p, l.sumOf { it.total.toLong() }, settings.unitOf(p)) }
+fun recordMonth(rows: List<PracticeDayTotal>, done: List<Occurrence>, settings: CounterSettings): RecordMonth {
+    val totals = rows.groupBy { it.practice }
+        .map { (p, l) -> PracticeCount(settings.nameOf(p), l.sumOf { it.total.toLong() }, settings.unitOf(p)) }
         .sortedByDescending { it.count }
     val counts = rows.groupBy { LocalDate.parse(it.day) }
     val routines = done.filter { it.done && isPractice(it.item) }.groupBy { it.day }
     val days = (counts.keys + routines.keys).sortedDescending().map { d ->
         RecordDay(
             d,
-            counts[d].orEmpty().map { PracticeCount(it.phrase, it.total.toLong(), settings.unitOf(it.phrase)) }.sortedByDescending { it.count },
+            counts[d].orEmpty().map { PracticeCount(settings.nameOf(it.practice), it.total.toLong(), settings.unitOf(it.practice)) }.sortedByDescending { it.count },
             routines[d].orEmpty().map { it.item.title },
         )
     }
@@ -92,7 +92,7 @@ class PracticeRecordsViewModel(private val c: AppContainer) : ViewModel() {
         val from = m.atDay(1)
         val to = m.atEndOfMonth()
         combine(
-            c.database.recitation().phraseTotalsBetween(from.toString(), to.toString()),
+            c.database.recitation().practiceTotalsBetween(from.toString(), to.toString()),
             c.agenda.occurrences(from, minOf(to, c.time.now().toLocalDate())),
             c.settings.counter,
         ) { rows, occ, settings -> recordMonth(rows, occ, settings) }
@@ -116,7 +116,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
 
     @Composable
     fun line(counts: List<PracticeCount>): String =
-        counts.map { it.phrase + " " + number.format(it.count) + " " + stringResource(it.unit.label()) }.joinToString(" · ")
+        counts.map { it.name + " " + number.format(it.count) + " " + stringResource(it.unit.label()) }.joinToString(" · ")
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.practice_records), onBack = onBack)
@@ -148,7 +148,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         Text(stringResource(R.string.records_month_total), style = MaterialTheme.typography.labelLarge, color = Lotus.colors.inkFaint)
                         r.totals.forEach { t ->
                             Row {
-                                Text(LocalInterfaceScript.current(t.phrase), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                Text(LocalInterfaceScript.current(t.name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                                 Text(number.format(t.count) + " " + stringResource(t.unit.label()), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
                             }
                         }

@@ -1,0 +1,31 @@
+{
+  "reviewed": [
+    "preview/overview.png",
+    "preview/overview-dark.png",
+    "preview/size-check.png"
+  ],
+  "verdict": "reviewable_draft",
+  "items": [
+    {
+      "id": "01-chizhan",
+      "retained": "High leaf-pin coiffure, offering cup and lifted lid, original half-figure orientation",
+      "design_changes": "Richer cinnabar, malachite and ochre; simplified decoration; completed sleeve hems",
+      "limitation": "Tiny cup and fingers are unclear at 23px"
+    },
+    {
+      "id": "02-tuopan",
+      "retained": "Blue round-neck robe, netted forehead band, flower pin, oval tray and vertical offering vessel",
+      "design_changes": "Isolated one attendant; completed sleeve silhouette; generic simplification of vessel line decoration",
+      "limitation": "Vessel identity is not separately verified; no smoke or flame added"
+    },
+    {
+      "id": "03-randeng",
+      "retained": "Two vertically arranged lamp-lighting women and lamp-wheel; lower woman holds another shallow lamp",
+      "design_changes": "Reduced lamp count; omitted halos, table, censer and setting; completed robe hems; removed unintended white border through image_gen edit",
+      "limitation": "More detailed than the two busts; best for larger display; cooperation gesture unclear at tiny sizes"
+    }
+  ],
+  "format_check": "Independent PNG decoder passed six RGBA outputs and transparent outer edges",
+  "app_integration": false,
+  "real_device_test": false
+}

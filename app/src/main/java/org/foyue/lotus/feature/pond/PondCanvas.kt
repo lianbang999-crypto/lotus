@@ -59,6 +59,9 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.feature.nianfo.Sprite
+import org.foyue.lotus.feature.nianfo.hourLight
+import org.foyue.lotus.feature.nianfo.lightWash
+import org.foyue.lotus.feature.nianfo.paintHourLight
 import org.foyue.lotus.ui.theme.Lotus
 
 /**
@@ -87,11 +90,15 @@ internal fun PondCanvas(
     place: Place,
     month: Int,
     hour: Int,
+    /** The minute of the day, for the light the page lies in at this hour. */
+    minute: Int = hour * 60,
     modifier: Modifier = Modifier,
     haptics: Boolean = true,
     onSplash: () -> Unit = {},
     onChanged: (String) -> Unit = {},
     onHoldPail: () -> Unit = {},
+    /** A finger held on one that swims: only what kind it is is said. */
+    onHoldFish: (FishLook) -> Unit = {},
     pailsLeft: Int = 0,
     feedsLeft: Int = 0,
     /** How handled the pail's wood is, 0 new to 1 darkened with use, from how many it has let go in all. */
@@ -109,6 +116,7 @@ internal fun PondCanvas(
     val splashNow by rememberUpdatedState(onSplash)
     val changedNow by rememberUpdatedState(onChanged)
     val holdPailNow by rememberUpdatedState(onHoldPail)
+    val holdFishNow by rememberUpdatedState(onHoldFish)
     val emptyPailNow by rememberUpdatedState(onEmptyPail)
     val feedNow by rememberUpdatedState(onFeed)
     val signNow by rememberUpdatedState(onSign)
@@ -155,8 +163,10 @@ internal fun PondCanvas(
         val density = LocalDensity.current.density
         val width = maxWidth.value
         val height = maxHeight.value
-        remember(width, height, bank) { stage.resize(width, height, bank.value) }
-        remember(place, month, hour, width, height, bank) { stage.setScene(place, month, hour) }
+        // The water must be the right size and in the right hour before this frame is drawn, so both
+        // are set here in composition; each returns at once when nothing it reads has changed.
+        stage.resize(width, height, bank.value)
+        stage.setScene(place, month, hour)
         val season = Season.of(month)
         val key = ArtKey(width, height, bank.value, density, dark, place, season)
         // Painted ahead while the 功課 page showed the pond's tile (`PondArtCache.warm`), the water is there as the page
@@ -167,6 +177,14 @@ internal fun PondCanvas(
             value = PondArtCache.of(key) { PondArt(width, height, bank.value, density, dark, leaves, place, season, reeds) }
         }
         val shown by animateFloatAsState(if (art != null) 1f else 0f, tween(if (animate) 180 else 0), label = "pond")
+        // The light the page lies in, as one shader: built when the hour or the page's size changes, so that a frame
+        // with nothing new in it still allocates nothing.
+        val hour = remember(minute, dark) { hourLight(minute, dark).let { it.copy(strength = it.strength * POND_LIGHT) } }
+        val light = remember(hour, width, height, density) {
+            hour.takeIf { it.strength > 0f }?.lightWash(width * density, height * density)
+        }
+        // The creatures are lit from where that light stands, so a fish is not lit from the left at dusk.
+        val lightFrom = remember(hour) { lightOf(hour.x, hour.y) }
         val shapes = remember { ArrayList<FishShape>() }
         val pailWater = remember { Path() }
         // Where a pinch of food is being carried from the jar, while it is.
@@ -284,6 +302,15 @@ internal fun PondCanvas(
                             follow(down.id) { at -> if ((at - down.position).getDistance() > slop) moved = true }
                         }
                         if (quick == null && !moved) {
+                            // Held on one that swims: its kind is said, and the rest do not gather to the finger.
+                            val on = stage.fishAt(start.x, start.y)
+                            if (on != null) {
+                                if (feeling) feel.performHapticFeedback(HapticFeedbackType.LongPress)
+                                holdFishNow(on.look)
+                                follow(down.id) {}
+                                answer()
+                                return@awaitEachGesture
+                            }
                             held = true
                             stage.hold(start.x, start.y)
                             if (feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -310,11 +337,15 @@ internal fun PondCanvas(
             // Reading the frame here means only drawing is done again as the fish move, never the page laid out.
             frame
             val a = art ?: return@Canvas
-            drawPond(stage, a, shapes, pailWater, pinch, wornNow)
+            drawPond(stage, a, shapes, pailWater, pinch, wornNow, lightFrom)
             if (stage.bank > 0f) {
                 drawLeft(a, a.pail, PAIL_SMALL, stage.pailX, stage.pailY + PondStage.PAIL_RADIUS + 24f, pailDots)
                 drawLeft(a, a.jar, JAR_SMALL, stage.jarX, stage.jarY + PondStage.JAR_RADIUS + 14f, feedDots)
             }
+            // The whole page lies in the hour's light, as the 功過格's paper does: rose and gold from the left at
+            // dawn, hardly anything at noon, amber low from the right at dusk, a cool pool of moonlight at night.
+            // Softer here than on paper, as the water already has its own sky in it.
+            light?.let { drawRect(it) }
         }
     }
 }
@@ -393,7 +424,7 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
             PondStage(Random(7)).also {
                 it.resize(STILL_SIZE, STILL_SIZE, 0f)
                 it.setScene(place, month = month, hour = hour)
-                it.setGoods(PondGoods.FISH.toSet(), null)
+                it.setGoods(PondGoods.FISH.toSet())
                 it.holdStill(true)
                 // Each as grown as its days have made it, and near the top, where a small picture shows it clearly.
                 it.setToday(java.time.LocalDate.now().toEpochDay())
@@ -415,11 +446,14 @@ internal fun PondStill(modifier: Modifier = Modifier, place: Place = Place.Pond,
             val leaves = stage.leaves
             value = StillArtCache.of(key) { PondArt(STILL_SIZE, STILL_SIZE, 0f, key.scale, dark, leaves, place, stage.season) }
         }
+        // A small water lies in the same hour's light as the whole page does, its creatures lit from where it stands.
+        val at = remember(hour, dark) { hourLight(hour * 60, dark).let { it.copy(strength = it.strength * POND_LIGHT) } }
         val shapes = remember { ArrayList<FishShape>() }
         val pailWater = remember { Path() }
         Canvas(Modifier.fillMaxSize()) {
             val a = art ?: return@Canvas
-            drawPond(stage, a, shapes, pailWater, null)
+            drawPond(stage, a, shapes, pailWater, null, lightFrom = lightOf(at.x, at.y))
+            paintHourLight(at)
         }
     }
 }
@@ -502,9 +536,19 @@ private fun shapeAt(shapes: ArrayList<FishShape>, i: Int): FishShape {
 
 private val FOOD = Color(0xFFC9925A)
 
-private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList<FishShape>, pailWater: Path, pinch: Offset?, worn: Float = 0f) {
+private fun DrawScope.drawPond(
+    stage: PondStage,
+    art: PondArt,
+    shapes: ArrayList<FishShape>,
+    pailWater: Path,
+    pinch: Offset?,
+    worn: Float = 0f,
+    /** Which way the page's light comes from this hour: the creatures' shaded sides follow it. */
+    lightFrom: Float = -2.36f,
+) {
     val unit = art.scale
     val t = art.fishTones
+    t.lightFrom = lightFrom
     drawImage(art.backdrop)
     if (stage.place == Place.Sea) drawSea(stage, art, unit)
     if (!stage.night && stage.rain < 0.95f) drawDapple(stage, art, unit)
@@ -661,7 +705,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                         Kind.Turtle, Kind.SeaTurtle -> drawTurtle(x, y, heading, length, stage.time * 4f + k, true, t, 1f, 0.3f, sea = f.kind == Kind.SeaTurtle)
                         Kind.Snail -> drawSnail(x, y, heading, length, stage.time, true, t, 1f)
                         else -> {
-                            shape.set(x, y, heading, length, stage.time * 5f + k * 1.7f, 0.6f, f.kind)
+                            shape.set(x, y, heading, length, stage.time * 5f + k * 1.7f, 0.6f, f.look)
                             drawFishShadow(shape, t, 2f, 0.3f)
                             drawFish(shape, f.look, f.seed, length, t, 1f)
                         }
@@ -679,7 +723,7 @@ private fun DrawScope.drawPond(stage: PondStage, art: PondArt, shapes: ArrayList
                     val grown = 1f + 0.16f * (f.lift / 46f)
                     withTransform({ translate(f.lift * 0.3f, f.lift) }) {
                         if (f.kind.finned) {
-                            shape.set(f.x, f.y - f.lift, f.heading, f.length * grown, f.phase, f.bend, f.kind)
+                            shape.set(f.x, f.y - f.lift, f.heading, f.length * grown, f.phase, f.bend, f.look)
                             drawFishShadow(shape, t, 4f, 0.22f)
                         }
                     }
@@ -1084,6 +1128,9 @@ internal fun rememberPondWarmer(): suspend (Place) -> Unit {
 }
 
 private const val WARM_AFTER_MS = 400L
+
+/** How strong the hour's light is over the water, beside the 功過格's paper: softer, as the water has its own sky. */
+private const val POND_LIGHT = 0.62f
 
 /** How far an emptied pail leans over when it is set down at rest, in degrees. */
 private const val PAIL_REST_TURN = 18f

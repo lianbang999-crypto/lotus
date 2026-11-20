@@ -1,5 +1,6 @@
 package org.foyue.lotus.assistant
 
+import org.foyue.lotus.core.Clip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -170,8 +171,8 @@ class AttachmentStore(context: Context) : AttachmentSource {
 
     private fun keepText(name: String, words: String): Attachment? {
         if (words.isBlank()) return null
-        val file = newFile(name.substringBeforeLast('.') + (if (words.length > MAX_TEXT) CUT else "") + ".txt")
-        file.writeText(words.take(MAX_TEXT))
+        val file = newFile(name.substringBeforeLast('.') + (if (Clip.over(words, MAX_TEXT)) CUT else "") + ".txt")
+        file.writeText(Clip.to(words, MAX_TEXT))
         return read(file)
     }
 

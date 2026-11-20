@@ -1,0 +1,26 @@
+[
+  {
+    "id": "01-chizhan",
+    "generator_file": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-1f4fe6bb-960b-4650-afa2-3d26a81169e4.png",
+    "selected_source": "source/01-chizhan.png",
+    "sha256": "5647dcb38863258d2ddf93b05b8188d007d601aebb7c3f50ecdf3ec5768cac82",
+    "generator": "built-in image_gen",
+    "reference": "exact source post screenshot"
+  },
+  {
+    "id": "02-tuopan",
+    "generator_file": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-524fc03d-ba45-4ad2-9aad-bd1d0637ad32.png",
+    "selected_source": "source/02-tuopan.png",
+    "sha256": "36f846e280e392094e9cf4a2ad2845a81844cb17e7ab3ec3b2b6fc1882c6c4ac",
+    "generator": "built-in image_gen",
+    "reference": "exact source post screenshot"
+  },
+  {
+    "id": "03-randeng",
+    "generator_file": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-a88278d0-bc77-45c0-902d-9b8d8d991526.png",
+    "selected_source": "source/03-randeng.png",
+    "sha256": "0bc19f37ee3019b066cb7396a74a9c4cbe27708e03fd1ab3480ef0f345e3b606",
+    "generator": "built-in image_gen",
+    "reference": "exact source post screenshot"
+  }
+]

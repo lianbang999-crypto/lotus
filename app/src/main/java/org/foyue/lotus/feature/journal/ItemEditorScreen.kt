@@ -164,7 +164,12 @@ class ItemEditorViewModel(
     private var opened: List<Any?>? = null
 
     /** Something was changed and not saved: leaving asks first, so that nothing typed is lost by a Back. */
-    val dirty: Boolean get() = loaded && !saving && opened?.let { it != snapshot() } == true && title.isNotBlank()
+    /**
+     * Written and not saved. A title left empty does not make the page clean: a note written just
+     * before would go without a word. The question comes either way; with no title there is
+     * nothing to save, so it offers only to leave it.
+     */
+    val dirty: Boolean get() = loaded && !saving && opened?.let { it != snapshot() } == true
 
     /** A to-do with no day: no time, repeat or reminder either. */
     val noDay: Boolean get() = undated && kind == RecordType.Todo
@@ -315,7 +320,7 @@ class ItemEditorViewModel(
             try {
                 val reminded = withContext(NonCancellable) {
                     if (split && base != null) {
-                        val (set, back) = c.agenda.split(base, startingOn(base, item), tagList)
+                        val (set, back) = c.agenda.split(base, startingOn(base, item), tagList, day)
                         onUndoable(c.appContext.getString(R.string.journal_item_changed_from, item.title, c.appContext.getString(R.string.journal_date, day.monthValue, day.dayOfMonth)), back)
                         set
                     } else {
@@ -627,8 +632,12 @@ fun ItemEditorScreen(
         // Back with something changed: save it, or leave it as it was. Tapping outside goes on writing.
         AlertDialog(
             onDismissRequest = { askLeave = false },
-            title = { Text(stringResource(R.string.item_leave_title)) },
-            confirmButton = { TextButton(onClick = { askLeave = false; save() }) { Text(stringResource(R.string.item_save)) } },
+            title = { Text(stringResource(if (vm.canSave) R.string.item_leave_title else R.string.item_leave_untitled)) },
+            // With no title there is nothing to save; the page is there to go back to, or to leave.
+            confirmButton = {
+                if (vm.canSave) TextButton(onClick = { askLeave = false; save() }) { Text(stringResource(R.string.item_save)) }
+                else TextButton(onClick = { askLeave = false }) { Text(stringResource(R.string.item_leave_back)) }
+            },
             dismissButton = { TextButton(onClick = { askLeave = false; onDone() }) { Text(stringResource(R.string.item_leave_discard), color = Lotus.colors.fault) } },
         )
     }

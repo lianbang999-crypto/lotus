@@ -1,0 +1,17 @@
+{
+  "title": "蓮寶・一分鐘功能演示",
+  "duration": 60,
+  "fps": 30,
+  "size": [1920, 1080],
+  "screen": {"x": 1280, "y": 60, "width": 432, "height": 960},
+  "chapters": [
+    {"id":"home", "start":0, "end":5, "label":"蓮寶", "title":"修行與生活\n在一處相伴", "body":"從今日一則開始，\n看看今天的安排。", "action":"開啟蓮寶", "clip":"raw/home.mp4", "in":0},
+    {"id":"journal", "start":5, "end":15, "label":"手帳", "title":"把日常安排\n放進手帳", "body":"選一天，寫下一件事；\n日記、待辦與安排都在這裡。", "action":"新增一件事，回到日曆查看", "clip":"raw/journal-edited.mp4", "in":0},
+    {"id":"diary", "start":15, "end":20, "label":"日記", "title":"今天的心事\n留在這一頁", "body":"打開日記，\n寫下自己的話。", "action":"寫下一段日記", "clip":"raw/diary.mp4", "in":1.5},
+    {"id":"reader", "start":20, "end":28, "label":"閱讀", "title":"經教在手\n隨時閱讀", "body":"從書架打開經書，\n逐頁讀下去。", "action":"打開經書，向下閱讀", "clip":"raw/reader.mp4", "in":0},
+    {"id":"listen", "start":28, "end":41, "label":"聽經", "title":"選一部講經\n安靜地聽", "body":"選擇講經與集數，\n在播放器裡播放、暫停。", "action":"播放、暫停，也能對照原文", "clip":"raw/listen-edited.mp4", "in":0},
+    {"id":"counter", "start":41, "end":49, "label":"功課", "title":"一聲佛號\n輕輕記下", "body":"打開念珠，隨手計數；\n依自己的步調用功。", "action":"點按念珠，記一聲", "clip":"raw/counter.mp4", "in":0.5, "speed":1.2},
+    {"id":"pond", "start":49, "end":56, "label":"放生池", "title":"留一刻\n看看水中的游魚", "body":"從功課頁打開放生池，\n看魚游過一池水色。", "action":"開啟放生池", "clip":"raw/pond.mp4", "in":1.3},
+    {"id":"closing", "start":56, "end":60, "label":"蓮寶", "title":"信願持名\n敦倫盡分", "body":"修行與生活，\n從容同行。", "action":"蓮寶・Lotus V2", "clip":"raw/home.mp4", "in":0}
+  ]
+}

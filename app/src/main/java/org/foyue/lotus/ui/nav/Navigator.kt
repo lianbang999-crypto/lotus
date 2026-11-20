@@ -93,11 +93,8 @@ sealed interface Route {
     data class Settings(override val tab: Tab = Tab.Home, val feedback: Boolean = false) : Route
     /** 商店, a section of its own: the credits held, what they are exchanged for, the packs, a redeem code and the record. */
     data class Shop(override val tab: Tab = Tab.Home) : Route
-    /**
-     * The 放生池, opened from the shop: one picture to be touched, full-screen as the counter is. [gift] is a set of
-     * fish (`PondGoods`) whose one free pail is given there, as its row in the shop opens it.
-     */
-    data class Pond(override val tab: Tab = Tab.Home, val gift: String? = null) : Route
+    /** The 放生池, opened from the 功課 page or the shop: one picture to be touched, full-screen as the counter is. */
+    data class Pond(override val tab: Tab = Tab.Home) : Route
     /** The 放生池's market: a stall to buy one more pail or handful from, and its creatures told of. */
     data class PondMarket(override val tab: Tab = Tab.Home) : Route
     /** The 放生池's places as a map, opening in turn as creatures are let go. */

@@ -50,17 +50,18 @@ class PracticeRowTest {
     @After
     fun remove(): Unit = runBlocking { c.agenda.delete(item); Unit }
 
+    /** A 定課 row has no ⋮: a tap opens it, and a long press offers to take it away. */
     @Test
-    fun aLongPressOffersToStop() {
+    fun aLongPressOffersToRemove() {
         rule.setContent {
             LotusTheme(dark = false) {
                 CompositionLocalProvider(LocalAppContainer provides c) { PracticeScreen(onOpen = {}) }
             }
         }
         rule.waitUntil(5_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("停止這項定課").assertDoesNotExist()
+        rule.onNodeWithText("移除這項定課").assertDoesNotExist()
         rule.onNodeWithText(name).performScrollTo().performTouchInput { longClick() }
         rule.waitForIdle()
-        rule.onNodeWithText("停止這項定課").assertExists()
+        rule.onNodeWithText("移除這項定課").assertExists()
     }
 }

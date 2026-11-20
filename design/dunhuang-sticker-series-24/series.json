@@ -1,0 +1,235 @@
+{
+  "images_per_theme": 24,
+  "source_priority": [
+    "敦煌研究院·每日一畫",
+    "敦煌畫院·畫遊敦煌"
+  ],
+  "output": "App貼紙；一張一個可辨認的主體或動作，透明底",
+  "palette": [
+    "#D94B35",
+    "#286FB5",
+    "#29977C",
+    "#E4AD36",
+    "#FAF2DF",
+    "#754330"
+  ],
+  "small_size_target_dp": 23,
+  "themes": [
+    {
+      "id": "deeds-and-practice",
+      "name": "敦煌善行與修學",
+      "count": 24,
+      "status": "24_design_drafts_generated_exported_and_reviewed",
+      "items": [
+        {
+          "number": 1,
+          "name": "供養",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "保留持盞關係，頭飾減為三葉；不判定杯中液體。",
+          "asset": "pack01/individual/01-gongyang.png"
+        },
+        {
+          "number": 2,
+          "name": "布施",
+          "status": "design_draft_pending_review",
+          "source_level": "B",
+          "source_limits": "據施衣濟民故事重新構圖；兩人交接的姿勢為本次設計，非該窟局部摹本。",
+          "asset": "pack01/individual/02-bushi.png"
+        },
+        {
+          "number": 3,
+          "name": "放生",
+          "status": "design_draft_pending_review",
+          "source_level": "B",
+          "source_limits": "依學者對長者與三鳥的描述設計；放生局部原圖尚未目驗，不作歷史還原。",
+          "asset": "pack01/individual/03-fangsheng.png"
+        },
+        {
+          "number": 4,
+          "name": "持戒",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "護持戒本的當代象徵；未找到對應原畫，不把剃度等同持戒。",
+          "asset": "pack01/individual/04-chijie.png"
+        },
+        {
+          "number": 5,
+          "name": "忍辱",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "風吹衣帶的當代象徵；未找到同題原畫，不冒稱忍辱仙人本生圖。",
+          "asset": "pack01/individual/05-renru.png"
+        },
+        {
+          "number": 6,
+          "name": "精進",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "原圖是農務勞動；以其勤作的動作表達精進，原畫圖名不是精進。",
+          "asset": "pack01/individual/06-jingjin.png"
+        },
+        {
+          "number": 7,
+          "name": "禪定",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "從故事末段禪坐者提取一人，配色、比例與手部為簡化重繪；原畫不是本版完整形象。",
+          "asset": "pack01/individual/07-chanding.png"
+        },
+        {
+          "number": 8,
+          "name": "智慧",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "燈取燃燈意象，經冊組合是新設計；不是原畫中的智慧圖。",
+          "asset": "pack01/individual/08-zhihui.png"
+        },
+        {
+          "number": 9,
+          "name": "誦經",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "讀誦姿勢為本次設計；尚缺已核同題圖像，不將聽經人物冒作誦經。",
+          "asset": "pack01/individual/09-songjing.png"
+        },
+        {
+          "number": 10,
+          "name": "念佛",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "念珠為當代功課識別符號；未核得這串念珠的原畫對應。",
+          "asset": "pack01/individual/10-nianfo.png"
+        },
+        {
+          "number": 11,
+          "name": "禮佛",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "禮拜姿態為當代意象設計；未核得同姿原畫。",
+          "asset": "pack01/individual/11-lifo.png"
+        },
+        {
+          "number": 12,
+          "name": "聽經",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "保留聆聽與合掌姿態；不把它標成誦經或念佛。",
+          "asset": "pack01/individual/12-tingjing.png"
+        },
+        {
+          "number": 13,
+          "name": "抄經",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "抄寫動作與器物為當代意象設計；未核得同姿原畫，不繪造假經文。",
+          "asset": "pack01/individual/13-chaojing.png"
+        },
+        {
+          "number": 14,
+          "name": "經行",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "經行為當代功課意象；不把普通旅人山行圖直接標為經行。",
+          "asset": "pack01/individual/14-jingxing.png"
+        },
+        {
+          "number": 15,
+          "name": "回向",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "合掌蓮花為當代回向意象；不是原畫回向場面。",
+          "asset": "pack01/individual/15-huixiang.png"
+        },
+        {
+          "number": 16,
+          "name": "孝親",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "奉碗孝親為當代日常意象；未核得同姿原畫，不把須闍提故事的自傷情節改名成普通餵飯。",
+          "asset": "pack01/individual/16-xiaoqin.png"
+        },
+        {
+          "number": 17,
+          "name": "護病",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "依療救眾病場面減為兩人，病人仍是臥姿，照護者俯身；器物及衣紋簡化。",
+          "asset": "pack01/individual/17-hubing.png"
+        },
+        {
+          "number": 18,
+          "name": "施水",
+          "status": "design_draft_pending_review",
+          "source_level": "B",
+          "source_limits": "源於近道作井的公共供水目的，注水交接為本次新動作；不是原畫同姿。",
+          "asset": "pack01/individual/18-shishui.png"
+        },
+        {
+          "number": 19,
+          "name": "助行",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "保留駱駝車、橋與水的關係，縮減為小圖標；助行是貼紙用途名稱。",
+          "asset": "pack01/individual/19-zhuxing.png"
+        },
+        {
+          "number": 20,
+          "name": "植樹",
+          "status": "design_draft_pending_review",
+          "source_level": "B",
+          "source_limits": "原畫為植園施涼，未畫成這個培土動作；新增栽種姿態為場景延伸。",
+          "asset": "pack01/individual/20-zhishu.png"
+        },
+        {
+          "number": 21,
+          "name": "灑掃",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "掃地動作為當代日常意象；未核得同姿原畫。",
+          "asset": "pack01/individual/21-sasao.png"
+        },
+        {
+          "number": 22,
+          "name": "素食",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "以當代可辨蔬食設計，不把田頭飯的原畫食物判定為素食。",
+          "asset": "pack01/individual/22-sushi.png"
+        },
+        {
+          "number": 23,
+          "name": "惜物",
+          "status": "design_draft_pending_review",
+          "source_level": "C",
+          "source_limits": "縫補動作為當代惜物意象；未核得同姿原畫。",
+          "asset": "pack01/individual/23-xiwu.png"
+        },
+        {
+          "number": 24,
+          "name": "和合",
+          "status": "design_draft_pending_review",
+          "source_level": "A",
+          "source_limits": "由伐木建塔中的協作運材提取兩人；和合是現代用途名稱，衣著與比例為設計重繪。",
+          "asset": "pack01/individual/24-hehe.png"
+        }
+      ],
+      "asset_directory": "pack01",
+      "source_counts": {
+        "A": 7,
+        "B": 4,
+        "C": 13
+      },
+      "app_integrated": false
+    }
+  ],
+  "source_rules": [
+    "逐張保留原帖及實際畫面依據",
+    "概括造型不等於歷史復原",
+    "持戒、禪定、誦經、念佛不得互相冒名",
+    "同主題24張有不同用途，不能只換色填數",
+    "一套24個不同內容，每張有不同用途與可辨認的主體；同題換人物、姿勢、供器或配色不增加名額。"
+  ],
+  "supersedes": "本檔前版把布施、持戒、禪定等各拆為24張一套，理解錯誤；已依使用者澄清改正。前面三張供養試稿只作同一枚供養貼紙的候選，不占三個內容名額。",
+  "user_clarification": "每套24張不同內容；供養只佔一張，布施只佔一張。不能按一個修行項目衍生24個近似變體。"
+}

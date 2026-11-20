@@ -1,0 +1,148 @@
+{
+  "title": "莲宝 · 一分钟记录功过格",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "screen": {
+    "x": 1240,
+    "y": 40,
+    "width": 450,
+    "height": 1000
+  },
+  "chapters": [
+    {
+      "id": "open",
+      "start": 0,
+      "end": 5,
+      "label": "打开",
+      "specific_problem": "自己的记录，放在自己的一天",
+      "title": "功过格\n从今天打开",
+      "body": "一颗豆，一句自己的话。",
+      "action": "功课 → 功过格",
+      "clip": "raw/open.mp4",
+      "in": 0
+    },
+    {
+      "id": "white",
+      "start": 5,
+      "end": 14,
+      "label": "放豆",
+      "specific_problem": "用一颗豆，记下一件事",
+      "title": "点一下\n也能拖进去",
+      "body": "点一下，也能拖进碗里。",
+      "action": "点白豆 → 拖进碗里",
+      "clip": "raw/white.mp4",
+      "in": 0
+    },
+    {
+      "id": "words",
+      "start": 14,
+      "end": 28,
+      "label": "写一句",
+      "specific_problem": "想记住的细节，留一句话",
+      "title": "写一句\n留住这件事",
+      "body": "写好后，保存并回看这句话。",
+      "action": "打开记录 → 写一句 → 保存",
+      "clip": "raw/words-edited.mp4",
+      "in": 0,
+      "focus_caption": "原录屏中的一句话与保存结果",
+      "focuses": [
+        {
+          "rect": [
+            250,
+            1370,
+            670,
+            110
+          ],
+          "from": 3,
+          "to": 5.9
+        },
+        {
+          "rect": [
+            155,
+            1900,
+            750,
+            120
+          ],
+          "from": 6.6,
+          "to": 8.3
+        }
+      ]
+    },
+    {
+      "id": "black",
+      "start": 28,
+      "end": 37,
+      "label": "再记录",
+      "specific_problem": "按自己的记录选择颜色",
+      "title": "再放一颗\n也能补一句",
+      "body": "示例文字，只是自己的记事。",
+      "action": "点黑豆 → 补一句话",
+      "clip": "raw/black.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          250,
+          1370,
+          670,
+          110
+        ],
+        "from": 4.2,
+        "to": 7.7,
+        "caption": "示例文字 · 实际界面放大"
+      }
+    },
+    {
+      "id": "edit",
+      "start": 37,
+      "end": 47,
+      "label": "查看",
+      "specific_problem": "写下以后，也能改一改",
+      "title": "打开当天\n颜色也能改",
+      "body": "在当天列表，点豆子翻色。",
+      "action": "查看记录 → 点豆子换颜色",
+      "clip": "raw/edit.mp4",
+      "in": 0,
+      "focus_caption": "当天的豆与文字 · 同帧放大",
+      "focuses": [
+        {
+          "rect": [
+            65,
+            1760,
+            910,
+            140
+          ],
+          "from": 0.5,
+          "to": 7.5
+        }
+      ]
+    },
+    {
+      "id": "vessel",
+      "start": 47,
+      "end": 56,
+      "label": "换个画面",
+      "specific_problem": "碗与水面，随自己选择",
+      "title": "换成水面\n记录仍在",
+      "body": "再回到碗，看看刚才的豆。",
+      "action": "换水面 → 回到碗",
+      "clip": "raw/vessel.mp4",
+      "in": 0
+    },
+    {
+      "id": "ending",
+      "start": 56,
+      "end": 60,
+      "label": "莲宝",
+      "specific_problem": "",
+      "title": "自己的记录",
+      "body": "莲宝 · 功过格",
+      "action": "一颗豆，一句自己的话",
+      "clip": "raw/ending.mp4",
+      "in": 0
+    }
+  ]
+}

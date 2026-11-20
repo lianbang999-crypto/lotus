@@ -2,7 +2,8 @@ package org.foyue.lotus.feature.nianfo
 
 import java.time.LocalDate
 import org.foyue.lotus.data.CounterSettings
-import org.foyue.lotus.data.PhraseDayTotal
+import org.foyue.lotus.data.PracticeDayTotal
+import org.foyue.lotus.data.PracticeId
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
@@ -13,7 +14,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PracticeRecordsTest {
-    private val settings = CounterSettings(own = listOf("大悲咒"), units = mapOf("大悲咒" to PracticeUnit.Bian))
+    private val dabeizhou = PracticeId.of("大悲咒")
+    private val amituofo = PracticeId.of("南無阿彌陀佛")
+    private val settings = CounterSettings(
+        own = listOf(dabeizhou),
+        names = mapOf(dabeizhou to "大悲咒"),
+        units = mapOf(dabeizhou to PracticeUnit.Bian),
+    )
 
     private fun routine(title: String, category: String? = PRACTICE_CATEGORY) =
         Record(id = title, type = RecordType.Todo.id, title = title, date = "2026-10-01", repeat = Repeat.Daily, category = category, createdAt = 0, updatedAt = 0)
@@ -21,9 +28,9 @@ class PracticeRecordsTest {
     @Test
     fun eachPracticeKeepsItsOwnUnitAndTotal() {
         val rows = listOf(
-            PhraseDayTotal("2026-10-29", "南無阿彌陀佛", 1080),
-            PhraseDayTotal("2026-10-29", "大悲咒", 7),
-            PhraseDayTotal("2026-10-30", "南無阿彌陀佛", 540),
+            PracticeDayTotal("2026-10-29", amituofo, 1080),
+            PracticeDayTotal("2026-10-29", dabeizhou, 7),
+            PracticeDayTotal("2026-10-30", amituofo, 540),
         )
         val m = recordMonth(rows, emptyList(), settings)
         assertEquals(
@@ -32,7 +39,7 @@ class PracticeRecordsTest {
         )
         // Newest day first, and 遍 is never added to 聲.
         assertEquals(listOf(LocalDate.parse("2026-10-30"), LocalDate.parse("2026-10-29")), m.days.map { it.day })
-        assertEquals(PracticeUnit.Bian, m.days.last().counts.single { it.phrase == "大悲咒" }.unit)
+        assertEquals(PracticeUnit.Bian, m.days.last().counts.single { it.name == "大悲咒" }.unit)
     }
 
     @Test

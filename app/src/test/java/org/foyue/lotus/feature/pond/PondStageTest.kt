@@ -316,28 +316,13 @@ class PondStageTest {
     }
 
     @Test
-    fun aSetBeingTriedFillsThePailAndIsNotKeptUntilItIsHad() {
-        val p = pond()
-        p.setGoods(emptySet(), PondGoods.KOI)
-        p.fillPail()
-        assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.set == PondGoods.KOI })
-        repeat(PondStage.PAIL_HOLDS) { p.release() }
-        p.run(1f)
-        assertEquals("", p.kept())
-        // Had at last: what is in the water is the pond's, and is kept.
-        p.setGoods(setOf(PondGoods.KOI), null)
-        assertTrue(p.takeChanged())
-        assertEquals(PondStage.PAIL_HOLDS, p.kept().split(',').size)
-    }
-
-    @Test
     fun thePailBringsOnlyWhatThisPhoneHas() {
         val p = pond(9)
         repeat(20) {
             p.fillPail()
             assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.set == null })
         }
-        p.setGoods(setOf(PondGoods.GOLDFISH), null)
+        p.setGoods(setOf(PondGoods.GOLDFISH))
         val seen = HashSet<String?>()
         repeat(30) {
             p.fillPail()
@@ -444,22 +429,23 @@ class PondStageTest {
     }
 
     @Test
-    fun aGiftedPailIsOfItsSetAndItsFishStayButLaterPailsBringNoMore() {
+    fun aSetHadOrGivenHasItsFishKeptAndItsLooksInLaterPails() {
         val p = pond(5)
-        p.setGoods(emptySet(), null, setOf(PondGoods.GOLDFISH))
-        p.fillPail(only = PondGoods.GOLDFISH)
-        assertTrue(p.fish.filter { it.where == Where.Pail }.all { it.look.set == PondGoods.GOLDFISH })
+        p.setGoods(setOf(PondGoods.GOLDFISH))
+        p.fillPail()
         // Kept once let go: written and read back, they are still there.
         repeat(PondStage.PAIL_HOLDS) { p.release() }
         p.run(4f)
         val saved = p.kept()
-        val again = pond(6).apply { setGoods(emptySet(), null, setOf(PondGoods.GOLDFISH)); restore(saved) }
-        assertTrue(again.fish.count { it.look.set == PondGoods.GOLDFISH } >= PondStage.PAIL_HOLDS)
-        // The usual pails never bring that set.
+        val again = pond(6).apply { setGoods(setOf(PondGoods.GOLDFISH)); restore(saved) }
+        assertEquals(saved.split(',').size, again.fish.count { it.where == Where.Water })
+        // Its looks come in its pails, among the pond's own.
+        val seen = HashSet<String?>()
         repeat(30) {
             p.fillPail()
-            assertTrue(p.fish.filter { it.where == Where.Pail }.none { it.look.set != null })
+            p.fish.filter { it.where == Where.Pail }.forEach { seen += it.look.set }
         }
+        assertEquals(setOf(null, PondGoods.GOLDFISH), seen)
     }
 
     @Test
@@ -475,7 +461,7 @@ class PondStageTest {
     @Test
     fun eachCreatureIsLetGoOnlyIntoItsOwnWater() {
         val p = pond(4)
-        p.setGoods(PondGoods.FISH.toSet(), null)
+        p.setGoods(PondGoods.FISH.toSet())
         for (place in Place.entries) {
             p.setScene(place, month = 7, hour = 12)
             repeat(12) {
@@ -528,11 +514,6 @@ class PondStageTest {
         p.run(1f)
         assertEquals(PondStage.PAIL_HOLDS, p.drainReleased())
         assertEquals(0, p.drainReleased())
-        p.setGoods(emptySet(), PondGoods.KOI)
-        p.fillPail()
-        repeat(PondStage.PAIL_HOLDS) { p.release() }
-        p.run(1f)
-        assertEquals(0, p.drainReleased())
     }
 
     @Test
@@ -548,8 +529,6 @@ class PondStageTest {
     fun everyCreatureIsToldOfOnceAndHasWaterToGoInto() {
         for (look in FishLook.entries) assertEquals(look.name, 1, Species.entries.count { look in it.looks })
         for (sp in Species.entries) assertTrue(sp.name, sp.places.isNotEmpty())
-        assertEquals(PondGoods.GOLDFISH, Species.Goldfish.set)
-        assertNull(Species.Carp.set)
     }
 
     @Test

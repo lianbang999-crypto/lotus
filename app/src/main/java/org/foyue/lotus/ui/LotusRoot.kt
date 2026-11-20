@@ -15,6 +15,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.padding
 import java.time.LocalDate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
@@ -307,6 +308,8 @@ fun LotusRoot(
     }
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     // Reading aloud is asked for from many places; wherever it was, say why nothing is heard.
     LaunchedEffect(container) {
         container.speaker.unavailable.collect {
@@ -460,7 +463,7 @@ fun LotusRoot(
                     container.appScope.launch {
                         val chat = container.database.chat()
                         val id = container.settings.mainThread.first().takeIf { it.isNotBlank() && chat.thread(it).first() != null }
-                            ?: container.chat.newThread(Agent.Lotus, context.getString(R.string.chat_main_title)).also { container.settings.setMainThread(it) }
+                            ?: container.chat.newThread(Agent.Lotus, resources.getString(R.string.chat_main_title)).also { container.settings.setMainThread(it) }
                         container.assistant.send(id, words)
                     }
                     nav.select(Tab.Home)
@@ -473,8 +476,8 @@ fun LotusRoot(
                         saved.record.undated && nav.current.route == Route.JournalTodos -> Unit
                         saved.record.undated && nav.current.route != Route.Journal -> scope.launch {
                             val result = snackbar.showSnackbar(
-                                context.getString(R.string.quick_saved, saved.dayName),
-                                context.getString(R.string.quick_saved_open),
+                                resources.getString(R.string.quick_saved, saved.dayName),
+                                resources.getString(R.string.quick_saved_open),
                                 duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) open(Route.JournalTodos)
@@ -482,8 +485,8 @@ fun LotusRoot(
                         nav.current.route == Route.Journal -> landing = saved
                         else -> scope.launch {
                             val result = snackbar.showSnackbar(
-                                context.getString(R.string.quick_saved, saved.dayName),
-                                context.getString(R.string.quick_saved_open),
+                                resources.getString(R.string.quick_saved, saved.dayName),
+                                resources.getString(R.string.quick_saved_open),
                                 // A short word, as Lifebear's are; the day is a tap away in the journal anyway.
                                 duration = SnackbarDuration.Short,
                             )
@@ -593,6 +596,7 @@ private fun Screen(
             recite = r.recite,
             onBack = { nav.back() },
             onOpenArticle = { nav.replace(Route.Reader(it, tab = r.tab)) },
+            onOpenPassage = { id, p -> nav.replace(Route.Reader(id, p, tab = r.tab)) },
             onRecite = { id, on -> nav.replace(Route.Reader(id, tab = r.tab, recite = on)) },
             onAsk = { quote, agent -> nav.push(Route.Chat(null, agent, quote, tab = r.tab)) },
         )
@@ -612,7 +616,6 @@ private fun Screen(
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, onShop = { nav.push(Route.Shop(r.tab)) }, feedback = r.feedback)
         is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab)) })
         is Route.Pond -> PondScreen(
-            gift = r.gift,
             onBack = { nav.back() },
             onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
             onOpenCounter = { nav.push(Route.Counter(tab = r.tab)) },

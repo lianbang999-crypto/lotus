@@ -28,7 +28,10 @@ import org.foyue.lotus.feature.nianfo.Tones
  * a shell that creeps. Everything is filled into paths kept from frame to frame, so that drawing makes nothing new.
  */
 
-/** How one kind of fish is built: its width, where the head ends, how the body narrows, how it beats, its tail and fins. */
+/**
+ * How one kind of fish is built: its width, where the head ends, how the body narrows, how it beats, its tail and
+ * fins, and [dorsal], the blade along its back as it is seen from above (0 where only the back's ridge shows).
+ */
 internal class Profile(
     val half: Float,
     val head: Float,
@@ -39,7 +42,20 @@ internal class Profile(
     val spread: Float,
     val swing: Float,
     val fin: Float,
+    val dorsal: Float = 0f,
 )
+
+/**
+ * The body a creature of [look] is drawn on. A few kinds are told apart by their own outline, not only by colour,
+ * because their shape is what names them and what their card says of them: 鯽魚 and 鯿魚 are deep-bellied ("身子扁而高"),
+ * 真鯛 and 黑鯛 deeper still with a steep forehead and a spiny back, 石斑魚 blunt-headed and thick to the tail.
+ */
+internal fun profileOf(look: FishLook): Profile = when (look) {
+    FishLook.Crucian, FishLook.Bream -> DEEP
+    FishLook.RedBream, FishLook.BlackBream -> BREAM
+    FishLook.Grouper -> GROUPER
+    else -> profileOf(look.kind)
+}
 
 internal fun profileOf(kind: Kind): Profile = when (kind) {
     Kind.Goldfish -> GOLDFISH
@@ -52,14 +68,31 @@ internal fun profileOf(kind: Kind): Profile = when (kind) {
 private val KOI = Profile(half = 0.15f, head = 0.24f, taper = 0.86f, amp = 0.085f, waves = 5.2f, reach = 0.36f, spread = 0.21f, swing = 0.5f, fin = 0.24f)
 // Round as a pebble, with a tail like a veil, flowing behind its slow beat.
 private val GOLDFISH = Profile(half = 0.25f, head = 0.3f, taper = 0.66f, amp = 0.05f, waves = 4.4f, reach = 0.66f, spread = 0.4f, swing = 0.75f, fin = 0.34f)
+// A slim fish of running water: 溪石斑 and 馬口魚, quick and nearly straight-sided.
 private val STREAM = Profile(half = 0.12f, head = 0.2f, taper = 0.88f, amp = 0.08f, waves = 5.6f, reach = 0.3f, spread = 0.17f, swing = 0.5f, fin = 0.2f)
-// Long and nearly even, all of it waving, with only a small round fin at the end.
-// Deep in the body and flat, as a sea bream or a grouper is, with a broad tail.
+// Deep-bellied and flat, as a 鯽魚 or a 鯿魚 is: broad at the shoulders, a short dorsal blade down its back.
+private val DEEP = Profile(half = 0.225f, head = 0.26f, taper = 0.84f, amp = 0.065f, waves = 5f, reach = 0.3f, spread = 0.26f, swing = 0.45f, fin = 0.24f, dorsal = 0.034f)
+// A sea bream: deeper again, the head short so the body rises steeply behind it, and a long spiny back.
+private val BREAM = Profile(half = 0.245f, head = 0.2f, taper = 0.86f, amp = 0.055f, waves = 4.8f, reach = 0.3f, spread = 0.29f, swing = 0.42f, fin = 0.26f, dorsal = 0.042f)
+// A grouper: a great blunt head, thick almost to the tail, its dorsal running most of its length.
+private val GROUPER = Profile(half = 0.2f, head = 0.36f, taper = 0.52f, amp = 0.06f, waves = 4.4f, reach = 0.26f, spread = 0.23f, swing = 0.38f, fin = 0.3f, dorsal = 0.03f)
+// What is left of the sea's own, where a kind has no outline of its own.
 private val SEA = Profile(half = 0.21f, head = 0.26f, taper = 0.8f, amp = 0.07f, waves = 5f, reach = 0.3f, spread = 0.24f, swing = 0.45f, fin = 0.26f)
+// Long and nearly even, all of it waving, with only a small round fin at the end.
 private val LOACH = Profile(half = 0.065f, head = 0.1f, taper = 0.45f, amp = 0.12f, waves = 10f, reach = 0.11f, spread = 0.07f, swing = 0.4f, fin = 0.09f)
 
-/** A creature's colours, dimmed with everything else on a dark page. */
+/**
+ * A creature's colours, dimmed with everything else on a dark page. Its colours are worked out once for a light and
+ * kept ([of]), as a page may show a dozen creatures and each would otherwise reckon them all again.
+ */
 internal class FishTones(private val t: Tones) {
+    /**
+     * Which way the light comes from, in radians, as the page lies in it this hour (`hourLight`): a creature's shaded
+     * side and the glint on its back follow it, so that a fish is not lit from the left while the page is lit from
+     * the right. The page sets it before it draws; by itself it is the dawn's, from the upper left.
+     */
+    var lightFrom: Float = LIGHT_FROM
+
     val line = t.line
     val inkLine = t.blackRing
     val eye = if (t.dark) Color(0xFF1B1613) else Color(0xFF2A221D)
@@ -130,6 +163,13 @@ internal class FishTones(private val t: Tones) {
         FishLook.RedBream -> t.clay(0xFFE7A79A)
     }
 
+    companion object {
+        private val kept = java.util.concurrent.ConcurrentHashMap<Boolean, FishTones>()
+
+        /** The colours for [t]'s light, reckoned once and kept. */
+        fun of(t: Tones): FishTones = kept.getOrPut(t.dark) { FishTones(t) }
+    }
+
     fun fin(look: FishLook): Color = when (look) {
         FishLook.Vermilion, FishLook.Ryukin -> t.clay(0xFFE99C7F)
         FishLook.Kohaku, FishLook.White, FishLook.Tricolour, FishLook.Tancho, FishLook.Platinum -> t.clay(0xFFF3E7D6)
@@ -160,6 +200,9 @@ internal class FishShape {
     val tail = Path()
     val fins = Path()
     val back = Path()
+
+    /** The blade of the dorsal fin along the back, seen edge-on from above; empty where the kind has none. */
+    val dorsal = Path()
 
     /** The rays of the tail fin, from its root toward its edge. */
     val rays = Path()
@@ -214,8 +257,9 @@ internal class FishShape {
      * The fish as it is this frame. [fan] is how slowly it is going beside its cruising, 0 to 1: holding still, its
      * shoulder fins scull quicker to keep it there.
      */
-    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, kind: Kind = Kind.Koi, fan: Float = 0f) {
-        val p = profileOf(kind)
+    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, look: FishLook = FishLook.Vermilion, fan: Float = 0f) {
+        val kind = look.kind
+        val p = profileOf(look)
         profile = p
         this.heading = heading
         val c = cos(heading)
@@ -256,6 +300,21 @@ internal class FishShape {
         val from = JOINTS / 4
         back.moveTo(sx[from], sy[from])
         for (i in from + 1..JOINTS * 3 / 4) back.lineTo(sx[i], sy[i])
+
+        // The dorsal fin as it is seen from straight above: a narrow blade along the spine, widest in its middle.
+        dorsal.rewind()
+        if (p.dorsal > 0f) {
+            val lo = DORSAL_FROM
+            val hi = DORSAL_TO
+            fun blade(i: Int): Float {
+                val u = (i - lo) / (hi - lo).toFloat()
+                return length * p.dorsal * sin(PI.toFloat() * u).pow(0.6f)
+            }
+            dorsal.moveTo(sx[lo], sy[lo])
+            for (i in lo + 1..hi) dorsal.lineTo(sx[i] + nx[i] * blade(i), sy[i] + ny[i] * blade(i))
+            for (i in hi downTo lo) dorsal.lineTo(sx[i] - nx[i] * blade(i), sy[i] - ny[i] * blade(i))
+            dorsal.close()
+        }
 
         // The tail fin, swinging a little behind the body's own beat.
         val tx = sx[JOINTS]
@@ -317,6 +376,10 @@ internal class FishShape {
     companion object {
         const val JOINTS = 12
         private const val RAYS = 5
+
+        /** Where along the body the dorsal blade begins and ends: from the shoulders to short of the tail. */
+        private const val DORSAL_FROM = 3
+        private const val DORSAL_TO = 8
         private val SIDES = floatArrayOf(-1f, 1f)
 
         /** Half the body's width at [u] along it: a round head, broadest at the shoulders, narrowing to the tail. */
@@ -440,14 +503,22 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
         if (look == FishLook.Platinum || look == FishLook.Gold) {
             drawPath(shape.back, t.shine, alpha * 0.55f, style = BACK)
         }
-        // A body, not a cut-out: the light from where it always is, so the side away from it is a little shaded and
-        // the side toward it a little lit, whichever way the fish is turned (as the beans are).
+        // The dorsal blade, a shade over the body, where the kind is known by it (a bream's spiny back, a grouper's
+        // long one): drawn before the light, so that the light lies over it too.
+        if (!shape.dorsal.isEmpty) {
+            drawPath(shape.dorsal, fin, alpha * 0.8f)
+            drawPath(shape.dorsal, line, alpha * 0.3f, style = THIN)
+        }
+        // A body, not a cut-out: the light from where the page's light is this hour, so the side away from it is a
+        // little shaded and the side toward it a little lit, whichever way the fish is turned (as the beans are).
         val d = shape.half * 0.42f
         val round = shape.roundStroke()
-        translate(-d, -d) { drawPath(shape.body, t.shadow, alpha * 0.16f, style = round) }
-        translate(d, d) { drawPath(shape.body, t.shine, alpha * if (dark) 0.22f else 0.3f, style = round) }
+        val awayX = cos(t.lightFrom) * d
+        val awayY = sin(t.lightFrom) * d
+        translate(awayX, awayY) { drawPath(shape.body, t.shadow, alpha * 0.16f, style = round) }
+        translate(-awayX, -awayY) { drawPath(shape.body, t.shine, alpha * if (dark) 0.22f else 0.3f, style = round) }
         // Turning through the light, its back catches it for a moment, as scales do; less the deeper it is.
-        val facing = abs(cos(shape.heading - LIGHT_FROM))
+        val facing = abs(cos(shape.heading - t.lightFrom))
         if (facing > GLINT_FROM) drawPath(shape.back, t.shine, alpha * (facing - GLINT_FROM) / (1f - GLINT_FROM) * 0.55f * (1f - depth), style = GLINT)
         // Seen through the water, the deeper the paler and the more of its colour.
         if (depth > 0.05f) drawRect(t.veil, alpha = alpha * depth * VEIL)
@@ -628,7 +699,7 @@ internal fun DrawScope.drawCreature(f: Fish, shape: FishShape, t: FishTones, len
         Kind.Snail -> drawSnail(x, y, f.heading, length, f.phase, f.tucked > 0f || f.where != Where.Water, t, alpha)
         else -> {
             val fan = if (f.where == Where.Water) (1f - f.speed / (f.kind.cruise * 1.1f)).coerceIn(0f, 1f) else 0f
-            shape.set(x, y, f.heading, len, f.phase, f.bend, f.kind, fan)
+            shape.set(x, y, f.heading, len, f.phase, f.bend, f.look, fan)
             if (shadow > 0f) drawFishShadow(shape, t, if (deep) 9f - 6.5f * d else 5f, shadow * alpha * (if (deep) 0.7f + 0.5f * d else 1f))
             drawFish(shape, f.look, f.seed, len, t, alpha, f.ripe, d)
         }
@@ -639,8 +710,14 @@ internal fun DrawScope.drawCreature(f: Fish, shape: FishShape, t: FishTones, len
 private const val RIPE_SHOWS = 0.7f
 private const val VEIL = 0.34f
 
-/** Where the light comes from (as on the beans), and how nearly a fish must face along it for its back to glint. */
+/**
+ * Where the light comes from when the page says nothing (the dawn's, from the upper left, as on the beans), and how
+ * nearly a fish must face along it for its back to glint. [lightOf] turns the page's own light into that angle.
+ */
 private const val LIGHT_FROM = -2.36f
+
+/** The angle the hour's light comes from, where it stands at ([x], [y]) over the page, 0 to 1 of its width and height. */
+internal fun lightOf(x: Float, y: Float): Float = kotlin.math.atan2(y - 0.5f, x - 0.5f)
 private const val GLINT_FROM = 0.94f
 private val GLINT = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private const val TAU_F = (2 * PI).toFloat()

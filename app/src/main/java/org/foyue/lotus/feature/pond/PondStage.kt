@@ -106,7 +106,6 @@ enum class FishLook(val key: String, val kind: Kind = Kind.Koi, val set: String?
 
     companion object {
         fun of(key: String): FishLook? = entries.firstOrNull { it.key == key }
-        fun ofSet(set: String): List<FishLook> = entries.filter { it.set == set }
     }
 }
 
@@ -553,16 +552,12 @@ class PondStage(private val random: Random = Random.Default) {
         f.ripe = ripe
     }
 
-    /** The sets of fish this phone has, which come in the pail mixed with the rest. */
+    /**
+     * The sets of fish this phone has, whose looks come in its pails mixed with the rest. No set is sold any more
+     * (each creature is bought on its own, 11-13); this is what was had or given while they were, which a pail still
+     * brings. A set's look is otherwise only met where it is bought, one at a time, at the market.
+     */
     var owned: Set<String> = emptySet()
-        private set
-
-    /** The sets given one pail each, whose fish let go are kept. */
-    var gifted: Set<String> = emptySet()
-        private set
-
-    /** A set being tried: the pail brings only those, and nothing of it is kept until it is had. */
-    var trying: String? = null
         private set
 
     /** Whether today's pails are all used; an empty pail then is set down to rest, leaning over (`pailLean`). */
@@ -657,19 +652,10 @@ class PondStage(private val random: Random = Random.Default) {
         for (f in fish) if (f.where == Where.Water) keepInside(f)
     }
 
-    /** The sets this phone has, and the one being tried, if any. A set had at last makes its fish worth keeping. */
-    /**
-     * The sets this phone has ([owned], which come in its pails) and those given once ([gifted], whose fish, once let
-     * go, stay in the water as the owned do, though the pails bring them no more).
-     */
-    fun setGoods(owned: Set<String>, trying: String?, gifted: Set<String> = emptySet()) {
-        if (owned != this.owned || gifted != this.gifted) changed = true
-        val wasTrying = this.trying
+    /** The sets of fish this phone has or was given, whose looks its pails bring along with the pond's own. */
+    fun setGoods(owned: Set<String>) {
+        if (owned != this.owned) changed = true
         this.owned = owned
-        this.gifted = gifted
-        this.trying = trying?.takeIf { it !in owned }
-        // The pail's fish become the set being tried, or the usual once the trying is over; as many as were in it.
-        if (this.trying != wasTrying && inPail > 0) fillPail(inPail)
     }
 
     private fun layOut() {
@@ -934,13 +920,12 @@ class PondStage(private val random: Random = Random.Default) {
     }
 
     /**
-     * A pail of [n], each its own colour and size: the set being tried if there is one; otherwise the pond's own
-     * fish, now and then a turtle, a snail or a loach, and the sets this phone has. What was in it before is gone.
+     * A pail of [n], each its own colour and size: the pond's own fish, now and then a turtle, a snail or a loach,
+     * and the sets this phone has. What was in it before is gone.
      */
-    fun fillPail(n: Int = PAIL_HOLDS, only: String? = null) {
+    fun fillPail(n: Int = PAIL_HOLDS) {
         fish.removeAll { it.where == Where.Pail }
-        // A pail given of one set: its looks that this water holds, or all of them if it holds none.
-        val pool = only?.let { set -> FishLook.ofSet(set).let { looks -> looks.filter(place::holds).ifEmpty { looks } } } ?: pool()
+        val pool = pool()
         // Water that keeps no creature (the 七寶池) fills no pail.
         if (!place.keepsCreatures || pool.isEmpty()) return
         repeat(n) { fish += newFish(pool[random.nextInt(pool.size)]) }
@@ -963,10 +948,6 @@ class PondStage(private val random: Random = Random.Default) {
 
     /** What a pail is filled from here, each look as often as it comes. */
     private fun pool(): List<FishLook> {
-        trying?.let { set ->
-            val looks = FishLook.ofSet(set)
-            return looks.filter(place::holds).ifEmpty { looks }
-        }
         return buildList {
             for (look in FishLook.entries) {
                 if (!place.holds(look)) continue
@@ -1000,19 +981,13 @@ class PondStage(private val random: Random = Random.Default) {
         if (pool.isEmpty()) return 0
         for (part in saved.split(',').take(PAIL_HOLDS)) {
             val bits = part.split(':')
-            val look = FishLook.of(bits.getOrNull(0) ?: "")?.takeIf { keeps(it) && place.holds(it) }
+            val look = FishLook.of(bits.getOrNull(0) ?: "")?.takeIf { place.holds(it) }
             val seed = bits.getOrNull(1)?.toIntOrNull()
             val size = bits.getOrNull(2)?.toIntOrNull()?.takeIf { it in 50..160 }
             fish += if (look != null && seed != null && size != null) Fish(look, seed, size / 100f) else newFish(pool[random.nextInt(pool.size)])
         }
         return inPail
     }
-
-    /**
-     * Whether a fish of this look is kept once let go. Since each creature is chosen and bought on its own (11-13),
-     * every one is, but for one of a set only being tried (no longer offered).
-     */
-    private fun keeps(look: FishLook) = trying == null || look.set != trying
 
     /** The fish the pond was keeping, as [kept] wrote them; anything unreadable is left out. */
     fun restore(saved: String) {
@@ -1021,7 +996,7 @@ class PondStage(private val random: Random = Random.Default) {
             if (inWater >= HOLDS) break
             val bits = part.split(':')
             if (bits.size !in 3..4) continue
-            val look = FishLook.of(bits[0])?.takeIf { keeps(it) && place.holds(it) } ?: continue
+            val look = FishLook.of(bits[0])?.takeIf { place.holds(it) } ?: continue
             val seed = bits[1].toIntOrNull() ?: continue
             val size = bits[2].toIntOrNull()?.takeIf { it in 50..160 } ?: continue
             // Kept before the day was kept with it: a month in the water.
@@ -1045,7 +1020,7 @@ class PondStage(private val random: Random = Random.Default) {
 
     /** The fish living in the water, oldest first, each with the day it was let go; never how many were ever let go. */
     fun kept(): String = fish
-        .filter { (it.where == Where.Water || it.where == Where.Air) && keeps(it.look) }
+        .filter { it.where == Where.Water || it.where == Where.Air }
         .sortedBy { if (it.where == Where.Air) Long.MAX_VALUE else it.entered }
         .joinToString(",") { "${it.look.key}:${it.seed}:${kotlin.math.round(it.size * 100).toInt()}:${if (it.born == Fish.UNBORN) today else it.born}" }
 
@@ -1202,6 +1177,15 @@ class PondStage(private val random: Random = Random.Default) {
         f.where = Where.Pail
         return false
     }
+
+    /**
+     * The creature a finger has landed on in the water, if any: the nearest whose body it is within. Only for saying
+     * what kind it is; nothing of it is counted, and a creature on the stone or on its way out is left alone.
+     */
+    fun fishAt(x: Float, y: Float): Fish? = fish
+        .filter { it.where == Where.Water && it.bask != 2 }
+        .minByOrNull { hypot(x - it.x, y - it.y) }
+        ?.takeIf { hypot(x - it.x, y - it.y) <= max(it.length * 0.6f, TOUCH_REACH) }
 
     /** A finger resting on the water: the fish come to it, as carp come to a hand. */
     fun hold(x: Float, y: Float) {
@@ -1467,7 +1451,7 @@ class PondStage(private val random: Random = Random.Default) {
         f.linger = if (f.kind.shelled && !still) TURTLE_LOOKS_BACK else 0f
         splashes++
         changed = true
-        if (keeps(f.look)) released++
+        released++
         if (!still) {
             ring(x, y, 52f)
             ripples += Ripple(x, y, 34f, -0.16f)
@@ -1855,6 +1839,8 @@ private const val TOP = 34f
 private const val FOOT_MARGIN = 30f
 private const val APART = 34f
 private const val ASIDE = 26f
+/** How near a finger must land to a creature to have landed on it. */
+private const val TOUCH_REACH = 22f
 private const val FRIGHT_REACH = 120f
 private const val GATHER_REACH = 280f
 private const val GATHER_RING = 44f

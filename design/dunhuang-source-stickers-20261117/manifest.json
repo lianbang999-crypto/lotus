@@ -1,0 +1,124 @@
+{
+  "name": "敦煌・畫中日常",
+  "date": "2026-11-17",
+  "installedInApp": false,
+  "stickers": [
+    {
+      "key": "dunhuang_source_tidu",
+      "name": "剃度",
+      "file512": "individual/01-tidu.png",
+      "file192": "individual-192/01-tidu.png",
+      "original": {
+        "cave": "榆林窟第16窟",
+        "period": "五代",
+        "title": "剃度",
+        "page": "https://www.dha.ac.cn/info/1157/2660.htm"
+      },
+      "adaptation": "取左側一組，移除右邊另一組人物和下方旁置器物；膚色由現狀紅色調作溫和赭粉，非復原主張。"
+    },
+    {
+      "key": "dunhuang_source_tiantou",
+      "name": "田頭用飯",
+      "file512": "individual/02-tiantou.png",
+      "file192": "individual-192/02-tiantou.png",
+      "original": {
+        "cave": "莫高窟第23窟",
+        "period": "盛唐",
+        "title": "北壁《法華經變》雨中耕作圖中的田頭用飯",
+        "page": "https://www.dha.ac.cn/info/1425/3611.htm"
+      },
+      "adaptation": "移除田野、牛、榜題和說法眾；服飾細節按小尺寸概括。"
+    },
+    {
+      "key": "dunhuang_source_panzhi",
+      "name": "攀枝採花",
+      "file512": "individual/03-panzhi.png",
+      "file192": "individual-192/03-panzhi.png",
+      "original": {
+        "cave": "莫高窟第112窟",
+        "period": "中唐",
+        "title": "西壁龕內屏風畫《群童採花》上部紅衣童子",
+        "page": "https://www.dha.ac.cn/info/1425/3617.htm"
+      },
+      "adaptation": "保留一小段花枝以交代動作，移除其餘童子與滿幅樹景。"
+    },
+    {
+      "key": "dunhuang_source_chihua",
+      "name": "持花",
+      "file512": "individual/04-chihua.png",
+      "file192": "individual-192/04-chihua.png",
+      "original": {
+        "cave": "莫高窟第112窟",
+        "period": "中唐",
+        "title": "西壁龕內屏風畫《群童採花》下部褐衣童子",
+        "page": "https://www.dha.ac.cn/info/1425/3617.htm"
+      },
+      "adaptation": "單獨取出童子，不把持花改成捧蓮、採買或獻花儀式。"
+    },
+    {
+      "key": "dunhuang_source_jishui",
+      "name": "汲水",
+      "file512": "individual/05-jishui.png",
+      "file192": "individual-192/05-jishui.png",
+      "original": {
+        "cave": "莫高窟第302窟",
+        "period": "隋",
+        "title": "窟頂西披《福田經變》近道作井",
+        "page": "https://www.dha.ac.cn/info/1425/3681.htm"
+      },
+      "adaptation": "移除旁邊樹木、飲畜和別段人物，井具輪廓按可見形制概括。"
+    },
+    {
+      "key": "dunhuang_source_zhaohu",
+      "name": "照護",
+      "file512": "individual/06-zhaohu.png",
+      "file192": "individual-192/06-zhaohu.png",
+      "original": {
+        "cave": "莫高窟第302窟",
+        "period": "隋",
+        "title": "窟頂西披《福田經變》療救眾病",
+        "page": "https://www.dha.ac.cn/info/1425/3681.htm"
+      },
+      "adaptation": "依可見輪廓重畫照護關係，殘損手部只作概括；不添加醫療手段或治癒結果。"
+    },
+    {
+      "key": "dunhuang_source_guoqiao",
+      "name": "過橋",
+      "file512": "individual/07-guoqiao.png",
+      "file192": "individual-192/07-guoqiao.png",
+      "original": {
+        "cave": "莫高窟第302窟",
+        "period": "隋",
+        "title": "窟頂西披《福田經變》橋船渡民中的駝車過橋",
+        "page": "https://www.dha.ac.cn/info/1425/3681.htm"
+      },
+      "adaptation": "保留一輛駝車及橋、水三者關係，移除樹木和其他渡民場面。"
+    },
+    {
+      "key": "dunhuang_source_zhuma",
+      "name": "竹馬",
+      "file512": "individual/08-zhuma.png",
+      "file192": "individual-192/08-zhuma.png",
+      "original": {
+        "cave": "莫高窟第9窟",
+        "period": "晚唐",
+        "title": "東壁供養人行列中的騎竹馬童子",
+        "page": "https://www.dhafund.cn/cms/whhy/473.html"
+      },
+      "adaptation": "減少花袍紋樣，移除身旁成人和柱子；竹馬仍是竹竿，不畫玩具馬頭。"
+    },
+    {
+      "key": "dunhuang_source_tingjing",
+      "name": "聽經",
+      "file512": "individual/09-tingjing.png",
+      "file192": "individual-192/09-tingjing.png",
+      "original": {
+        "cave": "莫高窟第112窟",
+        "period": "中唐",
+        "title": "南壁西起第一幅《金剛經變》優婆夷聆聽金剛經",
+        "page": "https://www.dha.ac.cn/info/1425/3617.htm"
+      },
+      "adaptation": "單取前排正中一人，保留衣帶層次，移除其餘聽眾、建築和圖案密紋。"
+    }
+  ]
+}

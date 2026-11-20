@@ -8,8 +8,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.foyue.lotus.core.TimeSource
-import org.foyue.lotus.data.PhraseDayTotal
-import org.foyue.lotus.data.PhraseTotal
+import org.foyue.lotus.data.PracticeDayTotal
+import org.foyue.lotus.data.PracticeTotal
 import org.foyue.lotus.data.RecitationDao
 import org.foyue.lotus.data.RecitationSession
 import org.junit.Assert.assertEquals
@@ -76,7 +76,7 @@ class RecitationCounterTest {
         advanceMinutes(3)
         c.recite("南無阿彌陀佛", 10)
         val sitting = c.end()!!
-        assertEquals("南無阿彌陀佛", sitting.phrase)
+        assertEquals("南無阿彌陀佛", sitting.practice)
         assertEquals(11, sitting.count)
         assertEquals(3, sitting.minutes)
         c.recite("南無阿彌陀佛")
@@ -218,6 +218,24 @@ class RecitationCounterTest {
         assertFalse(c.failed.value)
     }
 
+    /**
+     * 讀誦's 記一遍 says a 遍 is counted only once it is written, so a failed write leaves the
+     * word to tap again; a second tap then adds one 遍, never two.
+     */
+    @Test
+    fun countingAndWaitingSaysWhetherItWasWritten() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        assertTrue(c.reciteAndWait("佛說阿彌陀經"))
+        assertEquals(1, dao.rows.sumOf { it.count })
+        dao.failNext = true
+        assertFalse(c.reciteAndWait("佛說阿彌陀經"))
+        assertEquals(1, dao.rows.sumOf { it.count })
+        assertTrue(c.failed.value)
+        // Tried again, it is kept, and one 遍 is all that is added.
+        assertTrue(c.reciteAndWait("佛說阿彌陀經"))
+        assertEquals(2, dao.rows.sumOf { it.count })
+    }
+
     @Test
     fun undoOnlyTouchesTheGivenPhrase() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
@@ -225,8 +243,8 @@ class RecitationCounterTest {
         c.recite("阿彌陀佛")
         // Back on the first, though the second was counted last.
         c.undo("南無阿彌陀佛")
-        assertEquals(0, dao.rows.first { it.phrase == "南無阿彌陀佛" }.count)
-        assertEquals(1, dao.rows.first { it.phrase == "阿彌陀佛" }.count)
+        assertEquals(0, dao.rows.first { it.practice == "南無阿彌陀佛" }.count)
+        assertEquals(1, dao.rows.first { it.practice == "阿彌陀佛" }.count)
         assertEquals(setOf("阿彌陀佛"), c.undoable.value)
         c.undo("阿彌陀佛")
         assertEquals(0, dao.rows.sumOf { it.count })
@@ -240,8 +258,8 @@ class RecitationCounterTest {
         before.recite("阿彌陀佛", 7)
         val fresh = counter()
         fresh.undo("南無阿彌陀佛")
-        assertEquals(4, dao.rows.first { it.phrase == "南無阿彌陀佛" }.count)
-        assertEquals(7, dao.rows.first { it.phrase == "阿彌陀佛" }.count)
+        assertEquals(4, dao.rows.first { it.practice == "南無阿彌陀佛" }.count)
+        assertEquals(7, dao.rows.first { it.practice == "阿彌陀佛" }.count)
         // A 功課 with nothing today has nothing to take back, whatever else was counted.
         fresh.undo("大悲咒")
         assertEquals(11, dao.rows.sumOf { it.count })
@@ -270,8 +288,8 @@ class RecitationCorrectionTest {
     private val dao = FakeRecitationDao()
     private val amitabha = "南無阿彌陀佛"
     private fun day(daysAgo: Long) = now.toLocalDate().minusDays(daysAgo)
-    private fun total(daysAgo: Long, phrase: String = amitabha) =
-        dao.rows.filter { it.day == day(daysAgo).toString() && it.phrase == phrase }.sumOf { it.count }
+    private fun total(daysAgo: Long, practice: String = amitabha) =
+        dao.rows.filter { it.day == day(daysAgo).toString() && it.practice == practice }.sumOf { it.count }
 
     @Test
     fun aDayWithinTheWeekCanBeSetHigherAsASittingOfItsOwn() = runTest(UnconfinedTestDispatcher()) {
@@ -363,20 +381,20 @@ private class FakeRecitationDao : RecitationDao {
         return 1
     }
 
-    override suspend fun latestNonEmpty(day: String, phrase: String) =
-        state.value.filter { it.day == day && it.phrase == phrase && it.count > 0 }.maxByOrNull { it.updatedAt }
+    override suspend fun latestNonEmpty(day: String, practice: String) =
+        state.value.filter { it.day == day && it.practice == practice && it.count > 0 }.maxByOrNull { it.updatedAt }
 
     override fun dayTotal(day: String): Flow<Int> = state.map { l -> l.filter { it.day == day }.sumOf { it.count } }
     override fun lifetimeTotal(): Flow<Long> = state.map { l -> l.sumOf { it.count.toLong() } }
-    override suspend fun phraseTotals(from: String, to: String): List<PhraseDayTotal> = emptyList()
-    override fun dayByPhrase(day: String): Flow<List<PhraseTotal>> =
-        state.map { l -> l.filter { it.day == day }.groupBy { it.phrase }.map { (p, s) -> PhraseTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
-    override fun lifetimeByPhrase(): Flow<List<PhraseTotal>> =
-        state.map { l -> l.groupBy { it.phrase }.map { (p, s) -> PhraseTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
-    override fun phraseTotalsBetween(from: String, to: String): Flow<List<PhraseDayTotal>> = state.map { emptyList() }
+    override suspend fun practiceTotals(from: String, to: String): List<PracticeDayTotal> = emptyList()
+    override fun dayByPractice(day: String): Flow<List<PracticeTotal>> =
+        state.map { l -> l.filter { it.day == day }.groupBy { it.practice }.map { (p, s) -> PracticeTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
+    override fun lifetimeByPractice(): Flow<List<PracticeTotal>> =
+        state.map { l -> l.groupBy { it.practice }.map { (p, s) -> PracticeTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }
+    override fun practiceTotalsBetween(from: String, to: String): Flow<List<PracticeDayTotal>> = state.map { emptyList() }
     override fun sessionsOn(day: String): Flow<List<RecitationSession>> = state.map { l -> l.filter { it.day == day } }
-    override suspend fun sittings(day: String, phrase: String) =
-        state.value.withIndex().filter { it.value.day == day && it.value.phrase == phrase && it.value.count > 0 }
+    override suspend fun sittings(day: String, practice: String) =
+        state.value.withIndex().filter { it.value.day == day && it.value.practice == practice && it.value.count > 0 }
             .sortedWith(compareByDescending<IndexedValue<RecitationSession>> { it.value.updatedAt }.thenByDescending { it.index })
             .map { it.value }
 }

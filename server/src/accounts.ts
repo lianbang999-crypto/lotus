@@ -59,6 +59,53 @@ export async function passwordMatches(password: string, kept: string): Promise<b
   return same(await pbkdf2(password, unhex(salt), Number(rounds)), hash);
 }
 
+// Login keys (docs/SYNC.md). The app turns the password into a master key on the phone, with the account's own salt,
+// and sends only a key derived from it; the service hashes that as it hashed passwords. Another key derived from the
+// same master wraps the vault's data key and never leaves the phone, so the service can open nothing it keeps.
+
+/** How the app turns a password into keys: kept with the account and said back before sign-in. */
+export type Kdf = { name: "pbkdf2-sha256"; iterations: number; salt: string };
+
+export const KDF_NAME = "pbkdf2-sha256";
+/** OWASP's floor for PBKDF2-HMAC-SHA256; done on the phone or in the browser, not here, so the Workers cap does not apply. */
+export const KDF_MIN_ITERATIONS = 600_000;
+export const KDF_MAX_ITERATIONS = 10_000_000;
+
+export function kdfOf(input: unknown): Kdf | null {
+  if (!input || typeof input !== "object") return null;
+  const { name, iterations, salt } = input as Record<string, unknown>;
+  if (name !== KDF_NAME) return null;
+  if (typeof iterations !== "number" || !Number.isInteger(iterations) || iterations < KDF_MIN_ITERATIONS || iterations > KDF_MAX_ITERATIONS) return null;
+  if (typeof salt !== "string" || !/^[0-9a-f]{32}$/.test(salt)) return null;
+  return { name, iterations, salt };
+}
+
+/** A [Kdf] as kept in the account's row: `pbkdf2-sha256$<iterations>$<salt>`. */
+export function kdfText(k: Kdf): string {
+  return `${k.name}$${k.iterations}$${k.salt}`;
+}
+
+export function kdfFromText(s: string | null): Kdf | null {
+  if (!s) return null;
+  const [name, iterations, salt] = s.split("$");
+  return kdfOf({ name, iterations: Number(iterations), salt });
+}
+
+/** A login key as the app sends it: 32 bytes in lowercase hex. */
+export function loginKeyOf(input: unknown): string | null {
+  return typeof input === "string" && /^[0-9a-f]{64}$/.test(input) ? input : null;
+}
+
+/**
+ * What to say before sign-in for a name no account has: a salt that looks like any other and is the same each time,
+ * so asking does not tell whether an account is there.
+ */
+export async function standInKdf(secret: string, login: string): Promise<Kdf> {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, encoder.encode(`prelogin:${login}`));
+  return { name: KDF_NAME, iterations: KDF_MIN_ITERATIONS, salt: hex(mac).slice(0, 32) };
+}
+
 /** Compares in time that does not depend on where they differ. */
 export function same(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

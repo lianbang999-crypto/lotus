@@ -54,7 +54,7 @@ data class LotusColors(
     val saturday: Color,
 )
 
-private val LightLotus = LotusColors(
+internal val LightLotus = LotusColors(
     paper = Color(0xFFFFFFFF),
     ink = Color(0xFF1F1F1F),
     inkSoft = Color(0xFF555555),
@@ -77,7 +77,7 @@ private val LightLotus = LotusColors(
     saturday = Color(0xFF3B6E96),
 )
 
-private val DarkLotus = LotusColors(
+internal val DarkLotus = LotusColors(
     paper = Color(0xFF121212),
     ink = Color(0xFFEDEDED),
     inkSoft = Color(0xFFBDBDBD),
@@ -133,9 +133,6 @@ internal fun scheme(c: LotusColors, dark: Boolean): ColorScheme {
 
 val LocalLotusColors = staticCompositionLocalOf { LightLotus }
 val LocalDarkTheme = staticCompositionLocalOf { false }
-
-/** Serif for scripture and reading; the platform maps it to Noto Serif CJK where installed. */
-val ReadingFont: FontFamily = FontFamily.Serif
 
 // Six sizes and no more: Material's own 16, 14 and 12 for words, 18, 20 and 24 for headings, each a clear step
 // from the next. The chat and every list read at 16; what the reader reads at is the reader's own setting.

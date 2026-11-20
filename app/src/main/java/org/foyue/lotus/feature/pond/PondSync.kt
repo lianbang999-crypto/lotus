@@ -48,6 +48,22 @@ internal fun parsePondReply(text: String): PondReply? {
 /** The pond's day, as the service reckons it (China's day, UTC+8), so that the phone and the service agree. */
 fun pondDayOf(at: Instant): String = at.atOffset(ZoneOffset.ofHours(8)).toLocalDate().toString()
 
+/**
+ * The prices as kept on the phone between runs ("pail:0,food:1,r:2,…"), so that the market shows what things cost
+ * before the service has answered, and offline. Only the service's word is ever paid against: these are for reading.
+ */
+internal fun encodePrices(p: PondPrices): String =
+    (listOf("pail" to p.pail, "food" to p.food) + p.fish.toList()).joinToString(",") { (k, v) -> "$k:$v" }
+
+internal fun decodePrices(text: String): PondPrices {
+    val all = text.split(',').mapNotNull { part ->
+        val bits = part.split(':')
+        val n = bits.getOrNull(1)?.toIntOrNull()
+        if (bits.size != 2 || bits[0].isBlank() || n == null) null else bits[0] to n
+    }.toMap()
+    return PondPrices(all["pail"] ?: 0, all["food"] ?: 0, all.filterKeys { it != "pail" && it != "food" })
+}
+
 /** The pending ops as kept in settings, and back. */
 internal fun encodeOps(ops: List<PondOp>): String = ops.joinToString(",") { "${it.id}:${it.kind}:${it.n}" + if (it.look.isNotEmpty()) ":${it.look}" else "" }
 
@@ -82,8 +98,22 @@ class PondSync(private val c: AppContainer) {
     /** How each purchase went, as the service answered it, until [buy] reads it. */
     private val answered = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** The purchases this run of the app made; anything else bought is from a run that was killed (see [sweep]). */
+    private val mine = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** Whether the purchases left behind by an earlier run have been dropped; done once, before the first push. */
+    private val swept = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** What things cost, once the service has said; nothing before. */
     val prices: StateFlow<PondPrices> = _prices
+
+    init {
+        // The last prices the service said, so that the market shows them even before it is reached again.
+        c.appScope.launch {
+            val kept = decodePrices(c.settings.pondPrices())
+            if (_prices.value == PondPrices()) _prices.value = kept
+        }
+    }
 
     fun today(): String = pondDayOf(c.time.now().toInstant())
 
@@ -123,6 +153,8 @@ class PondSync(private val c: AppContainer) {
      */
     suspend fun buy(kind: String, id: String, look: String = ""): String {
         val op = PondOp(id, kind, look = look)
+        sweep()
+        mine += id
         c.settings.changePondDay({ d -> d }, add = op)
         val went = try {
             push()
@@ -141,8 +173,10 @@ class PondSync(private val c: AppContainer) {
      * sent later and keep their ids so that asking again never pays twice.
      */
     suspend fun buyAll(picks: List<Pick>): Map<String, String> {
+        sweep()
         for (p in picks) {
             val op = if (p.food) PondOp(p.id, "buy_food") else PondOp(p.id, "buy_fish", look = p.item)
+            mine += p.id
             c.settings.changePondDay({ d -> d }, add = op)
         }
         try {
@@ -160,11 +194,24 @@ class PondSync(private val c: AppContainer) {
     /** A new purchase's id. */
     fun newId(): String = UUID.randomUUID().toString()
 
+    /**
+     * Purchases left behind by a run of the app that was killed between writing the op and hearing back: dropped,
+     * never sent. The user saw that purchase fail, or never saw it at all, so it is never paid for afterwards; what
+     * only takes or counts ("pail", "feed", "released", "take_fish") still waits and is sent, as it costs nothing.
+     * Done once a run, before anything is bought or pushed.
+     */
+    private suspend fun sweep() {
+        if (!swept.compareAndSet(false, true)) return
+        for (op in c.settings.pondPending()) if (op.kind.startsWith("buy_") && op.id !in mine) c.settings.dropPondOp(op.id)
+    }
+
     /** Sends what waits and takes the service's word for the pond; null from a service with no pond yet. */
     suspend fun push(): PondReply? = lock.withLock {
+        sweep()
         val pending = c.settings.pondPending()
         val reply = c.service.pond(pending) ?: return@withLock null
         _prices.value = reply.prices
+        c.settings.setPondPrices(encodePrices(reply.prices))
         for ((id, result) in reply.results) if (pending.any { it.id == id && it.kind.startsWith("buy_") }) answered[id] = result
         c.settings.settlePond(reply.state, reply.results.keys)
         reply

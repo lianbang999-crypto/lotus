@@ -97,7 +97,9 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
             _searching.value = true
             try {
                 val terms = c.script.variants(text)
-                _results.value = Results(terms, c.corpus.search(text, cancel = s, variants = terms))
+                // Titles take at most a third of the room: a common word like 念佛 names hundreds of
+                // articles, and without this the passages a reader half-remembers never had a slot.
+                _results.value = Results(terms, c.corpus.search(text, cancel = s, variants = terms, titleLimit = TITLES))
             } finally {
                 if (signal === s) _searching.value = false
             }
@@ -106,6 +108,11 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
 
     override fun onCleared() {
         signal?.cancel()
+    }
+
+    private companion object {
+        /** How many title matches a page shows before the rest of the room goes to passages. */
+        const val TITLES = 20
     }
 }
 

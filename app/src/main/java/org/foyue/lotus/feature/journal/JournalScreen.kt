@@ -1,6 +1,7 @@
 package org.foyue.lotus.feature.journal
 
 
+import android.content.res.Resources
 import android.content.Context
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.layout.onPlaced
@@ -99,7 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -572,7 +573,8 @@ fun JournalScreen(
     // Where the hours stand, kept across the week and the day.
     val hours = rememberTimelineScroll()
     val clock = LocalAppContainer.current.time
-    val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     val density = LocalDensity.current
     // The tab tapped again: back to today, in the view the user is in, and the hours back to now.
     val backToday = {
@@ -655,14 +657,14 @@ fun JournalScreen(
                 placed = s to at
                 return@launch
             }
-            undo = UndoStep(context.getString(R.string.sticker_placed, context.getString(art.label))) { vm.removeSticker(s.id) }
+            undo = UndoStep(resources.getString(R.string.sticker_placed, resources.getString(art.label))) { vm.removeSticker(s.id) }
         }
     }
 
     fun remove(s: Sticker) {
         vm.removeSticker(s.id)
-        val name = StickerArt.of(s.key)?.let { context.getString(it.label) }.orEmpty()
-        undo = UndoStep(context.getString(R.string.sticker_removed, name)) { vm.restoreSticker(s) }
+        val name = StickerArt.of(s.key)?.let { resources.getString(it.label) }.orEmpty()
+        undo = UndoStep(resources.getString(R.string.sticker_removed, name)) { vm.restoreSticker(s) }
     }
 
     /** A sticker picked up (a light tap in the hand) or carried on. */
@@ -674,7 +676,7 @@ fun JournalScreen(
     /** A placed sticker carried to another spot; as Lifebear offers, the move can be taken back. */
     fun move(from: Sticker, day: LocalDate, x: Float, y: Float) {
         vm.moveSticker(from.id, day, x, y)
-        undo = UndoStep(context.getString(R.string.sticker_moved, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth))) {
+        undo = UndoStep(resources.getString(R.string.sticker_moved, resources.getString(R.string.journal_date, day.monthValue, day.dayOfMonth))) {
             vm.moveSticker(from.id, LocalDate.parse(from.date), from.x, from.y)
         }
     }
@@ -701,7 +703,7 @@ fun JournalScreen(
         // In a day's column it is that day that shows; anywhere else the day opens only if its cell is out of sight.
         // What has no day is on none: the ↶ and the words say where it went.
         if (record.undated) Unit else if (vm.view.value == JournalView.Day) vm.turnTo(day) else if (grid?.cell(day) == null) vm.select(day)
-        val said = context.getString(R.string.quick_landed, saved.dayName)
+        val said = resources.getString(R.string.quick_landed, saved.dayName)
         undo = UndoStep(
             said,
             shown = said.takeIf { still || record.undated },
@@ -1434,7 +1436,8 @@ private fun DayCell(
     onLongClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val letter = LocalInterfaceScript.current
     val rule = Lotus.colors.hairline
@@ -1468,7 +1471,7 @@ private fun DayCell(
                 onClick = onClick,
             )
             // Worked out only when TalkBack or a test asks, not for every cell as the month scrolls.
-            .semantics(mergeDescendants = true) { contentDescription = cellDescription(context, letter, day, summary, lunar); this.selected = isSelected },
+            .semantics(mergeDescendants = true) { contentDescription = cellDescription(resources, letter, day, summary, lunar); this.selected = isSelected },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1841,23 +1844,23 @@ private fun DaySheet(
     }
 }
 
-private fun cellDescription(context: Context, letter: org.foyue.lotus.core.ScriptDisplay, day: LocalDate, summary: DaySummary?, lunar: LunarLabel?): String {
-    val week = context.resources.getStringArray(R.array.weekday_short)[day.dayOfWeek.value - 1]
-    val parts = mutableListOf(context.getString(R.string.journal_day_title, day.monthValue, day.dayOfMonth, week))
+private fun cellDescription(res: Resources, letter: org.foyue.lotus.core.ScriptDisplay, day: LocalDate, summary: DaySummary?, lunar: LunarLabel?): String {
+    val week = res.getStringArray(R.array.weekday_short)[day.dayOfWeek.value - 1]
+    val parts = mutableListOf(res.getString(R.string.journal_day_title, day.monthValue, day.dayOfMonth, week))
     if (lunar != null) {
         Lunar.of(day)?.let { l ->
             val said = mutableListOf(l.name)
             SolarTerms.on(day)?.let { said += it }
             HolyDays.on(l, Lunar.monthLength(day) ?: 30)?.let { said += it.name }
-            if (lunar.fast) said += context.getString(R.string.fast_day)
+            if (lunar.fast) said += res.getString(R.string.fast_day)
             parts += letter(said.joinToString(" · "))
         }
     }
     if (summary != null) {
         if (summary.occurrences.isNotEmpty()) parts += summary.occurrences.joinToString("、") { it.item.title }
-        if (summary.recited > 0) parts += context.getString(R.string.journal_cell_recited, summary.recited)
-        if (summary.hasWriting) parts += context.getString(R.string.journal_has_records)
-        summary.stickers.mapNotNull { StickerArt.of(it.key) }.forEach { parts += context.getString(it.label) }
+        if (summary.recited > 0) parts += res.getString(R.string.journal_cell_recited, summary.recited)
+        if (summary.hasWriting) parts += res.getString(R.string.journal_has_records)
+        summary.stickers.mapNotNull { StickerArt.of(it.key) }.forEach { parts += res.getString(it.label) }
     }
     return parts.joinToString("，")
 }

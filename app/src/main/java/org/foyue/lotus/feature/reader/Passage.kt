@@ -32,6 +32,19 @@ data class Span(val layer: Layer, val from: Spot, val to: Spot) {
     }
 }
 
+/**
+ * A span as five plain numbers, and back: all a turn of the phone can carry across, as what is
+ * picked must be picked again on the page the system builds anew.
+ */
+fun intsOf(span: Span): IntArray =
+    intArrayOf(span.layer.ordinal, span.from.paragraph, span.from.offset, span.to.paragraph, span.to.offset)
+
+fun spanOf(v: IntArray): Span? {
+    if (v.size != 5) return null
+    val layer = Layer.entries.getOrNull(v[0]) ?: return null
+    return Span(layer, Spot(v[1], v[2]), Spot(v[3], v[4]))
+}
+
 fun Paragraph.layerText(layer: Layer): String? = when (layer) {
     Layer.Orig -> orig
     Layer.Trans -> trans

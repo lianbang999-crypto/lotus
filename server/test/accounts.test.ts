@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeEmail, hashPassword, loginOf, newEmailCode, newSessionToken, passwordMatches, passwordProblem } from "../src/accounts.ts";
+import {
+  codeEmail, hashPassword, kdfFromText, kdfOf, kdfText, loginKeyOf, loginOf, newEmailCode, newSessionToken, passwordMatches, passwordProblem, standInKdf,
+} from "../src/accounts.ts";
 
 test("a sign-in name is an email or a phone number, written one way", () => {
   assert.deepEqual(loginOf(" Foo@Example.ORG "), { kind: "email", value: "foo@example.org" });
@@ -39,4 +41,30 @@ test("the email says what the code is for and nothing more", () => {
   assert.equal(m.subject, "蓮寶驗證碼 123456");
   assert.ok(m.text.includes("重設") && m.text.includes("10 分鐘"));
   assert.ok(m.html.includes("123456"));
+});
+
+test("how a password is made into keys is checked, and kept and read back the same", () => {
+  const kdf = { name: "pbkdf2-sha256", iterations: 600_000, salt: "00112233445566778899aabbccddeeff" };
+  assert.deepEqual(kdfOf(kdf), kdf);
+  assert.equal(kdfText(kdfOf(kdf)!), "pbkdf2-sha256$600000$00112233445566778899aabbccddeeff");
+  assert.deepEqual(kdfFromText(kdfText(kdfOf(kdf)!)), kdf);
+  assert.equal(kdfFromText(null), null);
+  // Too few rounds, another function, a short or upper-case salt: refused, so no phone makes a weak key.
+  for (const bad of [{ ...kdf, iterations: 100_000 }, { ...kdf, iterations: 600_000.5 }, { ...kdf, name: "argon2id" }, { ...kdf, salt: "0011" }, { ...kdf, salt: kdf.salt.toUpperCase() }, null, "x"]) {
+    assert.equal(kdfOf(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("a login key is 32 bytes in lowercase hex", () => {
+  const key = "ab".repeat(32);
+  assert.equal(loginKeyOf(key), key);
+  for (const bad of ["ab".repeat(31), "AB".repeat(32), "lotus-2026", 42, undefined]) assert.equal(loginKeyOf(bad), null, String(bad));
+});
+
+test("a name with no account gets a stand-in salt, the same each time and different for each name", async () => {
+  const a = await standInKdf("secret", "foo@example.org");
+  assert.deepEqual(await standInKdf("secret", "foo@example.org"), a);
+  assert.notDeepEqual(await standInKdf("secret", "bar@example.org"), a);
+  assert.notDeepEqual(await standInKdf("other", "foo@example.org"), a);
+  assert.deepEqual(kdfOf(a), a);
 });

@@ -1,0 +1,20 @@
+莲宝 Lotus V2 — 一分钟记录功过格
+
+Screen recordings: Actual operation of the user's 蓮寶 app in the isolated Android emulator.
+The app's artwork and interface are supplied by the user's project. Demo record text is fictional and labelled 示例.
+Detail windows crop and enlarge the same recorded frames. No upstream film footage or UI recreation is used.
+
+Music and paper transition sounds: Original procedural synthesis in render.py.
+No commercial recording, chant or sampled instrument used.
+
+Typeface: Noto Sans CJK SC, Android /system/fonts/NotoSansCJK-Regular.ttc, SC face index 2.
+(c) 2014-2021 Adobe, Reserved Font Name Source; SIL Open Font License 1.1.
+Source: https://github.com/notofonts/noto-cjk
+Full licence: fonts/OFL.txt.
+
+Production workflow: Lemo-Opuscar by Lemomo (LemoLab).
+https://github.com/lemomo-ai/lemo-opuscar
+Treatment, timeline, reproducible build and review workflow adapted to an actual app demonstration.
+No Lemo-Opuscar demo artwork, story or soundtrack reused.
+
+Encoding: FFmpeg with libx264; executable not redistributed.

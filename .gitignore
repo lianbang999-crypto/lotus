@@ -39,3 +39,7 @@ app/src/main/assets/corpus/
 # The WeChat mini program (貼紙與記錄) is its own project, kept here only so the
 # in-app preview can read it; it is not part of the Android build.
 /lotus-miniprogram/
+
+# Caches
+__pycache__/
+.wrangler/

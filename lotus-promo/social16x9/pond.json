@@ -1,0 +1,284 @@
+{
+  "title": "放生池",
+  "output": "lotus-pond-social-60-zh-CN",
+  "style": "caption-news 温和实录改编",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "source_size": [
+    1080,
+    2400
+  ],
+  "review_notes": [
+    "所有 crop 均为源像素坐标，须由 root 视觉核对；不得按 cover 裁掉拖动的起点、终点或文字。",
+    "context 按比例 fit 并保留操作上下文；hero 是实际水面宽幅特写；detail 保留可读字段。",
+    "source_time 是本镜完整使用的源时间；没有重复同一段动作来凑满一分钟。",
+    "开场使用 release 的第二次放鱼；正文使用第一次放鱼，两段互不重叠。",
+    "地图真实显示当前去处及未解锁状态，不宣称已进入其他水域。"
+  ],
+  "shots": [
+    {
+      "id": "fish-first",
+      "start": 0,
+      "end": 2,
+      "clip": "../pond60/raw/release.mp4",
+      "in": 5.7,
+      "source_time": [
+        5.7,
+        7.7
+      ],
+      "crop": [
+        0,
+        1300,
+        1080,
+        1000
+      ],
+      "mode": "context",
+      "caption": "轻轻一点，鱼入水",
+      "keyword": "鱼入水"
+    },
+    {
+      "id": "enter",
+      "start": 2,
+      "end": 7,
+      "clip": "../pond60/raw/enter.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        5
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "mode": "context",
+      "caption": "从功课页，走到池边",
+      "keyword": "池边"
+    },
+    {
+      "id": "tap-bucket",
+      "start": 7,
+      "end": 12,
+      "clip": "../pond60/raw/release.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        5
+      ],
+      "crop": [
+        0,
+        1250,
+        1080,
+        1050
+      ],
+      "mode": "context",
+      "caption": "碰一碰桶沿，再放一条",
+      "keyword": "碰一碰"
+    },
+    {
+      "id": "carry-start",
+      "start": 12,
+      "end": 16,
+      "clip": "../pond60/raw/carry.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        1100,
+        1080,
+        1200
+      ],
+      "mode": "context",
+      "caption": "从桶里，拖起一条鱼",
+      "keyword": "拖起"
+    },
+    {
+      "id": "carry-release",
+      "start": 16,
+      "end": 21,
+      "clip": "../pond60/raw/carry.mp4",
+      "in": 4,
+      "source_time": [
+        4,
+        9
+      ],
+      "crop": [
+        0,
+        1100,
+        1080,
+        1200
+      ],
+      "mode": "context",
+      "caption": "移到水面，再松开手",
+      "keyword": "松开手"
+    },
+    {
+      "id": "fish-swims",
+      "start": 21,
+      "end": 26,
+      "clip": "../pond60/raw/carry.mp4",
+      "in": 9,
+      "source_time": [
+        9,
+        14
+      ],
+      "crop": [
+        0,
+        900,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "它就在池水里游开",
+      "keyword": "游开"
+    },
+    {
+      "id": "food-jar",
+      "start": 26,
+      "end": 31,
+      "clip": "../pond60/raw/feed.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        5
+      ],
+      "crop": [
+        0,
+        1150,
+        1080,
+        1150
+      ],
+      "mode": "context",
+      "caption": "点一下左边鱼食罐",
+      "keyword": "鱼食罐"
+    },
+    {
+      "id": "food-to-water",
+      "start": 31,
+      "end": 36,
+      "clip": "../pond60/raw/feed.mp4",
+      "in": 5,
+      "source_time": [
+        5,
+        10
+      ],
+      "crop": [
+        0,
+        1150,
+        1080,
+        1150
+      ],
+      "mode": "context",
+      "caption": "把鱼食，送到水面",
+      "keyword": "送到水面"
+    },
+    {
+      "id": "fish-near",
+      "start": 36,
+      "end": 41,
+      "clip": "../pond60/raw/feed.mp4",
+      "in": 10,
+      "source_time": [
+        10,
+        15
+      ],
+      "crop": [
+        0,
+        950,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "看看它们游到近处",
+      "keyword": "游到近处"
+    },
+    {
+      "id": "ripple",
+      "start": 41,
+      "end": 46,
+      "clip": "../pond60/raw/ripple.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        5
+      ],
+      "crop": [
+        0,
+        700,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "指尖划过，水纹散开",
+      "keyword": "水纹"
+    },
+    {
+      "id": "leaf",
+      "start": 46,
+      "end": 50,
+      "clip": "../pond60/raw/ripple.mp4",
+      "in": 5,
+      "source_time": [
+        5,
+        9
+      ],
+      "crop": [
+        0,
+        300,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "再碰一碰水面的小叶",
+      "keyword": "小叶"
+    },
+    {
+      "id": "map",
+      "start": 50,
+      "end": 56,
+      "clip": "../pond60/raw/map.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        6
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "mode": "context",
+      "caption": "路牌里，看看其他水域",
+      "keyword": "路牌"
+    },
+    {
+      "id": "ending",
+      "start": 56,
+      "end": 60,
+      "clip": "../pond60/raw/ending.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        850,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "莲宝，画中的放生池",
+      "keyword": "莲宝"
+    }
+  ]
+}

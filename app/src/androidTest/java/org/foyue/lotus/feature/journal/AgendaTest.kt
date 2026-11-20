@@ -243,7 +243,7 @@ class AgendaTest {
         a.setDoneNow(daily, cut, true)
 
         val fresh = a.create(RecordType.Todo, cut).copy(title = "晚課", repeat = Repeat.Daily)
-        a.split(daily, fresh, emptyList())
+        a.split(daily, fresh, emptyList(), cut)
 
         val earlier = a.occurrences(before, before).first().single()
         assertEquals("早課", earlier.item.title)
@@ -251,6 +251,27 @@ class AgendaTest {
         val later = a.occurrences(cut, cut).first().single()
         assertEquals("晚課", later.item.title)
         assertTrue(later.done)
+    }
+
+    /**
+     * Moved from one day to a later one, a repeating item leaves the days between empty: the
+     * change holds from the day it was made on, not from the day it was moved to.
+     */
+    @Test
+    fun movedOnToALaterDayItDoesNotStayOnTheDaysItLeft() = runTest {
+        val a = agenda()
+        val daily = a.create(RecordType.Todo, LocalDate.of(2026, 10, 1)).copy(title = "早課", repeat = Repeat.Daily)
+        a.save(daily)
+        val from = LocalDate.of(2026, 10, 6)
+        val moved = LocalDate.of(2026, 10, 8)
+        val fresh = a.create(RecordType.Todo, moved).copy(title = "早課 改", repeat = Repeat.Daily)
+        a.split(daily, fresh, emptyList(), from)
+
+        // Up to the day before the change, it stands as it was.
+        assertEquals("早課", a.occurrences(from.minusDays(1), from.minusDays(1)).first().single().item.title)
+        // The days it was moved off hold nothing.
+        assertEquals(emptyList<String>(), a.occurrences(from, moved.minusDays(1)).first().map { it.item.title })
+        assertEquals("早課 改", a.occurrences(moved, moved).first().single().item.title)
     }
 
     @Test

@@ -187,9 +187,24 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
+/**
+ * The five the manifest's filter names, and no other: what the system sends when the alarms must be
+ * worked out again. Written out rather than read from AlarmManager, whose constant is Android 12 and up.
+ */
+private val RESCHEDULE_ON = setOf(
+    Intent.ACTION_BOOT_COMPLETED,
+    Intent.ACTION_MY_PACKAGE_REPLACED,
+    Intent.ACTION_TIME_CHANGED,
+    Intent.ACTION_TIMEZONE_CHANGED,
+    "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+)
+
 /** Boot, app update, clock and time-zone changes, exact-alarm permission changes. */
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // The receiver is exported, as only the system sends these; anything else that reaches it,
+        // with another action or none, is let go rather than acted on.
+        if (intent.action !in RESCHEDULE_ON) return
         val container = (context.applicationContext as LotusApp).container
         val pending = goAsync()
         container.appScope.launch {

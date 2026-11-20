@@ -26,7 +26,7 @@ fun CounterMode.label(): Int = when (this) {
 
 /** Daily goals to pick from, as fits the unit; the sheet also takes any number typed. */
 fun PracticeUnit.goalChoices(): List<Int> = when (this) {
-    PracticeUnit.Sheng -> listOf(0, 1000, 3000, 10000, 30000)
+    PracticeUnit.Sheng -> listOf(0, 108, 1000, 3000, 10000)
     PracticeUnit.Bian -> listOf(0, 1, 3, 7, 21)
     PracticeUnit.Bai -> listOf(0, 48, 108, 300, 1000)
 }

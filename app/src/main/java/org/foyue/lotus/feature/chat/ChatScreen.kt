@@ -1098,7 +1098,9 @@ private fun AnswerMessage(
                         FilledTonalButton(onClick = onOwnKey) { Text(stringResource(R.string.quota_own_key)) }
                     } else if (toSettings) {
                         FilledTonalButton(onClick = onSettings) { Text(stringResource(R.string.chat_go_settings)) }
-                    } else {
+                    } else if (latest) {
+                        // Only the newest: asking again takes up the thread where it stands, so an
+                        // older answer's 重試 would ask the latest question over, not this one.
                         FilledTonalButton(onClick = onRetry) {
                             Icon(LotusIcons.Refresh, null, Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
@@ -1109,7 +1111,7 @@ private fun AnswerMessage(
             }
             MessageStatus.Stopped -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Caption(stringResource(R.string.chat_stopped), Lotus.colors.inkFaint)
-                TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onRetry, tint = Lotus.colors.inkSoft)
+                if (latest) TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onRetry, tint = Lotus.colors.inkSoft)
             }
             // "記好了。" after a card made on the phone: nothing to copy or read, and no model to warn of.
             // Only under the newest answer, as in Muse: an earlier one is copied, read or shared from its long press.

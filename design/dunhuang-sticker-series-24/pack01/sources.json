@@ -1,0 +1,490 @@
+{
+  "name": "敦煌善行與修學",
+  "pack_id": "dunhuang-deeds-and-practice-01",
+  "version": "0.1-draft",
+  "created": "2026-11-17",
+  "count": 24,
+  "description": "一套24個不同內容；供養、布施等各占一枚。",
+  "source_counts": {
+    "A": 7,
+    "B": 4,
+    "C": 13
+  },
+  "source_definitions": {
+    "A": "已查看相應原畫動作或其核對過的前版改編，保留主體關係；仍有生成簡化。",
+    "B": "據可查故事、文獻或原畫場景目的延伸，並非相同姿態摹本。",
+    "C": "已核原畫僅提供造型與配色；尚缺同題原畫，不能宣稱為該題原畫改編。"
+  },
+  "palette": [
+    "#D94B35",
+    "#286FB5",
+    "#29977C",
+    "#E4AD36",
+    "#FAF2DF",
+    "#754330"
+  ],
+  "artwork_format": {
+    "transparent": true,
+    "master_size": 512,
+    "thumbnail_size": 192,
+    "visible_fit": 0.9
+  },
+  "production": {
+    "method": "built-in image_gen, one distinct prompt per asset; Swift/AppKit only for alpha-bound crop, fit and export",
+    "app_integrated": false,
+    "published": false,
+    "officially_endorsed": false,
+    "commercial_clearance": "not_established"
+  },
+  "use_policy": "由用戶自行選貼在自己的月曆／日記，不讓蓮寶據此評價德行，不主動自省、不計分、不作修行境界證明。",
+  "sources": {
+    "art9": {
+      "title": "敦煌畫院・畫遊敦煌｜供養人",
+      "url": "https://www.xiaohongshu.com/explore/6ae32574000000001a0313a6",
+      "cave": "莫高窟第9窟",
+      "period": "晚唐",
+      "observed": "先前已查看原帖畫面；此版透過已保存的持盞試稿再次簡化"
+    },
+    "dha23": {
+      "title": "敦煌研究院・莫高窟第23窟",
+      "url": "https://www.dha.ac.cn/info/1425/3611.htm",
+      "cave": "莫高窟第23窟",
+      "period": "盛唐",
+      "observed": "已查看雨中耕作原圖"
+    },
+    "dha296": {
+      "title": "敦煌研究院・莫高窟第296窟",
+      "url": "https://www.dha.ac.cn/info/1425/3595.htm",
+      "cave": "莫高窟第296窟",
+      "period": "北周",
+      "observed": "已核對官方故事說明及五百強盜成佛故事局部圖"
+    },
+    "dha112": {
+      "title": "敦煌研究院・莫高窟第112窟",
+      "url": "https://www.dha.ac.cn/info/1425/3617.htm",
+      "cave": "莫高窟第112窟",
+      "period": "中唐",
+      "observed": "已查看金剛經變優婆夷聆聽金剛經局部"
+    },
+    "dha302": {
+      "title": "敦煌研究院・莫高窟第302窟",
+      "url": "https://www.dha.ac.cn/info/1425/3681.htm",
+      "cave": "莫高窟第302窟",
+      "period": "隋",
+      "observed": "已查看福田經變各局部，並核對官方圖注"
+    },
+    "release": {
+      "title": "李并成・敦煌資料所見漢唐野生動物保護",
+      "url": "https://www.aisixiang.com/data/120536.html",
+      "cave": "莫高窟第148、12窟",
+      "observed": "文章記載三鳥放生的動作關係；尚未取得並核對該局部原畫；不把302窟作井圖誤稱為放生圖"
+    },
+    "style": {
+      "title": "本套供養貼紙的造型與礦物色系",
+      "url": "https://www.xiaohongshu.com/explore/6ae32574000000001a0313a6",
+      "observed": "僅借用線條、衣式、色彩，不是同題原畫出處"
+    },
+    "lamp": {
+      "title": "敦煌畫院・畫遊敦煌｜天女燃燈",
+      "url": "https://www.xiaohongshu.com/explore/6ab78b2f0000000018004514",
+      "cave": "莫高窟第220窟",
+      "period": "初唐",
+      "observed": "先前已查看原帖燃燈畫面；本版燈與書的組合是新構圖"
+    }
+  },
+  "items": [
+    {
+      "number": 1,
+      "id": "01-gongyang",
+      "name": "供養",
+      "content": "持盞供養人，雙手與杯盞放大",
+      "suggested_use": "供養記事",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "art9"
+      ],
+      "limits": "保留持盞關係，頭飾減為三葉；不判定杯中液體。",
+      "file": "individual/01-gongyang.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    },
+    {
+      "number": 2,
+      "id": "02-bushi",
+      "name": "布施",
+      "content": "雙人交接一疊衣物",
+      "suggested_use": "捐衣、物資分享",
+      "source_level": "B",
+      "source_level_name": "故事或場景延伸",
+      "source_keys": [
+        "dha296",
+        "style"
+      ],
+      "limits": "據施衣濟民故事重新構圖；兩人交接的姿勢為本次設計，非該窟局部摹本。",
+      "file": "individual/02-bushi.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 3,
+      "id": "03-fangsheng",
+      "name": "放生",
+      "content": "長者鬆開雙手，三隻鳥依次飛離",
+      "suggested_use": "護生相關生活記事",
+      "source_level": "B",
+      "source_level_name": "故事或場景延伸",
+      "source_keys": [
+        "release",
+        "style"
+      ],
+      "limits": "依學者對長者與三鳥的描述設計；放生局部原圖尚未目驗，不作歷史還原。",
+      "file": "individual/03-fangsheng.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 4,
+      "id": "04-chijie",
+      "name": "持戒",
+      "content": "雙手護持束帶經冊",
+      "suggested_use": "自訂修學記事",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "護持戒本的當代象徵；未找到對應原畫，不把剃度等同持戒。",
+      "file": "individual/04-chijie.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 5,
+      "id": "05-renru",
+      "name": "忍辱",
+      "content": "風吹衣帶，人物安然停立",
+      "suggested_use": "為自己選用的日記意象",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "風吹衣帶的當代象徵；未找到同題原畫，不冒稱忍辱仙人本生圖。",
+      "file": "individual/05-renru.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 6,
+      "id": "06-jingjin",
+      "name": "精進",
+      "content": "農人扛鋤前行",
+      "suggested_use": "勞作或持續完成的事",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "dha23"
+      ],
+      "limits": "原圖是農務勞動；以其勤作的動作表達精進，原畫圖名不是精進。",
+      "file": "individual/06-jingjin.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    },
+    {
+      "number": 7,
+      "id": "07-chanding",
+      "name": "禪定",
+      "content": "覆帷帽的禪僧端坐，雙手置膝",
+      "suggested_use": "坐禪記事",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "dha296"
+      ],
+      "limits": "從故事末段禪坐者提取一人，配色、比例與手部為簡化重繪；原畫不是本版完整形象。",
+      "file": "individual/07-chanding.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    },
+    {
+      "number": 8,
+      "id": "08-zhihui",
+      "name": "智慧",
+      "content": "展開的經冊與一盞燈",
+      "suggested_use": "讀書、研習筆記",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "lamp",
+        "style"
+      ],
+      "limits": "燈取燃燈意象，經冊組合是新設計；不是原畫中的智慧圖。",
+      "file": "individual/08-zhihui.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 9,
+      "id": "09-songjing",
+      "name": "誦經",
+      "content": "僧人持經，低目誦讀",
+      "suggested_use": "誦經功課",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "讀誦姿勢為本次設計；尚缺已核同題圖像，不將聽經人物冒作誦經。",
+      "file": "individual/09-songjing.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 10,
+      "id": "10-nianfo",
+      "name": "念佛",
+      "content": "一手撥動木念珠",
+      "suggested_use": "念佛功課",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "念珠為當代功課識別符號；未核得這串念珠的原畫對應。",
+      "file": "individual/10-nianfo.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 11,
+      "id": "11-lifo",
+      "name": "禮佛",
+      "content": "伏身禮拜，雙手落地",
+      "suggested_use": "禮拜功課",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "禮拜姿態為當代意象設計；未核得同姿原畫。",
+      "file": "individual/11-lifo.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 12,
+      "id": "12-tingjing",
+      "name": "聽經",
+      "content": "優婆夷抬目專注聽經",
+      "suggested_use": "聽經、講座",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "dha112"
+      ],
+      "limits": "保留聆聽與合掌姿態；不把它標成誦經或念佛。",
+      "file": "individual/12-tingjing.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    },
+    {
+      "number": 13,
+      "id": "13-chaojing",
+      "name": "抄經",
+      "content": "持筆寫經，另一手扶紙",
+      "suggested_use": "抄經記事",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "抄寫動作與器物為當代意象設計；未核得同姿原畫，不繪造假經文。",
+      "file": "individual/13-chaojing.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 14,
+      "id": "14-jingxing",
+      "name": "經行",
+      "content": "雙手安放身前，緩步經行",
+      "suggested_use": "經行功課",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "經行為當代功課意象；不把普通旅人山行圖直接標為經行。",
+      "file": "individual/14-jingxing.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 15,
+      "id": "15-huixiang",
+      "name": "回向",
+      "content": "合掌與一朵蓮花",
+      "suggested_use": "回向記事",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "合掌蓮花為當代回向意象；不是原畫回向場面。",
+      "file": "individual/15-huixiang.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 16,
+      "id": "16-xiaoqin",
+      "name": "孝親",
+      "content": "晚輩奉碗，長輩端坐接取",
+      "suggested_use": "陪伴照料父母",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "奉碗孝親為當代日常意象；未核得同姿原畫，不把須闍提故事的自傷情節改名成普通餵飯。",
+      "file": "individual/16-xiaoqin.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 17,
+      "id": "17-hubing",
+      "name": "護病",
+      "content": "照護者扶持臥病者",
+      "suggested_use": "照料病人、探病",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "dha302"
+      ],
+      "limits": "依療救眾病場面減為兩人，病人仍是臥姿，照護者俯身；器物及衣紋簡化。",
+      "file": "individual/17-hubing.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    },
+    {
+      "number": 18,
+      "id": "18-shishui",
+      "name": "施水",
+      "content": "將水注入他人所持的碗",
+      "suggested_use": "供水、關懷行旅",
+      "source_level": "B",
+      "source_level_name": "故事或場景延伸",
+      "source_keys": [
+        "dha302"
+      ],
+      "limits": "源於近道作井的公共供水目的，注水交接為本次新動作；不是原畫同姿。",
+      "file": "individual/18-shishui.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 19,
+      "id": "19-zhuxing",
+      "name": "助行",
+      "content": "駱駝車渡過短橋",
+      "suggested_use": "交通援助、接送協助",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "dha302"
+      ],
+      "limits": "保留駱駝車、橋與水的關係，縮減為小圖標；助行是貼紙用途名稱。",
+      "file": "individual/19-zhuxing.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    },
+    {
+      "number": 20,
+      "id": "20-zhishu",
+      "name": "植樹",
+      "content": "俯身培土，護住幼樹",
+      "suggested_use": "栽種養護",
+      "source_level": "B",
+      "source_level_name": "故事或場景延伸",
+      "source_keys": [
+        "dha302"
+      ],
+      "limits": "原畫為植園施涼，未畫成這個培土動作；新增栽種姿態為場景延伸。",
+      "file": "individual/20-zhishu.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 21,
+      "id": "21-sasao",
+      "name": "灑掃",
+      "content": "持掃帚整理落葉",
+      "suggested_use": "清掃整理",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "掃地動作為當代日常意象；未核得同姿原畫。",
+      "file": "individual/21-sasao.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 22,
+      "id": "22-sushi",
+      "name": "素食",
+      "content": "穀飯、蔬葉與菇類",
+      "suggested_use": "素食餐食",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "以當代可辨蔬食設計，不把田頭飯的原畫食物判定為素食。",
+      "file": "individual/22-sushi.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 23,
+      "id": "23-xiwu",
+      "name": "惜物",
+      "content": "雙手縫補布料",
+      "suggested_use": "修補、珍惜用品",
+      "source_level": "C",
+      "source_level_name": "敦煌造型的當代意象草案",
+      "source_keys": [
+        "style"
+      ],
+      "limits": "縫補動作為當代惜物意象；未核得同姿原畫。",
+      "file": "individual/23-xiwu.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": false
+    },
+    {
+      "number": 24,
+      "id": "24-hehe",
+      "name": "和合",
+      "content": "兩人同肩一根木料",
+      "suggested_use": "合作完成的事",
+      "source_level": "A",
+      "source_level_name": "原畫動作簡化改編",
+      "source_keys": [
+        "dha302"
+      ],
+      "limits": "由伐木建塔中的協作運材提取兩人；和合是現代用途名稱，衣著與比例為設計重繪。",
+      "file": "individual/24-hehe.png",
+      "status": "design_draft_pending_review",
+      "depicted_action_or_relationship_verified": true
+    }
+  ],
+  "review_status": {
+    "visual_contact_sheets": "reviewed_light_and_dark",
+    "size_check": "23/46/92px reviewed; abstract topics require labels; no in-app device evidence",
+    "png_checks": "48 outputs passed independent decoder",
+    "source_match": "7 action adaptations, 4 extensions, 13 symbolic drafts pending same-topic imagery"
+  }
+}

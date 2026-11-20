@@ -57,6 +57,21 @@ WAFFO_MODE = "test"
 name = "QUOTA"
 class_name = "Quota"
 
+# One per account: its sealed rows for sync (docs/SYNC.md).
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "Vault"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Vault"]
+
+# Sync's sealed files (photos, attachments, books of the user's own), apart from the public books.
+# Made once with: npx wrangler@4.45.0 r2 bucket create lotus-v2-vault-test
+[[r2_buckets]]
+binding = "VAULT_FILES"
+bucket_name = "lotus-v2-vault-test"

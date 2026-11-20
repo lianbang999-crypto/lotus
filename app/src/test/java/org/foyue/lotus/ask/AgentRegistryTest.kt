@@ -67,8 +67,9 @@ class AgentRegistryTest {
     fun lotusInstructionsNameEveryScriptureAgent() {
         val r = AgentRegistry()
         r.listed(listOf(listed("lianchi")))
-        val prompt = Prompt.system(ZonedDateTime.of(2026, 10, 26, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList(), scripture = r.scripture)
-        assertTrue(prompt.contains("ask_scripture 請教《印光大師文鈔》（wenchao）或大安法師文庫（daan）或《蓮池大師全集》（lianchi）"))
+        // The service names them in 蓮寶's instructions as the app lists them (server/test/prompt.test.ts).
+        val brief = Prompt.brief(ZonedDateTime.of(2026, 10, 26, 9, 0, 0, 0, ZoneId.of("Asia/Taipei")), emptyList(), scripture = r.scripture)
+        assertEquals(listOf("wenchao" to "《印光大師文鈔》", "daan" to "大安法師文庫", "lianchi" to "《蓮池大師全集》"), brief.scripture)
     }
 
     @Test

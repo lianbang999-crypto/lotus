@@ -1,0 +1,206 @@
+{
+  "method": "Independent Python standard-library PNG chunk and scanline decoding; exported images opened in local image viewer separately.",
+  "fileCount": 24,
+  "passed": true,
+  "files": [
+    {
+      "file": "individual/01-shishui.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "7d86426a41d0053fc136409175810b1c7df1611cc6c39571433561867fb32c9d",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/02-zhaishu.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "aa1d92b57993336f21b4b6016f951d787835ec8810c4d52073a48089130fef4d",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/03-dujing.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "779d63df8fd5dd2c3e02a571f6fccba1037efe028d66b211a39cddd29de65c62",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/04-saoting.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "8740a74fa3ebc9901fa56dad766034d721e7be4881aa12b11700ed4a4227b30b",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/05-xinglu.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "17c9a6c2992db62b9cb21da22eda2afa7218a5d413930a447833c02671658930",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/06-xiangfeng.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "bffe84ad002b200ed584aaeb49f14eb151a136876ab327b5764173957e1f46d4",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/07-xiexi.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "e64a1ac499b71a35f5bb4c222f0bbfbbbed8db3ee3b18fa3d458f8a4e0d9be89",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/08-chaxie.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "604d4283f444c02f39c2286685fc8b1faeaf46093d87b077f407386be72b981f",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/09-penglian.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "0b90347f2243d948938a3c44cb5e6e50677b18be1fb95ef46080287197309087",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/10-fanzhou.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "e9478f958f9404970de76a28efb4adf388b9a3d6bcfed1c72bd7897f39b5bb8b",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/11-heyu.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "493a0fdc70a0b63ab979001cfdba153bc8d929adc975967fa5c359b857f265d5",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/12-tingfeng.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "81f74cd80463c642896a847699b2878bef4252e102c82c15d46c385b4e399df0",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/01-shishui.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "0789b5975ae158c31f8723ca80dc78ce70dea2e41a22efc6b5d24e613e0b47e4",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/02-zhaishu.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "4c0571369d6bad00d65ac116fe9adc880eb3705be1caeb4d0d081d3a52ec53f5",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/03-dujing.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "b8829f4a81d5d5a281667edf241b04dcc0867959d9147ea8dcb5107d79cc205b",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/04-saoting.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "5f1a95908b4a35dfa37d5ad266c37708f40603ac370c78ecd41df6866e50cdfc",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/05-xinglu.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "1aeda4149fb1574c15015abc34516a87517810172e7691fd0d59bd281b338eaa",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/06-xiangfeng.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "66f383911a7f479684d83472926a46bc1c6ffa188859b5630d5d0c95b2c8779d",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/07-xiexi.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "509ad4d8ded4af9974668fe53672ae2d7b41eb88a8ece898081112c77fc26a13",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/08-chaxie.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "816705cdac14896adc99d58085b12e38ba78318fd48d9cd196d92debdd92f6e7",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/09-penglian.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "5ad0c5500ff41f2033ce56547f170390b6e9d12846f42d98112ac7654074ef0d",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/10-fanzhou.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "85a3f7f9b153578a43b91b59ebfed7d380323ada5853c886095a161299193daf",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/11-heyu.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "ccca074e34878cc6936c53de58c0c0e3d144761687fa5488b4579539ce626d48",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/12-tingfeng.png",
+      "width": 192,
+      "height": 192,
+      "sha256": "190bdc82bd329045ae183405b57eab5045d1d59f2f24517ae0addfee36569c6e",
+      "trueAlpha": true,
+      "allFourOuterEdgesTransparent": true
+    }
+  ],
+  "visualAssessment": {
+    "overview": "12 subjects match their labels; no cut-off bodies or visible background rectangles.",
+    "smallScale": "At 46px the main objects and poses remain distinguishable; at 23px facial and hand details merge. The pack is not an unlabelled pictogram system.",
+    "dark": "No white borders or white-filled holes seen; brown hair and fine lines have lower contrast than skin and garments.",
+    "calendar": "Simulated empty month view only, not an Android screenshot.",
+    "runtime": "Not installed or tested in the Android app."
+  }
+}

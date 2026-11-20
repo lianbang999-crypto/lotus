@@ -19,6 +19,7 @@ import org.foyue.lotus.data.ChatThread
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.data.Record
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -34,7 +35,7 @@ class AssistantEngineTest {
 
     private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null, small: ChatModel? = null): Pair<AssistantEngine, ScriptedModel> {
         val model = ScriptedModel(turns.toList(), fail)
-        return AssistantEngine(dao, model, tools, { _ -> "規則" }, backgroundScope, time, small = small) to model
+        return AssistantEngine(dao, model, tools, { _ -> PromptBrief() }, backgroundScope, time, small = small) to model
     }
 
     private fun read(id: String) = ToolCall(id, "read", "{}")
@@ -342,7 +343,8 @@ class AssistantEngineTest {
         assertEquals(AssistantEngine.MAX_ROUNDS, model.seen.size)
         // The last round offers no tools and is told to answer with what it has.
         assertEquals(0, model.offered.last())
-        assertTrue((model.seen.last().first() as LlmMessage.System).text.contains("上限"))
+        assertTrue((model.seen.last().first() as LlmMessage.Brief).brief.closing)
+        assertFalse((model.seen.first().first() as LlmMessage.Brief).brief.closing)
         assertEquals(AssistantEngine.MAX_ROUNDS - 1, tools.executed.size)
     }
 

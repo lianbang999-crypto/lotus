@@ -1,0 +1,16 @@
+{
+  "verdict": "yes",
+  "expected": "24 new 512px PNGs, 24 new 192px PNGs, four review sheets, source files unchanged",
+  "before_export_count": 1,
+  "after_pngs": 48,
+  "distinct_content_labels": 24,
+  "distinct_output_hashes": 48,
+  "source_hashes_unchanged": true,
+  "source_images": 24,
+  "review_sheets": 4,
+  "limits": [
+    "Only pack01 output and source folders were observed; external caches, transient files, network and child-process writes were not audited.",
+    "App integration and real device display were not exercised.",
+    "PNG integrity does not establish historical authenticity or commercial permission."
+  ]
+}

@@ -234,7 +234,7 @@
     var tiles = el('div', 'tiles');
     tile(tiles, num(s.active7), '近 7 天在用的手機', '近 ' + s.days + ' 天 ' + num(s.active30));
     tile(tiles, num(sum(s.installs, function (r) { return r.n; })), '近 ' + s.days + ' 天新裝', '曾連上服務的手機 ' + num(s.phones));
-    tile(tiles, num(sum(s.downloads, function (r) { return r.n; })), '近 ' + s.days + ' 天下載', '累計 ' + num(s.downloadsTotal) + '（11-14 起）');
+    tile(tiles, num(sum(s.downloads, function (r) { return r.n; })), '近 ' + s.days + ' 天下載', '上線後累計 ' + num(s.downloadsTotal));
     tile(tiles, num(sum(s.questions, function (r) { return r.n; })), '近 ' + s.days + ' 天提問', '不含用自己密鑰的');
     tile(tiles, yuan(sum(s.purchases, function (r) { return r.amount; })), '近 ' + s.days + ' 天收入', '累計 ' + yuan(s.paidTotal) + ' · ' + num(s.buyers) + ' 人買過');
     tile(tiles, num(s.accountsTotal), '帳號', '近 ' + s.days + ' 天新增 ' + num(sum(s.accounts, function (r) { return r.n; })));
@@ -254,6 +254,11 @@
 
     var versions = (s.versions || []).map(function (r) { return [r.version || '0.2.4 或更早', num(r.n)]; });
     table(box, '近 7 天在用的版本', ['版本', '手機'], versions);
+    var NET = { wifi: 'Wi-Fi', mobile: '行動網路', other: '其他' };
+    var unreached = {};
+    (s.unreached || []).forEach(function (r) { unreached[r.net] = (unreached[r.net] || 0) + Number(r.n); });
+    table(box, '連不上服務的次數（近 ' + s.days + ' 天，0.3.0 起，連上後才報）', ['網路', '次數'],
+      Object.keys(unreached).map(function (k) { return [NET[k] || k, num(unreached[k])]; }));
     var credits = {};
     (s.credits || []).forEach(function (r) { var k = r.kind; credits[k] = credits[k] || { n: 0, c: 0 }; credits[k].n += Number(r.n); credits[k].c += Number(r.credits); });
     table(box, '積分進出（近 ' + s.days + ' 天，不含每天送的）', ['項目', '次數', '積分'],

@@ -1,0 +1,30 @@
+{
+  "status": "design_drafts_reviewed_not_release_approval",
+  "reviewed_files": [
+    "preview/overview.png",
+    "preview/overview-dark.png",
+    "preview/size-check.png",
+    "preview/size-check-dark.png"
+  ],
+  "checks": {
+    "count": 24,
+    "distinct_subject_labels": 24,
+    "border_or_plaque": "No opaque mural background or white sticker border observed in selected outputs",
+    "palette": "Saturated cinnabar/azurite/malachite/ochre consistent across selected exports",
+    "cropping": "Whole artwork contained with transparent margin",
+    "hands_and_props": "No material extra-limb error observed on review sheets; small details remain simplified",
+    "authenticity": "A/B/C visible on total sheets and in item records; C is not same-topic mural adaptation"
+  },
+  "small_size_findings": {
+    "px23": "色塊、人物數及整體輪廓為主，手部與供器細節無法充分辨讀。",
+    "px46": "多數器物與主要動作可辨；持戒、忍辱、智慧、回向仍要配合名稱。",
+    "px92": "主要人物、動作及器物可分辨，可供貼紙選擇器初步比較。",
+    "dp_note": "23px 不是23dp的裝置實測；實際密度、App背景與觸控選擇待接入後評看。"
+  },
+  "source_followup": [
+    "C類13張同題原畫仍待補齊",
+    "放生原畫局部尚未目驗，不能宣稱直接摹取自148或12窟",
+    "布施、施水、植樹為故事或場景延伸，並非同姿摹本"
+  ],
+  "integrated_into_app": false
+}

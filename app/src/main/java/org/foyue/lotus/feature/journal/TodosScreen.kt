@@ -19,7 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -77,7 +77,8 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
     // A to-do just ticked stays a moment where it was, ticked, so that the tick is seen; then it leaves the list.
     // It is stored at once: only its row waits.
     var held by remember { mutableStateOf<Map<String, Pair<Int, Occurrence>>>(emptyMap()) }
-    val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -114,7 +115,7 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
                                         delay(TICK_SEEN_MS)
                                         held = held - id
                                     }
-                                    undo = UndoStep(context.getString(if (done) R.string.journal_done else R.string.journal_not_done)) {
+                                    undo = UndoStep(resources.getString(if (done) R.string.journal_done else R.string.journal_not_done)) {
                                         held = held - id
                                         vm.setDone(row, !done)
                                     }

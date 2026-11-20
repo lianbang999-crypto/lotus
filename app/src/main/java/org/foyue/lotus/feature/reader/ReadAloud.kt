@@ -50,13 +50,30 @@ class ReadAloud(
 
     private val _session = MutableStateFlow<Session?>(null)
 
-    /** The session being read, while the speaker is still reading it. */
-    val session: StateFlow<Session?> = combine(_session, speaker.speaking) { s, speaking -> s?.takeIf { speaking == ID } }
-        .stateIn(scope, SharingStarted.Eagerly, null)
+    /**
+     * Which sentence of the session was handed to the speaker first. The engine has no pause of its
+     * own, so stopping and reading again from a sentence is how 暫停, 繼續 and a change of pace work;
+     * the part the speaker counts is from there, not from the start of the article.
+     */
+    private val _from = MutableStateFlow(0)
 
-    /** The sentence being read now. */
-    val sentence: StateFlow<Sentence?> = combine(session, speaker.part) { s, i -> s?.sentences?.getOrNull(i) }
-        .stateIn(scope, SharingStarted.Eagerly, null)
+    private val _paused = MutableStateFlow(false)
+
+    /** Whether the reading is held where it stands, waiting to be taken up again. */
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    /** The session being read, while the speaker is still reading it or it waits, paused. */
+    val session: StateFlow<Session?> =
+        combine(_session, speaker.speaking, _paused) { s, speaking, held -> s?.takeIf { speaking == ID || held } }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The sentence being read now, or the one a paused reading will take up again. */
+    val sentence: StateFlow<Sentence?> =
+        combine(session, speaker.part, _from) { s, i, from -> s?.sentences?.getOrNull(from + i) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Where the reading stands in its session: the sentence it is on. */
+    private fun at(): Int = _from.value + if (_paused.value) 0 else speaker.part.value
 
     /** When the sleep timer stops the reading (epoch millis), or null when it is off. */
     private val _sleepAt = MutableStateFlow<Long?>(null)
@@ -83,11 +100,45 @@ class ReadAloud(
     fun start(articleId: String, nextId: String?, layer: Layer, sentences: List<Sentence>) {
         if (sentences.isEmpty()) return
         _session.value = Session(articleId, nextId, layer, sentences)
-        speaker.read(ID, sentences.map { it.text })
+        read(0)
+    }
+
+    /** Hands the session to the speaker from its [i]th sentence on. */
+    private fun read(i: Int) {
+        val s = _session.value ?: return
+        val from = i.coerceIn(0, s.sentences.lastIndex)
+        _from.value = from
+        _paused.value = false
+        speaker.read(ID, s.sentences.drop(from).map { it.text })
+    }
+
+    /**
+     * Holds the reading where it stands. The engine cannot pause, so the sentence being read is let
+     * go of and 繼續 begins it again — a sentence heard twice, never a line lost.
+     */
+    fun pause() {
+        if (_session.value == null || _paused.value) return
+        val here = at()
+        speaker.stop()
+        _from.value = here
+        _paused.value = true
+    }
+
+    fun resume() {
+        if (!_paused.value) return
+        read(_from.value)
+    }
+
+    /** The pace of the voice, kept for whatever is read next; what is being read goes on from this sentence. */
+    fun setRate(rate: Float) {
+        speaker.setRate(rate)
+        if (_session.value != null && !_paused.value) read(at())
     }
 
     fun stop() {
         _session.value = null
+        _paused.value = false
+        _from.value = 0
         cancelSleep()
         if (speaker.speaking.value == ID) speaker.stop()
     }

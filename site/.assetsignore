@@ -1,4 +1,2 @@
-wrangler.toml
-.assetsignore
-README.md
-assets/README.md
+.wrangler/
+.dev.vars*

@@ -1,0 +1,245 @@
+{
+  "tool": "built-in image_gen",
+  "outputs": [
+    {
+      "id": "01-gongyang",
+      "name": "供養",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "workspace_source": "source/01-gongyang.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-art-xhs-stickers-20261117/individual/01-chizhan.png",
+      "derivation_type": "A"
+    },
+    {
+      "id": "02-bushi",
+      "name": "布施",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-2375b2ee-1a0f-4d1b-93e3-098e3fa4effb.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-74942494-91f0-4d4b-af9c-31afbc0eb0c2.png",
+      "workspace_source": "source/02-bushi.png",
+      "revised": true,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-art-xhs-stickers-20261117/individual/01-chizhan.png",
+      "derivation_type": "B"
+    },
+    {
+      "id": "03-fangsheng",
+      "name": "放生",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-b7ddcd99-2325-42a6-8f1d-8a5c0538982e.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-f0130530-2301-43db-94b6-e032cb29e2e9.png",
+      "workspace_source": "source/03-fangsheng.png",
+      "revised": true,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-09.png",
+      "derivation_type": "B"
+    },
+    {
+      "id": "04-chijie",
+      "name": "持戒",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9a1935e9-d5e9-4fb4-a346-2bb5a39cb097.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9a1935e9-d5e9-4fb4-a346-2bb5a39cb097.png",
+      "workspace_source": "source/04-chijie.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "05-renru",
+      "name": "忍辱",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-c4649563-b7c9-4725-9cbc-5848a695b493.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-c4649563-b7c9-4725-9cbc-5848a695b493.png",
+      "workspace_source": "source/05-renru.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "06-jingjin",
+      "name": "精進",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-b0864fb7-c489-4ce3-afa4-a9f05bd7bf42.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3248943c-3cff-4590-840f-fc75076c120d.png",
+      "workspace_source": "source/06-jingjin.png",
+      "revised": true,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-23-01.png",
+      "derivation_type": "A"
+    },
+    {
+      "id": "07-chanding",
+      "name": "禪定",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-5209663a-4250-4728-ae73-2e45697f7561.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-5209663a-4250-4728-ae73-2e45697f7561.png",
+      "workspace_source": "source/07-chanding.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-good-deeds-20261117/research/originals/296-04.png",
+      "derivation_type": "A"
+    },
+    {
+      "id": "08-zhihui",
+      "name": "智慧",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-d5dbed89-81c7-425d-b4e6-0ebb7272f55d.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-d5dbed89-81c7-425d-b4e6-0ebb7272f55d.png",
+      "workspace_source": "source/08-zhihui.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "09-songjing",
+      "name": "誦經",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9ff294f5-689c-407a-b8a6-01f54061b3ff.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9ff294f5-689c-407a-b8a6-01f54061b3ff.png",
+      "workspace_source": "source/09-songjing.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "10-nianfo",
+      "name": "念佛",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-6d076ae1-509d-4a9b-858f-288591cde70f.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-6d076ae1-509d-4a9b-858f-288591cde70f.png",
+      "workspace_source": "source/10-nianfo.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "11-lifo",
+      "name": "禮佛",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-a38b6c47-c24c-4f7d-9c74-d04b9d0f6a88.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-a38b6c47-c24c-4f7d-9c74-d04b9d0f6a88.png",
+      "workspace_source": "source/11-lifo.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "12-tingjing",
+      "name": "聽經",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9e07f344-07f3-4397-bd7e-f3c837ccd70e.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9e07f344-07f3-4397-bd7e-f3c837ccd70e.png",
+      "workspace_source": "source/12-tingjing.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/details/10-tingjing.png",
+      "derivation_type": "A"
+    },
+    {
+      "id": "13-chaojing",
+      "name": "抄經",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-e11ae396-7e3e-480d-88ef-c72dd9e155ed.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-e11ae396-7e3e-480d-88ef-c72dd9e155ed.png",
+      "workspace_source": "source/13-chaojing.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "14-jingxing",
+      "name": "經行",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-e24d0d72-35f9-4919-b696-71da42398f82.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-e24d0d72-35f9-4919-b696-71da42398f82.png",
+      "workspace_source": "source/14-jingxing.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "15-huixiang",
+      "name": "回向",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-27a6e7b0-0e34-44b2-adc8-4b757ca0662f.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-27a6e7b0-0e34-44b2-adc8-4b757ca0662f.png",
+      "workspace_source": "source/15-huixiang.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "16-xiaoqin",
+      "name": "孝親",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-092ae2fa-0b17-47e8-9aa8-33bee14fdb02.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-092ae2fa-0b17-47e8-9aa8-33bee14fdb02.png",
+      "workspace_source": "source/16-xiaoqin.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "17-hubing",
+      "name": "護病",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-a45dc2a0-9089-4e3c-8810-7df059f73536.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-a45dc2a0-9089-4e3c-8810-7df059f73536.png",
+      "workspace_source": "source/17-hubing.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-good-deeds-20261117/source/01-hubing.png",
+      "derivation_type": "A"
+    },
+    {
+      "id": "18-shishui",
+      "name": "施水",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-4331cf3d-9721-40a5-b8a2-346be39e0921.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-a64b3602-e292-454c-b161-120bde8c48f7.png",
+      "workspace_source": "source/18-shishui.png",
+      "revised": true,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-09.png",
+      "derivation_type": "B"
+    },
+    {
+      "id": "19-zhuxing",
+      "name": "助行",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-fbb33044-ac67-4ff8-b06a-31da554e75d4.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-fbb33044-ac67-4ff8-b06a-31da554e75d4.png",
+      "workspace_source": "source/19-zhuxing.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-good-deeds-20261117/source/02-guoqiao.png",
+      "derivation_type": "A"
+    },
+    {
+      "id": "20-zhishu",
+      "name": "植樹",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-4b6f07d1-fd2f-4405-92bf-09a2b38178a7.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-ee6b7c73-97d8-4650-a851-b4547443e134.png",
+      "workspace_source": "source/20-zhishu.png",
+      "revised": true,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-06.png",
+      "derivation_type": "B"
+    },
+    {
+      "id": "21-sasao",
+      "name": "灑掃",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-68aeb0c9-4eaf-45e4-990c-fe47ac2992b6.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-68aeb0c9-4eaf-45e4-990c-fe47ac2992b6.png",
+      "workspace_source": "source/21-sasao.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "22-sushi",
+      "name": "素食",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-7abfadd8-9e5e-4999-b621-65382066cb9b.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-7abfadd8-9e5e-4999-b621-65382066cb9b.png",
+      "workspace_source": "source/22-sushi.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "23-xiwu",
+      "name": "惜物",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-d04d364d-800c-4241-b644-101eaf30d6e2.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-d04d364d-800c-4241-b644-101eaf30d6e2.png",
+      "workspace_source": "source/23-xiwu.png",
+      "revised": false,
+      "reference_input": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+      "derivation_type": "C"
+    },
+    {
+      "id": "24-hehe",
+      "name": "和合",
+      "original": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9d827bc3-d2fd-402a-a759-8012177b522a.png",
+      "selected": "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-e084e418-f28d-4242-90ea-ade85471105a.png",
+      "workspace_source": "source/24-hehe.png",
+      "revised": true,
+      "reference_input": "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-05.png",
+      "derivation_type": "A"
+    }
+  ]
+}

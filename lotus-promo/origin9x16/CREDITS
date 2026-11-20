@@ -1,0 +1,40 @@
+Lotus V2 蓮寶 — 功能缘起，9:16像素导览实录版
+
+App footage, text and artwork
+Actual operation of the user's Lotus V2 Android app in an isolated Android emulator.
+Existing source recordings: ../pond60/raw/ and ../ledger60/raw/.
+New opening of the pond's teaching list and reader: raw/pond-source.mp4.
+The interface and artwork come from the user's project. Neutral fictional record text is labelled 示例.
+No app screen, source paragraph, saved result or button was generated or reconstructed.
+
+Quoted original text
+印光法师《复高邵麟居士书二》, App《白话精选读本》第7篇, article jx-007.
+印光法师《南浔极乐寺重修放生池疏》, App《白话精选读本》第68篇, article jx-068.
+Both excerpts were read from paragraph.orig in the bundled APK corpus and compared character for character
+with the full project corpus. They do not come from the vernacular trans field or generated prose.
+Exact offsets, context and SHA-256 are preserved in SOURCES.json. Display line breaks are editorial only.
+The design explanation is the project's own prose and is labelled separately from the quoted original.
+
+Original guide character
+Original integer-grid Lotus character in ../pixel16x9/mascot.py, created for these films.
+An editorial animation outside the app, not a claim of an in-app feature or autonomous operation.
+No upstream demo mascot or commercial character was reused.
+
+Typeface
+Noto Sans CJK SC; Android /system/fonts/NotoSansCJK-Regular.ttc, SC face index 2.
+(c) 2014-2021 Adobe, Reserved Font Name Source; SIL Open Font License 1.1.
+Source: https://github.com/notofonts/noto-cjk
+Full licence and font retained in ../experience60/fonts/.
+
+Music
+Original procedural 88 BPM mallet melody and brief chiptune editorial guide sounds in render.py.
+No commercial recording, chant, third-party instrument sample or narrator recording used.
+
+Production workflow and style reference
+Lemo-Opuscar by Lemomo (LemoLab): https://github.com/lemomo-ai/lemo-opuscar
+The living-screencast pixel-guide grammar is adapted to verified app footage and a native portrait layout.
+The original library style's redrawn UI and simulated-cursor requirements are not applied to the user's real recordings.
+No upstream demo story, shot sequence, code, artwork, UI, sprite or soundtrack reused.
+
+Encoding
+FFmpeg with libx264; executable not redistributed.

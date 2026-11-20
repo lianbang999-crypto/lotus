@@ -1,0 +1,44 @@
+[
+  {
+    "clearPixels" : 908116,
+    "crop" : [
+      0,
+      15,
+      1192,
+      1290
+    ],
+    "file" : "01-chizhan.png",
+    "sourceSize" : [
+      1206,
+      1305
+    ]
+  },
+  {
+    "clearPixels" : 1005972,
+    "crop" : [
+      0,
+      28,
+      1264,
+      1174
+    ],
+    "file" : "02-tuopan.png",
+    "sourceSize" : [
+      1280,
+      1229
+    ]
+  },
+  {
+    "clearPixels" : 861043,
+    "crop" : [
+      50,
+      39,
+      1018,
+      1409
+    ],
+    "file" : "03-randeng.png",
+    "sourceSize" : [
+      1086,
+      1448
+    ]
+  }
+]

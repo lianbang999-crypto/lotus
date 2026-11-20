@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import org.foyue.lotus.ui.components.LotusMenu
@@ -82,6 +83,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -104,6 +106,15 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import androidx.compose.animation.animateColorAsState
+import org.foyue.lotus.ui.BEAT_MS
+import org.foyue.lotus.ui.BREATH_MS
+import org.foyue.lotus.ui.Decelerate
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -111,10 +122,9 @@ import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.delay
 import org.foyue.lotus.ui.components.Choice
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import java.time.LocalDate
 import org.foyue.lotus.ui.components.FloatingCircle
-import org.foyue.lotus.ui.components.LotusAvatar
-import org.foyue.lotus.ui.components.LotusMood
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalInterfaceScript
@@ -140,6 +150,7 @@ import org.foyue.lotus.assistant.Unlocked
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.components.rememberAnimationsOff
+import org.foyue.lotus.data.PracticeId
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.TipIconButton
@@ -155,13 +166,57 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<CounterSettings> =
         c.settings.counter.stateIn(viewModelScope, SharingStarted.Eagerly, CounterSettings())
     /** Today's and all-time counts of each 功課; the screen shows the one chosen, never a sum across units. */
-    val todayByPhrase: StateFlow<Map<String, Int>> = c.counter.todayByPhrase.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val todayByPractice: StateFlow<Map<String, Int>> = c.counter.todayByPractice.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val failed: StateFlow<Boolean> = c.counter.failed
 
     /** The beads, the lotus or the wooden fish; kept here so that coming back to the page finds them as they were. */
     internal val stage = CounterStage()
 
-    fun recite() = c.counter.recite(settings.value.phrase, settings.value.tapCounts)
+    fun recite() = c.counter.recite(settings.value.practice, settings.value.tapCounts)
+
+    /**
+     * 一字一下: the words of the name said so far by this sitting's taps. Nothing is written until the last word,
+     * which counts one 聲, so a name left half said counts nothing, and turning to another 功課 starts afresh.
+     */
+    var said by mutableIntStateOf(0)
+        private set
+
+    /** One tap; whether it counted, as the last word of the name (or every tap where a tap is a 聲 or more). */
+    fun tap(): Boolean {
+        val words = settings.value.tapsPerCount
+        // The whole name still in ink from the last 聲: this tap begins the next.
+        if (said >= words) said = 0
+        if (words > 1 && said + 1 < words) {
+            said++
+            return false
+        }
+        // Said whole, the name stands in ink for a beat ([lineRead]) before it is blank again.
+        said = if (words > 1) words else 0
+        recite()
+        return true
+    }
+
+    /** The name said whole has stood its beat. */
+    fun lineRead() {
+        if (said >= settings.value.tapsPerCount) said = 0
+    }
+
+    /** Takes back the last tap: a word of the name being said, or else the last thing counted. */
+    fun undoTap() {
+        val words = settings.value.tapsPerCount
+        when {
+            said >= words -> {
+                said = 0
+                undo()
+            }
+            said > 0 -> said--
+            else -> undo()
+        }
+    }
+
+    fun forgetWords() {
+        said = 0
+    }
     val undoable: StateFlow<Set<String>> = c.counter.undoable
     fun failureSeen() = c.counter.failureSeen()
 
@@ -170,16 +225,16 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The chosen 功課's count on [day], as it stands now. */
     fun countOn(day: LocalDate): Flow<Int> =
-        c.database.recitation().dayByPhrase(day.toString()).map { l -> l.firstOrNull { it.phrase == settings.value.phrase }?.total?.toInt() ?: 0 }
+        c.database.recitation().dayByPractice(day.toString()).map { l -> l.firstOrNull { it.practice == settings.value.practice }?.total?.toInt() ?: 0 }
 
     /** Sets the chosen 功課's count on [day] to [total]: beads counted elsewhere put in, or a wrong number set right. */
     fun correct(day: LocalDate, total: Int) {
         c.counter.failureSeen()
-        c.counter.correct(settings.value.phrase, day, total)
+        c.counter.correct(settings.value.practice, day, total)
     }
 
     /** Takes back the last thing done to the 功課 on the screen, whichever was counted since. */
-    fun undo() = c.counter.undo(settings.value.phrase, settings.value.tapCounts)
+    fun undo() = c.counter.undo(settings.value.practice, settings.value.tapCounts)
 
     /** Ends the sitting and says what it held, once its last count is written. */
     fun finish(onEnded: (Sitting?) -> Unit) {
@@ -200,10 +255,10 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
         c.sittingTimer.cancel()
     }
 
-    fun setPhrase(p: String) = viewModelScope.launch { c.settings.setPhrase(p) }
-    fun addPhrase(p: String, unit: PracticeUnit) = viewModelScope.launch { c.settings.addPhrase(p, unit) }
-    fun removePhrase(p: String) = viewModelScope.launch { c.settings.removePhrase(p) }
-    fun setGoal(g: Int) = viewModelScope.launch { c.settings.setGoal(settings.value.phrase, g) }
+    fun setPractice(p: String) = viewModelScope.launch { c.settings.setPractice(p) }
+    fun addPractice(name: String, unit: PracticeUnit) = viewModelScope.launch { c.settings.addPractice(name, unit) }
+    fun removePractice(p: String) = viewModelScope.launch { c.settings.removePractice(p) }
+    fun setGoal(g: Int) = viewModelScope.launch { c.settings.setGoal(settings.value.practice, g) }
     fun setMode(mode: CounterMode) = viewModelScope.launch { c.settings.setCounterMode(mode) }
 
     /** Credits and what is exchanged, as the service last said. */
@@ -237,6 +292,7 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     fun setVolumeKeys(on: Boolean) = viewModelScope.launch { c.settings.setVolumeKeys(on) }
     fun setHaptics(on: Boolean) = viewModelScope.launch { c.settings.setHaptics(on) }
     fun setStep(step: Int) = viewModelScope.launch { c.settings.setStep(step) }
+    fun setByWord() = viewModelScope.launch { c.settings.setByWord() }
 }
 
 private const val MALA = 108
@@ -272,6 +328,9 @@ internal val MENU_MODES = listOf(CounterMode.Mala, CounterMode.Fish, CounterMode
 /** The line over a picture: tall enough for 蓮寶's moment, so that it never pushes the picture about. */
 private val COUNT_LABEL_HEIGHT = 40.dp
 
+/** How long a name said whole, one word to a tap, stands in ink before the line is blank for the next. */
+private const val NAME_SAID_MS = 420L
+
 /** How far a finger is drawn up the page to end the sitting: well past where a wandering thumb goes. */
 private val PULL_TO_FINISH = 96.dp
 
@@ -301,10 +360,12 @@ fun reachesGoal(before: Int, after: Int, goal: Int, byUser: Boolean): Boolean =
 fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits: () -> Unit = {}) {
     val vm = lotusViewModel { NianfoViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val todayByPhrase by vm.todayByPhrase.collectAsStateWithLifecycle()
+    val todayByPractice by vm.todayByPractice.collectAsStateWithLifecycle()
     val failed by vm.failed.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val pulse = remember { Animatable(1f) }
     var showSettings by remember { mutableStateOf(false) }
@@ -322,7 +383,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
 
     // The database is the only source of the count; a write is visible within a frame or two.
     // What shows is the chosen 功課's own: 聲 of one name are never added to 遍 of a sutra.
-    val shown = todayByPhrase[settings.phrase] ?: 0
+    val shown = todayByPractice[settings.practice] ?: 0
     val unit = settings.unit
     val unitLabel = stringResource(unit.label())
     val goal = settings.goal
@@ -331,17 +392,17 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     // no streak, no comparison, nothing kept.
     var counting by remember { mutableStateOf(false) }
     var before by remember { mutableIntStateOf(shown) }
-    var countedOn by remember { mutableStateOf(settings.phrase) }
+    var countedOn by remember { mutableStateOf(settings.practice) }
     var moment by remember { mutableIntStateOf(0) }
     var gladFor by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(shown, settings.phrase) {
+    LaunchedEffect(shown, settings.practice) {
         // Turning to another 功課 is not reaching its goal.
-        val reached = countedOn == settings.phrase && reachesGoal(before, shown, goal, counting)
-        countedOn = settings.phrase
+        val reached = countedOn == settings.practice && reachesGoal(before, shown, goal, counting)
+        countedOn = settings.practice
         before = shown
         if (reached) {
             if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            gladFor = settings.phrase
+            gladFor = settings.practice
             moment++
         }
     }
@@ -352,13 +413,22 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
             gladFor = null
         }
     }
-    val rejoicing = gladFor == settings.phrase
+    val rejoicing = gladFor == settings.practice
 
     // What is drawn follows the database, so a write that failed moves nothing. Quiet, nothing is drawn at all.
     val stage = vm.stage
     val animate = !rememberAnimationsOff()
-    LaunchedEffect(settings.phrase) { stage.forget() }
-    LaunchedEffect(shown, settings.phrase) { stage.setCount(shown) }
+    LaunchedEffect(settings.practice, settings.tapsPerCount) {
+        stage.forget()
+        vm.forgetWords()
+    }
+    LaunchedEffect(vm.said) {
+        if (settings.tapsPerCount > 1 && vm.said >= settings.tapsPerCount) {
+            delay(NAME_SAID_MS)
+            vm.lineRead()
+        }
+    }
+    LaunchedEffect(shown, settings.practice) { stage.setCount(shown) }
 
     // The lotus not yet exchanged is tried for this visit, as long as one likes: nothing is kept, and it counts as ever.
     var trying by rememberSaveable { mutableStateOf(false) }
@@ -374,7 +444,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     }
     // Only while it is on and a picture is on the page, so nothing is loaded for anyone else.
     // Loaded with the settings open too, as moving the slider there answers with the sound itself.
-    val soundFor = if ((settings.sound || showSettings) && unit == PracticeUnit.Sheng) mode else null
+    val soundFor = if (settings.sound || showSettings) mode else null
     val sound = remember(soundFor) { soundFor?.let { TapSound(context, it.soundRes()) } }
     DisposableEffect(sound) { onDispose { sound?.release() } }
     var quiet by rememberSaveable { mutableStateOf(false) }
@@ -395,13 +465,13 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         // Quiet, nothing is drawn and nothing is left to catch up on: the page comes back at the number.
         if (!quiet) {
             stage.expectChange()
-            if (unit == PracticeUnit.Sheng) stage.tap()
+            stage.tap()
             if (settings.sound) sound?.play(settings.soundVolume)
         }
-        vm.recite()
+        val counts = vm.tap()
         if (settings.haptics) {
             haptic.performHapticFeedback(
-                if (unit == PracticeUnit.Sheng && finishesString(shown, settings.tapCounts)) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                if (counts && finishesString(shown, settings.tapCounts)) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
             )
         }
         scope.launch {
@@ -467,7 +537,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     }
 
     // A 補記 put on an earlier day can be taken back too, though today shows none.
-    val canUndo = shown > 0 || settings.phrase in undoable
+    val canUndo = shown > 0 || settings.practice in undoable || vm.said > 0
     val canUndoAny = canUndo
     // Its own paper, so that nothing of the 功課 page shows through as it grows out of its window.
     Column(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
@@ -481,7 +551,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         }
         val undo = {
             stage.expectChange()
-            vm.undo()
+            vm.undoTap()
         }
         // Back, the 功課 being recited on its slip (which opens all that is seldom wanted), and taking back for a
         // little while after a count. There is no menu: what is wanted often lies on the foot's table.
@@ -491,7 +561,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
             end = { StageUndo(undoShown && canUndo, stringResource(R.string.nianfo_undo), animate, undo) },
         ) {
             StageSlip(stringResource(R.string.nianfo_phrase), { showSettings = true }) {
-                Text(LocalInterfaceScript.current(settings.phrase), fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall, color = Lotus.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(LocalInterfaceScript.current(settings.name), fontFamily = ReadingFont, style = MaterialTheme.typography.titleSmall, color = Lotus.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
         }
 
@@ -503,12 +573,18 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 Box(Modifier.height(COUNT_LABEL_HEIGHT), contentAlignment = Alignment.Center) {
                     AnimatedContent(rejoicing, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) }, label = "goalMoment") { glad ->
                         if (glad) {
+                            // A lotus opening in the brush's hand, and the words in its brown: the page's own, not a face pasted on.
+                            val tones = stageTones()
+                            val open = remember { Animatable(if (animate) 0f else 1f) }
+                            LaunchedEffect(Unit) { if (animate) open.animateTo(1f, tween(BREATH_MS * 3, easing = Decelerate)) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                LotusAvatar(LotusMood.Happy, Modifier.size(COUNT_LABEL_HEIGHT))
+                                StageMark({ t, _ -> paintOpening(t, open.value) }, size = COUNT_LABEL_HEIGHT)
+                                Spacer(Modifier.width(4.dp))
                                 Text(
                                     stringResource(R.string.nianfo_goal_reached),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Lotus.colors.lotus,
+                                    fontFamily = ReadingFont,
+                                    color = tones.line,
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                             }
@@ -518,12 +594,12 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 Text(
                     number.format(shown),
                     fontSize = if (small) 44.sp else 56.sp,
+                    fontFamily = ReadingFont,
                     fontWeight = FontWeight.Light,
                     color = Lotus.colors.ink,
                 )
                 // The 功課 is the bar's; under the count, the string of beads (for a name) and the day's goal on one line.
                 val round = when {
-                    unit != PracticeUnit.Sheng -> null
                     // Under one string the number above already says it.
                     shown < MALA -> null
                     shown % MALA == 0 -> stringResource(R.string.nianfo_round_complete, shown / MALA) // a completion, not a fresh zero
@@ -533,6 +609,8 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 // A tap worth more than one is said where the count is read, so no number surprises.
                 val each = settings.tapCounts.takeIf { it > 1 }?.let { stringResource(R.string.nianfo_step_on, it) }
                 Text(listOfNotNull(round, target, each).ifEmpty { listOf(unitLabel) }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+                // 一字一下: the name, its words inked in as they are tapped; the last one counts and the line is blank again.
+                if (settings.tapsPerCount > 1) WordsSaid(LocalInterfaceScript.current(settings.name), vm.said, Modifier.padding(top = 10.dp))
             }
         }
         val finishNow by rememberUpdatedState(finish)
@@ -568,15 +646,8 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 Modifier.fillMaxSize().graphicsLayer { translationY = -pullShown * PULL_LIFT.toPx() },
                 contentAlignment = Alignment.Center,
             ) {
+                // Every 功課 is told on what the user picked, a name, a sutra or a bow alike.
                 when {
-                    // Only a name recited is told on beads, a flower or the wooden fish; a sutra or a bow keeps its plain ring.
-                    unit != PracticeUnit.Sheng -> {
-                        val diameter = min(roomWide.value, roomHigh.value).dp * 0.82f
-                        Box(Modifier.width(diameter).aspectRatio(1f).scale(pulse.value), contentAlignment = Alignment.Center) {
-                            GoalRing(today = shown, goal = goal, round = 0)
-                            countBlock(false)
-                        }
-                    }
                     mode == CounterMode.Mala -> {
                         CounterCanvas(stage, CounterMode.Mala, animate, Modifier.fillMaxSize())
                         // In the middle of the ring, wherever the room has put it.
@@ -661,7 +732,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
 
     if (showCorrect) {
         CorrectDialog(
-            title = stringResource(R.string.nianfo_correct_title, LocalInterfaceScript.current(settings.phrase)),
+            title = stringResource(R.string.nianfo_correct_title, LocalInterfaceScript.current(settings.name)),
             unit = unitLabel,
             days = remember { vm.editableDays() },
             countOn = vm::countOn,
@@ -672,7 +743,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 vm.correct(day, total)
                 // Today's number moves in view; for an earlier day, say where it went.
                 if (day != vm.editableDays().first()) {
-                    notice = context.getString(R.string.nianfo_corrected_on, context.getString(R.string.journal_date, day.monthValue, day.dayOfMonth), number.format(total), unitLabel)
+                    notice = resources.getString(R.string.nianfo_corrected_on, resources.getString(R.string.journal_date, day.monthValue, day.dayOfMonth), number.format(total), unitLabel)
                 }
                 showCorrect = false
             },
@@ -692,7 +763,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     }
     if (showVow) {
         val line = sitting?.let { s ->
-            val u = stringResource(settings.unitOf(s.phrase).label())
+            val u = stringResource(settings.unitOf(s.practice).label())
             if (s.minutes >= 1) stringResource(R.string.nianfo_sitting_minutes, number.format(s.count), u, s.minutes)
             else stringResource(R.string.nianfo_sitting, number.format(s.count), u)
         }
@@ -702,10 +773,10 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
         CounterSettingsSheet(
             settings, vm, mode, lotusPrice,
             canUndo = canUndoAny,
-            onPhrase = { vm.setPhrase(it); showSettings = false },
+            onPractice = { vm.setPractice(it); showSettings = false },
             onMode = { choose(it); showSettings = false },
             onCorrect = { showSettings = false; showCorrect = true },
-            onUndo = { showSettings = false; stage.expectChange(); vm.undo() },
+            onUndo = { showSettings = false; stage.expectChange(); vm.undoTap() },
             onSoundTried = { sound?.play(it) },
             onDismiss = { showSettings = false },
         )
@@ -775,32 +846,17 @@ private fun Context.activityWindow(): Window? {
     return null
 }
 
-@Composable
-internal fun GoalRing(today: Int, goal: Int, round: Int) {
-    val goalProgress by animateFloatAsState(if (goal > 0) (today.toFloat() / goal).coerceAtMost(1f) else 0f, label = "goal")
-    val roundProgress = round / MALA.toFloat()
-    val track = Lotus.colors.hairline
-    val ink = Lotus.colors.accent
-    val mala = Lotus.colors.inkFaint
-    // The day's goal as the outer ring; the current mala of 108 as a fine line inside it.
-    Canvas(Modifier.fillMaxSize()) {
-        val outer = 10.dp.toPx()
-        val beads = 3.dp.toPx()
-        drawArc(track, -90f, 360f, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
-        drawArc(ink, -90f, 360f * goalProgress, false, style = Stroke(outer, cap = StrokeCap.Round), topLeft = Offset(outer / 2, outer / 2), size = Size(size.width - outer, size.height - outer))
-        val inset = outer * 2.2f
-        drawArc(mala.copy(alpha = 0.7f), -90f, 360f * roundProgress, false, style = Stroke(beads, cap = StrokeCap.Round), topLeft = Offset(inset, inset), size = Size(size.width - inset * 2, size.height - inset * 2))
-    }
-}
-
 /** A 功課 of one's own: its words, and its unit, which follows the words as they are typed until one is picked. */
 @Composable
-private fun PhraseAddDialog(onAdd: (String, PracticeUnit) -> Unit, onDismiss: () -> Unit) {
+private fun PhraseAddDialog(counted: Map<String, PracticeUnit>, onAdd: (String, PracticeUnit) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     // The unit follows the name as it is typed (經、咒 → 遍, 拜 → 拜) until the user picks one.
     var picked by remember { mutableStateOf<PracticeUnit?>(null) }
-    val unit = picked ?: PracticeUnit.guess(text)
-    val phrase = CounterSettings.clean(text)
+    val name = CounterSettings.clean(text)
+    // A name counted before keeps what it was counted in, so its old number still reads right: it is
+    // the same 功課, since a name written again takes the id it had before.
+    val kept = name?.let { counted[PracticeId.of(it)] }
+    val unit = kept ?: picked ?: PracticeUnit.guess(text)
     PaperDialog(
         onDismissRequest = { onDismiss() },
         title = { Text(stringResource(R.string.nianfo_phrase_add)) },
@@ -814,11 +870,20 @@ private fun PhraseAddDialog(onAdd: (String, PracticeUnit) -> Unit, onDismiss: ()
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PracticeUnit.entries.forEach { u -> PaperChoice(stringResource(u.label()), unit == u) { picked = u } }
+                    PracticeUnit.entries.forEach { u ->
+                        PaperChoice(stringResource(u.label()), unit == u, enabled = kept == null) { picked = u }
+                    }
+                }
+                if (kept != null) {
+                    Text(
+                        stringResource(R.string.nianfo_phrase_counted_before, stringResource(kept.label())),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lotus.colors.inkFaint,
+                    )
                 }
             }
         },
-        confirmButton = { PaperWord(onClick = { phrase?.let { onAdd(it, unit) }; onDismiss() }, enabled = phrase != null) { Text(stringResource(R.string.nianfo_phrase_save)) } },
+        confirmButton = { PaperWord(onClick = { name?.let { onAdd(it, unit) }; onDismiss() }, enabled = name != null) { Text(stringResource(R.string.nianfo_phrase_save)) } },
         dismissButton = { PaperWord(onClick = { onDismiss() }) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -905,7 +970,7 @@ private fun CounterSettingsSheet(
     mode: CounterMode,
     lotusPrice: Int,
     canUndo: Boolean,
-    onPhrase: (String) -> Unit,
+    onPractice: (String) -> Unit,
     onMode: (CounterMode) -> Unit,
     onCorrect: () -> Unit,
     onUndo: () -> Unit,
@@ -913,6 +978,7 @@ private fun CounterSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var typing by remember { mutableStateOf(false) }
+    var typingStep by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     // Everything seldom wanted, on one sheet of paper behind the name: what is recited, what it is told on, and how.
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
@@ -924,15 +990,15 @@ private fun CounterSettingsSheet(
             Column {
                 settings.choices.forEach { p ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onPhrase(p) }.heightIn(min = 48.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onPractice(p) }.heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { if (p == settings.phrase) StageMark(Tick) }
+                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { if (p == settings.practice) StageMark(Tick) }
                         // A 功課 not counted in 聲 says its unit, so 大悲咒 reads as 遍 before it is chosen.
                         val u = settings.unitOf(p)
                         val name = LocalInterfaceScript.current(p)
                         Text(if (u == PracticeUnit.Sheng) name else name + " · " + stringResource(u.label()), fontFamily = ReadingFont, color = Lotus.colors.ink, modifier = Modifier.weight(1f))
-                        if (settings.isOwn(p)) MarkButton(stringResource(R.string.nianfo_phrase_remove, p), { vm.removePhrase(p) }, Cross)
+                        if (settings.isOwn(p)) MarkButton(stringResource(R.string.nianfo_phrase_remove, settings.nameOf(p)), { vm.removePractice(p) }, Cross)
                     }
                 }
                 if (settings.own.size < CounterSettings.MAX_OWN) {
@@ -945,8 +1011,8 @@ private fun CounterSettingsSheet(
                     }
                 }
             }
-            // Only a name recited is told on a picture: each way drawn small, the one in use washed as a chosen slip is.
-            if (settings.unit == PracticeUnit.Sheng) {
+            // Each way drawn small, the one in use washed as a chosen slip is; every 功課 is told on it.
+            run {
                 val stills = remember { CounterMode.entries.associateWith { CounterStage() } }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MENU_MODES.forEach { m ->
@@ -979,13 +1045,20 @@ private fun CounterSettingsSheet(
                     PaperChoice(other?.let(number::format) ?: stringResource(R.string.nianfo_goal_custom), other != null) { typing = true }
                 }
             }
+            // A sutra or a bow is always one to a tap; a name may count a string or any number to it.
             if (settings.unit == PracticeUnit.Sheng) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.nianfo_step))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CounterSettings.STEPS.forEach { s -> PaperChoice(s.toString(), settings.step == s) { vm.setStep(s) } }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CounterSettings.STEPS.forEach { s -> PaperChoice(s.toString(), !settings.byWord && settings.step == s) { vm.setStep(s) } }
+                        // One tap to each word of the name, as a wooden fish is struck to each word.
+                        PaperChoice(stringResource(R.string.nianfo_step_by_word), settings.byWord) { vm.setByWord() }
+                        val other = settings.step.takeIf { !settings.byWord && it !in CounterSettings.STEPS }
+                        PaperChoice(other?.toString() ?: stringResource(R.string.nianfo_goal_custom), other != null) { typingStep = true }
                     }
                 }
+            }
+            run {
                 // One slider: all the way down is no sound, and letting go answers with the sound itself.
                 var soundVolume by remember { mutableFloatStateOf(if (settings.sound) settings.soundVolume else 0f) }
                 val soundVolumeLabel = stringResource(R.string.nianfo_sound_volume)
@@ -1011,26 +1084,76 @@ private fun CounterSettingsSheet(
             Spacer(Modifier.height(4.dp))
         }
     }
-    if (adding) PhraseAddDialog(onAdd = { p, u -> vm.addPhrase(p, u) }, onDismiss = { adding = false })
+    if (adding) PhraseAddDialog(settings.units, onAdd = { p, u -> vm.addPractice(p, u) }, onDismiss = { adding = false })
     if (typing) {
         var text by remember { mutableStateOf("") }
         val goal = text.toIntOrNull()?.takeIf { it in 1..1_000_000 }
         PaperDialog(
             onDismissRequest = { typing = false },
-            title = { Text(stringResource(R.string.nianfo_goal_title, LocalInterfaceScript.current(settings.phrase))) },
+            title = { Text(stringResource(R.string.nianfo_goal_title, LocalInterfaceScript.current(settings.name))) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(7) },
+                    placeholder = { Text(NumberFormat.getIntegerInstance().format(settings.goal.takeIf { it > 0 } ?: CounterSettings.defaultGoal(settings.unit))) },
                     singleLine = true,
                     suffix = { Text(stringResource(settings.unit.label())) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { goal?.let(vm::setGoal); typing = false }),
                 )
             },
             confirmButton = { PaperWord(onClick = { goal?.let(vm::setGoal); typing = false }, enabled = goal != null) { Text(stringResource(R.string.confirm)) } },
             dismissButton = { PaperWord(onClick = { typing = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    // Any number a tap is worth, for one who counts on beads of their own and taps once a round of them.
+    if (typingStep) {
+        var text by remember { mutableStateOf("") }
+        val step = text.toIntOrNull()?.takeIf { it in 1..CounterSettings.MAX_STEP }
+        PaperDialog(
+            onDismissRequest = { typingStep = false },
+            title = { Text(stringResource(R.string.nianfo_step)) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter(Char::isDigit).take(4) },
+                    placeholder = { Text(settings.step.toString()) },
+                    singleLine = true,
+                    suffix = { Text(stringResource(R.string.unit_sheng)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { step?.let(vm::setStep); typingStep = false }),
+                )
+            },
+            confirmButton = { PaperWord(onClick = { step?.let(vm::setStep); typingStep = false }, enabled = step != null) { Text(stringResource(R.string.confirm)) } },
+            dismissButton = { PaperWord(onClick = { typingStep = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** The name, one word to a tap: those said so far in ink, the rest still faint, as a line being written. */
+@Composable
+private fun WordsSaid(name: String, said: Int, modifier: Modifier = Modifier) {
+    val ink = Lotus.colors.ink
+    val faint = Lotus.colors.inkFaint.copy(alpha = 0.45f)
+    val words = CounterSettings.wordsOf(name)
+    // Ink goes on at once, as a brush puts it; a name said whole fades back together, a breath of it.
+    val colors = key(name) {
+        words.indices.map { i ->
+            val lit = i < said
+            animateColorAsState(if (lit) ink else faint, if (lit) snap() else tween(BEAT_MS * 2), label = "word").value
+        }
+    }
+    val line = buildAnnotatedString {
+        words.forEachIndexed { i, w -> withStyle(SpanStyle(color = colors[i])) { append(w) } }
+    }
+    Text(
+        line,
+        fontFamily = ReadingFont,
+        style = MaterialTheme.typography.titleLarge,
+        letterSpacing = 6.sp,
+        textAlign = TextAlign.Center,
+        modifier = modifier.clearAndSetSemantics { },
+    )
 }
 
 @Composable

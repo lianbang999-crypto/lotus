@@ -75,6 +75,16 @@ data class MemoryChange(
 ) {
     val added: Boolean get() = before == null
     val removed: Boolean get() = after == null
+
+    /**
+     * Whether this change is still the last word on its memory. Once the user has put that
+     * memory right themselves, taking an older change back would undo their own words, so it
+     * is no longer offered.
+     */
+    fun stillStands(memories: List<Memory>): Boolean {
+        val now = memories.firstOrNull { it.id == memoryId }
+        return if (removed) now == null else now != null && now.text == after
+    }
 }
 
 @Dao
@@ -149,9 +159,14 @@ class AboutMe(private val dao: MemoryDao, private val time: TimeSource) {
         log(m, before = m.text, after = null, by = by)
     }
 
-    /** Takes [change] back: an add is removed, a rewrite restored, a removal put back as it was. */
+    /**
+     * Takes [change] back: an add is removed, a rewrite restored, a removal put back as it was.
+     * Nothing happens where the memory has moved on since ([MemoryChange.stillStands]): what the
+     * user has written there is theirs.
+     */
     suspend fun undo(change: MemoryChange) {
         val current = dao.get(change.memoryId)
+        if (!change.stillStands(listOfNotNull(current))) return
         when {
             change.added -> if (current != null) dao.delete(change.memoryId)
             change.removed -> if (current == null) dao.save(

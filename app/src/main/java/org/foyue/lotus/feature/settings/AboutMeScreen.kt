@@ -149,7 +149,11 @@ fun AboutMeScreen(onBack: () -> Unit, onOpenThread: (String) -> Unit = {}) {
                             color = Lotus.colors.inkSoft,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { vm.undo(ch) }) { Text(stringResource(R.string.about_me_undo)) }
+                        // No 復原 once the user has put that memory right themselves: taking the
+                        // change back would quietly undo their own words.
+                        if (ch.stillStands(memories)) {
+                            TextButton(onClick = { vm.undo(ch) }) { Text(stringResource(R.string.about_me_undo)) }
+                        }
                     }
                 }
                 item(key = "recent-end") { Hairline(Modifier.padding(top = 8.dp)) }

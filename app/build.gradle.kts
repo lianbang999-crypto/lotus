@@ -15,8 +15,8 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.8"
+        versionCode = 12
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -57,6 +57,28 @@ android {
         buildConfig = true
     }
 
+    // What a clean lint run is worth. Anything that can crash the app, lose what the user wrote or
+    // leave a door open fails the build (`./gradlew :app:lintDebug`, and CI on every push); matters of
+    // style stay warnings, to be read rather than obeyed. A finding kept on purpose is suppressed where
+    // it is written, with the reason beside it, never silenced here.
+    lint {
+        abortOnError = true
+        // So the log of a failed run says what it found, without opening the HTML.
+        textReport = true
+        // Raised from warning: each of these is a crash, a loss or a way in, not a matter of taste.
+        error += setOf(
+            // An API above minSdk: the kind that crashed the journal on Android 8 to 13 for weeks.
+            "NewApi", "InlinedApi",
+            // A broadcast acted on without looking at what it is; a cursor or a recorder left open.
+            "UnsafeProtectedBroadcastReceiver", "Recycle",
+            // SQL built out of objects, and an indentation that does not say what the code does.
+            "SQLiteString", "SuspiciousIndentation",
+            // Compose state that does not survive, or work started again on every frame.
+            "UnrememberedMutableState", "CoroutineCreationDuringComposition",
+            "StateFlowValueCalledInComposition", "ProduceStateDoesNotAssignValue",
+        )
+    }
+
     testOptions {
         // android.util.Log and friends return defaults in JVM tests instead of throwing.
         unitTests.isReturnDefaultValues = true
@@ -65,6 +87,8 @@ android {
     sourceSets {
         // Room schema history doubles as migration-test input.
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
+        // The sealing's vectors, shared with the browser's reference (sync/seal.ts), read by SealTest.
+        getByName("test").resources.directories.add("$rootDir/sync/vectors")
     }
 }
 

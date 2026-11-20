@@ -38,6 +38,29 @@ internal fun DrawScope.paintAwning(t: Tones, w: Float, h: Float) {
     brush(listOf(Offset(-4f, 1f), Offset(w + 4f, 1f)), 3.2f, t.line, taper = 40f)
 }
 
+/**
+ * The beaten earth the stall stands on, from [top] down [h]: one wash with its near edge wobbled as a path's is, the
+ * stall's shadow lying across it and a few pebbles, so that the counter is not floating on bare paper.
+ */
+internal fun DrawScope.paintEarth(t: Tones, w: Float, top: Float, h: Float) {
+    val edge = List(25) { i -> Offset(-6f + (w + 12f) * i / 24f, top + h + wobble(i / 24f * TAU, 2.2f, 1f) * 2.4f) }
+    val ground = listOf(Offset(-6f, top)) + List(25) { i -> Offset(-6f + (w + 12f) * i / 24f, top) } + edge.reversed()
+    wash(ground, t.clay(0xFFCDB394))
+    inside(ground) {
+        // The shade the counter throws just under it, and a wash of darker earth towards the near edge.
+        wash(listOf(Offset(-6f, top), Offset(w + 6f, top), Offset(w + 6f, top + h * 0.3f), Offset(-6f, top + h * 0.3f)), t.shadow, 0.14f)
+        wash(listOf(Offset(-6f, top + h * 0.7f), Offset(w + 6f, top + h * 0.7f), Offset(w + 6f, top + h), Offset(-6f, top + h)), t.clay(0xFFBDA183), 0.7f)
+        val r = kotlin.random.Random(11)
+        repeat(7) {
+            val x = r.nextFloat() * w
+            val y = top + h * (0.35f + r.nextFloat() * 0.6f)
+            val s = 1.4f + r.nextFloat() * 1.6f
+            wash(oval(x, y, s, s * 0.7f, n = 12, wob = 1.5f), t.clay(0xFFA98C6E), 0.55f)
+        }
+    }
+    brush(edge, 1.2f, t.line, taper = 36f)
+}
+
 /** Two poles from the awning down to the counter, at either side. */
 internal fun DrawScope.paintPoles(t: Tones, w: Float, top: Float, bottom: Float) {
     for (x in listOf(14f, w - 14f)) {

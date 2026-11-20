@@ -1,0 +1,178 @@
+{
+  "title": "放生池",
+  "output": "lotus-pond-origin-60-zh-CN",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1080,
+    1920
+  ],
+  "style": "像素小人导览 · 功能缘起",
+  "poster_at": 8,
+  "shots": [
+    {
+      "id": "why",
+      "start": 0,
+      "end": 5,
+      "kind": "footage",
+      "headline": "为什么，\n在莲宝里画一方小池？",
+      "caption": "想把爱护生命的一念，\n放进日常。",
+      "chapter": "01 设计缘起",
+      "guide": {
+        "pose": "walk",
+        "side": "left",
+        "look": 1
+      },
+      "clip": "../pond60/raw/ripple.mp4",
+      "in": 0,
+      "crop": [
+        0,
+        350,
+        1080,
+        1600
+      ]
+    },
+    {
+      "id": "source",
+      "start": 5,
+      "end": 16,
+      "kind": "quote",
+      "headline": "先看印光法师的开示",
+      "caption": "普护物命，\n是这段开示所说的心意。",
+      "chapter": "02 原文依据",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "quote": "须知放生一事，\n实为发起同人，\n普护物命之最胜善心。",
+      "source_lines": [
+        "《南浔极乐寺重修放生池疏》",
+        "App《白话精选读本》第68篇"
+      ],
+      "source_id": "pond"
+    },
+    {
+      "id": "design",
+      "start": 16,
+      "end": 24,
+      "kind": "message",
+      "headline": "我们的设计初衷",
+      "caption": "这是一幅可以轻触的互动小景。",
+      "chapter": "03 把心意画成一方池",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "body": "把爱护生命的提醒，\n画成一方\n可以轻触的小池。"
+    },
+    {
+      "id": "release",
+      "start": 24,
+      "end": 32,
+      "kind": "footage",
+      "headline": "碰一碰水桶",
+      "caption": "看画里的鱼，跃入池水。",
+      "chapter": "03 把心意画成一方池",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      },
+      "clip": "../pond60/raw/release.mp4",
+      "in": 0,
+      "crop": [
+        0,
+        1250,
+        1080,
+        1050
+      ]
+    },
+    {
+      "id": "carry",
+      "start": 32,
+      "end": 40,
+      "kind": "footage",
+      "headline": "亲手移到水面，再松开",
+      "caption": "拖起一条鱼，\n轻轻送到水面。",
+      "chapter": "03 把心意画成一方池",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      },
+      "clip": "../pond60/raw/carry.mp4",
+      "in": 0,
+      "crop": [
+        0,
+        1100,
+        1080,
+        1200
+      ]
+    },
+    {
+      "id": "feed",
+      "start": 40,
+      "end": 47,
+      "kind": "footage",
+      "headline": "撒下鱼食，看看游鱼",
+      "caption": "在画中的池边，\n留一刻观察它们。",
+      "chapter": "03 把心意画成一方池",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      },
+      "clip": "../pond60/raw/feed.mp4",
+      "in": 0,
+      "crop": [
+        0,
+        1150,
+        1080,
+        1150
+      ]
+    },
+    {
+      "id": "open-source",
+      "start": 47,
+      "end": 55,
+      "kind": "footage",
+      "headline": "想看依据，就打开开示",
+      "caption": "长按水桶 → 开示 → 这篇原文",
+      "chapter": "04 回到原文",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      },
+      "clip": "raw/pond-source.mp4",
+      "in": 0
+    },
+    {
+      "id": "ending",
+      "start": 55,
+      "end": 60,
+      "kind": "message",
+      "headline": "愿把这一念爱护，\n带回日常",
+      "caption": "莲宝 · 放生池",
+      "chapter": "04 回到日常",
+      "guide": {
+        "pose": "sleep",
+        "side": "left",
+        "look": 0
+      },
+      "body": "从画中的一方池，\n想起日常的爱护。",
+      "background_clip": {
+        "clip": "../pond60/raw/ending.mp4",
+        "in": 0,
+        "crop": [
+          0,
+          500,
+          1080,
+          1600
+        ]
+      }
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
@@ -75,6 +76,8 @@ fun TopBar(
     modifier: Modifier = Modifier,
     /** An editor that rose from the foot closes with ✕, as Lifebear's do; a page that came in from the side goes back. */
     close: Boolean = false,
+    /** Where the title leads, when it is itself a way on (the reader's title opens the book's 目錄). */
+    onTitle: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     // As in Muse: no bar, a floating circle to go back and the title beside it.
@@ -95,13 +98,41 @@ fun TopBar(
         } else {
             Box(Modifier.padding(start = 8.dp))
         }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (onTitle == null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            // A title that leads on wears a small chevron, as a row of the settings list does.
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClick = onTitle)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (title.isNotBlank()) {
+                    Icon(
+                        LotusIcons.ChevronDown,
+                        contentDescription = null,
+                        tint = Lotus.colors.inkFaint,
+                        modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                    )
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }
@@ -193,16 +224,20 @@ fun Choice(
     label: String,
     selected: Boolean,
     selectedColor: Color = Lotus.colors.accentSoft,
+    /** A choice this phone cannot offer stands there, quietly, rather than going missing. */
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     FilterChip(
         selected = selected,
         onClick = onClick,
+        enabled = enabled,
         label = { Text(label, style = MaterialTheme.typography.labelLarge) },
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = selectedColor,
             selectedLabelColor = Lotus.colors.ink,
             labelColor = Lotus.colors.inkSoft,
+            disabledLabelColor = Lotus.colors.iconFaint,
         ),
     )
 }

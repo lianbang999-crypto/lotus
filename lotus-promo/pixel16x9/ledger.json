@@ -1,0 +1,310 @@
+{
+  "title": "功过格",
+  "output": "lotus-ledger-pixel-60-zh-CN",
+  "style": "living-screencast 真实录屏改编",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "source_size": [
+    1080,
+    2400
+  ],
+  "review_notes": [
+    "像素角色仅是影片导览层，不是App功能，不替用户触发操作。",
+    "guide安全区须由root逐镜核对；角色和字幕不得盖文字、鱼、豆或真实触点。",
+    "无真实触点追踪时不得添加假光标。crop按比例fit，不拉伸；所有focus来自同帧。",
+    "white源片6.49秒，本片只用0–6秒。words只0–6.5、words-result只0–7.5、black只0–9，剔除错误离页尾部。",
+    "示例文字只能是已保存的「示例：替家人收好物品」「示例：说话急了」。edit末段只重开原字，不宣称新保存。"
+  ],
+  "shots": [
+    {
+      "id": "enter",
+      "start": 0,
+      "end": 6,
+      "clip": "../ledger60/raw/open.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        6
+      ],
+      "crop": [
+        0,
+        400,
+        1080,
+        1600
+      ],
+      "mode": "context",
+      "caption": "从功课页，打开功过格",
+      "keyword": "",
+      "chapter": "01 打开",
+      "guide": {
+        "pose": "walk",
+        "side": "left",
+        "look": 1
+      }
+    },
+    {
+      "id": "white",
+      "start": 6,
+      "end": 12,
+      "clip": "../ledger60/raw/white.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        6
+      ],
+      "crop": [
+        0,
+        650,
+        1080,
+        1250
+      ],
+      "mode": "context",
+      "caption": "点一下，也能把豆子拖进碗里",
+      "keyword": "",
+      "chapter": "02 放豆写一句",
+      "guide": {
+        "pose": "point",
+        "side": "left",
+        "look": 1
+      }
+    },
+    {
+      "id": "words",
+      "start": 12,
+      "end": 18.5,
+      "clip": "../ledger60/raw/words.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        6.5
+      ],
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "写一句，留住想记的事",
+      "keyword": "",
+      "chapter": "02 放豆写一句",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 2,
+          "to": 5.9
+        }
+      ]
+    },
+    {
+      "id": "saved-words",
+      "start": 18.5,
+      "end": 26,
+      "clip": "../ledger60/raw/words-result.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        7.5
+      ],
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "保存后，还能点开原来的话",
+      "keyword": "",
+      "chapter": "02 放豆写一句",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "focuses": [
+        {
+          "rect": [
+            155,
+            1900,
+            750,
+            120
+          ],
+          "from": 0,
+          "to": 2.0
+        },
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 3.1,
+          "to": 4.7
+        },
+        {
+          "rect": [
+            220,
+            2140,
+            730,
+            160
+          ],
+          "from": 5.5,
+          "to": 7.5
+        }
+      ]
+    },
+    {
+      "id": "black",
+      "start": 26,
+      "end": 35,
+      "clip": "../ledger60/raw/black.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        9
+      ],
+      "crop": [
+        0,
+        650,
+        1080,
+        1650
+      ],
+      "mode": "context",
+      "caption": "再放一颗黑豆，补上一句话",
+      "keyword": "",
+      "chapter": "03 查看与修改",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      },
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 4,
+          "to": 7.7
+        }
+      ]
+    },
+    {
+      "id": "edit",
+      "start": 35,
+      "end": 47,
+      "clip": "../ledger60/raw/edit.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        12
+      ],
+      "crop": [
+        40,
+        1250,
+        1000,
+        1050
+      ],
+      "mode": "detail",
+      "caption": "打开当天，看看文字和颜色",
+      "keyword": "",
+      "chapter": "03 查看与修改",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "focuses": [
+        {
+          "rect": [
+            65,
+            1760,
+            910,
+            140
+          ],
+          "from": 0.5,
+          "to": 7.7
+        },
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 8.8,
+          "to": 12
+        }
+      ]
+    },
+    {
+      "id": "vessel",
+      "start": 47,
+      "end": 56,
+      "clip": "../ledger60/raw/vessel.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        9
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "mode": "context",
+      "caption": "换成水面，再回到今天的碗",
+      "keyword": "",
+      "chapter": "04 换个画面",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      }
+    },
+    {
+      "id": "ending",
+      "start": 56,
+      "end": 60,
+      "clip": "../ledger60/raw/ending.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        680,
+        1080,
+        760
+      ],
+      "mode": "detail",
+      "caption": "一颗豆，一句自己的话",
+      "keyword": "",
+      "chapter": "04 换个画面",
+      "guide": {
+        "pose": "sleep",
+        "side": "left",
+        "look": 0
+      }
+    }
+  ]
+}

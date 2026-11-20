@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
@@ -444,6 +445,20 @@ class LotusService(
         val o = if (ownKey != null) send(OpenAiCompatModel.SILICONFLOW + "/audio/transcriptions", ownKey, form)
         else post("/audio/transcriptions", form)
         return (o["text"] as? JsonPrimitive)?.content?.trim().orEmpty()
+    }
+
+    /** The times the service could not be reached, by day and network (`/v1/reach`, docs/PROMPTS.md). */
+    suspend fun reach(days: Map<String, Map<String, Int>>) {
+        post("/reach", buildJsonObject {
+            put("days", buildJsonArray {
+                days.forEach { (day, nets) ->
+                    add(buildJsonObject {
+                        put("day", day)
+                        nets.forEach { (net, n) -> put(net, n) }
+                    })
+                }
+            })
+        })
     }
 
     /** A POST to the service as this install; a refusal is thrown in the service's own words. */

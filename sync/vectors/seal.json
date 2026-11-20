@@ -1,0 +1,103 @@
+{
+  "note": "Made by sync/vectors/make.ts from sync/seal.ts. Every implementation must give exactly these bytes, except a DEFLATED row's blob, which it need only open to the same payload.",
+  "kdf": {
+    "password": "蓮寶 念佛-2026",
+    "salt": "00112233445566778899aabbccddeeff",
+    "iterations": 600000,
+    "master": "5f37b7aba3b72184d61bfa741a5f40ee059b356ad58398e621122dac6c9f2ef2",
+    "loginKey": "f35df764bb894a22cb70201da37632ab82067d71635b4633a9213775954fe4e6",
+    "wrapKey": "a1fb705352437ee165bfa1ee36736ff249c4d24161c9fb09df70524f516fa97e"
+  },
+  "dataKey": "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+  "keys": {
+    "row": "9b54b8f46bf7113e050a770600262f2cfa25957473512cf12a04aad7599abfa8",
+    "slot": "bc0f2174ad4378a7e8d4753327a75b0b81c74549ff046c382fa651a9e2642ecd",
+    "file": "ff1896a3c0f4f3d12564e6bb0024ab04cc0c93b40108838551eb51526977d629",
+    "fileId": "c371926337484a42939d4c85b6241edda812394be85dd9123a3b3f3005ae169e",
+    "keyId": "xn11xi-lSkuyLXljMYQXLK"
+  },
+  "wrap": {
+    "nonce": "282f363d444b525960676e75",
+    "wrapped": "KC82PURLUllgZ251mq5A3UcwDlNxftuey0gfJEz2wvfwNqZ4dmWBvdiDsykiCpKJ0C5k43x-1F0n0nyo"
+  },
+  "recovery": {
+    "bytes": "656c737a81888f969da4abb2b9c0c7ced5dce3ea",
+    "code": "CNP7-6YM1-H27S-D7D4-NESB-KG67-SVAX-SRZA",
+    "typed": "cnp7 6yml h27s d7d4 nesb kg67 svax srza",
+    "key": "8db78a4c0a5bc2256b219dbc3c612ba76e354f304123666df8776a199d0d672a",
+    "nonce": "2930373e454c535a61686f76",
+    "rwrap": "KTA3PkVMU1phaG923vG4R53e3rOULTwowYwPldBQdXjuDPX33vFGrur3Ig7hPbqQ2s7PxRof2tHaM13i"
+  },
+  "slots": [
+    {
+      "table": "record",
+      "key": "5f0c1a2e-7d3b-4c2a-9e1f-0a1b2c3d4e5f",
+      "slot": "3gkiasaMJ8h3w2XVgIkZqZGrTiK-o2_ZKsd4kzuyZfY"
+    },
+    {
+      "table": "record_tag",
+      "key": "5f0c1a2e-7d3b-4c2a-9e1f-0a1b2c3d4e5f\u001f早課",
+      "slot": "vhU1Ax8vyx8vyE8fI2-uOct22AGLyH26PMnB9X_17gw"
+    },
+    {
+      "table": "recitation_part",
+      "key": "8a7b6c5d-0000-4000-8000-000000000001\u001f00000000000000a1",
+      "slot": "OUsVRqmxFpwVo-mS1h9684lv-URY9BWQrpuv7m6IK8g"
+    }
+  ],
+  "rows": [
+    {
+      "table": "record",
+      "key": "5f0c1a2e-7d3b-4c2a-9e1f-0a1b2c3d4e5f",
+      "nonce": "c8cfd6dde4ebf2f900070e15",
+      "how": 0,
+      "payload": "{\"t\":\"record\",\"k\":\"5f0c1a2e-7d3b-4c2a-9e1f-0a1b2c3d4e5f\",\"r\":{\"id\":\"5f0c1a2e-7d3b-4c2a-9e1f-0a1b2c3d4e5f\",\"type\":\"todo\",\"title\":\"買香\",\"date\":\"2026-11-20\",\"time\":420,\"aiReadable\":1,\"createdAt\":1763600000000}}",
+      "slot": "3gkiasaMJ8h3w2XVgIkZqZGrTiK-o2_ZKsd4kzuyZfY",
+      "blob": "AcjP1t3k6_L5AAcOFceVNWeIAbGYHudCWP3MM-DIrWKDT-1eWGPng9zGby-MxE7_bDqpk9NkxCMkF4DELzSktwAss9euZk4Ui48HGsfL9hHLuHQzVmXWmRHZOoiqcdP6COYKzRs5cr0XKWM47I6MJNuMhcXcHyQdD1US-7wvQIs9_Y2rrHC1m323HMVhZgTf_kEaXn-931lCbsbZi4qy53P2LX_1Eo8dRsRapjTI-Al121z-oKsaXQM47gUHDAhGn5b_O9aZq8fGH8ppvJTgf51FRtUeqWTrFvAAju-CIzNC3l9UYFU6baM5J_sKvzJ4"
+    },
+    {
+      "table": "chat_message",
+      "key": "m-0001",
+      "nonce": "5a61686f767d848b9299a0a7",
+      "how": 1,
+      "payload": "{\"t\":\"chat_message\",\"k\":\"m-0001\",\"r\":{\"id\":\"m-0001\",\"text\":\"念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？念佛時妄念很多，怎麼辦？\"}}",
+      "slot": "b2sApEKLgaPFIAAoqW42UxB9p1UIr7OBoomeulQmoso",
+      "blob": "AVphaG92fYSLkpmgpzzG_HuXpm2BnWg93eDdwkjc7gefpZGpVBuGWlNOtncCYpfYUZ-ThB_Fyw2A-2EY-7YJVrLda3rj3PLVTpP_TvGdFFZ9p87oR7cLd52WhfRSa9quITpz412dhVje6E0TyeRCu-42YhkkeXhB7OTZgbs"
+    },
+    {
+      "table": "record",
+      "key": "gone-0001",
+      "nonce": "11181f262d343b424950575e",
+      "how": 0,
+      "payload": "{\"t\":\"record\",\"k\":\"gone-0001\",\"d\":true}",
+      "slot": "1LdGpHCl4rPZ3tym6D9sfbpyyLzde-7nnGY2xF-YiUk",
+      "blob": "AREYHyYtNDtCSVBXXkiCvL5hUHB3V0AaN0jY6IJKRSc_Ul1B_CmvTzGJW8wsB6SaQVqacW8wj7Hz-YE0rWIXGGR3Y-h_"
+    }
+  ],
+  "files": [
+    {
+      "name": "three chunks and a short one",
+      "log2": 4,
+      "prefix": "3c434a51585f66",
+      "data": "0910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e75",
+      "id": "90d52986b1c2996154ea267f86a57e772fdd9bde32555797609dbcb986d7a007",
+      "sealed": "01043c434a51585f66b02498c2531fab7bfa4e85f79f0b4247ec5969020d05776ac4a3b8f74142429cb5a24861cbc95ab41c6aaf4fe07fb357576bbd9a70b4bf82863b2d8104499232ae8fa4c1ba1da8381ff18b3ee013a2f05514361ff75820b0b0efa1c3b6f6b3dabc08d9ef7e3bdd6e21afdc453e60b405fb343819e8"
+    },
+    {
+      "name": "exactly two chunks",
+      "log2": 4,
+      "prefix": "3d444b52596067",
+      "data": "0a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3",
+      "id": "ffef9003480f5df834be64432204a1f4ab68392433bdf6e855020dcde9dcca50",
+      "sealed": "01043d444b52596067756b90f44b6e43385c04a5d72edabf2ff25e977bf0f8b78fedf9871a8c71282709cd0d140e185595af1db18de3b677b338d9004d0c9c3c130e59919a1ab02edb"
+    },
+    {
+      "name": "empty",
+      "log2": 4,
+      "prefix": "3e454c535a6168",
+      "data": "",
+      "id": "7529ba979a2a6c029e231e89611f697ad0f8833fc5db3751b54bf50e90620015",
+      "sealed": "01043e454c535a6168a16c1103b5692e45af35a9be8909d169"
+    }
+  ]
+}

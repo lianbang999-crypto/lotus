@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -14,8 +15,11 @@ import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.core.today
 import org.foyue.lotus.corpus.Article
+import org.foyue.lotus.corpus.ArticleEntry
 import org.foyue.lotus.data.Bookmark
 import org.foyue.lotus.data.PracticeUnit
+import org.foyue.lotus.data.ReaderFont
+import org.foyue.lotus.data.ReaderInk
 import org.foyue.lotus.data.ReaderMargin
 import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
@@ -61,10 +65,37 @@ class ReaderViewModel(
         .map { list -> list.groupBy { it.refParagraph ?: 0 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    private val _contents = MutableStateFlow<List<ArticleEntry>>(emptyList())
+
+    /** The book this article stands in, for the 目錄 the page itself opens; read once the article is. */
+    val contents: StateFlow<List<ArticleEntry>> = _contents.asStateFlow()
+
     /** The paragraphs of this article that carry a bookmark. */
     val bookmarks: StateFlow<Set<Int>> = c.settings.bookmarks
         .map { list -> list.filter { it.articleId == articleId }.map { it.paragraph }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /**
+     * Every 劃線 and note of this whole book, in the book's order, and the bookmarks with them: what
+     * one has marked is looked for while reading, not only from the book's page.
+     */
+    val bookNotes: StateFlow<List<Record>> = combine(c.agenda.allNotes(), _contents) { all, entries ->
+        val order = entries.withIndex().associate { (i, e) -> e.id to i }
+        if (order.isEmpty()) return@combine emptyList()
+        all.filter { it.refArticle in order }.sortedWith(
+            compareBy<Record>({ order[it.refArticle] }, { it.refParagraph ?: 0 }, { PassageMark.decode(it.data)?.fromOffset ?: 0 }),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val bookBookmarks: StateFlow<List<Bookmark>> = combine(c.settings.bookmarks, _contents) { all, entries ->
+        val order = entries.withIndex().associate { (i, e) -> e.id to i }
+        if (order.isEmpty()) return@combine emptyList()
+        all.filter { it.articleId in order }.sortedWith(compareBy({ order[it.articleId] }, { it.paragraph }))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun removeBookmark(b: Bookmark) {
+        c.appScope.launch { c.settings.removeBookmark(b) }
+    }
 
     private val _recited = MutableStateFlow<String?>(null)
 
@@ -72,6 +103,10 @@ class ReaderViewModel(
     val recited: StateFlow<String?> = _recited.asStateFlow()
 
     private val _counted = MutableStateFlow(false)
+
+    /** While the one 遍 is being written: the word is not tappable again until it is answered. */
+    private val _counting = MutableStateFlow(false)
+    val counting: StateFlow<Boolean> = _counting.asStateFlow()
 
     /** Whether 記一遍 was tapped on this page, so it is not offered twice. */
     val counted: StateFlow<Boolean> = _counted.asStateFlow()
@@ -83,6 +118,7 @@ class ReaderViewModel(
                 _state.value = ReaderState.Missing
                 return@launch
             }
+            c.appScope.launch { _contents.value = runCatching { c.corpus.contents(article.book.id) }.getOrDefault(emptyList()) }
             val now = c.time.now()
             c.appScope.launch { c.database.reading().logRead(now.toLocalDate().toString(), articleId, now.toInstant().toEpochMilli()) }
             val last = article.paragraphs.lastIndex.coerceAtLeast(0)
@@ -109,17 +145,29 @@ class ReaderViewModel(
             val next = ready.article.nextId?.let { c.corpus.titles(listOf(it))[it]?.first }
             val toS = c.script.toSimplified()
             c.settings.counter.collect { s ->
-                val own = s.own.filter { s.unitOf(it) == PracticeUnit.Bian }
-                _recited.value = recitedPractice(ready.article.title, next, own) { toS.convert(it) }
+                // The titles are matched against the 功課's names; what is kept is the 功課 itself.
+                val own = s.own.filter { s.unitOf(it) == PracticeUnit.Bian }.associateBy { s.nameOf(it) }
+                val name = recitedPractice(ready.article.title, next, own.keys.toList()) { toS.convert(it) }
+                _recited.value = name?.let { own[it] }
             }
         }
     }
 
-    /** 記一遍: one 遍 of [phrase], through the counter like any other. */
-    fun countOnce(phrase: String) {
-        if (_counted.value) return
-        _counted.value = true
-        c.counter.recite(phrase, 1)
+    /**
+     * 記一遍: one 遍 of [practice], through the counter like any other. The page says it is counted
+     * only once the number is written; a write that failed leaves the word there to tap again,
+     * and a second tap then adds one 遍, never two.
+     */
+    fun countOnce(practice: String) {
+        if (_counted.value || _counting.value) return
+        _counting.value = true
+        c.appScope.launch {
+            try {
+                _counted.value = c.counter.reciteAndWait(practice, 1)
+            } finally {
+                _counting.value = false
+            }
+        }
     }
 
     /** A bookmark at [paragraph], or taken away if there is one. */
@@ -157,6 +205,23 @@ class ReaderViewModel(
 
     fun setFontSize(size: Int) {
         viewModelScope.launch { c.settings.setFontSize(size) }
+    }
+
+    /** 讀誦's size is its own, so reciting large leaves every other page as it was. */
+    fun setReciteSize(size: Int) {
+        viewModelScope.launch { c.settings.setReciteSize(size) }
+    }
+
+    fun setFont(font: ReaderFont) {
+        viewModelScope.launch { c.settings.setReaderFont(font) }
+    }
+
+    fun setInk(ink: ReaderInk) {
+        viewModelScope.launch { c.settings.setReaderInk(ink) }
+    }
+
+    fun setSpeakRate(rate: Float) {
+        viewModelScope.launch { c.settings.setSpeakRate(rate) }
     }
 
     fun setLineSpacing(spacing: Float) {

@@ -1,0 +1,283 @@
+{
+  "tool": "built-in image_gen",
+  "initial": [
+    {
+      "id": "01-gongyang",
+      "name": "供養",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. This belongs to a coherent Dunhuang-inspired 24-sticker set. It must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament, no jewelry clusters, no intricate robe patterns. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with very subtle pigment grain, broad quiet brush contour; human heads about one quarter of total figure height, dignified warm Dunhuang faces, NOT baby/chibi/anime. Use two dominant colors and one small accent. Center whole compact subject in square with narrow transparent margin. No white sticker border, no white underlay, no glow or halo, no vignette, no shadow outside the art, no floating particles, no hearts, no logos, no text, no separate decorative objects. Simplify strongly rather than miniaturize an elaborate painting.\nSubject: Input image is a previous derivative reference of Dunhuang Art's late-Tang cave 9 female donor. Redesign this as a MUCH simpler app sticker. Keep a waist-up lady with high black bun, THREE broad ochre leaf hair ornaments only, saturated cinnabar robe with one malachite sash. Her hands present one LARGE ivory stemmed lidded cup, lid slightly lifted. Cup and hands are prominent. Remove all necklaces, chains, decorative folds and tiny flowers. Keep exactly this offering-cup subject, one person; warm serene face. Do not copy the old detailed rendering.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-art-xhs-stickers-20261117/individual/01-chizhan.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "02-bushi",
+      "name": "布施",
+      "prompt": "undefined\nSubject: A compact act of giving clothes: TWO waist-up ordinary Tang-style people facing one another, donor in cinnabar robe on left offering a LARGE folded malachite-green cloth across both open hands to a recipient in simple azurite robe on right. Recipient gratefully receives the cloth with both hands. Clear broad cloth at center, no cup, no prayer gesture, no jewelry or crown. Simple black gathered hair. Reference image is for Dunhuang garment contours ONLY. New composition translates the documented cave 296 story of Prince Shanshi donating clothing, not a facsimile of a surviving mural fragment.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-art-xhs-stickers-20261117/individual/01-chizhan.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "03-fangsheng",
+      "name": "放生",
+      "prompt": "undefined\nSubject: ONE kindly elder in a plain saturated cinnabar robe, waist-up three-quarter view, releases THREE small ochre birds: one rests loosely on his open palm at center, a second immediately lifts with wings opening, a third flies upward left. Make the elder's two OPEN hands and birds big and legible. No cage, no ropes, no purchase/market imagery, no ornate background. The original image is reference ONLY for Northern-dynasty robe simplicity and hands. This is a new composition based on the documented bird-release motif of Dunhuang cave 148/12, not reproduction of this particular well painting. No well in output.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-09.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "04-chijie",
+      "name": "持戒",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 is STYLE reference only: match this bold saturated mineral-paint app sticker and simple broad contour. NEW symbolic design for observing precepts: TWO large warm-ivory hands gently cradle a single CLOSED ochre scripture booklet tied with a broad cinnabar cloth band, with a small malachite robe cuff at wrist. No person face, no hair-cutting, no scissors, no lock or shield. The closed bound teaching book with attentive hands is a contemporary symbol, not a claim of a literal Dunhuang 'precepts' mural. Large clearly readable book and cupping hands; no lettering or drawn pseudo-characters.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "05-renru",
+      "name": "忍辱",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 is STYLE reference only, match simple broad contours and saturation. NEW symbolic design for patience: ONE waist-up calm layperson in azurite blue robe with a cinnabar scarf. A SINGLE broad curl of wind bends the long scarf to the left, while the person stays upright, one relaxed OPEN palm near chest, other hand relaxed low, eyes open gently and mouth calm. Wind is expressed only through the attached flowing scarf, NO independent wind line. No prayer hands, no crossleg sitting, no halos, no falling particles. This is a modern patience metaphor in Dunhuang garment language, not a historical scene reconstruction.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "06-jingjin",
+      "name": "精進",
+      "prompt": "undefined\nSubject: ONE ordinary worker, full figure stepping forward purposefully, carrying a LARGE simple ochre farming hoe across the back of his shoulders with one hand, as the upper-center farmer in the reference cave 23 field mural. Strong clear bent stepping legs, plain azurite short robe with a cinnabar sash and ochre broad-brim working hat. Simplify to the worker and single hoe only, no livestock, fields, rain, clouds or other people. Modern theme 'diligent effort' is a semantic translation of this depicted farm labor, retain real working gesture.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-23-01.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "07-chanding",
+      "name": "禪定",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. This belongs to a coherent Dunhuang-inspired 24-sticker set. It must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament, no jewelry clusters, no intricate robe patterns. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with very subtle pigment grain, broad quiet brush contour; human heads about one quarter of total figure height, dignified warm Dunhuang faces, NOT baby/chibi/anime. Use two dominant colors and one small accent. Center whole compact subject in square with narrow transparent margin. No white sticker border, no white underlay, no glow or halo, no vignette, no shadow outside the art, no floating particles, no hearts, no logos, no text, no separate decorative objects. Simplify strongly rather than miniaturize an elaborate painting.\nSubject: Input is the original cave 296 five-hundred-robbers conversion mural. Use ONLY ONE of the seated hooded meditators in the foreground: centered compact cross-legged sitting with both hands resting one on the other in lap; the characteristic peaked charcoal-umber meditation hood frames a quiet face and wraps broad shoulders. Make robe a strong broad azurite blue plane with one cinnabar underrobe band and ochre hem. Preserve upright still seated gesture, pointed hood, no halo. One simple seated meditating monk, not the whole mural, no landscape.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-good-deeds-20261117/research/originals/296-04.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "08-zhihui",
+      "name": "智慧",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 is STYLE reference only. NEW compact object-symbol: ONE LARGE ivory open accordion scripture book angled in a low wide V, blue outer cover visible, beside ONE small bright ochre oil-lamp cup with a single cinnabar flame rising boldly from the rim. Make book plus lamp a single tight still life, no table or base. No human, no lotus, no sun rays or halo, no book letters or pseudo-Chinese writing, at most three broad pale rule lines. Warm wisdom-through-study metaphor, lit lamp shape inspired by Dunhuang lamp offerings, not a literal mural copy. Flame is solid simple silhouette with transparent around it.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "09-songjing",
+      "name": "誦經",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. ONE waist-up shaven-headed monastic in saturated azurite robe with an ochre folded edge, holding one LARGE OPEN ivory accordion scripture at chest height in both hands. Head tilted slightly toward book, eyes looking down, small gently open mouth clearly reciting. Three broad unlettered page rules only, no fake scriptures. Hands and book large, no prayer beads, no lamp, no halo. NEW recital scene using Dunhuang robe shapes, not copied listening pose; no topknot or ornaments.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "10-nianfo",
+      "name": "念佛",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 is STYLE ONLY. ONE large loop of ochre wooden prayer beads, about twelve clearly separated LARGE round beads plus one slightly larger guru bead and a single short cinnabar tassel, held between a large warm-ivory thumb and finger emerging from one malachite sleeve in lower-left. The whole loop compact nearly circular with a transparent hole, fingers visibly pass one bead. No human face, no book, no flower, no sun/halo/heart, no decorative extra strings. This is a contemporary practice symbol in Dunhuang palette, not an asserted historical mural detail.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "11-lifo",
+      "name": "禮佛",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 is STYLE ONLY. ONE FULL kneeling lay devotee making a deep reverent prostration in SIDE VIEW, head lowered nearly to two hands flat on the ground in front, bent knees and folded feet clearly visible behind. Plain saturated cinnabar robe and malachite sash, black hair tied in a simple high bun. Compact triangular body silhouette, large head and hands, dignified, no Buddha image, no cushion, no temple, no ground plane, no floating elements. This is a NEW practice pose based on Dunhuang clothing, not just the listening woman with palms joined.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "12-tingjing",
+      "name": "聽經",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. This belongs to a coherent Dunhuang-inspired 24-sticker set. It must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament, no jewelry clusters, no intricate robe patterns. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with very subtle pigment grain, broad quiet brush contour; human heads about one quarter of total figure height, dignified warm Dunhuang faces, NOT baby/chibi/anime. Use two dominant colors and one small accent. Center whole compact subject in square with narrow transparent margin. No white sticker border, no white underlay, no glow or halo, no vignette, no shadow outside the art, no floating particles, no hearts, no logos, no text, no separate decorative objects. Simplify strongly rather than miniaturize an elaborate painting.\nSubject: Input is the actual cave 112 listening audience. Select ONLY the front-center seated laywoman with high broad black bun and hands together at chest. Depict her seated upright in three-quarter profile looking attentively a little up and right, open attentive eyes and closed mouth. Saturated malachite skirt, cinnabar upper robe, ochre drape. Large joined hands and dignified simple head; no book, no lamp, no halo. One listening woman, compact seated silhouette. Reduce all patterned clothes to plain broad color shapes.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/details/10-tingjing.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "13-chaojing",
+      "name": "抄經",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 is STYLE ONLY. ONE waist-up lay scribe leaning over a LARGE partially unfurled ivory paper scroll resting across lower frame. Azurite robe, malachite sleeve lining, simple black bun. RIGHT hand holds one thick ochre calligraphy brush angled down with dark tip TOUCHING the scroll, LEFT hand steadies paper; one small cinnabar ink dish immediately beside paper. Hands, brush and paper bold and large. No fake Chinese words, no lettering, only two short unlettered broad ink marks. No desk legs or landscape. NEW handwriting pose using Dunhuang figure style, not a historical facsimile.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "14-jingxing",
+      "name": "經行",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. ONE full-length monastic walking slowly and mindfully in three-quarter side view, both hands resting folded at lower waist, calm slightly downward gaze, ONE forward bare foot and trailing bare foot clearly visible beneath wide hem. Saturated malachite outer robe with ochre inner garment and a small cinnabar folded edge. No staff, no hoe, no cart or horse, no landscape, no beads or book. Big head and two clear stepping feet, compact dignified silhouette. NEW Buddhist walking-practice pose using Dunhuang garment contours; do not reproduce ordinary horseback travel as meditation.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "15-huixiang",
+      "name": "回向",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. A tight close-up of TWO warm ivory palms joined upright in prayer, malachite robe cuffs at lower sides; below the hands ONE large open cinnabar LOTUS with just five broad petals and a small ochre center, palms rise out from behind lotus. Whole forms overlap as ONE compact symbol. No person face, no rays, no halo, no hearts, no ornaments, no floating petals. Large hands and flower recognizable at small scale. Contemporary dedication symbol derived from Dunhuang lotus motifs, not an asserted specific mural scene.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "16-xiaoqin",
+      "name": "孝親",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. TWO people, caring for an elder at home: young adult in plain saturated cinnabar robe on LEFT bends kindly to offer ONE large ochre bowl with both hands to a seated elderly parent on RIGHT in malachite robe, gray hair in simple bun, dignified peaceful face. Elder sitting UPRIGHT on low ochre stool and receives bowl with one hand. Large heads, clear bowl in middle, compact bent posture. No bed, no illness, no medical symbols, no halo, no scenery. New filial-care composition based on Dunhuang family-clothing vocabulary, NOT a literal reconstruction of a narrative involving bodily self-sacrifice.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "17-hubing",
+      "name": "護病",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. This belongs to a coherent Dunhuang-inspired 24-sticker set. It must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament, no jewelry clusters, no intricate robe patterns. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with very subtle pigment grain, broad quiet brush contour; human heads about one quarter of total figure height, dignified warm Dunhuang faces, NOT baby/chibi/anime. Use two dominant colors and one small accent. Center whole compact subject in square with narrow transparent margin. No white sticker border, no white underlay, no glow or halo, no vignette, no shadow outside the art, no floating particles, no hearts, no logos, no text, no separate decorative objects. Simplify strongly rather than miniaturize an elaborate painting.\nSubject: Input is a previous derivative of cave 302 caring-for-the-sick mural. Recompose as a compact readable app sticker with EXACTLY TWO people, not three: one blue-robed caregiver leaning compassionately toward one reclining patient, patient head on the RIGHT on a large ochre cushion. Caregiver supports patient's shoulder with one hand and steadies the ivory blanket with the other. Patient visible face and arm, wrapped pale blanket. Emphasize two large faces and clear bent caregiving pose, simple low ochre bedding. No third attendant, no medical symbols, no scenery.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-good-deeds-20261117/source/01-hubing.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "18-shishui",
+      "name": "施水",
+      "prompt": "undefined\nSubject: One plain blue-robed person on LEFT pouring clean water from a LARGE ochre earthen jug into a LARGE ivory drinking bowl received by the two clearly visible hands of a second cinnabar-robed person on RIGHT, shown only to waist. Two simple head-and-shoulder figures, one broad blue water stream at center. Strong uncluttered silhouette, broad vessel shapes. Take plain robes and water-service utensils from this actual cave 302 wayside-well mural; NEW simplified water-giving action derived from its public-water purpose. Do not reproduce the entire well, horse, travelers or architecture.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-09.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "19-zhuxing",
+      "name": "助行",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. This belongs to a coherent Dunhuang-inspired 24-sticker set. It must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament, no jewelry clusters, no intricate robe patterns. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with very subtle pigment grain, broad quiet brush contour; human heads about one quarter of total figure height, dignified warm Dunhuang faces, NOT baby/chibi/anime. Use two dominant colors and one small accent. Center whole compact subject in square with narrow transparent margin. No white sticker border, no white underlay, no glow or halo, no vignette, no shadow outside the art, no floating particles, no hearts, no logos, no text, no separate decorative objects. Simplify strongly rather than miniaturize an elaborate painting.\nSubject: Input is a previous derivative of cave 302 bridge-and-boat aid motif. Simplify as a compact camel cart crossing a SHORT ivory plank bridge over ONE broad malachite water wave. One ochre camel left, red covered cart right, ONE large brown spoked wheel, a tiny but clear blue-robed traveler visible in its open doorway. Keep camel, cart and wheel as bold few shapes, no ornament, only four stout visible camel legs, no scenery or railing. Readable at small size, not a detailed landscape painting.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-good-deeds-20261117/source/02-guoqiao.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "20-zhishu",
+      "name": "植樹",
+      "prompt": "undefined\nSubject: ONE small plain cinnabar-robed gardener crouching on the LEFT, gently pressing soil around a LARGE bright malachite sapling on RIGHT with three broad leaf clusters and visible slim ochre trunk. One small rounded ochre soil patch directly under roots only, no landscape or grass bed, no cloud. Hands broad and clearly at roots. This references the trees and public shade-garden purpose in cave 302; the planting gesture is a NEW modern pictorial translation, not a claim that this exact gardener is painted in the mural. No seated crowd or enclosure.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-06.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "21-sasao",
+      "name": "灑掃",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. ONE full-length layperson in plain azurite robe with cinnabar short sash leans forward sweeping with ONE LARGE ochre reed broom held diagonally with BOTH hands. Broad sweeping broom fan at bottom-left, knees softly bent, simple black tied hair. A single small malachite fallen leaf directly in front of broom bristles. Make broom unmistakably large, a few thick bristle divisions only, no floating debris, no clouds, no floor slab or courtyard, no vase. New daily-care motif in Dunhuang figure style; no claim this exact pose appears in a cave.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "22-sushi",
+      "name": "素食",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. ONE simple compact still life of a large ivory bowl with a strong cinnabar rim holding a warm ochre mound of grain, beside THREE broad bright malachite leafy greens and a single ochre mushroom, all grouped tightly in an ochre shallow plate. No human, no meat or animal imagery, no chopsticks or extra dishes, no tabletop or ground shadow, no text or smiley faces. Strong bold rice bowl and green vegetables, minimal detail. Contemporary plant-based meal design with Dunhuang pottery color and contours, NOT an assertion that food in the original field meal mural was vegetarian.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "23-xiwu",
+      "name": "惜物",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nSubject: Image 1 STYLE ONLY. Close-up of TWO large warm-ivory hands repairing a folded azurite-blue cloth: left hand steadies a cloth corner, right hand holds ONE visibly LARGE ochre sewing needle drawing a single curved cinnabar thread through a simple ochre patch on blue fabric. Malachite robe cuffs. Cloth and patch dominate, needle/thread bold enough to read, at most three chunky stitching marks. No person face, no scissors, no heart symbols, no halos, no table or scenery. NEW mending-and-care symbol in Dunhuang pigment language, not an invented original cave scene.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png"
+      ],
+      "transparent_background": true
+    },
+    {
+      "id": "24-hehe",
+      "name": "和合",
+      "prompt": "undefined\nSubject: TWO ordinary workers cooperating to carry ONE shared long ochre timber beam horizontally between their shoulders, derived from the RIGHT LOWER workers carrying timber in actual cave 302 building scene. Both full figures walk in the SAME direction, one cinnabar robe, the other malachite robe; visible two sets of stout stepping legs, calm collaborative faces, large beam connecting them. Make figures and beam fit compact square. No hats, no hoe, no hammer, no building, no machinery. Retain shared-labor gesture, theme of harmony is the contemporary interpretation.",
+      "referenced_image_paths": [
+        "/Users/lianbang/Downloads/我的应用/lotus/lotus-V2/design/dunhuang-source-stickers-20261117/research/originals/cave-302-05.png"
+      ],
+      "transparent_background": true
+    }
+  ],
+  "revisions": [
+    {
+      "id": "02-bushi",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nImage 1 is the EXACT style master. Image 2 is the content/composition to REDRAW. Keep TWO people giving/receiving ONE folded green cloth with both hands. Match image 1's strong saturated blue and red and wide soft brown outlines, enlarge faces and hands, remove small robe folds. Waist-up donor red left and recipient brilliant AZURITE blue right, folded MALACHITE cloth between, no jewelry. Fully transparent background, no glow, no drawn edge/border, no antialiasing bright fringe. Flat vibrant mineral pigment, not faded antique treatment.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-2375b2ee-1a0f-4d1b-93e3-098e3fa4effb.png"
+      ],
+      "transparent_background": true,
+      "reason": "統一飽和礦物色、簡化線條；和合移除壁畫底色"
+    },
+    {
+      "id": "24-hehe",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nImage 1 is the EXACT style master. Image 2 supplies ONLY the shared-timber-carrying composition to redraw. Keep TWO full figures walking same direction carrying one horizontal ochre timber between both shoulders. One strong cinnabar robe, one strong malachite robe, simple black buns, ivory trousers, dark brown simple shoes. Enlarge heads and hands, simplify clothes to broad planes. COMPLETELY REMOVE image 2's ALL cracked plaster, pale mural plaque, wave landscape, cloudy silhouette, color fringe and antique distressing. NO ground or any shape behind/between bodies except shared timber. All spaces around limbs and under beam genuinely transparent. Match image1 saturated matte gouache, smooth bold umber contours, only subtle pigment grain.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-9d827bc3-d2fd-402a-a759-8012177b522a.png"
+      ],
+      "transparent_background": true,
+      "reason": "統一飽和礦物色、簡化線條；和合移除壁畫底色"
+    },
+    {
+      "id": "03-fangsheng",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nImage roles: IMAGE 1 is the EXACT STYLE MASTER: saturated clean flat paint, bold brown outlines, large faces, TRANSPARENT around artwork. IMAGE 2 is a failed draft used ONLY as a content guide. Completely REPAINT its subject in image 1 style, remove ALL beige background, mural/plaster texture, cracks, vignette, ghost shapes, landscape and weathered edges. Reduce detail, enlarge main action. TRANSPARENT pixels everywhere outside people/props; no opaque paper rectangle or white sticker border. Keep forms dignified and simple. Subject specification: ONE kindly elder in a plain saturated cinnabar robe, waist-up three-quarter view, releases THREE small ochre birds: one rests loosely on his open palm at center, a second immediately lifts with wings opening, a third flies upward left. Make the elder's two OPEN hands and birds big and legible. No cage, no ropes, no purchase/market imagery, no ornate background. The original image is reference ONLY for Northern-dynasty robe simplicity and hands. This is a new composition based on the documented bird-release motif of Dunhuang cave 148/12, not reproduction of this particular well painting. No well in output.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-b7ddcd99-2325-42a6-8f1d-8a5c0538982e.png"
+      ],
+      "transparent_background": true,
+      "reason": "初稿帶有原畫紙底，重畫成透明底並統一樣式"
+    },
+    {
+      "id": "06-jingjin",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nImage roles: IMAGE 1 is the EXACT STYLE MASTER: saturated clean flat paint, bold brown outlines, large faces, TRANSPARENT around artwork. IMAGE 2 is a failed draft used ONLY as a content guide. Completely REPAINT its subject in image 1 style, remove ALL beige background, mural/plaster texture, cracks, vignette, ghost shapes, landscape and weathered edges. Reduce detail, enlarge main action. TRANSPARENT pixels everywhere outside people/props; no opaque paper rectangle or white sticker border. Keep forms dignified and simple. Subject specification: ONE ordinary worker, full figure stepping forward purposefully, carrying a LARGE simple ochre farming hoe across the back of his shoulders with one hand, as the upper-center farmer in the reference cave 23 field mural. Strong clear bent stepping legs, plain azurite short robe with a cinnabar sash and ochre broad-brim working hat. Simplify to the worker and single hoe only, no livestock, fields, rain, clouds or other people. Modern theme 'diligent effort' is a semantic translation of this depicted farm labor, retain real working gesture.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-b0864fb7-c489-4ce3-afa4-a9f05bd7bf42.png"
+      ],
+      "transparent_background": true,
+      "reason": "初稿帶有原畫紙底，重畫成透明底並統一樣式"
+    },
+    {
+      "id": "18-shishui",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nImage roles: IMAGE 1 is the EXACT STYLE MASTER: saturated clean flat paint, bold brown outlines, large faces, TRANSPARENT around artwork. IMAGE 2 is a failed draft used ONLY as a content guide. Completely REPAINT its subject in image 1 style, remove ALL beige background, mural/plaster texture, cracks, vignette, ghost shapes, landscape and weathered edges. Reduce detail, enlarge main action. TRANSPARENT pixels everywhere outside people/props; no opaque paper rectangle or white sticker border. Keep forms dignified and simple. Subject specification: One plain blue-robed person on LEFT pouring clean water from a LARGE ochre earthen jug into a LARGE ivory drinking bowl received by the two clearly visible hands of a second cinnabar-robed person on RIGHT, shown only to waist. Two simple head-and-shoulder figures, one broad blue water stream at center. Strong uncluttered silhouette, broad vessel shapes. Take plain robes and water-service utensils from this actual cave 302 wayside-well mural; NEW simplified water-giving action derived from its public-water purpose. Do not reproduce the entire well, horse, travelers or architecture.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-4331cf3d-9721-40a5-b8a2-346be39e0921.png"
+      ],
+      "transparent_background": true,
+      "reason": "初稿帶有原畫紙底，重畫成透明底並統一樣式"
+    },
+    {
+      "id": "20-zhishu",
+      "prompt": "Use case: stylized-concept. Create ONE small APP CALENDAR STICKER, no lettering, on a truly transparent background. Coherent Dunhuang-inspired 24-sticker set. Must read at 23–46 pixels: bold compact silhouette, large simple hands and key prop, minimal linework, maximum two figures, no background architecture, no tiny ornament or intricate robe pattern. Hand-painted mineral-pigment gouache: strong saturated cinnabar #D94B35, azurite #286FB5, malachite #29977C, ochre #E4AD36, ivory #FAF2DF with umber #754330 brush outlines. Matte flat color planes with subtle pigment grain, broad quiet brush contour; human heads about one quarter of full figure height, dignified warm Dunhuang faces, NOT chibi/anime. Two dominant colors and one accent. Center whole compact subject in square with narrow transparent margin. No white sticker border or white underlay, no glow/halo/vignette/background shadow, no particles, hearts, logos, text. Simplify boldly.\nImage roles: IMAGE 1 is the EXACT STYLE MASTER: saturated clean flat paint, bold brown outlines, large faces, TRANSPARENT around artwork. IMAGE 2 is a failed draft used ONLY as a content guide. Completely REPAINT its subject in image 1 style, remove ALL beige background, mural/plaster texture, cracks, vignette, ghost shapes, landscape and weathered edges. Reduce detail, enlarge main action. TRANSPARENT pixels everywhere outside people/props; no opaque paper rectangle or white sticker border. Keep forms dignified and simple. Subject specification: ONE small plain cinnabar-robed gardener crouching on the LEFT, gently pressing soil around a LARGE bright malachite sapling on RIGHT with three broad leaf clusters and visible slim ochre trunk. One small rounded ochre soil patch directly under roots only, no landscape or grass bed, no cloud. Hands broad and clearly at roots. This references the trees and public shade-garden purpose in cave 302; the planting gesture is a NEW modern pictorial translation, not a claim that this exact gardener is painted in the mural. No seated crowd or enclosure.",
+      "referenced_image_paths": [
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-3d4863d6-2da3-4a49-879e-6e32b5090449.png",
+        "/Users/lianbang/.codex/generated_images/01a1e816-5d42-7022-a8f0-15c223b1b117/exec-4b6f07d1-fd2f-4405-92bf-09a2b38178a7.png"
+      ],
+      "transparent_background": true,
+      "reason": "初稿帶有原畫紙底，重畫成透明底並統一樣式"
+    }
+  ]
+}

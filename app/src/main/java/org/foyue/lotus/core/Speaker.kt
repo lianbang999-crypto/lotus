@@ -40,6 +40,17 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
     private val _unavailable = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val unavailable: SharedFlow<Unit> = _unavailable.asSharedFlow()
 
+    /**
+     * How fast the voice reads, as a share of its own pace. The reader sets it; it holds for whatever
+     * is read next, and what is being read now is left alone (the caller reads it again from where it is).
+     */
+    @Volatile private var rate = DEFAULT_RATE
+
+    fun setRate(speed: Float) {
+        rate = speed.coerceIn(0.5f, 2f)
+        engine?.setSpeechRate(rate * DEFAULT_RATE)
+    }
+
     /** Reads [text] as [id], or stops if [id] is already being read. */
     fun toggle(id: String, text: String) {
         if (_speaking.value == id) stop() else read(id, pieces(text))
@@ -111,7 +122,7 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
         }
         tts.voices?.firstOrNull { it.locale.language == "zh" && !it.isNetworkConnectionRequired }?.let { tts.voice = it }
         tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-        tts.setSpeechRate(0.95f)
+        tts.setSpeechRate(rate * DEFAULT_RATE)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {
                 val (id, i) = split(utteranceId) ?: return
@@ -154,6 +165,9 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
 
     companion object {
         private const val TAG = "Speaker"
+
+        /** A little under the engine's own pace: read scripture is followed, not hurried. */
+        private const val DEFAULT_RATE = 0.95f
         private val SENTENCE_END = charArrayOf('。', '！', '？', '；', '!', '?', '\n')
 
         /**

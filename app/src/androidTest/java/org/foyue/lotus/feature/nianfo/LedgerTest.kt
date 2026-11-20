@@ -43,6 +43,8 @@ class LedgerTest {
                         onPut = { w, from, to, floor -> puts += Put(w, from, to, floor) },
                         onTouched = {},
                         onCloseJar = {},
+                        onJar = {},
+                        onLook = {},
                     )
                 }
             }

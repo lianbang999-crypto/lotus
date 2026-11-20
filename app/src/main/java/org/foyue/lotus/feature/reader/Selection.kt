@@ -6,16 +6,20 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import org.foyue.lotus.R
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.magnifier
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -48,10 +53,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -98,6 +107,18 @@ class Selector(val texts: (paragraph: Int, layer: Layer) -> String?) {
     /** The sentence being read aloud, in displayed offsets. */
     var reading by mutableStateOf<Span?>(null)
 
+    /** Where the words being looked for stand, in displayed offsets, in the order they are read. */
+    var found by mutableStateOf<List<Span>>(emptyList())
+
+    /** Which of [found] the page is on; -1 for none. */
+    var findAt by mutableStateOf(-1)
+
+    /**
+     * While an end of the selection is being moved by hand: where its caret stands on screen, for
+     * the glass held over it. Null whenever nothing is being moved, which puts the glass away.
+     */
+    var dragging by mutableStateOf<Rect?>(null)
+
     /** A tap on plain text with nothing to pick: the reader shows or hides its bars. */
     var onPlainTap: () -> Unit = {}
 
@@ -107,6 +128,7 @@ class Selector(val texts: (paragraph: Int, layer: Layer) -> String?) {
     fun clear() {
         span = null
         picked = null
+        dragging = null
     }
 
     fun select(s: Span) {
@@ -228,6 +250,9 @@ fun PieceText(
     }
     val fill = Lotus.colors.accent.copy(alpha = 0.16f)
     val readingFill = Lotus.colors.gold.copy(alpha = 0.16f)
+    // What is being looked for: every place pale, the one the page is on clear.
+    val foundFill = Lotus.colors.gold.copy(alpha = 0.14f)
+    val foundHere = Lotus.colors.gold.copy(alpha = 0.34f)
     val termRule = Lotus.colors.inkFaint
     val dots = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 6f)) }
     val rule = Lotus.colors.gold
@@ -274,6 +299,11 @@ fun PieceText(
                 s.reading?.takeIf { it.layer == layer }?.within(paragraph, Int.MAX_VALUE)?.let(::local)?.let { r ->
                     drawPath(layout.getPathForRange(r.first, r.last + 1), readingFill)
                 }
+                s.found.forEachIndexed { i, f ->
+                    if (f.layer != layer) return@forEachIndexed
+                    val r = f.within(paragraph, Int.MAX_VALUE)?.let(::local) ?: return@forEachIndexed
+                    drawPath(layout.getPathForRange(r.first, r.last + 1), if (i == s.findAt) foundHere else foundFill)
+                }
                 fun under(r: IntRange, draw: (Offset, Offset, Float) -> Unit) {
                     val first = layout.getLineForOffset(r.first)
                     val last = layout.getLineForOffset(r.last)
@@ -306,12 +336,16 @@ fun PieceText(
  * paragraph), a long press picks it and a drag after it stretches the selection, and a
  * tap clears it or picks the 劃線 under the finger.
  */
-fun Modifier.selectable(selector: Selector, coords: () -> LayoutCoordinates?): Modifier =
+fun Modifier.selectable(selector: Selector, haptics: HapticFeedback, coords: () -> LayoutCoordinates?): Modifier =
     pointerInput(selector) {
         detectTapGestures(
             onDoubleTap = { pos ->
                 val window = coords()?.localToWindow(pos) ?: return@detectTapGestures
-                selector.hit(window)?.let { (layer, spot) -> selector.selectSentence(layer, spot) }
+                selector.hit(window)?.let { (layer, spot) ->
+                    selector.selectSentence(layer, spot)
+                    // The phone answers the finger, as it does for the system's own selection.
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
             },
             onTap = { pos ->
                 // Only a hit inside a piece of text counts; between lines it is a plain tap.
@@ -328,15 +362,18 @@ fun Modifier.selectable(selector: Selector, coords: () -> LayoutCoordinates?): M
                 selector.span = null
                 selector.selectSentence(layer, spot)
                 start = selector.span
+                if (start != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             },
             onDrag = { change, _ ->
                 val s = start ?: return@detectDragGesturesAfterLongPress
                 val window = coords()?.localToWindow(change.position) ?: return@detectDragGesturesAfterLongPress
                 val (_, spot) = selector.hit(window, s.layer) ?: return@detectDragGesturesAfterLongPress
                 selector.select(Span(s.layer, minOf(s.from, spot), maxOf(s.to, spot)))
+                // The finger is on the words it is picking, so the glass stands over them.
+                selector.dragging = selector.caret(spot, s.layer)
             },
-            onDragEnd = { start = null },
-            onDragCancel = { start = null },
+            onDragEnd = { start = null; selector.dragging = null },
+            onDragCancel = { start = null; selector.dragging = null },
         )
     }
 
@@ -348,9 +385,49 @@ fun Modifier.selectable(selector: Selector, coords: () -> LayoutCoordinates?): M
 fun BoxScope.SelectionHandles(selector: Selector, list: LazyListState) {
     val span = selector.span ?: return
     var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    Box(Modifier.matchParentSize().onGloballyPositioned { box = it })
+    Box(
+        Modifier
+            .matchParentSize()
+            .onGloballyPositioned { box = it }
+            .glass(selector) { box },
+    )
     Handle(selector, list, { box }, start = true, span.layer)
     Handle(selector, list, { box }, start = false, span.layer)
+}
+
+/** How large the glass is, and how much nearer it brings the characters under it. */
+private val GLASS = DpSize(160.dp, 56.dp)
+private const val GLASS_ZOOM = 1.6f
+
+/**
+ * The glass the phone itself holds over a selection: while an end is being moved, the line under
+ * the finger is shown a little larger above it, so a character can be picked out from under the
+ * thumb. The phone's own (`Magnifier`), so it looks and sits exactly where the system's does; on a
+ * phone too old for one (the platform's Magnifier is Android 9 and up) nothing is added, and
+ * nothing is missed.
+ */
+private fun Modifier.glass(selector: Selector, box: () -> LayoutCoordinates?): Modifier =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) this else magnifier(
+        sourceCenter = {
+            val c = selector.dragging
+            val b = box()
+            if (c == null || b == null || !b.isAttached) {
+                Offset.Unspecified
+            } else {
+                val at = b.windowToLocal(Offset(c.left, c.center.y))
+                // A caret scrolled off the page is no place to look.
+                if (at.y < 0f || at.y > b.size.height) Offset.Unspecified else at
+            }
+        },
+        size = GLASS,
+        zoom = GLASS_ZOOM,
+    )
+
+/** The selection's own haptics: a tick as a handle crosses a character, as the system's selection ticks. */
+@Composable
+private fun rememberTick(): (Boolean) -> Unit {
+    val haptics = LocalHapticFeedback.current
+    return remember(haptics) { { moved -> if (moved) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
 }
 
 private val HANDLE_TOUCH = 48.dp
@@ -359,6 +436,7 @@ private val HANDLE_DOT = 14.dp
 @Composable
 private fun Handle(selector: Selector, list: LazyListState, box: () -> LayoutCoordinates?, start: Boolean, layer: Layer) {
     val density = LocalDensity.current
+    val tick = rememberTick()
     val touch = with(density) { HANDLE_TOUCH.toPx() }
     val edge = with(density) { 56.dp.toPx() }
     val scope = rememberCoroutineScope()
@@ -389,7 +467,12 @@ private fun Handle(selector: Selector, list: LazyListState, box: () -> LayoutCoo
             .onGloballyPositioned { self = it }
             .pointerInput(start, layer) {
                 detectDragGestures(
-                    onDragStart = { lift = (caret()?.height ?: 0f) / 2 + HANDLE_DOT.toPx() },
+                    onDragStart = {
+                        lift = (caret()?.height ?: 0f) / 2 + HANDLE_DOT.toPx()
+                        selector.dragging = caret()
+                    },
+                    onDragEnd = { selector.dragging = null },
+                    onDragCancel = { selector.dragging = null },
                     onDrag = { change, _ ->
                         change.consume()
                         val me = self ?: return@detectDragGestures
@@ -397,7 +480,12 @@ private fun Handle(selector: Selector, list: LazyListState, box: () -> LayoutCoo
                         val (_, spot) = selector.hit(window - Offset(0f, lift), layer) ?: return@detectDragGestures
                         val s = selector.span ?: return@detectDragGestures
                         val other = if (start) s.to else s.from
-                        if (spot != other) selector.select(Span.of(layer, spot, other))
+                        if (spot != other) {
+                            val was = selector.span
+                            selector.select(Span.of(layer, spot, other))
+                            tick(selector.span != was)
+                        }
+                        selector.dragging = caret()
                         val b = box()
                         if (b != null && b.isAttached) {
                             val y = b.windowToLocal(window).y
@@ -435,7 +523,14 @@ fun BoxScope.SelectionBar(visible: Boolean, actions: List<SelectionAction>) {
             shadowElevation = 6.dp,
             tonalElevation = 0.dp,
         ) {
-            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // On a narrow phone with large type the row is wider than the screen, so it scrolls.
+            Row(
+                Modifier
+                    .widthIn(max = 560.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 actions.forEach { a ->
                     TipIconButton(a.icon, a.label, a.onClick, tint = if (a.active) Lotus.colors.gold else Lotus.colors.ink)
                 }

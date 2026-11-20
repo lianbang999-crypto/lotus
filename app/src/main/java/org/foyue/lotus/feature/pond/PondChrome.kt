@@ -80,6 +80,8 @@ internal fun DrawnButton(
     paint: DrawScope.() -> Unit,
 ) {
     val tones = rememberTones()
+    // What TalkBack says of a button that is on or off, in the interface's own words, not in English.
+    val state = on?.let { stringResource(if (it) R.string.stage_on else R.string.stage_off) }
     Tip(label) {
         Box(
             Modifier
@@ -94,7 +96,7 @@ internal fun DrawnButton(
                 )
                 .semantics {
                     contentDescription = label
-                    if (on != null) stateDescription = if (on) "on" else "off"
+                    if (state != null) stateDescription = state
                 },
         ) {
             Canvas(Modifier.fillMaxSize()) {

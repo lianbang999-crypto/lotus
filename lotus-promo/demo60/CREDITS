@@ -1,0 +1,24 @@
+蓮寶 Lotus V2 — one-minute feature demonstration
+
+Screen recordings: Actual Android emulator operation of the user's 蓮寶 app.
+All app interfaces and artwork shown are the user's supplied project material.
+No upstream demo film or screenshots were reused.
+
+Score and paper transition sounds: Original procedural synthesis in render.py.
+No existing song, chant, commercial recording or sampled instrument is used.
+
+Typeface: Noto Sans CJK TC, from the Android emulator's
+/system/fonts/NotoSansCJK-Regular.ttc. The TTC's Traditional Chinese face is used.
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Licensed under the SIL Open Font License, Version 1.1.
+Source and licence: https://github.com/notofonts/noto-cjk and https://openfontlicense.org
+Copyright and licence were verified in the font file's name table (IDs 0, 13, 14).
+Full licence text is included in fonts/OFL.txt.
+
+Production workflow: Lemo-Opuscar by Lemomo (LemoLab)
+https://github.com/lemomo-ai/lemo-opuscar
+The timeline, treatment, reproducible build and review workflow are adapted for a
+real app demonstration as requested. No Lemo-Opuscar demo artwork or music appears.
+
+Encoding: FFmpeg with libx264. The film's build uses an installed FFmpeg executable
+(set FFMPEG as needed). The film source does not redistribute this executable.

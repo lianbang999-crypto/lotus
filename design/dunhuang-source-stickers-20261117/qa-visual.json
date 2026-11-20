@@ -1,0 +1,63 @@
+{
+  "method": "Every selected original detail and corresponding generated image viewed, followed by all three comparison pages, white/dark overviews and small-size contact sheet.",
+  "pack": "敦煌·畫中日常",
+  "items": [
+    {
+      "id": "01-tidu",
+      "result": "pose and drapery retained; design adaptation",
+      "observed": "Two figures, raised hand, bent knees and green/ivory drapery correspond to the left tonsure pair. Fine tool and finger forms simplified; warm rose skin is a design adjustment."
+    },
+    {
+      "id": "02-tiantou",
+      "result": "family arrangement retained; small-source detail approximate",
+      "observed": "Three seated figures with father in middle, child left and mother right. Original crop is 160 by 110 pixels, so face/hair/fold details are designed completions; no invented food type."
+    },
+    {
+      "id": "03-panzhi",
+      "result": "main pose retained",
+      "observed": "Red tunic and trousers, small hair tufts, one arm high and other hand at the belt. The larger surrounding tree becomes a compact short branch, so no claim to reproduce the whole climbing scene."
+    },
+    {
+      "id": "04-chihua",
+      "result": "main gesture retained; hair and knee forms approximate",
+      "observed": "Brown-clothed bent-knee child with an outward-held pale flower. Source crop is small; modern reading of exact finger/hair details remains approximate."
+    },
+    {
+      "id": "05-jishui",
+      "result": "well group recognizable; small hardware simplified",
+      "observed": "Square well, forked lever support, long pole and orange/dark figures retained. Rope and support contours are schematic and not a reconstruction of an ancient machine."
+    },
+    {
+      "id": "06-zhaohu",
+      "result": "care relationship retained; damaged contours completed",
+      "observed": "Patient low across front, dark-robed helper behind and orange attendant at right. Clothes, supporting hands and rolled bedding are design completions; source does not support a particular treatment or cure."
+    },
+    {
+      "id": "07-guoqiao",
+      "result": "transport relationship retained; bridge orientation simplified",
+      "observed": "Camel left, covered spoked cart right and water beneath bridge are readable. Final regenerated selection has no diffuse brown halo; spokes have open gaps. Bridge boards made nearly horizontal."
+    },
+    {
+      "id": "08-zhuma",
+      "result": "bamboo and upward-looking gesture retained",
+      "observed": "Plain curved bamboo stick, leafy twig, red tunic and green patterned panel correspond to the source. No carved hobby-horse head. Smaller clothing pattern and face are adapted."
+    },
+    {
+      "id": "09-tingjing",
+      "result": "lay-listener attributes retained; head direction adapted",
+      "observed": "High wide coiffure, clasped hands, seated pose, dark robe and green/ochre folds correspond to the front central lay listener. Gaze is slightly reinterpreted, not an exact tracing."
+    }
+  ],
+  "smallSize": {
+    "at23px": "general motif only; complex gestures not reliably readable",
+    "at46px": "principal grouping and large props visible; fingers, small bowls and tool require enlarged view",
+    "at92px": "substantially more action detail visible"
+  },
+  "darkMode": "Viewed on #262E2F; no white box, white die-cut border or rejected halo seen. Dark hair, cart cover and thin brown outlines have lower contrast.",
+  "scope": {
+    "installedInApp": false,
+    "deviceTested": false,
+    "sourcePhotosLicensedForPublication": false,
+    "exactHistoricalRestoration": false
+  }
+}

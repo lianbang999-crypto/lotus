@@ -1,0 +1,104 @@
+{
+  "checked_on": "2026-11-17",
+  "purpose": "敦煌原畫貼紙補充研究",
+  "app_changed": false,
+  "videos_downloaded": false,
+  "notes": [
+    {
+      "title": "制陶之家",
+      "url": "https://www.xiaohongshu.com/explore/6aba31e50000000018018697",
+      "note_id": "6aba31e50000000018018697",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第454窟，宋",
+      "evidence": "樹下陶師坐於木質圓輪處工作，旁有成形器皿，家人在不遠處。正文已讀；視頻時長36秒，看到播放中畫面，未聲稱逐秒完整觀看。",
+      "design_notes": "優先：陶師、陶輪與一兩件陶器的小場景。保留製陶關係；家人可以另作一張，但不憑空添加職責或親屬稱呼。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "踏碓",
+      "url": "https://www.xiaohongshu.com/explore/6abcda0b0000000015000264",
+      "note_id": "6abcda0b0000000015000264",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第61窟，五代",
+      "evidence": "房前兩人協作舂米，一人腳踏碓、一人添稻穀；槓桿置於支撐石座的槽內。正文已讀，查看封面及視頻約16秒處的人物放大畫面；全長35秒。",
+      "design_notes": "優先：保留兩人與長槓桿、支點和米臼，讓動作仍可理解。不能簡化成兩人拿棍敲米。原畫殘損處不臆造細節。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "邸宅庭院",
+      "url": "https://www.xiaohongshu.com/explore/6ac8a6ab000000001a033066",
+      "note_id": "6ac8a6ab000000001a033066",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第23窟，盛唐",
+      "evidence": "庭院有兩重圍牆、院內兩樹、鵝卵石地面。正文已讀，視頻原畫畫面已查看。",
+      "design_notes": "次優先：適合較大的庭院場景貼紙；縮成月曆小貼紙時，門、兩樹與雙重圍牆比細碎人物更關鍵。不能換成泛化的江南園林。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "店鋪",
+      "url": "https://www.xiaohongshu.com/explore/6ad09c62000000001402da11",
+      "note_id": "6ad09c62000000001402da11",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第61窟，五代",
+      "evidence": "正文指它位於旅途沿線，功能近於客棧；篱笆圍院，院前長木槽供過客餵養牲口。已讀正文並查看視頻畫面，全長35秒。",
+      "design_notes": "可以做「旅途中歇腳」的場景，但原圖未見的休息姿勢不能自加。標題雖叫店鋪，不能改畫成攤販交易、買菜、售貨。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "山行",
+      "url": "https://www.xiaohongshu.com/explore/6ad1f397000000001c01cda9",
+      "note_id": "6ad1f397000000001c01cda9",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第217窟，盛唐",
+      "evidence": "正文著重近崖、遠山、河道與行旅的縱深；畫面可見戴帽的騎乘旅人。已讀正文、查看封面畫面；視頻35秒，未完整逐幀觀看。",
+      "design_notes": "優先：旅人與坐騎，配少量原畫山石。若抽出人物，不自加包袱、蓮花或現代旅行用品，也不把騎乘改成步行。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "油桶",
+      "url": "https://www.xiaohongshu.com/explore/6ad73981000000002803d890",
+      "note_id": "6ad73981000000002803d890",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "榆林窟第32窟，五代",
+      "evidence": "正文指三層琉璃戒台上的三隻大桶，桶口有火。已讀正文、查看畫面；視頻36秒。",
+      "design_notes": "排除本輪日常貼紙。不是廚房油罐、榨油或烹飪場景。此處不再憑題名推斷典故。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "禪僧服飾",
+      "url": "https://www.xiaohongshu.com/explore/6ad09cd4000000000202af9f",
+      "note_id": "6ad09cd4000000000202af9f",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第285窟，西魏",
+      "evidence": "正文辨識內著赭色僧祇支、外披藍綠條紋袈裟、坐胡床禪定。正文與封面已查。",
+      "design_notes": "可作獨立「禪坐」候選與服飾研究。它與榆林窟第16窟五代剃度圖相隔不同時代，不拿這身衣服直接替換既有剃度貼紙。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    },
+    {
+      "title": "擊拍板",
+      "url": "https://www.xiaohongshu.com/explore/6ac8a4f3000000001c01f847",
+      "note_id": "6ac8a4f3000000001c01f847",
+      "author": "敦煌研究院",
+      "account_id": "DH1944",
+      "origin": "莫高窟第112窟，中唐",
+      "evidence": "正文介紹樂伎雙手使用拍板，淡色五片、上圓下方、上端繩繫；已查正文與人物、拍板畫面。視頻全長35秒，未逐幀完整觀看。",
+      "design_notes": "可另做「樂舞」候選：保留拍板的片狀結構與雙手位置，不能改成一般鼓掌。與宗教畫面所屬語境一同標示，不任意宣稱是市井演出。",
+      "status": "opened_body_and_viewed_artwork",
+      "full_video_audit": false
+    }
+  ]
+}

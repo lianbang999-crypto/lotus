@@ -15,18 +15,30 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Where small secrets are kept: [SecretStore] on the phone, a map in a test. */
+interface Secrets {
+    suspend fun get(name: String): String?
+
+    /** Keeps [value] under [name], or takes it away when null. */
+    suspend fun set(name: String, value: String?)
+}
+
 /**
  * Small secrets the user types in (service access keys), encrypted with a key that
  * never leaves the Android Keystore. Stored outside backups; never logged.
  */
-class SecretStore(context: Context) {
+class SecretStore(context: Context) : Secrets {
     private val dir = File(context.noBackupFilesDir, "secrets").apply { mkdirs() }
     private val _present = MutableStateFlow(names())
 
     /** Names of the secrets currently stored, for UI that only needs "set / not set". */
     val present: StateFlow<Set<String>> = _present.asStateFlow()
 
-    suspend fun get(name: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun set(name: String, value: String?) {
+        if (value == null) remove(name) else put(name, value)
+    }
+
+    override suspend fun get(name: String): String? = withContext(Dispatchers.IO) {
         val f = file(name)
         if (!f.exists()) return@withContext null
         runCatching {
@@ -83,6 +95,10 @@ class SecretStore(context: Context) {
         const val INSTALL_TOKEN = "lotus_install_token"
         /** The signed-in account's session on that service (assistant/Accounts); absent while signed out. */
         const val ACCOUNT_SESSION = "lotus_account_session"
+        /** What the account's password makes on this phone to seal sync's data key (docs/SYNC.md); kept with the session. */
+        const val SYNC_WRAP = "lotus_sync_wrap"
+        /** Sync's data key itself, once this phone has opened the vault; gone when the account signs out. */
+        const val SYNC_DATA = "lotus_sync_data"
         private const val ALIAS = "lotus.secrets.v1"
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV = 12

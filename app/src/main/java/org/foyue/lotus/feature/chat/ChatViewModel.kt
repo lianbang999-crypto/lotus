@@ -362,11 +362,13 @@ class ChatViewModel(
         _thread.value?.let { c.assistant.acceptAll(it) }
     }
 
-    /** Asks the failed or stopped answer's question again. */
+    /**
+     * Asks the failed or stopped answer's question again. Asking again takes the thread up where
+     * it stands, so only the newest answer can be retried; the button is shown on no other.
+     */
     fun retry(answerId: String) {
         val list = messages.value
-        val i = list.indexOfFirst { it.id == answerId }
-        val asked = list.subList(0, i.coerceAtLeast(0)).lastOrNull { it.fromUser } ?: return
+        if (list.lastOrNull()?.id != answerId) return
         val id = _thread.value ?: return
         if (_agent.value == Agent.Lotus) c.assistant.resume(id) else c.chat.retry(id, _agent.value)
     }

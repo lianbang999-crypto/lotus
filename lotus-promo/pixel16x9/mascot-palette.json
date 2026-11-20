@@ -1,0 +1,27 @@
+{
+  "canvas": [
+    48,
+    56
+  ],
+  "palette": {
+    "ink": "#674c3c",
+    "hair_dark": "#61483b",
+    "hair": "#805b46",
+    "hair_light": "#aa7c56",
+    "skin_shadow": "#d7a17e",
+    "skin": "#f2c4a0",
+    "skin_light": "#ffddbb",
+    "cheek": "#e5a690",
+    "cloth_shadow": "#b8c7b8",
+    "cloth": "#e4e9d7",
+    "cloth_light": "#f7f3df",
+    "ochre": "#ba9153",
+    "ochre_light": "#e2c27a",
+    "celadon": "#91b6a7",
+    "eye": "#594434",
+    "eye_light": "#fff7df"
+  },
+  "authoring": "Original integer-grid code drawing for the Lotus film guide; source images not sampled.",
+  "reference": "User Lotus character: single brown forelock, warm complexion, pale lotus bib.",
+  "film_only": true
+}

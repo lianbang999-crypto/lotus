@@ -59,12 +59,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.data.DiaryPhotos
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -126,6 +129,19 @@ class DiaryEditorViewModel(
     /** A photo could not be read, or the page holds as many as it can; said under the photos until the next pick. */
     var photoNote by mutableStateOf<Int?>(null)
         private set
+
+    /** Photos still being copied in. A save waits for these, so a big one picked just before it is not left behind. */
+    private val staging = mutableListOf<Job>()
+
+    /** True once the page holds as many words as it can; said under the words, so nothing is lost in silence. */
+    var bodyFull by mutableStateOf(false)
+        private set
+
+    /** Keeps the page's words, at most [MAX_BODY] of them, and says so when that is as many as it holds. */
+    fun write(text: String) {
+        bodyFull = Clip.over(text, MAX_BODY)
+        body = Clip.to(text, MAX_BODY)
+    }
     var tags by mutableStateOf<List<String>>(emptyList())
     var suggestions by mutableStateOf<List<String>>(emptyList())
 
@@ -215,7 +231,7 @@ class DiaryEditorViewModel(
     fun addPhotos(uris: List<Uri>) {
         if (uris.isEmpty()) return
         photoNote = null
-        viewModelScope.launch {
+        stage {
             val room = DiaryPhotos.MAX_PER_PAGE - photos.size
             val taken = withContext(Dispatchers.IO) { uris.take(room.coerceAtLeast(0)).mapNotNull { c.photos.stage(c.appContext, it) } }
             photos = photos + taken
@@ -230,10 +246,23 @@ class DiaryEditorViewModel(
     /** The camera's photo, written at [shot]. */
     fun addShot(shot: File) {
         if (photos.size >= DiaryPhotos.MAX_PER_PAGE) { photoNote = R.string.diary_photo_full; return }
-        viewModelScope.launch {
+        stage {
             val f = withContext(Dispatchers.IO) { c.photos.stageShot(shot) }
             if (f != null) photos = photos + f
         }
+    }
+
+    /** Runs the copying of picked photos, remembered while it runs so a save can wait for it. */
+    private fun stage(work: suspend () -> Unit) {
+        lateinit var job: Job
+        job = viewModelScope.launch {
+            try {
+                work()
+            } finally {
+                staging.remove(job)
+            }
+        }
+        if (job.isActive) staging += job
     }
 
     /** Takes [photo] off the page; a page's own goes from the phone only when the page is saved without it. */
@@ -294,9 +323,12 @@ class DiaryEditorViewModel(
             aiReadable = aiReadable,
         )
         val tagList = tags
-        val kept = photos
         viewModelScope.launch {
             try {
+                // A photo picked a moment ago may still be copying; the page waits for it rather
+                // than saving without it.
+                staging.toList().joinAll()
+                val kept = photos
                 withContext(NonCancellable) {
                     c.agenda.save(record, tagList)
                     // The record first, then its photos under it: a photo is never kept for a page that is not.
@@ -335,6 +367,11 @@ class DiaryEditorViewModel(
                 failed = true
             }
         }
+    }
+
+    companion object {
+        /** As many words as one page holds; a longer text pasted in is cut here, and the page says so. */
+        const val MAX_BODY = 20_000
     }
 }
 
@@ -424,12 +461,20 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
             )
             Plain(
                 value = vm.body,
-                onChange = { vm.body = it.take(20_000) },
+                onChange = vm::write,
                 hint = stringResource(R.string.diary_hint),
                 style = MaterialTheme.typography.bodyLarge.copy(fontFamily = ReadingFont, lineHeight = 30.sp),
                 singleLine = false,
                 modifier = Modifier.heightIn(min = if (vm.photos.isEmpty()) 240.dp else 120.dp).padding(horizontal = 20.dp, vertical = 16.dp).focusRequester(bodyFocus),
             )
+            if (vm.bodyFull) {
+                Text(
+                    stringResource(R.string.diary_body_full),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             PhotoRow(vm.photos, onOpen = { viewing = it }, modifier = Modifier.padding(horizontal = 20.dp))
             vm.photoNote?.let {
                 Text(

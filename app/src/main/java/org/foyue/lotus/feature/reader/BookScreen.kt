@@ -71,8 +71,8 @@ import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.drawLeftRule
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.ui.theme.LocalReadingFace
 import org.foyue.lotus.ui.theme.Lotus
-import org.foyue.lotus.ui.theme.ReadingFont
 
 class BookViewModel(private val c: AppContainer, private val bookId: String) : ViewModel() {
     data class Contents(val book: BookInfo, val entries: List<ArticleEntry>)
@@ -176,7 +176,7 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         Text(
                             script(c.book.title),
                             style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 0.08.em),
-                            fontFamily = ReadingFont,
+                            fontFamily = LocalReadingFace.current,
                             textAlign = TextAlign.Center,
                         )
                         val sub = bookLine(script(c.book.subtitle), c.book.articleCount, stringResource(R.string.shelf_articles, c.book.articleCount))
@@ -248,7 +248,7 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookNotesSheet(
+fun BookNotesSheet(
     book: BookInfo,
     titles: Map<String, String>,
     notes: List<Record>,
@@ -297,7 +297,7 @@ private fun BookNotesSheet(
                         Icon(LotusIcons.BookmarkFilled, null, tint = Lotus.colors.inkSoft)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(script(titles[b.articleId] ?: b.title), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(script(b.words), style = MaterialTheme.typography.bodyMedium, fontFamily = ReadingFont, color = Lotus.colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(script(b.words), style = MaterialTheme.typography.bodyMedium, fontFamily = LocalReadingFace.current, color = Lotus.colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         TipIconButton(LotusIcons.Close, stringResource(R.string.reader_bookmark_remove), onClick = { onRemoveBookmark(b) }, tint = Lotus.colors.inkFaint)
                     }
@@ -320,7 +320,7 @@ private fun BookNotesSheet(
                         Text(
                             script(n.refQuote.orEmpty()),
                             style = MaterialTheme.typography.bodyLarge,
-                            fontFamily = ReadingFont,
+                            fontFamily = LocalReadingFace.current,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.drawLeftRule(if (n.data != null) Lotus.colors.gold else Lotus.colors.hairline).padding(start = 12.dp),
@@ -363,7 +363,7 @@ private fun PartHeader(text: String, onClick: (() -> Unit)? = null) {
             Text(
                 text,
                 style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.06.em),
-                fontFamily = ReadingFont,
+                fontFamily = LocalReadingFace.current,
                 color = Lotus.colors.ink,
                 modifier = Modifier.weight(1f).padding(start = 10.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             )
@@ -397,7 +397,7 @@ private fun EntryRow(entry: ArticleEntry, isRead: Boolean, onClick: () -> Unit) 
         Box(Modifier.padding(top = 9.dp).size(6.dp).clip(CircleShape).background(if (isRead) Lotus.colors.accent else Lotus.colors.hairline))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(script(entry.title), style = MaterialTheme.typography.bodyLarge, fontFamily = ReadingFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(script(entry.title), style = MaterialTheme.typography.bodyLarge, fontFamily = LocalReadingFace.current, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (entry.summary.isNotBlank()) {
                 Text(script(entry.summary), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

@@ -2,6 +2,7 @@ package org.foyue.lotus.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -75,11 +76,20 @@ enum class AnswerLength { Short, Usual, Long }
 /** 說話方式: how long 蓮寶's answers are, and whether they come as points. Its identity never changes. */
 data class SpeakingStyle(val length: AnswerLength = AnswerLength.Usual, val points: Boolean = false)
 
-/** The reading page's ground: the app's white, or a warm paper tone for long reading. */
-enum class ReaderPaper { White, Paper }
+/**
+ * The reading page's ground: the app's white, a warm paper tone for long reading, or night, which
+ * is dark whatever the phone's own theme says, as reading at night is the reader's own choice.
+ */
+enum class ReaderPaper { White, Paper, Night }
 
 /** The page's side margin: narrow for a small phone or large type, wide for a calm page. */
 enum class ReaderMargin(val dp: Int) { Narrow(16), Usual(26), Wide(40) }
+
+/** The letters the text is set in: the phone's 宋體, its 黑體, or a 楷體 where the phone has one. */
+enum class ReaderFont { Song, Sans, Kai }
+
+/** The ink: the page's own black, a softer grey, or a warm brown, as an old block print. */
+enum class ReaderInk { Ink, Soft, Sepia }
 
 data class ReaderSettings(
     val fontSize: Int = 19,
@@ -87,10 +97,20 @@ data class ReaderSettings(
     val mode: ReadingMode = ReadingMode.Paired,
     val paper: ReaderPaper = ReaderPaper.White,
     val margin: ReaderMargin = ReaderMargin.Usual,
+    val font: ReaderFont = ReaderFont.Song,
+    val ink: ReaderInk = ReaderInk.Ink,
+    /** 讀誦's own size, kept apart so reciting large does not make every page large. */
+    val reciteSize: Int = 23,
+    /** How fast 朗讀 reads, as a share of the voice's own pace. */
+    val speakRate: Float = 1f,
 ) {
     companion object {
         const val MIN_FONT = 15
         const val MAX_FONT = 30
+        /** 讀誦 is read at arm's length, so it goes larger than a page read close. */
+        const val MAX_RECITE = 40
+        const val MIN_RATE = 0.6f
+        const val MAX_RATE = 1.6f
     }
 }
 
@@ -124,7 +144,7 @@ data class PondSettings(
     val day: org.foyue.lotus.feature.pond.PondDay = org.foyue.lotus.feature.pond.PondDay(),
     /** How many places had been seen open on the map: one opened since lifts its mist there once. */
     val seenOpen: Int = 1,
-    /** Sets of fish whose one free pail was given: their fish are kept as the pond's own. */
+    /** Sets of fish whose one free pail was given, while sets were sold: their looks still come in a pail. */
     val gifted: Set<String> = emptySet(),
     /** Whether the pond has once shown, by itself, that a fish goes from the pail and the jar can be touched. */
     val shown: Boolean = false,
@@ -161,24 +181,28 @@ enum class CounterMode(val key: String) {
 }
 
 data class CounterSettings(
-    /** The 功課 being counted: a name recited, a sutra, a mantra… */
-    val phrase: String = DEFAULT_PHRASE,
+    /** The 功課 being counted (a name recited, a sutra, a mantra…), by its [PracticeId]. */
+    val practice: String = PracticeId.of(DEFAULT_PHRASE),
     /**
      * The goal from before goals were kept per 功課; it belongs to the one chosen then (see [Settings.settleGoals]).
-     * None until the user sets one: a number they did not choose would lean on them.
+     * 0 where none was set then, so the 功課 takes its unit's [defaultGoal].
      */
     val dailyGoal: Int = 0,
     val volumeKeys: Boolean = true,
     val haptics: Boolean = true,
-    /** How many 聲 a tap counts, for those who tap once a string or ten: one of [STEPS]. */
+    /** How many 聲 a tap counts, for those who tap once a string or ten: [STEPS] are offered, any up to [MAX_STEP] typed. */
     val step: Int = 1,
-    /** 功課 the user added, in the order added. */
+    /** 一字一下: each word of the name a tap, and one 聲 when the whole name is said (the user, 11-19). Names only. */
+    val byWord: Boolean = false,
+    /** 功課 the user added, in the order added, by id. */
     val own: List<String> = emptyList(),
-    /** Each 功課's unit, kept even after one is removed so its past counts still read right. Missing is 聲. */
+    /** Each 功課's name as it is written on the screen, by id; a built-in's own name is kept in code. */
+    val names: Map<String, String> = emptyMap(),
+    /** Each 功課's unit by id, kept even after one is removed so its past counts still read right. Missing is 聲. */
     val units: Map<String, PracticeUnit> = emptyMap(),
-    /** Each 功課's daily goal; 0 or missing is none. Null until goals were first kept per 功課. */
+    /** Each 功課's daily goal by id; 0 is none, missing is its unit's [defaultGoal]. Null until goals were first kept per 功課. */
     val goals: Map<String, Int>? = null,
-    /** What a name is counted on; a sutra or a bow keeps its plain ring. */
+    /** What every 功課 is counted on, a name, a sutra or a bow alike. */
     val mode: CounterMode = CounterMode.Mala,
     /** A sound to each tap on a picture, off until asked for, as the page may be used in company. */
     val sound: Boolean = false,
@@ -190,28 +214,58 @@ data class CounterSettings(
     val shownMode: CounterMode get() = if (mode == CounterMode.Lotus && !lotusOwned) CounterMode.Mala else mode
 
     /**
-     * What the picker offers: the three every practitioner knows, then the user's own. One
+     * What the picker offers, by id: the three every practitioner knows, then the user's own. One
      * chosen from an earlier, longer list (大勢至, 地藏…) stays, as if the user had added it.
      */
-    val choices: List<String> get() = (PHRASES + own + phrase).distinct()
+    val choices: List<String> get() = (PRACTICES + own + practice).distinct()
+
+    /** A 功課's name as it is shown: what the user wrote, or, for the three, the name held in code. */
+    fun nameOf(p: String): String = names[p] ?: PracticeId.knownName(p) ?: p
+
+    /** The name of the 功課 being counted. */
+    val name: String get() = nameOf(practice)
 
     /** What a tap counts on the 功課 chosen: a sutra or a bow is always one. */
-    val tapCounts: Int get() = if (unit == PracticeUnit.Sheng) step else 1
+    val tapCounts: Int get() = if (unit == PracticeUnit.Sheng && !byWord) step else 1
+
+    /** How many taps make one 聲: one, or with 一字一下 one to each word of the name. */
+    val tapsPerCount: Int get() = if (unit == PracticeUnit.Sheng && byWord) wordsOf(name).size.coerceAtLeast(1) else 1
 
     /** The ones the user may remove: everything but the three. */
-    fun isOwn(p: String): Boolean = p !in PHRASES
+    fun isOwn(p: String): Boolean = p !in PRACTICES
 
     fun unitOf(p: String): PracticeUnit = units[p] ?: PracticeUnit.Sheng
 
-    fun goalOf(p: String): Int = goals?.get(p) ?: if (goals == null && p == phrase) dailyGoal else 0
+    /** The goal set for this 功課 by hand: 0 for none, null where none was ever chosen. */
+    private fun chosenGoal(p: String): Int? = goals?.get(p) ?: dailyGoal.takeIf { goals == null && p == practice && it > 0 }
 
-    val unit: PracticeUnit get() = unitOf(phrase)
-    val goal: Int get() = goalOf(phrase)
+    /** The day's goal: what the user chose, else what fits its unit (108 聲 to begin with, as the user asked, 11-19). */
+    fun goalOf(p: String): Int = chosenGoal(p) ?: defaultGoal(unitOf(p))
+
+    /** Whether the user gave this 功課 a goal of their own, so that it stands among the 功課 in use. */
+    fun goalChosen(p: String): Boolean = (chosenGoal(p) ?: 0) > 0
+
+    val unit: PracticeUnit get() = unitOf(practice)
+    val goal: Int get() = goalOf(practice)
 
     companion object {
-        val STEPS = listOf(1, 10, 108)
+        val STEPS = listOf(1, 10)
+
+        /** The words of a name as they are tapped, one each: its characters, without spaces or marks. */
+        fun wordsOf(phrase: String): List<String> =
+            phrase.codePoints().toArray().filter { Character.isLetterOrDigit(it) }.map { String(Character.toChars(it)) }
+        const val MAX_STEP = 9_999
+
+        /** A goal until the user sets one: a string of beads for a name or a bow, one reading of a sutra. */
+        fun defaultGoal(unit: PracticeUnit): Int = when (unit) {
+            PracticeUnit.Sheng, PracticeUnit.Bai -> 108
+            PracticeUnit.Bian -> 1
+        }
         const val DEFAULT_PHRASE = "南無阿彌陀佛"
         val PHRASES = listOf("阿彌陀佛", "南無阿彌陀佛", "南無觀世音菩薩")
+
+        /** The three every practitioner knows, by id, in the order the picker offers them. */
+        val PRACTICES = PHRASES.map(PracticeId::of)
         const val MAX_LENGTH = 24
         const val MAX_OWN = 12
 
@@ -244,6 +298,33 @@ class Settings(context: Context) {
             points = p[ANSWER_POINTS] ?: false,
         )
     }.distinctUntilChanged()
+
+    /**
+     * The settings an account's devices share through sync (docs/SYNC.md), as they are held (String, Int, Long, Float
+     * or Boolean). Every other key belongs to this phone alone; a new key is this phone's unless added to [SHARED].
+     */
+    suspend fun shared(): Map<String, Any> {
+        val p = store.data.first()
+        return SHARED.keys.mapNotNull { k -> p[k]?.let { k.name to it } }.toMap()
+    }
+
+    /** The names of the keys sync shares, as the vault knows them. */
+    val sharedNames: List<String> get() = SHARED.keys.map { it.name }
+
+    /** Puts what another device of the account set; null takes the key away. A value of another kind is passed over. */
+    suspend fun putShared(values: Map<String, Any?>) {
+        if (values.isEmpty()) return
+        store.edit { p ->
+            for ((name, v) in values) {
+                val (key, kind) = SHARED.entries.firstOrNull { it.key.name == name } ?: continue
+                @Suppress("UNCHECKED_CAST")
+                when {
+                    v == null -> p.remove(key)
+                    kind.isInstance(v) -> p[key as Preferences.Key<Any>] = v
+                }
+            }
+        }
+    }
 
     suspend fun setAnswerLength(length: AnswerLength) = store.edit { it[ANSWER_LENGTH] = length.name }
     suspend fun setAnswerPoints(points: Boolean) = store.edit { it[ANSWER_POINTS] = points }
@@ -352,11 +433,6 @@ class Settings(context: Context) {
         it[POND_PENDING] = org.foyue.lotus.feature.pond.encodeOps(org.foyue.lotus.feature.pond.decodeOps(it[POND_PENDING].orEmpty()).filter { op -> op.id != id })
     }
 
-    suspend fun addPondGifted(id: String) = store.edit {
-        val had = it[POND_GIFTED]?.split(',')?.filter { s -> s.isNotBlank() }?.toSet().orEmpty()
-        it[POND_GIFTED] = (had + id).sorted().joinToString(",")
-    }
-
     /**
      * The day's pails and handfuls changed by [change], read and written at once so that nothing is lost between two
      * touches, with [add] put among the ops waiting to be sent to the service in the same write; what it came to, or
@@ -378,6 +454,16 @@ class Settings(context: Context) {
 
     /** The pond's ops not yet answered by the service, oldest first. */
     suspend fun pondPending(): List<org.foyue.lotus.feature.pond.PondOp> = org.foyue.lotus.feature.pond.decodeOps(store.data.first()[POND_PENDING].orEmpty())
+
+    /** The prices the service last said at the pond, so the market shows them before it has answered again. */
+    suspend fun pondPrices(): String = store.data.first()[POND_PRICES].orEmpty()
+
+    suspend fun setPondPrices(text: String) = store.edit { if (it[POND_PRICES] != text) it[POND_PRICES] = text }
+
+    /** Whether it has been said once that a long press on the sound chooses the other name. */
+    val pondChantTold: Flow<Boolean> = store.data.map { it[POND_CHANT_TOLD] ?: false }
+
+    suspend fun setPondChantTold() = store.edit { it[POND_CHANT_TOLD] = true }
 
     /**
      * The service's word for the pond: [state] as it keeps it, the ops it answered ([answered]) no longer waiting,
@@ -402,7 +488,7 @@ class Settings(context: Context) {
         foodToday = p[POND_FOOD_TODAY] ?: 0,
     )
 
-    private fun putPondDay(p: androidx.datastore.preferences.core.MutablePreferences, d: org.foyue.lotus.feature.pond.PondDay) {
+    private fun putPondDay(p: MutablePreferences, d: org.foyue.lotus.feature.pond.PondDay) {
         p[POND_DAY] = d.day
         p[POND_PAILS] = d.pails
         p[POND_FEEDS] = d.feeds
@@ -545,6 +631,10 @@ class Settings(context: Context) {
             mode = p[MODE]?.let { runCatching { ReadingMode.valueOf(it) }.getOrNull() } ?: ReaderSettings().mode,
             paper = p[PAPER]?.let { runCatching { ReaderPaper.valueOf(it) }.getOrNull() } ?: ReaderSettings().paper,
             margin = p[MARGIN]?.let { runCatching { ReaderMargin.valueOf(it) }.getOrNull() } ?: ReaderSettings().margin,
+            font = p[READER_FONT]?.let { runCatching { ReaderFont.valueOf(it) }.getOrNull() } ?: ReaderSettings().font,
+            ink = p[READER_INK]?.let { runCatching { ReaderInk.valueOf(it) }.getOrNull() } ?: ReaderSettings().ink,
+            reciteSize = p[RECITE_FONT] ?: ReaderSettings().reciteSize,
+            speakRate = p[SPEAK_RATE] ?: ReaderSettings().speakRate,
         )
     }.distinctUntilChanged()
 
@@ -561,19 +651,28 @@ class Settings(context: Context) {
     }
 
     val counter: Flow<CounterSettings> = store.data.map { p ->
+        // Before the 功課 had ids of their own these keys held the names themselves. An entry that is not
+        // an id is read as the name it was written under and takes that name's id, so a phone that has not
+        // yet written anything since reads every unit, goal and count exactly where it left them.
+        val names = CounterSettings.pairs(p[NAMES]).toMutableMap()
+        fun idOf(text: String): String =
+            if (PracticeId.isId(text)) text else PracticeId.of(text).also { names.putIfAbsent(it, text) }
         CounterSettings(
-            phrase = p[PHRASE] ?: CounterSettings.DEFAULT_PHRASE,
+            practice = idOf(p[PHRASE] ?: CounterSettings.DEFAULT_PHRASE),
             dailyGoal = p[GOAL] ?: CounterSettings().dailyGoal,
             volumeKeys = p[VOLUME_KEYS] ?: true,
             haptics = p[HAPTICS] ?: true,
-            step = p[STEP]?.takeIf { it in CounterSettings.STEPS } ?: 1,
-            own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }.orEmpty(),
-            units = CounterSettings.pairs(p[UNITS]).mapValues { PracticeUnit.of(it.value) },
-            goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapValues { it.value.toIntOrNull() ?: 0 } },
+            step = p[STEP]?.takeIf { it in 1..CounterSettings.MAX_STEP } ?: 1,
+            byWord = p[BY_WORD] ?: false,
+            own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }?.map(::idOf)?.distinct().orEmpty(),
+            units = CounterSettings.pairs(p[UNITS]).mapKeys { idOf(it.key) }.mapValues { PracticeUnit.of(it.value) },
+            goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapKeys { idOf(it.key) }.mapValues { it.value.toIntOrNull() ?: 0 } },
             mode = CounterMode.of(p[COUNTER_MODE]),
             sound = p[COUNTER_SOUND] ?: false,
             soundVolume = p[COUNTER_SOUND_VOLUME] ?: 0.6f,
             lotusOwned = p[LOTUS_UNLOCKED] ?: false,
+            // Last, so it holds every name the lines above read out of an older store.
+            names = names.toMap(),
         )
     }.distinctUntilChanged()
 
@@ -595,23 +694,56 @@ class Settings(context: Context) {
         it[FONT] = size.coerceIn(ReaderSettings.MIN_FONT, ReaderSettings.MAX_FONT)
     }
 
+    /** 讀誦's size, which is its own: the page it is read on is held further off. */
+    suspend fun setReciteSize(size: Int) = store.edit {
+        it[RECITE_FONT] = size.coerceIn(ReaderSettings.MIN_FONT, ReaderSettings.MAX_RECITE)
+    }
+
     suspend fun setLineSpacing(spacing: Float) = store.edit { it[SPACING] = spacing.coerceIn(1.4f, 2.2f) }
     suspend fun setReadingMode(mode: ReadingMode) = store.edit { it[MODE] = mode.name }
     suspend fun setReaderPaper(paper: ReaderPaper) = store.edit { it[PAPER] = paper.name }
     suspend fun setReaderMargin(margin: ReaderMargin) = store.edit { it[MARGIN] = margin.name }
-    suspend fun setPhrase(phrase: String) = store.edit { it[PHRASE] = phrase }
+    suspend fun setReaderFont(font: ReaderFont) = store.edit { it[READER_FONT] = font.name }
+    suspend fun setReaderInk(ink: ReaderInk) = store.edit { it[READER_INK] = ink.name }
 
-    /** Adds a 功課 of the user's own, counted in [unit], and chooses it; one already offered is simply chosen. */
-    suspend fun addPhrase(text: String, unit: PracticeUnit = PracticeUnit.guess(text)) {
-        val phrase = CounterSettings.clean(text) ?: return
+    suspend fun setSpeakRate(rate: Float) = store.edit {
+        it[SPEAK_RATE] = rate.coerceIn(ReaderSettings.MIN_RATE, ReaderSettings.MAX_RATE)
+    }
+    /** Chooses the 功課 to count, by id. */
+    suspend fun setPractice(practice: String) = store.edit { it[PHRASE] = practice }
+
+    /**
+     * Adds a 功課 of the user's own, counted in [unit], and chooses it; one already offered is simply chosen.
+     *
+     * A 功課 keeps the unit it was first counted in. Its id is worked out from the name it is written
+     * down under, so one taken away and written again finds its old number; were the unit written over,
+     * 16 聲 counted before would be read as 16 遍 after, and a count must say what it counted.
+     */
+    suspend fun addPractice(text: String, unit: PracticeUnit = PracticeUnit.guess(text)) {
+        val name = CounterSettings.clean(text) ?: return
+        val id = PracticeId.of(name)
         store.edit {
+            it.settlePractices()
             val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
-            if (phrase !in CounterSettings.PHRASES && phrase !in own) {
-                it[PHRASES_OWN] = (own + phrase).takeLast(CounterSettings.MAX_OWN).joinToString("\n")
-                val units = CounterSettings.pairs(it[UNITS]) + (phrase to unit.key)
-                it[UNITS] = CounterSettings.joinPairs(units)
+            if (id !in CounterSettings.PRACTICES && id !in own) {
+                it[PHRASES_OWN] = (own + id).takeLast(CounterSettings.MAX_OWN).joinToString("\n")
+                val units = CounterSettings.pairs(it[UNITS])
+                if (id !in units) it[UNITS] = CounterSettings.joinPairs(units + (id to unit.key))
             }
-            it[PHRASE] = phrase
+            if (id !in CounterSettings.PRACTICES) {
+                it[NAMES] = CounterSettings.joinPairs(CounterSettings.pairs(it[NAMES]) + (id to name))
+            }
+            it[PHRASE] = id
+        }
+    }
+
+    /** Writes a 功課's name otherwise; its id, and so every count it holds, stays as it was. */
+    suspend fun renamePractice(practice: String, text: String) {
+        val name = CounterSettings.clean(text) ?: return
+        if (practice in CounterSettings.PRACTICES) return
+        store.edit {
+            it.settlePractices()
+            it[NAMES] = CounterSettings.joinPairs(CounterSettings.pairs(it[NAMES]) + (practice to name))
         }
     }
 
@@ -620,17 +752,43 @@ class Settings(context: Context) {
      * 功課 keeps its own. Called where goals are shown, so it has happened before one is changed.
      */
     suspend fun settleGoals() = store.edit {
+        it.settlePractices()
         if (it[GOALS] == null) {
-            val phrase = it[PHRASE] ?: CounterSettings.DEFAULT_PHRASE
+            val practice = it[PHRASE] ?: PracticeId.of(CounterSettings.DEFAULT_PHRASE)
             val goal = it[GOAL] ?: CounterSettings().dailyGoal
-            it[GOALS] = CounterSettings.joinPairs(if (goal > 0) mapOf(phrase to goal) else emptyMap())
+            it[GOALS] = CounterSettings.joinPairs(if (goal > 0) mapOf(practice to goal) else emptyMap())
         }
     }
 
-    /** The daily goal of one 功課; 0 is none. */
-    suspend fun setGoal(phrase: String, goal: Int) = store.edit {
-        val goals = CounterSettings.pairs(it[GOALS]) + (phrase to goal.coerceIn(0, 1_000_000).toString())
-        it[GOALS] = CounterSettings.joinPairs(goals.filterValues { v -> v != "0" })
+    /**
+     * Writes what the store holds under the 功課's own ids, once, keeping every name, unit and goal;
+     * done before anything here is written, so a name and its id are never both left standing.
+     */
+    private fun MutablePreferences.settlePractices() {
+        val names = CounterSettings.pairs(this[NAMES]).toMutableMap()
+        var changed = false
+        fun idOf(text: String): String {
+            if (PracticeId.isId(text)) return text
+            changed = true
+            return PracticeId.of(text).also { names.putIfAbsent(it, text) }
+        }
+        val own = this[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank)?.map(::idOf)?.distinct()
+        val units = CounterSettings.pairs(this[UNITS]).mapKeys { idOf(it.key) }
+        val goals = this[GOALS]?.let { g -> CounterSettings.pairs(g).mapKeys { idOf(it.key) } }
+        val chosen = this[PHRASE]?.let(::idOf)
+        if (!changed) return
+        if (own != null) this[PHRASES_OWN] = own.joinToString("\n")
+        this[UNITS] = CounterSettings.joinPairs(units)
+        if (goals != null) this[GOALS] = CounterSettings.joinPairs(goals)
+        if (chosen != null) this[PHRASE] = chosen
+        this[NAMES] = CounterSettings.joinPairs(names)
+    }
+
+    /** The daily goal of one 功課; 0 is none, and is kept, as a missing one is its unit's default. */
+    suspend fun setGoal(practice: String, goal: Int) = store.edit {
+        it.settlePractices()
+        val goals = CounterSettings.pairs(it[GOALS]) + (practice to goal.coerceIn(0, 1_000_000).toString())
+        it[GOALS] = CounterSettings.joinPairs(goals)
     }
 
     suspend fun setCounterMode(mode: CounterMode) = store.edit { it[COUNTER_MODE] = mode.key }
@@ -639,18 +797,23 @@ class Settings(context: Context) {
     suspend fun setCounterSound(on: Boolean) = store.edit { it[COUNTER_SOUND] = on }
     suspend fun setCounterSoundVolume(volume: Float) = store.edit { it[COUNTER_SOUND_VOLUME] = volume.coerceIn(0f, 1f) }
 
-    /** Removes one of the user's phrases; if it was the one chosen, 南無阿彌陀佛 is chosen again. Counts made with it stay. */
-    suspend fun removePhrase(phrase: String) {
-        if (phrase in CounterSettings.PHRASES) return
+    /** Removes one of the user's own 功課; if it was the one chosen, 南無阿彌陀佛 is chosen again. Counts made with it stay. */
+    suspend fun removePractice(practice: String) {
+        if (practice in CounterSettings.PRACTICES) return
         store.edit {
+            it.settlePractices()
             val own = it[PHRASES_OWN]?.split('\n')?.filter(String::isNotBlank).orEmpty()
-            it[PHRASES_OWN] = (own - phrase).joinToString("\n")
-            if (it[PHRASE] == phrase) it[PHRASE] = CounterSettings.DEFAULT_PHRASE
+            it[PHRASES_OWN] = (own - practice).joinToString("\n")
+            if (it[PHRASE] == practice) it[PHRASE] = PracticeId.of(CounterSettings.DEFAULT_PHRASE)
         }
     }
     suspend fun setVolumeKeys(on: Boolean) = store.edit { it[VOLUME_KEYS] = on }
     suspend fun setHaptics(on: Boolean) = store.edit { it[HAPTICS] = on }
-    suspend fun setStep(step: Int) = store.edit { it[STEP] = step.takeIf { s -> s in CounterSettings.STEPS } ?: 1 }
+    suspend fun setStep(step: Int) = store.edit {
+        it[STEP] = step.coerceIn(1, CounterSettings.MAX_STEP)
+        it[BY_WORD] = false
+    }
+    suspend fun setByWord() = store.edit { it[BY_WORD] = true }
     suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
     suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
     suspend fun setAssistantBaseUrl(url: String) = store.edit { it[ASSISTANT_URL] = url.trim() }
@@ -662,9 +825,15 @@ class Settings(context: Context) {
         val MODE = stringPreferencesKey("reader.mode")
         val PAPER = stringPreferencesKey("reader.paper")
         val MARGIN = stringPreferencesKey("reader.margin")
+        val READER_FONT = stringPreferencesKey("reader.typeface")
+        val READER_INK = stringPreferencesKey("reader.ink")
+        val RECITE_FONT = intPreferencesKey("reader.recite.font")
+        val SPEAK_RATE = floatPreferencesKey("reader.speak.rate")
         val BOOKMARKS = stringPreferencesKey("reader.bookmarks")
         val PHRASE = stringPreferencesKey("counter.phrase")
         val PHRASES_OWN = stringPreferencesKey("counter.phrases")
+        /** Each 功課's name by id; the key is new with the ids, so an older phone's names come from the list itself. */
+        val NAMES = stringPreferencesKey("counter.names")
         val GOAL = intPreferencesKey("counter.goal")
         val GOALS = stringPreferencesKey("counter.goals")
         val UNITS = stringPreferencesKey("counter.units")
@@ -676,6 +845,19 @@ class Settings(context: Context) {
         val POND_FISH = stringPreferencesKey("pond.fish")
         /** Followed by a place's key: what swims there, for every place but the small pond. */
         const val POND_FISH_IN = "pond.fish."
+
+        /** The keys sync shares, with the kind each holds; names never change, as the vault keeps them. */
+        val SHARED: Map<Preferences.Key<*>, kotlin.reflect.KClass<*>> by lazy {
+            mapOf(
+                PHRASES_OWN to String::class, NAMES to String::class, UNITS to String::class, GOALS to String::class,
+                PRACTICE_MODULES to String::class, LEDGER to Boolean::class, LEDGER_VOW to String::class,
+                LEDGER_POURED to Long::class, LEDGER_SEEN to String::class,
+                FAST to String::class, LUNAR to Boolean::class, LUNAR_DAILY to Boolean::class,
+                ANSWER_LENGTH to String::class, ANSWER_POINTS to Boolean::class, MEMORY_AUTO to Boolean::class,
+                MAIN_THREAD to String::class, LOTUS_BIB to String::class, LOTUS_BLOOM to String::class,
+                LISTEN to String::class, BOOKMARKS to String::class,
+            )
+        }
         val POND_PAIL = stringPreferencesKey("pond.pail")
         val POND_SEEN = intPreferencesKey("pond.seen_open")
         val POND_GIFTED = stringPreferencesKey("pond.gifted")
@@ -688,6 +870,8 @@ class Settings(context: Context) {
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
         val POND_PENDING = stringPreferencesKey("pond.pending")
+        val POND_PRICES = stringPreferencesKey("pond.prices")
+        val POND_CHANT_TOLD = booleanPreferencesKey("pond.chant_told")
         val POND_DAY = stringPreferencesKey("pond.day")
         val POND_PAILS = intPreferencesKey("pond.pails")
         val POND_FEEDS = intPreferencesKey("pond.feeds")
@@ -704,6 +888,7 @@ class Settings(context: Context) {
         val VOLUME_KEYS = booleanPreferencesKey("counter.volumeKeys")
         val HAPTICS = booleanPreferencesKey("counter.haptics")
         val STEP = intPreferencesKey("counter.step")
+        val BY_WORD = booleanPreferencesKey("counter.by_word")
         val SCRIPT = stringPreferencesKey("display.script")
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val JOURNAL_VIEW = stringPreferencesKey("journal.view")

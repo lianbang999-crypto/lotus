@@ -1,0 +1,139 @@
+{
+  "title": "莲宝放生池 · 一分钟实际游玩",
+  "output": "lotus-pond-60-zh-CN",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "screen": {
+    "x": 1338,
+    "y": 40,
+    "width": 450,
+    "height": 1000
+  },
+  "chapters": [
+    {
+      "id": "open",
+      "start": 0,
+      "end": 5,
+      "label": "走到池边",
+      "title": "从功课页\n打开小池",
+      "body": "画中的放生池，\n从这一页开始。",
+      "action": "打开「放生池」",
+      "clip": "raw/enter.mp4",
+      "in": 0
+    },
+    {
+      "id": "release",
+      "start": 5,
+      "end": 17,
+      "label": "放一条鱼",
+      "title": "点一下\n放它入水",
+      "body": "碰一碰水桶，\n看鱼跃过桶沿。",
+      "action": "点桶 → 鱼入水",
+      "clip": "raw/release.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          120,
+          1350,
+          900,
+          700
+        ],
+        "from": 0,
+        "to": 12,
+        "caption": "点桶放鱼 · 同一实录放大"
+      }
+    },
+    {
+      "id": "carry",
+      "start": 17,
+      "end": 29,
+      "label": "亲手放下",
+      "title": "拖到水面\n轻轻松手",
+      "body": "从桶里拖起一条鱼，\n放到想让它游去的地方。",
+      "action": "拖起 → 移到水面 → 松手",
+      "clip": "raw/carry.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          100,
+          1000,
+          920,
+          760
+        ],
+        "from": 0,
+        "to": 12,
+        "caption": "拖鱼入水 · 同一实录放大"
+      }
+    },
+    {
+      "id": "feed",
+      "start": 29,
+      "end": 42,
+      "label": "撒一把鱼食",
+      "title": "撒下鱼食\n看看鱼游近",
+      "body": "从左侧鱼食罐，\n把一把鱼食送到水面。",
+      "action": "鱼食罐 → 水面",
+      "clip": "raw/feed.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          80,
+          950,
+          940,
+          850
+        ],
+        "from": 0,
+        "to": 13,
+        "caption": "撒下鱼食 · 同一实录放大"
+      }
+    },
+    {
+      "id": "ripple",
+      "start": 42,
+      "end": 50,
+      "label": "水面小玩",
+      "title": "点点水面\n划出水纹",
+      "body": "手指划过，\n看看水纹和鱼的回应。",
+      "action": "轻触或划过水面",
+      "clip": "raw/ripple.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          80,
+          600,
+          940,
+          900
+        ],
+        "from": 0,
+        "to": 8,
+        "caption": "水面互动 · 同一实录放大"
+      }
+    },
+    {
+      "id": "map",
+      "start": 50,
+      "end": 56,
+      "label": "看看地图",
+      "title": "从路牌\n看看别处的水",
+      "body": "地图显示当前的去处。",
+      "action": "路牌 → 地图 → 返回",
+      "clip": "raw/map.mp4",
+      "in": 0
+    },
+    {
+      "id": "ending",
+      "start": 56,
+      "end": 60,
+      "label": "回到小池",
+      "title": "莲宝\n画中的放生池",
+      "body": "留一刻，看看游鱼。",
+      "action": "一次池边小玩",
+      "clip": "raw/ending.mp4",
+      "in": 0
+    }
+  ]
+}

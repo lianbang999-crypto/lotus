@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.feature.listen.ListenCatalog
@@ -28,6 +30,7 @@ import org.foyue.lotus.ask.FoyueAskClient
 import org.foyue.lotus.ask.ServiceKind
 import org.foyue.lotus.ask.WenchaoAskClient
 import org.foyue.lotus.assistant.AccountSession
+import org.foyue.lotus.core.ReachLog
 import org.foyue.lotus.assistant.Accounts
 import org.foyue.lotus.assistant.AnswerNotice
 import org.foyue.lotus.assistant.AssistantEngine
@@ -121,16 +124,56 @@ class AppContainer(context: Context) {
     private val serviceHost = LotusService.BASE_URL.toHttpUrl().host
     private val accountSession = AccountSession(serviceHost)
 
+    /** The times the service could not be reached (docs/PROMPTS.md); counts only. */
+    private val reachLog by lazy { ReachLog(File(appContext.filesDir, "reach.txt")) { java.time.LocalDate.now().toString() } }
+    private val telling = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The kind of network the phone is on, or null with none: offline is no failure of the service's. */
+    private fun networkKind(): String? {
+        val cm = appContext.getSystemService(android.net.ConnectivityManager::class.java) ?: return null
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return null) ?: return null
+        if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) return null
+        return when {
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            else -> "other"
+        }
+    }
+
+    /** Once the service has answered, what was counted while it could not be reached goes to it, once. */
+    private fun tellReach() {
+        if (!reachLog.waiting() || !telling.compareAndSet(false, true)) return
+        appScope.launch {
+            val days = reachLog.take()
+            try {
+                service.reach(days)
+            } catch (e: Exception) {
+                reachLog.putBack(days)
+            } finally {
+                telling.set(false)
+            }
+        }
+    }
+
     /** Tells a key of the user's own by its look and proves it at the service it belongs to. */
     val keyFinder: org.foyue.lotus.assistant.KeyFinder by lazy { org.foyue.lotus.assistant.KeyFinder(http) }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor(accountSession.interceptor)
-            // The app's version, to the project's service alone, so its numbers can say which versions are in use.
+            // The app's version, to the project's service alone, so its numbers can say which versions are in use;
+            // and the times it could not be reached, told once it can be.
             .addInterceptor { chain ->
                 val r = chain.request()
-                chain.proceed(if (r.url.host == serviceHost) r.newBuilder().header("x-lotus-version", BuildConfig.VERSION_NAME).build() else r)
+                if (r.url.host != serviceHost) return@addInterceptor chain.proceed(r)
+                val response = try {
+                    chain.proceed(r.newBuilder().header("x-lotus-version", BuildConfig.VERSION_NAME).build())
+                } catch (e: java.io.IOException) {
+                    if (ReachLog.unreached(e)) networkKind()?.let(reachLog::missed)
+                    throw e
+                }
+                if (!r.url.encodedPath.endsWith("/reach")) tellReach()
+                response
             }
             .connectTimeout(15, TimeUnit.SECONDS)
             // Answers stream; a quiet minute means the service has stalled.
@@ -195,6 +238,8 @@ class AppContainer(context: Context) {
         // A recording 蓮寶 has just started goes under its voice; any other stops for it.
         Speaker(appContext) { listenPlayer.speakOver() }.also { s ->
             appScope.launch { s.speaking.collect { if (it == null) listenPlayer.spoken() } }
+            // The pace the reader set: it holds for every reading, not only the one it was changed on.
+            appScope.launch { settings.reader.map { it.speakRate }.distinctUntilChanged().collect(s::setRate) }
         }
     }
 
@@ -204,11 +249,30 @@ class AppContainer(context: Context) {
     /** An optional account on the project's service, so credits follow the person, not the phone. */
     val accounts: Accounts by lazy {
         Accounts(
-            http, service, accountSession,
-            load = { secrets.get(SecretStore.ACCOUNT_SESSION) },
-            save = { t -> if (t == null) secrets.remove(SecretStore.ACCOUNT_SESSION) else secrets.put(SecretStore.ACCOUNT_SESSION, t) },
+            http, service, accountSession, secrets,
             offline = appContext.getString(R.string.account_offline),
             unavailable = appContext.getString(R.string.account_unavailable),
+            say = appContext::getString,
+            dataKey = { login, old -> sync.dataKeyFor(login, old) },
+        )
+    }
+
+    /** Encrypted sync of the user's rows and shared settings through the account's vault (docs/SYNC.md). */
+    val sync: org.foyue.lotus.sync.SyncEngine by lazy {
+        org.foyue.lotus.sync.SyncEngine(
+            database = database,
+            vault = org.foyue.lotus.sync.ServiceVault(http, service.baseUrl, install = { service.token() }),
+            secrets = secrets,
+            sharedNames = settings.sharedNames,
+            sharedSettings = settings::shared,
+            putSettings = settings::putShared,
+            signedIn = { accounts.signedIn },
+            accountNames = { accounts.account.value?.let { listOfNotNull(it.email, it.phone) } },
+            wrapKey = accounts::wrapKey,
+            device = { org.foyue.lotus.data.SyncDevice.id(appContext) },
+            dir = org.foyue.lotus.data.SyncDevice.dir(appContext),
+            scope = appScope,
+            changed = { tables -> if ("record" in tables) runCatching { reminders.rescheduleAll() } },
         )
     }
 
@@ -247,23 +311,25 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * 蓮寶's model: the project's service by default; with a key of the user's
-     * own, straight to their service (SiliconFlow unless they named another), with no limit.
+     * Where 蓮寶's questions go (docs/PROMPTS.md): the project's service, which puts the
+     * instructions together, paid with the project's key or passed on with the user's own to the
+     * service it is for; straight to an address typed by hand, with [OwnPrompt]'s short words.
      */
-    val model: OpenAiCompatModel by lazy {
-        OpenAiCompatModel(
-            http,
-            endpoint = {
-                val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
-                val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
-                if (own != null) {
-                    ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
-                } else {
-                    ModelEndpoint(service.baseUrl, model, service.token())
-                }
-            },
+    private suspend fun assistantEndpoint(): ModelEndpoint {
+        val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
+        val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
+        val lotus = service.baseUrl.trimEnd('/') + "/lotus"
+        if (own == null) return ModelEndpoint(lotus, model, service.token(), composes = true)
+        val base = settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trim().trimEnd('/')
+        if (!OpenAiCompatModel.passedOn(base)) return ModelEndpoint(base, model, own)
+        return ModelEndpoint(
+            lotus, model, service.token(), composes = true,
+            headers = mapOf(OpenAiCompatModel.OWN_KEY_HEADER to own, OpenAiCompatModel.OWN_BASE_HEADER to base),
         )
     }
+
+    /** 蓮寶's model, through [assistantEndpoint]. */
+    val model: OpenAiCompatModel by lazy { OpenAiCompatModel(http, endpoint = ::assistantEndpoint) }
 
     val assistant: AssistantEngine by lazy {
         AssistantEngine(
@@ -285,7 +351,7 @@ class AppContainer(context: Context) {
             systemPrompt = { latest ->
                 val traditional = script.toTraditional()
                 val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
-                Prompt.system(
+                Prompt.brief(
                     time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first(),
                     simplified = appContext.getString(R.string.interface_script) == "Hans",
                 )
@@ -296,12 +362,7 @@ class AppContainer(context: Context) {
             // Greetings and thanks, on the service's small model and its own free allowance.
             small = OpenAiCompatModel(
                 http,
-                endpoint = {
-                    val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
-                    val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
-                    if (own != null) ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
-                    else ModelEndpoint(service.baseUrl, model, service.token())
-                },
+                endpoint = ::assistantEndpoint,
                 headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "chat"),
             ),
             attachments = attachments,
@@ -320,12 +381,7 @@ class AppContainer(context: Context) {
             aboutMe = aboutMe,
             model = OpenAiCompatModel(
                 http,
-                endpoint = {
-                    val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
-                    val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
-                    if (own != null) ModelEndpoint(settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }, model, own)
-                    else ModelEndpoint(service.baseUrl, model, service.token())
-                },
+                endpoint = ::assistantEndpoint,
                 headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "memory"),
             ),
             enabled = { settings.memoryAuto.first() },

@@ -1,0 +1,15 @@
+莲宝放生池 — 一分钟实际游玩
+
+画面：用户项目莲宝 Lotus V2，在独立 Android 模拟器中的真实操作录屏。
+游戏界面、绘画、鱼和池塘均来自用户提供的 App 项目。
+原始视频保留在 raw/，局部放大来自同一帧裁切；未重绘或合成 App 操作。
+
+配乐与转场：render.py 原创程序合成，无现成歌曲、唱诵或采样。
+字幕：Noto Sans CJK SC，SIL Open Font License 1.1。
+字体来源 https://github.com/notofonts/noto-cjk ，完整授权见 fonts/OFL.txt。
+
+制作流程：Lemo-Opuscar by Lemomo (LemoLab)
+https://github.com/lemomo-ai/lemo-opuscar
+采用策划、单一时间轴、声画制作和检查工作流，按用户要求制作真实 App 游戏演示。
+未使用上游示范影片、美术或音乐；画面无上游品牌水印。
+编码工具：FFmpeg/libx264，程序不重新分发此执行文件。

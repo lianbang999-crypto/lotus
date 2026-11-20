@@ -124,6 +124,7 @@
     <string name="shelf_show_less">收起</string>
 
     <!-- Reader: article -->
+    <string name="reader_mode">原文与白话</string>
     <string name="reader_mode_original">原文</string>
     <string name="reader_mode_paired">对照</string>
     <string name="reader_mode_translation">白话</string>
@@ -132,6 +133,26 @@
     <string name="reader_paper">底色</string>
     <string name="reader_paper_white">白纸</string>
     <string name="reader_paper_warm">米黄纸</string>
+    <string name="reader_paper_night">夜</string>
+    <string name="reader_font">字体</string>
+    <string name="reader_font_song">宋体</string>
+    <string name="reader_font_sans">黑体</string>
+    <string name="reader_font_kai">楷体</string>
+    <string name="reader_font_kai_missing">这台手机没有楷体，先用宋体</string>
+    <string name="reader_font_size_hint">页面上两指张合也可以</string>
+    <string name="reader_ink">墨色</string>
+    <string name="reader_ink_normal">浓</string>
+    <string name="reader_ink_soft">淡</string>
+    <string name="reader_ink_sepia">褐</string>
+    <string name="reader_contents">目录</string>
+    <string name="reader_find">在这篇中找</string>
+    <string name="reader_find_hint">在这篇中找…</string>
+    <string name="reader_find_none">没有</string>
+    <string name="reader_find_next">下一处</string>
+    <string name="reader_find_previous">上一处</string>
+    <string name="reader_read_pause">暂停朗读</string>
+    <string name="reader_read_resume">继续朗读</string>
+    <string name="reader_read_rate">朗读速度</string>
     <string name="reader_line_spacing">行距</string>
     <string name="reader_margin">页边</string>
     <string name="reader_margin_narrow">窄</string>
@@ -155,7 +176,7 @@
     <string name="reader_notes">注释</string>
     <string name="reader_ask">问莲宝这一段</string>
     <string name="reader_preview_sample">南无阿弥陀佛。信愿念佛，求生西方。</string>
-    <string name="reader_script">字形</string>
+    <string name="reader_script">繁简</string>
     <string name="script_source">按原文</string>
     <string name="script_traditional">繁体</string>
     <string name="script_simplified">简体</string>
@@ -193,6 +214,8 @@
     <!-- Nianfo -->
     <string name="stage_more">更多</string>
     <string name="stage_on">开</string>
+    <!-- TalkBack 念出来的开关状态。 -->
+    <string name="stage_off">关</string>
     <string name="practice_window">%1$s，今天 %2$s %3$s</string>
     <string name="nianfo_lifetime">累计 %1$s %2$s</string>
     <string name="nianfo_goal">目标 %1$s %2$s</string>
@@ -207,6 +230,7 @@
     <string name="unit_bai">拜</string>
     <string name="nianfo_phrase_hint">例如：大悲咒、阿弥陀经、拜佛</string>
     <string name="nianfo_phrase_save">加入</string>
+    <string name="nianfo_phrase_counted_before">这个名称先前用%1$s计，原有的数目接着算</string>
     <string name="nianfo_phrase_remove">移除「%1$s」</string>
     <string name="nianfo_correct">改数目</string>
     <string name="nianfo_write_failed">有一笔没存成功，这里是已存的数目。可用改数目补上；点一下收起。</string>
@@ -244,6 +268,7 @@
     <string name="nianfo_sound_volume">音效音量</string>
     <string name="nianfo_step">点一下算几声</string>
     <string name="nianfo_step_on">×%1$d</string>
+    <string name="nianfo_step_by_word">一字一下</string>
     <string name="nianfo_quiet">静默计数</string>
     <string name="nianfo_quiet_hint">长按回来</string>
     <string name="nianfo_quiet_said">静默计数，轻点计数，长按回来</string>
@@ -509,6 +534,8 @@
     <string name="item_length_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="item_leave_title">要保存吗？</string>
     <string name="item_leave_discard">不保存</string>
+    <string name="item_leave_untitled">还没有标题，保存不了</string>
+    <string name="item_leave_back">回去写</string>
     <string name="item_delete_all">全部删除</string>
     <string name="repeat_none">不重复</string>
     <string name="repeat_daily">每天</string>
@@ -541,6 +568,7 @@
     <string name="diary_photo">照片 %1$d</string>
     <string name="diary_photo_remove">从这页拿掉</string>
     <string name="diary_photo_full">一页最多放 20 张照片</string>
+    <string name="diary_body_full">一页最多两万字，后面的没有留下</string>
     <string name="diary_photo_unreadable">有照片读不了，没有放上</string>
     <string name="diary_restored">带回了上次没保存的字</string>
     <string name="diary_restored_drop">不用</string>
@@ -597,7 +625,7 @@
     <string name="ledger_that_day">这天的豆子</string>
     <string name="ledger_that_day_empty">这天还没有豆子</string>
     <string name="ledger_vow_add">写一句自己的愿</string>
-    <string name="ledger_vow_hint">一句自己的愿，只有你看得到</string>
+    <string name="ledger_vow_hint">发愿行＿＿善</string>
     <string name="ledger_words_done">放好</string>
     <string name="ledger_to_water">换成水</string>
     <string name="ledger_to_bowl">换成钵</string>
@@ -894,8 +922,8 @@
     <string name="settings_look_hint">整个莲宝的样子：素白，或像博物馆里看敦煌壁画那样的旧纸与暖墨。</string>
     <string name="look_plain">素白</string>
     <string name="look_dunhuang">敦煌</string>
-    <string name="settings_script">经文字形</string>
-    <string name="settings_script_hint">复制和分享也用所选字形</string>
+    <string name="settings_script">经文繁简</string>
+    <string name="settings_script_hint">复制和分享也用所选的繁简</string>
     <string name="settings_reminders">提醒</string>
     <string name="settings_notifications">通知</string>
     <string name="settings_notifications_off">未允许，手帐提醒无法显示</string>
@@ -1005,6 +1033,11 @@
     <string name="pond_cart_pay">付 %1$d 积分，把拣的放入桶里</string>
     <string name="pond_unpick">把%1$s拿出来</string>
     <string name="pond_rested">今天的三桶都放了，明天再来</string>
+    <!-- 买来的生物在等桶空出位置；只在池边说一次。 -->
+    <string name="pond_waiting">买的在等桶空出位置</string>
+    <string name="pond_waiting_away">买的住在%1$s，到那片水才放得下</string>
+    <!-- 第一次打开佛号时，顺便说一次长按可以换一声。 -->
+    <string name="pond_chant_hold_hint">%1$s · 长按换一声</string>
     <string name="pond_market_why_pails">今天送的三桶已放完，明天又有三桶。</string>
     <string name="pond_market_why_food">今天送的三把鱼食已喂完，明天又有三把。</string>
     <string name="pond_market_why_both">今天送的三桶和三把鱼食都用完了，明天又有。</string>
@@ -1013,10 +1046,10 @@
     <string name="pond_chant_guanyin">南无观世音菩萨</string>
     <string name="pond_chant_switch">换成%1$s</string>
     <string name="pond_note_enough">今天就到这里吧，明天再来。</string>
-    <string name="pond_note_full">桶里已经有五条了，先到水边放下牠们。</string>
+    <string name="pond_note_full">已经有五条等着进桶了，先到水边放下牠们。</string>
     <string name="pond_note_elsewhere">牠住在%1$s，到那里才能放入桶里。</string>
     <string name="pond_note_not_reached">牠住在%1$s，那里还没有到。</string>
-    <string name="pond_market_your_pail">你的桶，里面有 %1$d 条，点一下回到水边</string>
+    <string name="pond_market_your_pail">你的桶，有 %1$d 条等着进去，点一下回到水边</string>
     <string name="pond_basin_label">%1$s，%2$d 积分</string>
     <string name="pond_put_label">拣一条%1$s进桶里，%2$d 积分，还没付</string>
     <string name="pond_spent">−%1$d</string>
@@ -1025,6 +1058,26 @@
     <string name="pond_note_no_price">还没连上，看不到价钱，也不能换。正在再问一次。</string>
     <string name="pond_note_failed">没有连上，没有扣积分。可以再试一次。</string>
     <string name="pond_sp_carp">鲤鱼</string>
+    <!-- A colour of a creature, said by TalkBack where its basin's card shows several to choose from. -->
+    <string name="pond_look_vermilion">朱红</string>
+    <string name="pond_look_kohaku">红白</string>
+    <string name="pond_look_ink">墨</string>
+    <string name="pond_look_gold">金</string>
+    <string name="pond_look_azure">浅青</string>
+    <string name="pond_look_white">白</string>
+    <string name="pond_look_tricolour">三色</string>
+    <string name="pond_look_tancho">丹顶</string>
+    <string name="pond_look_showa">昭和</string>
+    <string name="pond_look_platinum">白金</string>
+    <string name="pond_look_asagi">浅葱</string>
+    <string name="pond_look_ryukin">琉金</string>
+    <string name="pond_look_ranchu">兰寿</string>
+    <string name="pond_look_moor">墨龙睛</string>
+    <string name="pond_look_calico">花斑</string>
+    <!-- A basin whose creature is the cheapest of several colours: 2 起 -->
+    <string name="pond_basin_from">%1$d 起</string>
+    <!-- A basin whose water the user has not reached yet. -->
+    <string name="pond_basin_locked">%1$s，还没到牠住的水域</string>
     <string name="pond_sp_carp_about">中国本土的淡水鱼，吃水草、小虫和螺，耐寒，能活几十年。红、白、黑、金的锦鲤，是人一代代从鲤鱼里养出来的花色。</string>
     <string name="pond_sp_turtle">中华草龟</string>
     <string name="pond_sp_turtle_about">本土的淡水龟，爱在岸边晒太阳，吃小鱼、小虾和水草。放龟之前先认一认：巴西龟（红耳龟）是外来的，放到野外会挤走本土的龟，不能放。</string>
@@ -1106,6 +1159,7 @@
     <string name="update_downloading">下载中 %1$d%%</string>
     <string name="update_install">安装</string>
     <string name="update_retry">没下载成功，重试</string>
+    <string name="update_install_retry">没安装成功，重试</string>
     <string name="settings_version">莲宝 %1$s</string>
     <string name="update_checking">正在看有没有新版本…</string>
     <string name="update_latest">已是最新版本</string>
@@ -1116,15 +1170,15 @@
     <string name="settings_assistant_role_on">已设置</string>
     <string name="settings_reminders_fix">通知未开启</string>
     <string name="own_key_title">用自己的密钥</string>
-    <string name="own_key_hint">贴上任何一家模型服务的密钥：硅基流动、DeepSeek、通义千问、Kimi、OpenRouter、OpenAI、Claude、Gemini 都可以，莲宝会认出是哪一家。接通之后，莲宝直接用你的服务回答，不扣积分，费用由你的账户支付。</string>
+    <string name="own_key_hint">贴上任何一家模型服务的密钥：硅基流动、DeepSeek、通义千问、Kimi、OpenRouter、OpenAI、Claude、Gemini 都可以，莲宝会认出是哪一家。接通之后，莲宝用你的服务回答，不扣积分，费用由你的账户支付。</string>
     <string name="own_key_input">贴上密钥</string>
     <string name="own_key_paste">从剪贴簿贴上</string>
     <string name="own_key_connect">接通</string>
     <string name="own_key_checking">正在接通…</string>
     <string name="own_key_connected">已接通 · %1$s</string>
     <string name="own_key_custom">自定义的服务</string>
-    <string name="own_key_where">密钥加密存在这台手机上，问题直接送到 %1$s，不经过我们。</string>
-    <string name="own_key_where_custom">密钥加密存在这台手机上，问题直接送到你填的地址，不经过我们。</string>
+    <string name="own_key_where">密钥加密存在这台手机上。问题经莲宝的服务转给 %1$s，服务不留密钥，也不留你的话。</string>
+    <string name="own_key_where_custom">密钥加密存在这台手机上，问题直接送到你填的地址，不经过我们。自己填的地址只带一份简短的说明，莲宝答得会差一些。</string>
     <string name="own_key_replace">换一把</string>
     <string name="own_key_refused">%1$s 没有接受这把密钥。请看看是否复制完整，或已经作废。</string>
     <string name="own_key_no_balance">认出是 %1$s 的密钥，但账户的余额不够了。</string>
@@ -1162,10 +1216,51 @@
     <string name="account_sign_out">退出登录</string>
     <string name="account_offline">现在连不上网络，请稍后再试。</string>
     <string name="account_unavailable">账号服务暂时不能用，请稍后再试。</string>
+    <string name="account_password_short">密码至少要 8 个字</string>
+    <string name="account_password_long">密码太长了</string>
+    <string name="account_password_simple">密码太简单了，请混用字母、数字或符号</string>
+    <string name="sync_title">同步</string>
+    <string name="sync_off">只在这台手机</string>
+    <string name="sync_busy">正在同步…</string>
+    <string name="sync_last">上次同步 %1$s</string>
+    <string name="sync_not_yet">开著，还没同步过</string>
+    <string name="sync_offline">连不上网络，回来就接着同步。</string>
+    <string name="sync_signed_out">请重新登录，才能接着同步。</string>
+    <string name="sync_password">请输入账号的密码，才能接着同步。</string>
+    <string name="sync_recovery">密码是用邮箱重置的，服务上那份还锁在原来的密码里。请输入恢复码。</string>
+    <string name="sync_update_app">请更新莲宝；这台手机的改动留着，更新后就送。</string>
+    <string name="sync_clock">这台手机的时间不对，请校正时间后再同步。</string>
+    <string name="sync_full">服务上的空间满了，同步不了。</string>
+    <string name="sync_failed">这次没有同步成功，稍后会再试。</string>
+    <string name="sync_unavailable">同步还没有开放，请稍后再试。</string>
+    <string name="sync_stopped_gone">服务上的那份已经删了，这台手机的同步关了。</string>
+    <string name="sync_stopped_key">同步在别的装置上重新开始了，请再打开一次。</string>
+    <string name="sync_stopped_restored">还原了备份，同步先停了。再打开时，还原的内容会送到其他装置。</string>
+    <string name="sync_explain_1">手帐、笔记、念佛数目、关于我和对话，会加密后存在莲宝的服务上；你的其他装置登录同一个账号，就能接着用。</string>
+    <string name="sync_explain_2">钥匙由你的密码算出来，只在你的装置上。服务上存的那份，我们读不到。</string>
+    <string name="sync_explain_3">服务看得到的只有：哪个账号、存了多少、什么时候改的。</string>
+    <string name="sync_explain_4">忘了密码，用恢复码或一台还登录著的装置就能找回；两样都没有，服务上那份就谁也打不开了。这台手机上的数据和备份不受影响。</string>
+    <string name="sync_explain_files">日记的照片、对话的附件和我的书，还不同步。</string>
+    <string name="sync_start">开始同步</string>
+    <string name="sync_code_title">恢复码</string>
+    <string name="sync_code_hint">请抄下来，或存在密码管理器里。忘了密码时，要用它打开服务上的那份。只显示这一次。</string>
+    <string name="sync_code_copied">已复制</string>
+    <string name="sync_code_kept">我抄好了</string>
+    <string name="sync_code_field">恢复码</string>
+    <string name="sync_wrong_code">恢复码不对，请再看一次。</string>
+    <string name="sync_no_code">没有恢复码</string>
+    <string name="sync_start_over">从这台手机重新开始</string>
+    <string name="sync_start_over_text">服务上那份会删掉，用这台手机的数据重新开始；其他装置要再打开一次同步，它们的数据都留着。</string>
+    <string name="sync_erase">删除服务上的那份</string>
+    <string name="sync_erase_title">删除服务上的那份？</string>
+    <string name="sync_erase_text">服务上加密存著的那份会删掉，不能复原；每台装置上的数据都留着，同步也会关掉。</string>
+    <string name="sync_erased">服务上的那份已经删了。</string>
     <string name="backup_export">导出备份</string>
     <string name="backup_restore_file">从备份文件恢复</string>
     <string name="backup_working">处理中…</string>
     <string name="backup_exported">已导出，共 %d 条记录。</string>
+    <string name="backup_exported_sittings">已导出，共 %1$d 条记录、%2$d 座念佛。</string>
+    <string name="backup_exported_sittings_books">已导出，共 %1$d 条记录、%2$d 座念佛、%3$d 本自己加入的书。</string>
     <string name="backup_counts_books">%d 本自己加入的书</string>
     <string name="backup_exported_books">已导出，共 %1$d 条记录、%2$d 本自己加入的书。</string>
     <string name="backup_err_not_backup">这不是莲宝的备份文件。</string>
@@ -1175,6 +1270,7 @@
     <string name="backup_err_io">读写文件时出错了，数据没有改动。请再试一次。</string>
     <string name="backup_snapshots">手机上的快照</string>
     <string name="backup_counts">%1$d 条记录 · %2$d 条关于我 · %3$d 段对话</string>
+    <string name="backup_counts_sittings">%d 座念佛</string>
     <string name="backup_restore">恢复</string>
     <string name="backup_confirm_title">恢复 %s 的数据？</string>
     <string name="backup_confirm_text">现在手机上的数据会先存成一份快照，之后仍可恢复回来。恢复后莲宝会重新开启。</string>

@@ -28,6 +28,20 @@ class OwnBooksTest {
         assertEquals(listOf("開卷語。", "再說一句。"), book.chapters[0].paragraphs)
     }
 
+    /**
+     * The line before a first heading is dropped only where it reads like a name. A sentence
+     * stops where sentences stop, so 如是我聞。 standing before 第一品 is the book's own words.
+     */
+    @Test
+    fun anOpeningSentenceIsNotMistakenForTheTitle() {
+        val book = OwnBookParser.text("測試", "如是我聞。\n第一品\n這是測試正文。")
+        assertEquals(listOf("卷首", "第一品"), book.chapters.map { it.title })
+        assertEquals(listOf("如是我聞。"), book.chapters[0].paragraphs)
+        // A name of its own, and the file's own name, are still left out.
+        assertEquals(listOf("第一品"), OwnBookParser.text("書", "淨土十要\n第一品\n正文。").chapters.map { it.title })
+        assertEquals(listOf("第一品"), OwnBookParser.text("測試", "測試\n第一品\n正文。").chapters.map { it.title })
+    }
+
     @Test
     fun chineseTextIsReadInWhicheverEncodingItCameIn() {
         for (cs in listOf("UTF-8", "GB18030", "Big5")) {
@@ -82,6 +96,34 @@ class OwnBooksTest {
         assertEquals(listOf("序", "第一章"), book.chapters.map { it.title })
         assertEquals(listOf("一心", "不亂。"), book.chapters[0].paragraphs)
         assertEquals(listOf("信願 念佛。", "求生西方。"), book.chapters[1].paragraphs)
+    }
+
+    /**
+     * A plus in a path is a plus. Decoding a href the way a form's fields are decoded turned it
+     * into a space, and the chapter went missing without a word.
+     */
+    @Test
+    fun aChapterWhosePathHoldsAPlusIsStillRead() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            fun put(name: String, text: String) { z.putNextEntry(ZipEntry(name)); z.write(text.toByteArray()); z.closeEntry() }
+            put("META-INF/container.xml", """<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>""")
+            put(
+                "content.opf",
+                """<package><metadata><dc:title>兩章</dc:title></metadata>
+                <manifest><item id="a" href="one.xhtml"/><item id="b" href="two+three.xhtml"/></manifest>
+                <spine><itemref idref="a"/><itemref idref="b"/></spine></package>""",
+            )
+            put("one.xhtml", "<html><body><h1>甲</h1><p>第一章的話。</p></body></html>")
+            put("two+three.xhtml", "<html><body><h1>乙</h1><p>第二章的話。</p></body></html>")
+        }
+        val book = OwnBookParser.parse("兩章.epub", out.toByteArray())
+        assertEquals(listOf("甲", "乙"), book.chapters.map { it.title })
+        assertEquals(listOf("第二章的話。"), book.chapters[1].paragraphs)
+        // A href that is percent-encoded still resolves, and a plus inside one stays a plus.
+        assertEquals("two three.xhtml", OwnBookParser.percentDecode("two%20three.xhtml"))
+        assertEquals("a+b.xhtml", OwnBookParser.percentDecode("a+b.xhtml"))
+        assertEquals("念佛.xhtml", OwnBookParser.percentDecode("%E5%BF%B5%E4%BD%9B.xhtml"))
     }
 
     @Test

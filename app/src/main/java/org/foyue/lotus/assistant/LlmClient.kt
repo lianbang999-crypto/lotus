@@ -35,6 +35,11 @@ data class ToolCall(val id: String, val name: String, val arguments: String)
 /** One message of an OpenAI-style conversation. */
 sealed interface LlmMessage {
     data class System(val text: String) : LlmMessage
+    /**
+     * In place of a system message: what is true now, from which the project's service puts the
+     * instructions together ([ModelEndpoint.composes]); elsewhere it becomes [OwnPrompt]'s words.
+     */
+    data class Brief(val brief: PromptBrief) : LlmMessage
     /** [images] are data URLs of pictures the user attached; they go to a model that sees. */
     data class User(val text: String, val images: List<String> = emptyList()) : LlmMessage
     data class Assistant(val text: String, val calls: List<ToolCall> = emptyList()) : LlmMessage
@@ -59,8 +64,18 @@ fun interface ChatModel {
     fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent>
 }
 
-/** Where the model lives and who pays for it: the user's own key for now, the project's proxy later. */
-data class ModelEndpoint(val baseUrl: String, val model: String, val key: String?)
+/**
+ * Where the model lives and who pays for it. [composes] is true for the project's service, which
+ * puts 蓮寶's instructions together itself; [headers] go with every request to it (a key of the
+ * user's own and which service it is for).
+ */
+data class ModelEndpoint(
+    val baseUrl: String,
+    val model: String,
+    val key: String?,
+    val composes: Boolean = false,
+    val headers: Map<String, String> = emptyMap(),
+)
 
 /**
  * Any OpenAI-compatible chat-completions endpoint (SiliconFlow by default),
@@ -78,11 +93,14 @@ class OpenAiCompatModel(
     override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent> = flow {
         val e = endpoint()
         val key = e.key?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
+        val brief = messages.firstNotNullOfOrNull { (it as? LlmMessage.Brief)?.brief }
+        val sent = if (e.composes) messages.filterNot { it is LlmMessage.Brief } else messages
         val body = buildJsonObject {
             put("model", modelFor(e, messages))
             put("stream", true)
             put("temperature", 0.3)
-            put("messages", buildJsonArray { messages.forEach { add(it.toJson()) } })
+            put("messages", buildJsonArray { sent.forEach { add(it.toJson()) } })
+            if (e.composes && brief != null) put("lotus", brief.toJson())
             if (tools.isNotEmpty()) {
                 put("tools", buildJsonArray {
                     tools.forEach { t ->
@@ -106,6 +124,7 @@ class OpenAiCompatModel(
             // A header, not a body field: other services ignore it, where a strict one might refuse an unknown field.
             .apply { turn?.let { header(TURN_HEADER, it) } }
             .apply { headers.forEach { (k, v) -> header(k, v) } }
+            .apply { e.headers.forEach { (k, v) -> header(k, v) } }
             .build()
 
         val text = StringBuilder()
@@ -184,6 +203,30 @@ class OpenAiCompatModel(
         /** Why a request is made, when it is not the user's question: `memory` for keeping 關於我. */
         const val PURPOSE_HEADER = "X-Lotus-Purpose"
 
+        /** A key of the user's own, and the service it is for, passed on by the project's service. */
+        const val OWN_KEY_HEADER = "X-Lotus-Own-Key"
+        const val OWN_BASE_HEADER = "X-Lotus-Own-Base"
+
+        /**
+         * The services the project's service passes a key of the user's own on to (`OWN_BASES` in
+         * server/src/prompt.ts). A typed address is not among them and keeps [OwnPrompt].
+         */
+        val OWN_BASES = setOf(
+            SILICONFLOW,
+            "https://api.deepseek.com/v1",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "https://api.moonshot.cn/v1",
+            "https://openrouter.ai/api/v1",
+            "https://api.openai.com/v1",
+            "https://api.anthropic.com/v1",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "https://api.groq.com/openai/v1",
+            "https://api.x.ai/v1",
+        )
+
+        /** True when [base] is one the project's service passes a key of the user's own on to. */
+        fun passedOn(base: String): Boolean = base.trim().trimEnd('/') in OWN_BASES
+
         /** True for an address the client can call: http(s) with a host. */
         fun isValidBaseUrl(url: String): Boolean =
             url.trim().let { (it.startsWith("https://") || it.startsWith("http://")) && it.toHttpUrlOrNull() != null }
@@ -205,11 +248,14 @@ class OpenAiCompatModel(
          */
         fun modelFor(e: ModelEndpoint, messages: List<LlmMessage>): String {
             val pictures = messages.any { it is LlmMessage.User && it.images.isNotEmpty() }
-            return if (pictures && e.baseUrl.trim().trimEnd('/') == SILICONFLOW) VISION_MODEL else e.model
+            // A key of the user's own passed on by the project's service is for the service it names.
+            val where = e.headers[OWN_BASE_HEADER] ?: e.baseUrl
+            return if (pictures && where.trim().trimEnd('/') == SILICONFLOW) VISION_MODEL else e.model
         }
 
         internal fun LlmMessage.toJson(): JsonObject = when (this) {
             is LlmMessage.System -> buildJsonObject { put("role", "system"); put("content", text) }
+            is LlmMessage.Brief -> buildJsonObject { put("role", "system"); put("content", OwnPrompt.system(brief)) }
             is LlmMessage.User -> buildJsonObject {
                 put("role", "user")
                 if (images.isEmpty()) put("content", text) else put("content", buildJsonArray {

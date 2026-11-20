@@ -1,0 +1,19 @@
+莲宝 Lotus V2 — 一分钟简体实际使用体验
+
+App 录屏：用户的莲宝 Android App，在独立宣传片模拟器中真实操作。
+界面与 App 绘画来自用户的项目。演示日程、日记为录制用示例。
+关键区域放大来自同一录屏的裁切，不含另行绘制的 UI。
+
+配乐与纸张转场音效：render.py 中原创程序合成。
+无现成歌曲、唱诵、商业录音或采样乐器。
+
+字体：Noto Sans CJK SC，使用模拟器 NotoSansCJK-Regular.ttc 的简体字面。
+(c) 2014-2021 Adobe (http://www.adobe.com/), Reserved Font Name 'Source'.
+SIL Open Font License 1.1，完整文本见 fonts/OFL.txt。
+来源：https://github.com/notofonts/noto-cjk
+
+制作流程参考：Lemo-Opuscar by Lemomo (LemoLab)
+https://github.com/lemomo-ai/lemo-opuscar
+未使用其示例影片、示例画面或音乐。
+
+影片编码：本机 FFmpeg / libx264，源码不再分发编码器。

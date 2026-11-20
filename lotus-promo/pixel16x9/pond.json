@@ -1,0 +1,232 @@
+{
+  "title": "放生池",
+  "output": "lotus-pond-pixel-60-zh-CN",
+  "style": "living-screencast 真实录屏改编",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "source_size": [
+    1080,
+    2400
+  ],
+  "review_notes": [
+    "像素角色仅是影片导览层，不是App功能，不替用户触发操作。",
+    "guide安全区须由root逐镜核对；角色和字幕不得盖文字、鱼、豆或真实触点。",
+    "无真实触点追踪时不得添加假光标。crop按比例fit，不拉伸；所有focus来自同帧。",
+    "每镜沿正常源时间，不循环、不重复动作。放鱼、拖鱼、撒食由真实用户触点完成，小人只是编辑层观察。",
+    "地图保留未解锁状态。ripple原片0–5秒看水纹，5–8秒看小叶，二者不重叠。"
+  ],
+  "shots": [
+    {
+      "id": "enter",
+      "start": 0,
+      "end": 6,
+      "clip": "../pond60/raw/enter.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        6
+      ],
+      "crop": [
+        0,
+        400,
+        1080,
+        1600
+      ],
+      "mode": "context",
+      "caption": "从功课页，走到池边",
+      "keyword": "",
+      "chapter": "01 打开",
+      "guide": {
+        "pose": "walk",
+        "side": "left",
+        "look": 1
+      }
+    },
+    {
+      "id": "release",
+      "start": 6,
+      "end": 15,
+      "clip": "../pond60/raw/release.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        9
+      ],
+      "crop": [
+        0,
+        1250,
+        1080,
+        1050
+      ],
+      "mode": "context",
+      "caption": "碰一碰水桶，看鱼跃进池里",
+      "keyword": "",
+      "chapter": "02 亲手放鱼",
+      "guide": {
+        "pose": "point",
+        "side": "left",
+        "look": 1
+      }
+    },
+    {
+      "id": "carry",
+      "start": 15,
+      "end": 27,
+      "clip": "../pond60/raw/carry.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        12
+      ],
+      "crop": [
+        0,
+        1100,
+        1080,
+        1200
+      ],
+      "mode": "context",
+      "caption": "拖起一条鱼，移到水面松手",
+      "keyword": "",
+      "chapter": "02 亲手放鱼",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      }
+    },
+    {
+      "id": "feed",
+      "start": 27,
+      "end": 40,
+      "clip": "../pond60/raw/feed.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        13
+      ],
+      "crop": [
+        0,
+        1150,
+        1080,
+        1150
+      ],
+      "mode": "context",
+      "caption": "撒下鱼食，看它们慢慢游近",
+      "keyword": "",
+      "chapter": "03 池边小玩",
+      "guide": {
+        "pose": "point",
+        "side": "left",
+        "look": 1
+      }
+    },
+    {
+      "id": "ripple",
+      "start": 40,
+      "end": 45,
+      "clip": "../pond60/raw/ripple.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        5
+      ],
+      "crop": [
+        0,
+        700,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "指尖划过，水纹慢慢散开",
+      "keyword": "",
+      "chapter": "03 池边小玩",
+      "guide": {
+        "pose": "idle",
+        "side": "right",
+        "look": -1
+      }
+    },
+    {
+      "id": "leaf",
+      "start": 45,
+      "end": 48,
+      "clip": "../pond60/raw/ripple.mp4",
+      "in": 5,
+      "source_time": [
+        5,
+        8
+      ],
+      "crop": [
+        0,
+        300,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "再碰一碰水面的小叶",
+      "keyword": "",
+      "chapter": "03 池边小玩",
+      "guide": {
+        "pose": "point",
+        "side": "right",
+        "look": -1
+      }
+    },
+    {
+      "id": "map",
+      "start": 48,
+      "end": 56,
+      "clip": "../pond60/raw/map.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        8
+      ],
+      "crop": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "mode": "context",
+      "caption": "从路牌看看其他水域，再回来",
+      "keyword": "",
+      "chapter": "04 再看看",
+      "guide": {
+        "pose": "walk",
+        "side": "left",
+        "look": 1
+      }
+    },
+    {
+      "id": "ending",
+      "start": 56,
+      "end": 60,
+      "clip": "../pond60/raw/ending.mp4",
+      "in": 0,
+      "source_time": [
+        0,
+        4
+      ],
+      "crop": [
+        0,
+        850,
+        1080,
+        608
+      ],
+      "mode": "hero",
+      "caption": "莲宝，画中的放生池",
+      "keyword": "",
+      "chapter": "04 再看看",
+      "guide": {
+        "pose": "sleep",
+        "side": "left",
+        "look": 0
+      }
+    }
+  ]
+}

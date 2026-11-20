@@ -135,8 +135,14 @@ fun BackupSection() {
     when (val s = state) {
         BackupViewModel.State.Working -> Text(stringResource(R.string.backup_working), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkSoft)
         is BackupViewModel.State.Exported -> Text(
-            if (s.manifest.books > 0) stringResource(R.string.backup_exported_books, s.manifest.records, s.manifest.books)
-            else stringResource(R.string.backup_exported, s.manifest.records),
+            // Sittings are not records, so a phone used for counting alone would otherwise read 共 0 條記錄.
+            when {
+                s.manifest.recitations > 0 && s.manifest.books > 0 ->
+                    stringResource(R.string.backup_exported_sittings_books, s.manifest.records, s.manifest.recitations, s.manifest.books)
+                s.manifest.recitations > 0 -> stringResource(R.string.backup_exported_sittings, s.manifest.records, s.manifest.recitations)
+                s.manifest.books > 0 -> stringResource(R.string.backup_exported_books, s.manifest.records, s.manifest.books)
+                else -> stringResource(R.string.backup_exported, s.manifest.records)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = Lotus.colors.good,
         )
@@ -163,7 +169,8 @@ fun BackupSection() {
                     Column(Modifier.weight(1f)) {
                         Text(takenAt(context, snap.manifest.createdAt), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            stringResource(R.string.backup_counts, snap.manifest.records, snap.manifest.memories, snap.manifest.chats),
+                            stringResource(R.string.backup_counts, snap.manifest.records, snap.manifest.memories, snap.manifest.chats) +
+                                sittings(snap.manifest.recitations),
                             style = MaterialTheme.typography.bodySmall,
                             color = Lotus.colors.inkFaint,
                         )
@@ -183,6 +190,7 @@ fun BackupSection() {
             text = {
                 Text(
                     stringResource(R.string.backup_counts, s.manifest.records, s.manifest.memories, s.manifest.chats) +
+                        sittings(s.manifest.recitations) +
                         (if (s.manifest.books > 0) " · " + stringResource(R.string.backup_counts_books, s.manifest.books) else "") + "\n\n" +
                         stringResource(R.string.backup_confirm_text),
                 )
@@ -196,6 +204,10 @@ fun BackupSection() {
         )
     }
 }
+
+/** The sittings a backup holds, said only where there are some; they are not records and are not counted as any. */
+@Composable
+private fun sittings(count: Int): String = if (count > 0) " · " + stringResource(R.string.backup_counts_sittings, count) else ""
 
 private fun takenAt(context: Context, millis: Long): String =
     DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR)

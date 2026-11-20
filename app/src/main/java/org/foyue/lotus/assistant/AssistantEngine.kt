@@ -41,7 +41,8 @@ class AssistantEngine(
     private val model: ChatModel,
     private val tools: AssistantTools,
     /** 蓮寶's instructions for a question saying [latest], so what it keeps in mind can follow the question. */
-    private val systemPrompt: suspend (latest: String) -> String,
+    /** What is true now, from which 蓮寶's instructions are put together (docs/PROMPTS.md). */
+    private val systemPrompt: suspend (latest: String) -> PromptBrief,
     private val scope: CoroutineScope,
     private val time: TimeSource,
     /** Told when 蓮寶 finished an answer in a thread, for work that follows it (keeping 關於我). */
@@ -265,9 +266,9 @@ class AssistantEngine(
             // Greetings and thanks: the small model, if it answers in words; otherwise on as usual.
             if (used == 0 && tryClosingSmallTalk(threadId, answer, history, asked)) return
             try {
-                val system = systemPrompt(history.getOrNull(asked)?.text.orEmpty()) + if (closing) "\n\n$CLOSING" else ""
+                val brief = systemPrompt(history.getOrNull(asked)?.text.orEmpty()).copy(closing = closing)
                 val turn = history.getOrNull(asked)?.id
-                model.chat(listOf(LlmMessage.System(system)) + history.window().toLlm(attachments), if (closing) emptyList() else tools.specs, turn).collect { e ->
+                model.chat(listOf(LlmMessage.Brief(brief)) + history.window().toLlm(attachments), if (closing) emptyList() else tools.specs, turn).collect { e ->
                     when (e) {
                         is LlmEvent.Text -> {
                             text.append(e.delta)
@@ -361,8 +362,8 @@ class AssistantEngine(
         if (attachments?.of(question.id).orEmpty().isNotEmpty()) return false
         val said = StringBuilder()
         try {
-            val system = systemPrompt(question.text) + "\n\n" + SMALL_TALK
-            small.chat(listOf(LlmMessage.System(system)) + history.window().toLlm(), emptyList(), question.id).collect { e ->
+            val brief = systemPrompt(question.text).copy(task = PromptBrief.Task.SmallTalk)
+            small.chat(listOf(LlmMessage.Brief(brief)) + history.window().toLlm(), emptyList(), question.id).collect { e ->
                 if (e is LlmEvent.Text) said.append(e.delta)
             }
         } catch (e: CancellationException) {
@@ -455,18 +456,13 @@ class AssistantEngine(
          */
         const val MAX_ROUNDS = 6
 
-        /** What the small model says when a greeting turns out to need the full 蓮寶. */
-        private const val HAND_ON = "〔轉〕"
-
-        /** Told to the small model: answer the greeting briefly, or hand it on. */
-        private const val SMALL_TALK = "（這一句是寒暄或道謝：用一兩句話自然、溫和地回應。若其實要查、記、改什麼或請教經典，只回「$HAND_ON」，不要說別的。）"
+        /** What the small model says when a greeting turns out to need the full 蓮寶 (the service's words ask for it). */
+        private const val HAND_ON = OwnPrompt.HAND_ON
 
         /** The few words after a card made on the phone, kept or not. */
         private const val KEPT = "記好了。"
         private const val NOT_KEPT = "好，不記。"
 
-        /** Told to the model on a question's last round, which offers no tools. */
-        private const val CLOSING = "（這個問題能查、能做的已經到上限。請依目前得到的結果直接回答用戶；沒辦完的事如實說明，請用戶再說一次。）"
 
         /** The questions the model is sent at most, the current one included. */
         const val WINDOW_TURNS = 12

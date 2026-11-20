@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -456,6 +457,8 @@ internal fun LedgerScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     // Only once it is asked for, so nothing is loaded for anyone else: a bean on glaze, or a drop on the water.
     val soundFor = vessel?.takeIf { soundOn }
     val sound = remember(soundFor) { soundFor?.let { TapSound(context, if (it == Vessel.Water) R.raw.drop else R.raw.bean) } }
@@ -582,7 +585,7 @@ internal fun LedgerScreen(
                             onKept = { under = Under.JustPut(it) },
                             onFailed = {
                                 under = Under.Nothing
-                                scope.launch { snackbar.showSnackbar(context.getString(R.string.ledger_put_failed)) }
+                                scope.launch { snackbar.showSnackbar(resources.getString(R.string.ledger_put_failed)) }
                             },
                         )
                     },

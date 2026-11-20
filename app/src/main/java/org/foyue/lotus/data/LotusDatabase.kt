@@ -11,6 +11,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
+import androidx.room.RenameColumn
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -28,8 +29,9 @@ import kotlinx.coroutines.flow.Flow
     entities = [
         ReadingPosition::class, RecitationSession::class, ChatThread::class, ChatMessage::class,
         ReadingDay::class, Record::class, RecordTag::class, RecordDone::class, RecordSkip::class, Category::class, Memory::class, MemoryChange::class, Sticker::class,
+        SyncOutbox::class, SyncRow::class, SyncState::class, RecitationPart::class,
     ],
-    version = 11,
+    version = 13,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
@@ -40,6 +42,8 @@ import kotlinx.coroutines.flow.Flow
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12, spec = LotusDatabase.AddSync::class),
+        AutoMigration(from = 12, to = 13, spec = LotusDatabase.PracticeIds::class),
     ],
 )
 abstract class LotusDatabase : RoomDatabase() {
@@ -50,10 +54,38 @@ abstract class LotusDatabase : RoomDatabase() {
     abstract fun categories(): CategoryDao
     abstract fun memories(): MemoryDao
     abstract fun stickers(): StickerDao
+    abstract fun sync(): SyncDao
 
     /** Version 5 adds categories; existing records start uncategorized and the defaults are filled in. */
     class AddCategories : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) = DefaultCategories.seed(db)
+    }
+
+    /** Version 12 adds sync (docs/SYNC.md): its tables, the triggers that note changes, and each sitting's parts. */
+    class AddSync : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) = SyncSchema.migrate(db)
+    }
+
+    /**
+     * Version 13 hangs the counts on a 功課's own id instead of the name it was written under, so a
+     * name can be written otherwise without the number counted under it being lost or doubled. Every
+     * name already counted keeps its number: its id is worked out from that very name ([PracticeId]).
+     */
+    @RenameColumn(tableName = "recitation_session", fromColumnName = "phrase", toColumnName = "practice")
+    class PracticeIds : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            val names = mutableListOf<String>()
+            db.query("SELECT DISTINCT practice FROM recitation_session").use { c ->
+                while (c.moveToNext()) names += c.getString(0)
+            }
+            for (name in names) {
+                if (PracticeId.isId(name)) continue
+                db.execSQL(
+                    "UPDATE recitation_session SET practice = ? WHERE practice = ?",
+                    arrayOf(PracticeId.of(name), name),
+                )
+            }
+        }
     }
 
     companion object {
@@ -62,6 +94,7 @@ abstract class LotusDatabase : RoomDatabase() {
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = DefaultCategories.seed(db)
                 })
+                .addCallback(SyncSchema.callback { SyncDevice.id(context) })
                 .build()
     }
 }
@@ -126,15 +159,16 @@ data class RecitationSession(
     @PrimaryKey val id: String,
     /** Local calendar date (ISO-8601) the session counts toward. */
     val day: String,
-    val phrase: String,
+    /** The 功課 counted, by its [PracticeId]: never the name, which the user may write otherwise. */
+    val practice: String,
     val count: Int,
     val startedAt: Long,
     val updatedAt: Long,
 )
 
-data class PhraseDayTotal(val day: String, val phrase: String, val total: Int)
+data class PracticeDayTotal(val day: String, val practice: String, val total: Int)
 
-data class PhraseTotal(val phrase: String, val total: Long)
+data class PracticeTotal(val practice: String, val total: Long)
 
 @Dao
 interface RecitationDao {
@@ -145,8 +179,8 @@ interface RecitationDao {
     @Query("UPDATE recitation_session SET count = count + :delta, updatedAt = :now WHERE id = :id AND count + :delta >= 0")
     suspend fun add(id: String, delta: Int, now: Long): Int
 
-    @Query("SELECT * FROM recitation_session WHERE day = :day AND phrase = :phrase AND count > 0 ORDER BY updatedAt DESC LIMIT 1")
-    suspend fun latestNonEmpty(day: String, phrase: String): RecitationSession?
+    @Query("SELECT * FROM recitation_session WHERE day = :day AND practice = :practice AND count > 0 ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun latestNonEmpty(day: String, practice: String): RecitationSession?
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM recitation_session WHERE day = :day")
     fun dayTotal(day: String): Flow<Int>
@@ -156,39 +190,39 @@ interface RecitationDao {
 
 
     /** One day's count of each 功課. */
-    @Query("SELECT phrase, SUM(count) AS total FROM recitation_session WHERE day = :day GROUP BY phrase HAVING total > 0")
-    fun dayByPhrase(day: String): Flow<List<PhraseTotal>>
+    @Query("SELECT practice, SUM(count) AS total FROM recitation_session WHERE day = :day GROUP BY practice HAVING total > 0")
+    fun dayByPractice(day: String): Flow<List<PracticeTotal>>
 
     /** Every 功課's count over all time. */
-    @Query("SELECT phrase, SUM(count) AS total FROM recitation_session GROUP BY phrase HAVING total > 0")
-    fun lifetimeByPhrase(): Flow<List<PhraseTotal>>
+    @Query("SELECT practice, SUM(count) AS total FROM recitation_session GROUP BY practice HAVING total > 0")
+    fun lifetimeByPractice(): Flow<List<PracticeTotal>>
 
     /** Each day's count of each 功課 between two days, for the 功課 record. */
-    @Query("SELECT day, phrase, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, phrase HAVING total > 0 ORDER BY day DESC")
-    fun phraseTotalsBetween(from: String, to: String): Flow<List<PhraseDayTotal>>
+    @Query("SELECT day, practice, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, practice HAVING total > 0 ORDER BY day DESC")
+    fun practiceTotalsBetween(from: String, to: String): Flow<List<PracticeDayTotal>>
 
-    /** Each day's count per phrase, for 蓮寶's look at the record; read only. */
-    @Query("SELECT day, phrase, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, phrase HAVING total > 0 ORDER BY day")
-    suspend fun phraseTotals(from: String, to: String): List<PhraseDayTotal>
+    /** Each day's count per 功課, for 蓮寶's look at the record; read only. */
+    @Query("SELECT day, practice, SUM(count) AS total FROM recitation_session WHERE day BETWEEN :from AND :to GROUP BY day, practice HAVING total > 0 ORDER BY day")
+    suspend fun practiceTotals(from: String, to: String): List<PracticeDayTotal>
 
     @Query("SELECT * FROM recitation_session WHERE day = :day AND count > 0 ORDER BY startedAt")
     fun sessionsOn(day: String): Flow<List<RecitationSession>>
 
     /** One 功課's sittings on a day that still hold a count, the latest first. */
-    @Query("SELECT * FROM recitation_session WHERE day = :day AND phrase = :phrase AND count > 0 ORDER BY updatedAt DESC, rowid DESC")
-    suspend fun sittings(day: String, phrase: String): List<RecitationSession>
+    @Query("SELECT * FROM recitation_session WHERE day = :day AND practice = :practice AND count > 0 ORDER BY updatedAt DESC, rowid DESC")
+    suspend fun sittings(day: String, practice: String): List<RecitationSession>
 
     /**
-     * Sets [phrase]'s count on [day] to [total], all or nothing: what is missing becomes a sitting of
+     * Sets [practice]'s count on [day] to [total], all or nothing: what is missing becomes a sitting of
      * its own (id [newId]), what is too much comes off the latest sittings first, none below zero.
      * Returns each change as (sitting, amount), so it can be taken back whole.
      */
     @Transaction
-    suspend fun setDayTotal(day: String, phrase: String, total: Int, now: Long, newId: String): List<Pair<String, Int>> {
-        val sittings = sittings(day, phrase)
+    suspend fun setDayTotal(day: String, practice: String, total: Int, now: Long, newId: String): List<Pair<String, Int>> {
+        val sittings = sittings(day, practice)
         val delta = total - sittings.sumOf { it.count }
         if (delta > 0) {
-            insert(RecitationSession(newId, day, phrase, delta, startedAt = now, updatedAt = now))
+            insert(RecitationSession(newId, day, practice, delta, startedAt = now, updatedAt = now))
             return listOf(newId to delta)
         }
         var left = -delta

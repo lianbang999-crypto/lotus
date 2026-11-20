@@ -1,0 +1,230 @@
+{
+  "title": "功过格",
+  "output": "lotus-ledger-origin-60-zh-CN",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1080,
+    1920
+  ],
+  "style": "像素小人导览 · 功能缘起",
+  "poster_at": 8,
+  "shots": [
+    {
+      "id": "why",
+      "start": 0,
+      "end": 5,
+      "kind": "footage",
+      "headline": "为什么，\n把功过格做成一碗豆？",
+      "caption": "想让记事的动作，轻一点。",
+      "chapter": "01 设计缘起",
+      "guide": {
+        "pose": "walk",
+        "side": "left",
+        "look": 1
+      },
+      "clip": "../ledger60/raw/white.mp4",
+      "in": 0,
+      "crop": [
+        0,
+        650,
+        1080,
+        1250
+      ]
+    },
+    {
+      "id": "source",
+      "start": 5,
+      "end": 17,
+      "kind": "quote",
+      "headline": "先看印光法师的提醒",
+      "caption": "重心在诚敬，\n也在日常的实行。",
+      "chapter": "02 原文依据",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "quote": "至于止恶修善，刻实检察，\n虽莫善于功过格。\n然使心不主于诚敬，\n纵日记功记过，亦是虚文。",
+      "source_lines": [
+        "《复高邵麟居士书二》",
+        "App《白话精选读本》第7篇"
+      ],
+      "source_id": "ledger"
+    },
+    {
+      "id": "design",
+      "start": 17,
+      "end": 25,
+      "kind": "message",
+      "headline": "我们的设计想法",
+      "caption": "记录是方便，\n诚敬与实行仍在日常。",
+      "chapter": "03 做成日常的方便",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "body": "一颗豆，\n一句自己的话。\n\n给愿意记录的人，\n留一处私人的地方。"
+    },
+    {
+      "id": "white",
+      "start": 25,
+      "end": 31,
+      "kind": "footage",
+      "headline": "想记的事，自己放下",
+      "caption": "点一下，也能轻轻拖进碗里。",
+      "chapter": "03 做成日常的方便",
+      "guide": {
+        "pose": "point",
+        "side": "left",
+        "look": 1
+      },
+      "clip": "../ledger60/raw/white.mp4",
+      "in": 0,
+      "crop": [
+        0,
+        650,
+        1080,
+        1250
+      ]
+    },
+    {
+      "id": "words",
+      "start": 31,
+      "end": 37.5,
+      "kind": "footage",
+      "headline": "有细节，就补一句",
+      "caption": "写好保存，\n回到当天还能看见。",
+      "chapter": "03 做成日常的方便",
+      "guide": {
+        "pose": "hold",
+        "side": "left",
+        "look": 1
+      },
+      "clip": "../ledger60/raw/words.mp4",
+      "focuses": [
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 2,
+          "to": 5.9
+        }
+      ],
+      "in": 0,
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ]
+    },
+    {
+      "id": "saved",
+      "start": 37.5,
+      "end": 43,
+      "kind": "footage",
+      "headline": "留在自己的那一天",
+      "caption": "文字与豆子，\n一起留在当天。",
+      "chapter": "03 做成日常的方便",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "clip": "../ledger60/raw/words-result.mp4",
+      "focuses": [
+        {
+          "rect": [
+            155,
+            1900,
+            750,
+            120
+          ],
+          "from": 0,
+          "to": 2
+        },
+        {
+          "rect": [
+            220,
+            1360,
+            730,
+            140
+          ],
+          "from": 3.1,
+          "to": 4.7
+        }
+      ],
+      "in": 0,
+      "crop": [
+        100,
+        1250,
+        900,
+        1050
+      ]
+    },
+    {
+      "id": "edit",
+      "start": 43,
+      "end": 52,
+      "kind": "footage",
+      "headline": "颜色与文字，自己决定",
+      "caption": "点一下豆子，颜色也能改。",
+      "chapter": "03 做成日常的方便",
+      "guide": {
+        "pose": "idle",
+        "side": "left",
+        "look": 1
+      },
+      "clip": "../ledger60/raw/edit.mp4",
+      "focuses": [
+        {
+          "rect": [
+            65,
+            1760,
+            910,
+            140
+          ],
+          "from": 0.5,
+          "to": 7.7
+        }
+      ],
+      "in": 0,
+      "crop": [
+        40,
+        1250,
+        1000,
+        1050
+      ]
+    },
+    {
+      "id": "ending",
+      "start": 52,
+      "end": 60,
+      "kind": "message",
+      "headline": "回到日常的诚敬与实行",
+      "caption": "莲宝 · 功过格",
+      "chapter": "04 一颗豆，一句自己的话",
+      "guide": {
+        "pose": "sleep",
+        "side": "left",
+        "look": 0
+      },
+      "body": "记录，\n是给自己的一份提醒。\n\n原文可在App中\n继续读下去。",
+      "background_clip": {
+        "clip": "../ledger60/raw/ending.mp4",
+        "in": 0,
+        "crop": [
+          0,
+          680,
+          1080,
+          760
+        ]
+      }
+    }
+  ]
+}

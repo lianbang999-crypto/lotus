@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.listen
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -317,6 +318,7 @@ class ListenPlayer(
     /** A label's painting as it lies in the APK, read once, for the lock screen and the playing note. */
     private val artwork = HashMap<Label, ByteArray>()
 
+    @SuppressLint("ResourceType")
     private fun artworkOf(record: RecordDesign): ByteArray? = artwork.getOrPut(record.label) {
         runCatching { context.resources.openRawResource(record.label.res).use { it.readBytes() } }.getOrNull() ?: return null
     }

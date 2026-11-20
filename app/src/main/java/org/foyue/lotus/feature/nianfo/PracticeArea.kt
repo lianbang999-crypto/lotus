@@ -90,7 +90,8 @@ enum class PracticeModule(val key: String, @StringRes val title: Int, val fixed:
 
 /** What each tile shows, as it was left. */
 internal class AreaState(
-    val phrase: String,
+    /** The name of the 功課 being counted, as it is shown. */
+    val name: String,
     val unit: PracticeUnit,
     val mode: CounterMode,
     val today: Int,
@@ -128,7 +129,7 @@ internal fun PracticeArea(
 private fun ModuleTile(m: PracticeModule, s: AreaState, size: Dp, onOpen: () -> Unit) {
     val number = remember { NumberFormat.getIntegerInstance() }
     val name = when (m) {
-        PracticeModule.Counter -> LocalInterfaceScript.current(s.phrase)
+        PracticeModule.Counter -> LocalInterfaceScript.current(s.name)
         else -> stringResource(m.title)
     }
     val unitLabel = stringResource(s.unit.label())
@@ -148,11 +149,7 @@ private fun BoxScope.ModulePicture(m: PracticeModule, s: AreaState) {
     when (m) {
         PracticeModule.Counter -> {
             LaunchedEffect(s.still, s.today) { s.still.setCount(s.today) }
-            if (s.unit == PracticeUnit.Sheng) {
-                CounterCanvas(s.still, s.mode, animate = false, modifier = Modifier.fillMaxSize())
-            } else {
-                Box(Modifier.size(96.dp)) { GoalRing(today = s.today, goal = s.goal, round = 0) }
-            }
+            CounterCanvas(s.still, s.mode, animate = false, modifier = Modifier.fillMaxSize())
         }
         PracticeModule.Pond -> {
             val now = remember { java.time.LocalDateTime.now() }

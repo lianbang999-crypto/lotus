@@ -1,0 +1,35 @@
+Lotus V2 蓮寶 — 像素小人导览实录改编
+
+Actual app footage and artwork
+Recorded operation of the user's Lotus V2 Android app in an isolated Android emulator.
+Original source recordings: ../pond60/raw/ and ../ledger60/raw/.
+The interface and artwork are supplied by the user's project.
+The neutral fictional record text is labelled 示例 in the actual app.
+Detail views are crops of the same source frames; the UI is not redrawn.
+
+Original guide character
+Procedural pixel character drawn for these films in this project's mascot.py.
+An editorial guide outside the app, not a claim of an in-app feature or autonomous operation.
+No upstream mascot, sprite sheet or commercial character reused.
+
+Typeface
+Noto Sans CJK SC; Android /system/fonts/NotoSansCJK-Regular.ttc, SC face index 2.
+(c) 2014-2021 Adobe, Reserved Font Name Source; SIL Open Font License 1.1.
+Source: https://github.com/notofonts/noto-cjk
+Existing full licence copies: ../pond60/fonts/OFL.txt and ../ledger60/fonts/OFL.txt.
+
+Music and editorial sounds
+Original procedural mallet-like melody and brief chiptune guide sounds synthesized in render.py.
+No third-party commercial recording, chant or instrument sample used.
+Production must update this entry if the actual sources differ.
+
+Production workflow and style reference
+Lemo-Opuscar by Lemomo (LemoLab).
+https://github.com/lemomo-ai/lemo-opuscar
+The living-screencast style's pixel-guide, restrained chapter and focus grammar is adapted to actual app footage.
+This is not a complete reproduction of the original style's redrawn UI, DOM-bound mascot or simulated cursor.
+The independent treatment and shot timelines were written before DEMO.md was read for a six-dimension comparison.
+No upstream demo asset, code, story, shot sequence, UI, sprite, artwork or soundtrack was reused.
+
+Encoding
+FFmpeg with libx264; executable not redistributed.

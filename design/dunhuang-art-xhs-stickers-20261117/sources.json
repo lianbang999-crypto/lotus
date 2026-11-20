@@ -1,0 +1,72 @@
+{
+  "account": {
+    "name": "敦煌畫院",
+    "id": "dunhuangart",
+    "profile": "https://www.xiaohongshu.com/user/profile/60d939ef000000002002f138"
+  },
+  "checked_on": "2026-11-17",
+  "items": [
+    {
+      "id": "01-chizhan",
+      "name": "持盞供養",
+      "note": "https://www.xiaohongshu.com/explore/6ae32574000000001a0313a6",
+      "note_title": "畫遊敦煌｜供養人",
+      "cave": "莫高窟第9窟",
+      "period": "晚唐",
+      "observed": "原帖正文及藝術畫面",
+      "media_status": "已查看畫面，未作整段音軌審聽",
+      "reference": "conversation Chrome screenshot used directly by built-in image_gen",
+      "modifications": [
+        "簡化髮飾與衣紋",
+        "提高朱砂石綠土黃飽和度",
+        "完成半身輪廓"
+      ],
+      "limits": [
+        "盞中淨水是原帖推測，未添加水流",
+        "未補造腿部"
+      ]
+    },
+    {
+      "id": "02-tuopan",
+      "name": "托盤供養",
+      "note": "https://www.xiaohongshu.com/explore/6acdf0b7000000000100adae",
+      "note_title": "畫遊敦煌｜女供養人",
+      "cave": "莫高窟第130窟",
+      "period": "盛唐",
+      "observed": "原帖正文及10秒視頻畫面",
+      "media_status": "已打開播放查看畫面，未作完整逐幀或音軌審聽",
+      "reference": "conversation Chrome screenshot used directly by built-in image_gen",
+      "modifications": [
+        "從左下抽取一人",
+        "簡化供盤器物花紋",
+        "完成相互遮擋的部分袖緣",
+        "提高石青與赭紅飽和度"
+      ],
+      "limits": [
+        "器物名稱未作獨立考證",
+        "不加煙火或替換供品"
+      ]
+    },
+    {
+      "id": "03-randeng",
+      "name": "燃燈供養",
+      "note": "https://www.xiaohongshu.com/explore/6ab78b2f0000000018004514",
+      "note_title": "畫遊敦煌｜天女燃燈",
+      "cave": "莫高窟第220窟",
+      "period": "初唐",
+      "observed": "原帖正文及10秒視頻畫面",
+      "media_status": "已打開播放查看畫面，未作完整逐幀或音軌審聽",
+      "reference": "conversation Chrome screenshot used directly by built-in image_gen",
+      "modifications": [
+        "保留兩位天女及燈輪關係",
+        "減少燈盞數與裝飾",
+        "收束下擺",
+        "提高朱砂石綠飽和度"
+      ],
+      "limits": [
+        "簡化稿不是整幅摹本",
+        "人物手部衣緣為生成設計處理"
+      ]
+    }
+  ]
+}

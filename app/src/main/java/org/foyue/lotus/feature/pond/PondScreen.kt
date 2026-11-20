@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -60,7 +61,7 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.ui.theme.Lotus
 
-class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel() {
+class PondViewModel(private val c: AppContainer) : ViewModel() {
     /** The pond itself, kept here so that turning the phone neither empties the pail nor fills it again. */
     val stage = PondStage()
 
@@ -70,8 +71,17 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready
 
-    /** The month and hour it is, for the season and for dawn and night; read when the page opens. */
-    val now = c.time.now()
+    /** The month and hour it is, for the season and for dawn and night; read again while the page is open. */
+    private val _now = MutableStateFlow(c.time.now())
+    val now: StateFlow<java.time.ZonedDateTime> = _now
+
+    /** The hour has got on (or the day turned) while the page stood open: the light and the creatures follow it. */
+    fun timePasses() {
+        val at = c.time.now()
+        if (at.toLocalDate() != _now.value.toLocalDate()) stage.setToday(at.toLocalDate().toEpochDay())
+        _now.value = at
+    }
+
     private val today get() = c.pondSync.today()
 
     /** Today's pails and handfuls, as the phone knows them (the service's word, with what waits to be sent). */
@@ -97,8 +107,18 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
     private val _newPlace = MutableStateFlow<Place?>(null)
     val newPlace: StateFlow<Place?> = _newPlace
 
-    /** A set's free pail, waiting for the pail to be empty if it is not. */
-    private var gift: String? = firstGift?.takeIf { it in PondGoods.FISH }
+    /**
+     * Something bought at the market is waiting and cannot go into the pail yet: said once, in one quiet line, so
+     * that a creature paid for is never simply nowhere. It names the water when that is what keeps it away.
+     */
+    private val _waiting = MutableStateFlow<Place?>(null)
+    val waiting: StateFlow<Place?> = _waiting
+    fun waitingSaid() {
+        _waiting.value = null
+    }
+
+    /** What was said to be waiting last, so that the same waiting is not said again and again. */
+    private var toldWaiting = ""
 
     /** The next pail is on its way, after the last one emptied. */
     private var fetching = false
@@ -109,10 +129,10 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
             _day.value = kept.day.on(today)
             val place = Place.of(kept.place).takeIf { it.open(_day.value.released) } ?: Place.Pond
             _place.value = place
-            stage.setGoods(kept.owned, null, kept.gifted)
-            stage.setScene(place, now.monthValue, now.hour)
+            stage.setGoods(kept.owned + kept.gifted)
+            stage.setScene(place, _now.value.monthValue, _now.value.hour)
             // Each creature as its days in the water have made it.
-            stage.setToday(now.toLocalDate().toEpochDay())
+            stage.setToday(_now.value.toLocalDate().toEpochDay())
             // Fish let go into the 七寶池 before it kept none (11-13) go back to the small pond, the eldest giving way.
             val jewelFish = kept.fish[Place.Jewel.key].orEmpty()
             if (jewelFish.isNotBlank()) {
@@ -121,24 +141,24 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
                 c.settings.setPondFish(Place.Jewel.key, "")
             }
             stage.restore(if (place.keepsCreatures) kept.fish[place.key].orEmpty() else "")
-            if (gift in kept.owned || gift in kept.gifted) gift = null
             when {
                 // By the 七寶池 the pail stands empty on the steps; what was in it waits, kept, for other water.
                 !place.keepsCreatures -> Unit
                 stage.restorePail(kept.pail) > 0 -> bringWaiting()
-                gift != null -> giveGift()
                 // What was bought at the market comes first, then the day's first pail, the first of its three.
                 bringWaiting() -> Unit
                 _day.value.pails == 0 -> takePail()
             }
+            sayWhatWaits()
             _ready.value = true
             if (!kept.shown) showOnce()
             c.settings.pond.collect { s ->
-                stage.setGoods(s.owned, null, s.gifted)
+                stage.setGoods(s.owned + s.gifted)
                 val was = _day.value
                 _day.value = s.day.on(today)
                 // What was bought at the market goes into the pail as it has room.
                 bringWaiting()
+                sayWhatWaits()
                 // A pail bought at the market (an older app's way), with this one empty, is in it as the pond comes back.
                 if (_day.value.boughtPails > was.boughtPails && stage.inPail == 0) takePail()
                 // The map took the water elsewhere.
@@ -171,14 +191,14 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         // Room in the pail: what was bought at the market goes in at once.
         if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
         // The last of today's let go: the pail is set down to rest, and one line says today's are done (never the market).
-        if (let > 0 && stage.inPail == 0 && gift == null && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) _rested.value = true
+        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) _rested.value = true
         // The pail emptied: the next comes by itself after a moment, while today has one.
-        if (stage.inPail == 0 && !fetching && (gift != null || _day.value.pailsLeft > 0)) {
+        if (stage.inPail == 0 && !fetching && _day.value.pailsLeft > 0) {
             fetching = true
             viewModelScope.launch {
                 delay(NEXT_PAIL_MS)
                 fetching = false
-                if (stage.inPail == 0) if (gift != null) giveGift() else takePail()
+                if (stage.inPail == 0) takePail()
             }
         }
     }
@@ -186,7 +206,28 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
     /** An empty pail tapped: what was bought, the next of today's, or the market when there is nothing. */
     fun emptyPail() {
         if (fetching || !_place.value.keepsCreatures) return
-        if (gift != null) giveGift() else if (!bringWaiting() && !takePail()) _market.value = true
+        if (!bringWaiting() && !takePail()) _market.value = true
+    }
+
+    /**
+     * A creature bought at the market that cannot go into the pail yet: said once, quietly, so that one paid for is
+     * never simply nowhere. It is either waiting for room in the pail, or living in another water, which it names.
+     * Said again only when what waits has changed.
+     */
+    private fun sayWhatWaits() {
+        // One already on its way into the pail is not waiting, however the day still reads until its write lands.
+        val left = _day.value.waiting.toMutableList().also { for (k in taking) it.remove(k) }
+        val here = _place.value
+        if (left.isEmpty() || !here.keepsCreatures) {
+            toldWaiting = ""
+            return
+        }
+        val mark = left.sorted().joinToString(",") + "@" + here.key
+        if (mark == toldWaiting) return
+        toldWaiting = mark
+        // The water one of them lives in, when that is what keeps it out of the pail; else only that it waits.
+        val away = left.mapNotNull(FishLook::of).firstOrNull { !here.holds(it) }
+        _waiting.value = away?.let { look -> Place.entries.firstOrNull { it.holds(look) } } ?: here
     }
 
     /** Looks being taken from those waiting into the pail, until the write is done, so that none goes in twice. */
@@ -244,19 +285,6 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         return true
     }
 
-    /** A set's one free pail: its fish, kept as the pond's own once let go; none of today's is used. */
-    private fun giveGift() {
-        val set = gift ?: return
-        gift = null
-        stage.setGoods(settings.value?.owned.orEmpty(), null, settings.value?.gifted.orEmpty() + set)
-        stage.fillPail(only = set)
-        val pail = stage.pailKept()
-        c.appScope.launch {
-            c.settings.addPondGifted(set)
-            c.settings.setPondPail(pail)
-        }
-    }
-
     /** The first opening of all: one fish goes over the rim by itself, and the jar rocks, so that both are seen to be touched. */
     private fun showOnce() {
         viewModelScope.launch {
@@ -277,7 +305,7 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
         val s = settings.value ?: return
         val from = _place.value
         _place.value = place
-        stage.setScene(place, now.monthValue, now.hour)
+        stage.setScene(place, _now.value.monthValue, _now.value.hour)
         stage.restore(if (place.keepsCreatures) s.fish[place.key].orEmpty() else "")
         // To the 七寶池 the pail is set down, what it holds kept; back from it, the pail is taken up again as it was.
         if (!place.keepsCreatures) return
@@ -289,9 +317,17 @@ class PondViewModel(private val c: AppContainer, firstGift: String?) : ViewModel
 
     fun setSound(on: Boolean) = viewModelScope.launch { c.settings.setPondSound(on) }
     fun setChant(chant: Chant) = viewModelScope.launch { c.settings.setPondChant(chant.key) }
+
+    /** Whether it has been said once that a long press on the sound chooses the other name. */
+    val chantTold: StateFlow<Boolean> = c.settings.pondChantTold.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun chantToldNow() = viewModelScope.launch { c.settings.setPondChantTold() }
 }
 
 private const val NEXT_PAIL_MS = 1100L
+
+/** How often the page looks at the clock again, so that the light follows the hour while it stands open. */
+private const val MINUTE_MS = 60_000L
 
 /**
  * The 放生池: a pail at the water's edge, and a jar of food beside it. The page is the picture: a fish let go swims
@@ -303,14 +339,13 @@ private const val NEXT_PAIL_MS = 1100L
  */
 @Composable
 fun PondScreen(
-    gift: String?,
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit,
     onOpenCounter: () -> Unit,
     onMarket: () -> Unit,
     onMap: () -> Unit,
 ) {
-    val vm = lotusViewModel { PondViewModel(it, gift) }
+    val vm = lotusViewModel { PondViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ready by vm.ready.collectAsStateWithLifecycle()
     val day by vm.day.collectAsStateWithLifecycle()
@@ -318,6 +353,19 @@ fun PondScreen(
     val market by vm.market.collectAsStateWithLifecycle()
     val newPlace by vm.newPlace.collectAsStateWithLifecycle()
     val rested by vm.rested.collectAsStateWithLifecycle()
+    val waitingAt by vm.waiting.collectAsStateWithLifecycle()
+    val now by vm.now.collectAsStateWithLifecycle()
+    // The hour gets on while the page stands open: the light over the water, dusk and night follow it, as does
+    // midnight for what the creatures' days have made of them. Only while the page is on the screen.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                vm.timePasses()
+                delay(MINUTE_MS)
+            }
+        }
+    }
     LaunchedEffect(market) {
         if (market) {
             vm.marketShown()
@@ -334,6 +382,7 @@ fun PondScreen(
     DisposableEffect(sound) { onDispose { sound?.release() } }
     var dedicating by rememberSaveable { mutableStateOf(false) }
     var reciting by rememberSaveable { mutableStateOf(false) }
+    var named by remember { mutableStateOf<FishLook?>(null) }
     var talks by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
@@ -348,8 +397,9 @@ fun PondScreen(
                 feedLabel = stringResource(R.string.pond_feed),
                 reciteLabel = stringResource(R.string.pond_recite),
                 place = place,
-                month = vm.now.monthValue,
-                hour = vm.now.hour,
+                month = now.monthValue,
+                hour = now.hour,
+                minute = now.hour * 60 + now.minute,
                 modifier = Modifier.fillMaxSize(),
                 mapLabel = stringResource(R.string.pond_map),
                 onSign = {
@@ -366,6 +416,8 @@ fun PondScreen(
                 onSplash = { sound?.play(SPLASH_VOLUME) },
                 onChanged = vm::keep,
                 onHoldPail = { reciting = true },
+                // A finger held on one that swims: a paper slip says only what kind it is, and nothing else.
+                onHoldFish = { look -> named = look },
                 pailsLeft = day.pailsLeft,
                 feedsLeft = day.feedsLeft,
                 worn = smooth(day.released / PAIL_WEARS),
@@ -387,12 +439,17 @@ fun PondScreen(
         val tones = rememberTones()
         val other = Chant.of(s?.chant).other
         var said by remember { mutableStateOf<Chant?>(null) }
+        // The first time the sound is turned on, that one line also says the other name can be chosen by a long press.
+        val chantTold by vm.chantTold.collectAsStateWithLifecycle()
+        var hinting by remember { mutableStateOf(false) }
         PondBar(onBack = onBack) {
             DrawnButton(
                 stringResource(R.string.nianfo_sound),
                 {
                     vm.setSound(!soundOn)
                     said = if (!soundOn) chantOf(s?.copy(sound = true)) else null
+                    hinting = said != null && !chantTold && place.keepsCreatures
+                    if (hinting) vm.chantToldNow()
                 },
                 on = soundOn,
                 longLabel = if (place.keepsCreatures) stringResource(R.string.pond_chant_switch, stringResource(other.label)) else null,
@@ -400,14 +457,34 @@ fun PondScreen(
                     {
                         vm.setChant(other)
                         said = other
+                        hinting = false
                     }
                 } else null,
             ) {
                 translate(-24f, -24f) { pictureSound(tones, soundOn) }
             }
         }
-        QuietLine(if (rested) stringResource(R.string.pond_rested) else null, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp), vm::restedSaid)
-        QuietLine(said?.let { stringResource(it.label) }, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)) { said = null }
+        val line = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)
+        QuietLine(if (rested) stringResource(R.string.pond_rested) else null, still, line, vm::restedSaid)
+        QuietLine(
+            said?.let { chant ->
+                val name = stringResource(chant.label)
+                if (hinting) stringResource(R.string.pond_chant_hold_hint, name) else name
+            },
+            still,
+            line,
+        ) { said = null }
+        // Something bought is waiting: said once, so that a creature paid for is never simply nowhere.
+        QuietLine(
+            waitingAt?.let { at ->
+                if (at == place) stringResource(R.string.pond_waiting) else stringResource(R.string.pond_waiting_away, stringResource(placeName(at)))
+            },
+            still,
+            line,
+            vm::waitingSaid,
+        )
+        // One that swims, held under a finger: its kind, on a slip, and nothing else — no days, no number, no rank.
+        QuietLine(named?.let { look -> speciesOf(look)?.let { stringResource(it.title) } }, still, line) { named = null }
         // A place just opened: its water, small and round, comes up under the bar; a tap shows it on the map.
         newPlace?.let { p ->
             NewPlace(p, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 70.dp), onMap)

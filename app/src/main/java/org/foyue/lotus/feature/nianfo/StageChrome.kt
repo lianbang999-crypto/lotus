@@ -365,7 +365,7 @@ internal fun MarkButton(label: String, onClick: () -> Unit, picture: StagePictur
 
 /** One choice among a few, a slip of paper: chosen, it is washed the pale ochre of handled wood and its line darker. */
 @Composable
-internal fun PaperChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PaperChoice(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val tones = stageTones()
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
@@ -379,12 +379,20 @@ internal fun PaperChoice(label: String, selected: Boolean, onClick: () -> Unit) 
             }
             .drawBehind { paintSlip(tones, size, chosen) }
             .clip(CircleShape)
-            .selectable(selected = selected, interactionSource = touch, indication = null, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, interactionSource = touch, indication = null, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 18.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Lotus.colors.ink else Lotus.colors.inkSoft)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = when {
+                selected -> Lotus.colors.ink
+                !enabled -> Lotus.colors.inkFaint
+                else -> Lotus.colors.inkSoft
+            },
+        )
     }
 }
 

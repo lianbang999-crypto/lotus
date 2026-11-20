@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import org.foyue.lotus.LotusApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +40,8 @@ sealed interface UpdateState {
     data class Downloading(val release: Release, val progress: Float) : UpdateState
     /** Downloaded and checked; Android's installer has been asked, or can be asked again. */
     data class Ready(val release: Release, val file: File) : UpdateState
-    data class Failed(val release: Release) : UpdateState
+    /** [reason] is Android's word for an install it turned down; null when the download itself failed. */
+    data class Failed(val release: Release, val reason: String? = null) : UpdateState
 }
 
 /** What a look at release.json found. */
@@ -123,6 +125,16 @@ class Updates(
         }
         _state.value = UpdateState.Ready(release, file)
         handOver(release, file)
+    }
+
+    /**
+     * Android's answer about the install ([InstallReceiver]). An install the user turned down, or
+     * that Android refused, leaves the row saying so rather than still offering 安裝; a success
+     * needs no word, as the app is being replaced.
+     */
+    fun installAnswered(ok: Boolean, reason: String?) {
+        if (ok) return
+        (_state.value as? UpdateState.Ready)?.let { _state.value = UpdateState.Failed(it.release, reason?.takeIf(String::isNotBlank)) }
     }
 
     private suspend fun handOver(release: Release, file: File) {
@@ -212,13 +224,22 @@ fun installApk(context: Context, file: File) {
     }
 }
 
-/** Android's answer about an install: when it needs the user's yes, its own screen is shown. */
+/**
+ * Android's answer about an install: when it needs the user's yes, its own screen is shown; when it
+ * turned the install down, or the user did, the row in 設定 is told, so it stops offering 安裝 for
+ * something that did not happen.
+ */
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) != PackageInstaller.STATUS_PENDING_USER_ACTION) return
-        @Suppress("DEPRECATION")
-        val confirm = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else intent.getParcelableExtra(Intent.EXTRA_INTENT))
-            ?: return
-        context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            @Suppress("DEPRECATION")
+            val confirm = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else intent.getParcelableExtra(Intent.EXTRA_INTENT))
+                ?: return
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        val updates = (context.applicationContext as? LotusApp)?.container?.updates ?: return
+        updates.installAnswered(status == PackageInstaller.STATUS_SUCCESS, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 }

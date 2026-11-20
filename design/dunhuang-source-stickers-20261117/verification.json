@@ -1,0 +1,196 @@
+{
+  "count" : 9,
+  "derivatives" : "crop transparent margins, fit within 86% of 512 and 192 pixel square; preserve alpha",
+  "runtimeVerified" : false,
+  "stickers" : [
+    {
+      "id" : "01-tidu",
+      "name" : "剃度",
+      "opaquePixels" : 438,
+      "outputs" : [
+        "individual\/01-tidu.png",
+        "individual-192\/01-tidu.png"
+      ],
+      "partialAlphaPixels" : 669130,
+      "sourceBounds" : [
+        0,
+        14,
+        1234,
+        1240
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 902948
+    },
+    {
+      "id" : "02-tiantou",
+      "name" : "田頭用飯",
+      "opaquePixels" : 144,
+      "outputs" : [
+        "individual\/02-tiantou.png",
+        "individual-192\/02-tiantou.png"
+      ],
+      "partialAlphaPixels" : 574091,
+      "sourceBounds" : [
+        0,
+        9,
+        1244,
+        1245
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 998281
+    },
+    {
+      "id" : "03-panzhi",
+      "name" : "攀枝採花",
+      "opaquePixels" : 320,
+      "outputs" : [
+        "individual\/03-panzhi.png",
+        "individual-192\/03-panzhi.png"
+      ],
+      "partialAlphaPixels" : 310666,
+      "sourceBounds" : [
+        0,
+        21,
+        1238,
+        1233
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1261530
+    },
+    {
+      "id" : "04-chihua",
+      "name" : "持花",
+      "opaquePixels" : 200,
+      "outputs" : [
+        "individual\/04-chihua.png",
+        "individual-192\/04-chihua.png"
+      ],
+      "partialAlphaPixels" : 548126,
+      "sourceBounds" : [
+        0,
+        32,
+        1254,
+        1222
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1024190
+    },
+    {
+      "id" : "05-jishui",
+      "name" : "汲水",
+      "opaquePixels" : 166,
+      "outputs" : [
+        "individual\/05-jishui.png",
+        "individual-192\/05-jishui.png"
+      ],
+      "partialAlphaPixels" : 520726,
+      "sourceBounds" : [
+        0,
+        21,
+        1232,
+        1233
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1051624
+    },
+    {
+      "id" : "06-zhaohu",
+      "name" : "照護",
+      "opaquePixels" : 442,
+      "outputs" : [
+        "individual\/06-zhaohu.png",
+        "individual-192\/06-zhaohu.png"
+      ],
+      "partialAlphaPixels" : 429568,
+      "sourceBounds" : [
+        17,
+        19,
+        1223,
+        1235
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1142506
+    },
+    {
+      "id" : "07-guoqiao",
+      "name" : "過橋",
+      "opaquePixels" : 1572,
+      "outputs" : [
+        "individual\/07-guoqiao.png",
+        "individual-192\/07-guoqiao.png"
+      ],
+      "partialAlphaPixels" : 481275,
+      "sourceBounds" : [
+        19,
+        19,
+        1221,
+        1235
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1089669
+    },
+    {
+      "id" : "08-zhuma",
+      "name" : "竹馬",
+      "opaquePixels" : 714,
+      "outputs" : [
+        "individual\/08-zhuma.png",
+        "individual-192\/08-zhuma.png"
+      ],
+      "partialAlphaPixels" : 472732,
+      "sourceBounds" : [
+        17,
+        0,
+        1215,
+        1254
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1099070
+    },
+    {
+      "id" : "09-tingjing",
+      "name" : "聽經",
+      "opaquePixels" : 218,
+      "outputs" : [
+        "individual\/09-tingjing.png",
+        "individual-192\/09-tingjing.png"
+      ],
+      "partialAlphaPixels" : 525132,
+      "sourceBounds" : [
+        0,
+        32,
+        1234,
+        1191
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1047166
+    }
+  ]
+}

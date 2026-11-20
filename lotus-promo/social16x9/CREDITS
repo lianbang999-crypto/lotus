@@ -1,0 +1,29 @@
+Lotus V2 蓮寶 — 两支60秒、16:9温和实录演示片
+
+App footage and artwork
+Actual operation of the user's Lotus V2 Android app in an isolated Android emulator.
+Original source recordings: ../pond60/raw/ and ../ledger60/raw/.
+The interface and artwork are supplied by the user's project. Demo record text is fictional and labelled 示例.
+Crop and detail views must use the same recorded source frames; no UI recreation is planned.
+Rights in the project's own materials remain with their respective owners.
+
+Typeface
+Noto Sans CJK SC; Android /system/fonts/NotoSansCJK-Regular.ttc, SC face index 2.
+(c) 2014-2021 Adobe, Reserved Font Name Source; SIL Open Font License 1.1.
+Source: https://github.com/notofonts/noto-cjk
+Existing full licence copies: ../pond60/fonts/OFL.txt and ../ledger60/fonts/OFL.txt.
+
+Music and editorial sounds
+Original procedural 96 BPM mallet composition, soft pulse and short editorial transition sounds, generated in render.py using numpy.
+No commercial recording, chant, third-party sample or voice recording used.
+
+Production workflow and style reference
+Lemo-Opuscar by Lemomo (LemoLab).
+https://github.com/lemomo-ai/lemo-opuscar
+Caption News's sound-off, footage-led, short-caption editing grammar is adapted for a warm product demonstration.
+This is not a complete reproduction of the library style's news graphics, conflict hook, colour or impact rhythm.
+The upstream DEMO.md was read only after this treatment and the original shot timelines were complete, for comparison.
+No upstream DEMO story, shot sequence, footage, artwork, code or soundtrack reused.
+
+Encoding
+FFmpeg with libx264; executable not redistributed.

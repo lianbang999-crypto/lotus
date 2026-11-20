@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -106,6 +107,17 @@ class JournalSearchViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Reads the same matches again, keeping how many are shown: a row opened from here and changed
+     * comes back renamed, or gone if it no longer matches, rather than standing as it was read.
+     */
+    fun again() {
+        val text = _query.value
+        if (text.isBlank() || _results.value == null) return
+        job?.cancel()
+        job = viewModelScope.launch { load(text) }
+    }
+
     /** The next page of older matches. */
     fun more() {
         val text = _query.value
@@ -137,6 +149,11 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    // A row opened from here may have been renamed, or deleted; coming back, the matches are read again.
+    LifecycleResumeEffect(Unit) {
+        vm.again()
+        onPauseOrDispose {}
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

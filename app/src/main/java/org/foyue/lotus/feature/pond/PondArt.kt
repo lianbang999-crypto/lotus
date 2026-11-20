@@ -60,7 +60,7 @@ internal class PondArt(
     reeds: List<Reed> = emptyList(),
 ) {
     val tones = Tones(dark)
-    val fishTones = FishTones(tones)
+    val fishTones = FishTones.of(tones)
     private val foot = height - bank
 
     /** Kept for what moves on the water every frame (the sea's waves), so that a frame allocates nothing. */

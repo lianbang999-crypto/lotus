@@ -312,7 +312,7 @@ class RecordTools(
                 val from = splitDay(before, a)
                 if (from != null) {
                     val (fresh, tags) = split(before, a, from)
-                    agenda.split(before, fresh, tags ?: agenda.tags(before.id))
+                    agenda.split(before, fresh, tags ?: agenda.tags(before.id), from)
                     Outcome.done("id" to fresh.id, "date" to fresh.date, "note" to "原來的記錄 ${before.id} 到 ${from.minusDays(1)} 為止；從 ${fresh.date} 起是新的這條")
                 } else {
                     val (r, tags) = updated(before, a)
@@ -407,29 +407,31 @@ class RecordTools(
 
     private suspend fun stats(a: Args): String {
         val (from, to) = range(a, 366)
-        val rows = db.recitation().phraseTotals(from.toString(), to.toString())
+        val rows = db.recitation().practiceTotals(from.toString(), to.toString())
         val units = counter.first()
         fun unit(p: String) = when (units.unitOf(p)) {
             PracticeUnit.Sheng -> "聲"
             PracticeUnit.Bian -> "遍"
             PracticeUnit.Bai -> "拜"
         }
+        // 蓮寶 is told each 功課 by the name it is shown under, never by the id the counts hang on.
+        fun name(p: String) = units.nameOf(p)
         val days = rows.groupBy { it.day }.toSortedMap()
-        // Each phrase on its own, most recited first, so a question about one (觀音聖號…) has its own answer.
-        val phrases = rows.groupBy { it.phrase }.mapValues { (_, l) -> l.sumOf { it.total.toLong() } }.entries.sortedByDescending { it.value }
+        // Each 功課 on its own, most recited first, so a question about one (觀音聖號…) has its own answer.
+        val practices = rows.groupBy { it.practice }.mapValues { (_, l) -> l.sumOf { it.total.toLong() } }.entries.sortedByDescending { it.value }
         return buildJsonObject {
             put("from", from.toString())
             put("to", to.toString())
             // Counts of different units do not add up, so the total is of 聲 only.
-            put("total", rows.filter { unit(it.phrase) == "聲" }.sumOf { it.total.toLong() })
+            put("total", rows.filter { unit(it.practice) == "聲" }.sumOf { it.total.toLong() })
             put("days_with_recitation", days.size)
-            put("phrases", buildJsonArray { phrases.forEach { (p, n) -> add(buildJsonObject { put("phrase", p); put("count", n); put("unit", unit(p)) }) } })
+            put("phrases", buildJsonArray { practices.forEach { (p, n) -> add(buildJsonObject { put("phrase", name(p)); put("count", n); put("unit", unit(p)) }) } })
             put("days", buildJsonArray {
                 days.forEach { (day, l) ->
                     add(buildJsonObject {
                         put("date", day)
-                        put("count", l.filter { unit(it.phrase) == "聲" }.sumOf { it.total })
-                        if (l.size > 1) put("phrases", buildJsonObject { l.forEach { put(it.phrase, it.total) } })
+                        put("count", l.filter { unit(it.practice) == "聲" }.sumOf { it.total })
+                        if (l.size > 1) put("phrases", buildJsonObject { l.forEach { put(name(it.practice), it.total) } })
                     })
                 }
             })
@@ -613,7 +615,8 @@ class RecordTools(
             a.int("remind_before_minutes")?.let { m -> r = r.copy(remindBefore = if (m < 0) null else m.coerceAtMost(10_080)) }
             if (a.has("end_time")) r = r.copy(endTime = a.time("end_time"))
             if (a.has("end_date")) r = r.copy(endDate = a.date("end_date")?.toString())
-    if (r.time == null) r = r.copy(remindBefore = null, endTime = null)
+            // No hour, so nothing to remind before and no hour to end at.
+            if (r.time == null) r = r.copy(remindBefore = null, endTime = null)
             if (r.undated && (r.time != null || r.repeat != Repeat.None)) throw ToolArgumentException("不定日子的待辦沒有 time 和 repeat；要給它 date")
             checkStretch(r)
         }

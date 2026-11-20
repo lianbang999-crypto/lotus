@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +37,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +55,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.data.PondSettings
@@ -60,16 +64,11 @@ import org.foyue.lotus.feature.nianfo.brush
 import org.foyue.lotus.feature.nianfo.curve
 import org.foyue.lotus.feature.nianfo.oval
 import org.foyue.lotus.feature.nianfo.wash
-import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.rememberAnimationsOff
-import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.nav.SceneOrigin
-import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.rememberCoroutineScope
+import org.foyue.lotus.ui.theme.Lotus
+import org.foyue.lotus.ui.theme.ground
 
 class PondMapViewModel(private val c: AppContainer) : ViewModel() {
     val pond: StateFlow<PondSettings?> = c.settings.pond.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -134,7 +133,7 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
     // Opened at the place in use, the one before it a little above.
     LaunchedEffect(Unit) { scroll.scrollTo(((here.ordinal - 0.6f).coerceAtLeast(0f) * STEP * density).toInt()) }
 
-    Box(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
+    Box(Modifier.fillMaxSize().ground(Lotus.colors.paper)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()) {
             Spacer(Modifier.statusBarsPadding().height(64.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().height((FIRST * 2 + STEP * (Place.entries.size - 1)).dp)) {
@@ -203,7 +202,6 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                                     }
                                 }
                             }
-                            if (!open) Icon(LotusIcons.Lock, contentDescription = null, tint = Lotus.colors.inkFaint, modifier = Modifier.align(Alignment.Center).size(22.dp))
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(name, style = MaterialTheme.typography.titleSmall, color = if (open) Lotus.colors.ink else Lotus.colors.inkFaint)

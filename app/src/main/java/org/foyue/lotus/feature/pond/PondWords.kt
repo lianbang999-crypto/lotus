@@ -65,6 +65,9 @@ internal fun hintOf(id: String): Int = when (id) {
     else -> R.string.pond_set_stream_hint
 }
 
+/** The kind a creature of [look] is, as the market's basins name it. */
+internal fun speciesOf(look: FishLook): Species? = Species.entries.firstOrNull { sp -> sp.looks.any { it.key == look.key } }
+
 @StringRes
 internal fun placeName(place: Place): Int = when (place) {
     Place.Pond -> R.string.pond_place_pond

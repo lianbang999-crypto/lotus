@@ -1,0 +1,20 @@
+{
+  "verdict": "yes",
+  "archive": "Dunhuang-24-App-Stickers-Draft-v01.zip",
+  "archive_bytes": 42945209,
+  "sha256": "849fd6880dd4ec115007fd5386f9f10eb955a80ecbddd95bc8968036a2af46dd",
+  "zip_crc": "all_entries_passed",
+  "entry_hashes_match_workspace": true,
+  "counts": {
+    "source": 24,
+    "individual": 24,
+    "individual-192": 24,
+    "preview": 4
+  },
+  "discarded_drafts_included": false,
+  "source_limits": {
+    "A": 7,
+    "B": 4,
+    "C": 13
+  }
+}

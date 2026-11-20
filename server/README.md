@@ -35,7 +35,8 @@ Nothing the user says is stored: only install id, day, a hash of the question an
 by the Durable Object `Quota` (SQLite). Days turn over at midnight UTC+8.
 
 ```sh
-npm test                                         # the pure rules, under node
+npm test                                         # the rules, and Quota and Vault on node's SQLite
+npx wrangler@4.45.0 r2 bucket create lotus-v2-vault   # once, before the first deploy with sync
 npx wrangler@4.45.0 deploy
 npx wrangler@4.45.0 secret put MODEL_KEY         # the project's key at UPSTREAM; type it yourself
 npx wrangler@4.45.0 secret put SEARCH_KEY        # the project's Bocha key
@@ -45,6 +46,50 @@ npx wrangler@4.45.0 secret put WENCHAO_KEY       # a key from the 文鈔 service
 ```
 
 Until `DEVICE_SECRET` and `MODEL_KEY` (or the older `SILICONFLOW_KEY`) are set, chat requests get 503 `not_ready`; `/v1/ask` needs `DEVICE_SECRET` and `WENCHAO_KEY`.
+
+## Accounts and sync
+
+Accounts are in `docs/ACCOUNTS.md`, sync in `docs/SYNC.md`. Every call below carries the install token; those of an
+account also `x-lotus-account: <session>`.
+
+**Login keys.** A newer app never sends the password. It asks `POST /v1/account/prelogin {login}` for the account's
+`kdf` (`{name: "pbkdf2-sha256", iterations, salt}`; a name with no account gets a stand-in, the same each time),
+makes the master key on the phone, and sends a key derived from it (`key`, 64 hex) to `register` (with the `kdf` it
+chose), `login`, `password/change` (`oldKey`, `key`, `kdf`, and `wrap` while a vault is sealed with the present
+password, else 409 `needs_wrap`) and `password/reset` (`key`, `kdf`, and `wrap` when the phone holds the data key).
+The service hashes the key as it hashed passwords; the account's `kdf` column says it is on login keys
+(`account.keyed`). An account from before answers prelogin `{legacy: true}`; the app then signs in with the password
+once more along with its new `key` and `kdf`, and the account moves on (`upgradeLogin`, other sessions kept). An older
+app sending a password to an account on login keys is told 426 `update_app`. The password's strength is checked on
+the phone, as the service no longer sees it; older apps' plain `password` still works on accounts from before.
+
+**The vault.** One Durable Object `Vault` per account (`vault:<user>`) keeps the latest sealed version of each row:
+`changes(seq, slot, hlc, deleted, blob, pack)`. The slot is an HMAC the service cannot reverse; the HLC is plain so the
+service keeps the later of two versions as the devices would. The data key, sealed with the password's key (`wrap`,
+`wrapKdf` naming which password) and with the recovery code (`rwrap`), is kept in Quota's `vault_keys` with the account,
+so a new password and its sealing change in one write. Only an account on login keys may have one (409 `update_login`).
+
+- `GET /v1/vault` → `{keyed, kdf, keys: {wrap, rwrap, keyId, wrapKdf, current} | null, schema, usage, limits}`.
+  `current` false: sealed with an earlier password (one set by email), opened by the recovery code or a device
+  holding the key.
+- `POST /v1/vault/keys {wrap, rwrap, keyId}` makes it; a second device that made one at the same time gets 409 `taken`
+  and the first's keys. `{wrap, keyId, replaces, rwrap?}` seals the same key again, naming the sealing it replaces
+  (409 `changed` when another device got there first). A new key means `DELETE /v1/vault` first.
+- `POST /v1/vault/push {id, schema, key, changes: [{slot, hlc, deleted?, blob}]}`: one device transaction (at most 500
+  rows, 4 MB). Each row stands only if its clock is later; the rest come back in `stale`. Done once by its `id`. 409
+  `update_app` when the vault has seen a newer database (`schema`), `clock` when a clock runs a day ahead, `key_changed`
+  when `key` is not the vault's `keyId`.
+- `GET /v1/vault/pull?after=<seq>&limit=&key=` → `{changes: [{seq, slot, hlc, deleted, blob}], next, more, schema, reset}`,
+  always whole packs. Deletions are let go of after 180 days; a device behind that gets `reset` and starts from 0,
+  dropping what it had sent that the vault no longer holds.
+- `PUT|GET|DELETE /v1/vault/file/<id>` (64 hex): sealed files in R2 `lotus-v2-vault` under `v/<user>/<id>`, at most
+  64 MiB each and `VAULT_FILE_BYTES` (5 GiB) an account; PUT needs `content-length` and `x-lotus-key: <keyId>`, and a
+  file already there is not sent again (`there`).
+- `DELETE /v1/vault` empties it: files a thousand at a time (202 `{done: false}` until none is left; ask again), then
+  the rows and the keys. Devices that had pulled from it get `reset`.
+
+The project's numbers (`/v1/admin/stats`) gain `vaults`, `vaultChars` and `vaultFileBytes`: how many and how much in
+all, never whose.
 
 ## Shop
 

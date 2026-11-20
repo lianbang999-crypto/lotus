@@ -1,0 +1,362 @@
+[
+  {
+    "alpha_bounds" : [
+      0,
+      11,
+      1202,
+      1229
+    ],
+    "clear_source_pixels" : 896787,
+    "id" : "01-gongyang",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      0,
+      1254,
+      1226
+    ],
+    "clear_source_pixels" : 650546,
+    "id" : "02-bushi",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      10,
+      1236,
+      1232
+    ],
+    "clear_source_pixels" : 700787,
+    "id" : "03-fangsheng",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      55,
+      1222,
+      1169
+    ],
+    "clear_source_pixels" : 651629,
+    "id" : "04-chijie",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      16,
+      1236,
+      1224
+    ],
+    "clear_source_pixels" : 844965,
+    "id" : "05-renru",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      14,
+      1234,
+      1240
+    ],
+    "clear_source_pixels" : 960279,
+    "id" : "06-jingjin",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      0,
+      1238,
+      1236
+    ],
+    "clear_source_pixels" : 922339,
+    "id" : "07-chanding",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      17,
+      1222,
+      1237
+    ],
+    "clear_source_pixels" : 868350,
+    "id" : "08-zhihui",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      63,
+      71,
+      1128,
+      1151
+    ],
+    "clear_source_pixels" : 775081,
+    "id" : "09-songjing",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      31,
+      1234,
+      1211
+    ],
+    "clear_source_pixels" : 888989,
+    "id" : "10-nianfo",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      0,
+      1248,
+      1214
+    ],
+    "clear_source_pixels" : 1039325,
+    "id" : "11-lifo",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      33,
+      1218,
+      1205
+    ],
+    "clear_source_pixels" : 983361,
+    "id" : "12-tingjing",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      11,
+      1207,
+      1243
+    ],
+    "clear_source_pixels" : 747578,
+    "id" : "13-chaojing",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      41,
+      0,
+      1145,
+      1242
+    ],
+    "clear_source_pixels" : 1152424,
+    "id" : "14-jingxing",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      19,
+      1228,
+      1222
+    ],
+    "clear_source_pixels" : 814103,
+    "id" : "15-huixiang",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      0,
+      1232,
+      1254
+    ],
+    "clear_source_pixels" : 640398,
+    "id" : "16-xiaoqin",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      13,
+      19,
+      1231,
+      1141
+    ],
+    "clear_source_pixels" : 735257,
+    "id" : "17-hubing",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      39,
+      1254,
+      1215
+    ],
+    "clear_source_pixels" : 512629,
+    "id" : "18-shishui",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      19,
+      1240,
+      1235
+    ],
+    "clear_source_pixels" : 1026160,
+    "id" : "19-zhuxing",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      17,
+      37,
+      1227,
+      1199
+    ],
+    "clear_source_pixels" : 892392,
+    "id" : "20-zhishu",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      17,
+      0,
+      1231,
+      1254
+    ],
+    "clear_source_pixels" : 900350,
+    "id" : "21-sasao",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      43,
+      1208,
+      1211
+    ],
+    "clear_source_pixels" : 690627,
+    "id" : "22-sushi",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      41,
+      1254,
+      1213
+    ],
+    "clear_source_pixels" : 579150,
+    "id" : "23-xiwu",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  },
+  {
+    "alpha_bounds" : [
+      0,
+      9,
+      1238,
+      1245
+    ],
+    "clear_source_pixels" : 779104,
+    "id" : "24-hehe",
+    "source_size" : [
+      1254,
+      1254
+    ],
+    "visible_fit" : 0.90000000000000002
+  }
+]

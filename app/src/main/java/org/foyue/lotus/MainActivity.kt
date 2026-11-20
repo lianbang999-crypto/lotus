@@ -1,5 +1,6 @@
 package org.foyue.lotus
 
+import android.annotation.SuppressLint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import androidx.compose.runtime.getValue
@@ -159,6 +160,9 @@ class MainActivity : ComponentActivity() {
         sendText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
     )
 
+    // Overriding an Activity's own dispatch, as any Activity may; androidx marks ComponentActivity's
+    // override as its own library's, which lint reads as a call across libraries.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         volumeKeys.dispatch(event) || super.dispatchKeyEvent(event)
 

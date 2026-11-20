@@ -107,6 +107,48 @@ class OpenAiCompatModelTest {
     }
 
     @Test
+    fun theProjectsServiceIsSentWhatIsTrueNowAndNoInstructions() = runBlocking {
+        server.enqueue(sse("""{"choices":[{"delta":{"content":"好"}}]}"""))
+        val composing = OpenAiCompatModel(
+            http,
+            endpoint = {
+                ModelEndpoint(
+                    server.url("/v1/lotus").toString(), "test-model", "install-token", composes = true,
+                    headers = mapOf(OpenAiCompatModel.OWN_KEY_HEADER to "sk-own", OpenAiCompatModel.OWN_BASE_HEADER to "https://api.deepseek.com/v1"),
+                )
+            },
+            io = Dispatchers.IO,
+        )
+        composing.chat(listOf(LlmMessage.Brief(PromptBrief(today = "2026-11-20")), LlmMessage.User("你好")), emptyList(), null).toList()
+        val request = server.takeRequest()
+        assertEquals("/v1/lotus/chat/completions", request.url.encodedPath)
+        assertEquals("sk-own", request.headers[OpenAiCompatModel.OWN_KEY_HEADER])
+        assertEquals("Bearer install-token", request.headers["Authorization"])
+        val body = Json.parseToJsonElement(request.body!!.utf8()).jsonObject
+        assertEquals(listOf("user"), body["messages"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+        assertEquals("2026-11-20", body["lotus"]!!.jsonObject["today"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aTypedAddressIsGivenTheShortWordsInstead() = runBlocking {
+        server.enqueue(sse("""{"choices":[{"delta":{"content":"好"}}]}"""))
+        model().chat(listOf(LlmMessage.Brief(PromptBrief(today = "2026-11-20")), LlmMessage.User("你好")), emptyList(), null).toList()
+        val body = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        val messages = body["messages"]!!.jsonArray
+        assertEquals("system", messages[0].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals(true, messages[0].jsonObject["content"]!!.jsonPrimitive.content.contains("守則是十善"))
+        assertEquals(null, body["lotus"])
+    }
+
+    @Test
+    fun aPictureWithAnOwnSiliconFlowKeyPassedOnGoesToTheModelThatSees() {
+        val e = ModelEndpoint("https://lotus-api.foyue.org/v1/lotus", "deepseek-ai/DeepSeek-V3", "t", composes = true,
+            headers = mapOf(OpenAiCompatModel.OWN_BASE_HEADER to OpenAiCompatModel.SILICONFLOW))
+        assertEquals(OpenAiCompatModel.VISION_MODEL, OpenAiCompatModel.modelFor(e, listOf(LlmMessage.User("看", listOf("data:image/png;base64,AA")))))
+        assertEquals("deepseek-ai/DeepSeek-V3", OpenAiCompatModel.modelFor(e.copy(headers = emptyMap()), listOf(LlmMessage.User("看", listOf("data:x")))))
+    }
+
+    @Test
     fun aMistypedAddressIsAnErrorNotACrash() = runBlocking {
         val bad = OpenAiCompatModel(http, endpoint = { ModelEndpoint("次長陳：localhost", "m", "sk") }, io = Dispatchers.IO)
         try {

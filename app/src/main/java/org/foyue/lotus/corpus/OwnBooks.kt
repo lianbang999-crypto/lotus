@@ -107,10 +107,20 @@ object OwnBookParser {
         // anything more is kept as 卷首.
         val first = kept.firstOrNull()
         if (first != null && first.title.isEmpty() && kept.size > 1) {
-            kept = if (first.paragraphs.size == 1 && first.paragraphs[0].length <= 20) kept.drop(1)
+            kept = if (first.paragraphs.size == 1 && looksLikeTitle(first.paragraphs[0], name)) kept.drop(1)
             else listOf(first.copy(title = OPENING)) + kept.drop(1)
         }
         return OwnBook(name, cut(kept))
+    }
+
+    /**
+     * Whether the one line before a book's first heading is its name rather than its words.
+     * A name is short and stops where it stops; a sentence ends in sentence punctuation, so
+     * a 如是我聞。 standing before 第一品 is kept as [OPENING] and not taken for the title.
+     */
+    fun looksLikeTitle(line: String, bookName: String): Boolean {
+        if (line == bookName.trim()) return true
+        return line.length <= 20 && line.last() !in "。．.！!？?；;，,、：:\u2026"
     }
 
     /**
@@ -186,10 +196,37 @@ object OwnBookParser {
         val spine = Regex("<itemref\\b[^>]*>").findAll(opf).map { attr(it.value, "idref") }.toList()
         val chapters = spine.mapNotNull { id ->
             val href = manifest[id]?.substringBefore('#') ?: return@mapNotNull null
-            val doc = files[resolve(base, java.net.URLDecoder.decode(href, "UTF-8"))]?.toString(Charsets.UTF_8) ?: return@mapNotNull null
+            val doc = entry(files, base, href)?.toString(Charsets.UTF_8) ?: return@mapNotNull null
             chapterOf(doc)
         }.filter { it.paragraphs.isNotEmpty() }
         return OwnBook(title, cut(chapters))
+    }
+
+    /**
+     * The file a spine entry points at. A href is percent-encoded, where a plus is a plus
+     * and not a space (that is a form's rule, not a path's), so it is decoded here rather
+     * than with URLDecoder; a name that was never encoded is looked for as it stands.
+     */
+    private fun entry(files: Map<String, ByteArray>, base: String, href: String): ByteArray? =
+        files[resolve(base, percentDecode(href))] ?: files[resolve(base, href)]
+
+    /** Percent-decoding for a path: %XX becomes its byte, read as UTF-8; everything else stands. */
+    fun percentDecode(href: String): String {
+        if ('%' !in href) return href
+        val out = java.io.ByteArrayOutputStream(href.length)
+        var i = 0
+        while (i < href.length) {
+            val c = href[i]
+            val hex = if (c == '%' && i + 2 < href.length) href.substring(i + 1, i + 3).toIntOrNull(16) else null
+            if (hex != null) {
+                out.write(hex)
+                i += 3
+            } else {
+                out.write(c.toString().toByteArray(Charsets.UTF_8))
+                i++
+            }
+        }
+        return out.toString("UTF-8")
     }
 
     private fun attr(tag: String, name: String) =

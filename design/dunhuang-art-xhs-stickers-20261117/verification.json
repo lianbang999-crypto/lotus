@@ -1,0 +1,68 @@
+{
+  "verdict": "pass",
+  "method": "Independent standard-library PNG chunk CRC and RGBA scanline decoding",
+  "outputs": [
+    {
+      "file": "individual/01-chizhan.png",
+      "width": 512,
+      "height": 512,
+      "transparentPixels": 188606,
+      "opaquePixels": 439,
+      "sha256": "cb4ccd5283148502ddf2d52412868175ef0ec8a64804f95858106a320034a8ad",
+      "trueAlpha": true,
+      "fourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/02-tuopan.png",
+      "width": 512,
+      "height": 512,
+      "transparentPixels": 196779,
+      "opaquePixels": 342,
+      "sha256": "fc8668c1c944954811e33ebed7782c6d615477c6dbf24cc33b5c4af789d13a7e",
+      "trueAlpha": true,
+      "fourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual/03-randeng.png",
+      "width": 512,
+      "height": 512,
+      "transparentPixels": 195326,
+      "opaquePixels": 496,
+      "sha256": "bd3e8c70a0c0c2686c384375a50ebeed020f41c09f749d85ad008cd1caf7be83",
+      "trueAlpha": true,
+      "fourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/01-chizhan.png",
+      "width": 192,
+      "height": 192,
+      "transparentPixels": 26248,
+      "opaquePixels": 102,
+      "sha256": "33c7834f0963c108a415ad0c60300889e50f0164e9ab40a5b835dd555342f047",
+      "trueAlpha": true,
+      "fourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/02-tuopan.png",
+      "width": 192,
+      "height": 192,
+      "transparentPixels": 27587,
+      "opaquePixels": 128,
+      "sha256": "1112ef1396e5f5ec8d42d3c902e26afabac1cc2af19d9a6e76334e83052d6890",
+      "trueAlpha": true,
+      "fourOuterEdgesTransparent": true
+    },
+    {
+      "file": "individual-192/03-randeng.png",
+      "width": 192,
+      "height": 192,
+      "transparentPixels": 26996,
+      "opaquePixels": 393,
+      "sha256": "2d24395788418a6f3bef4f91640a519343a3958fc78b481d67cdd3674d793a05",
+      "trueAlpha": true,
+      "fourOuterEdgesTransparent": true
+    }
+  ],
+  "preview_count": 3,
+  "app_integrated": false
+}

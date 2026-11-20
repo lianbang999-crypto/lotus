@@ -9,30 +9,36 @@ class PondCartTest {
     private fun food(n: Int) = List(n) { Pick("h$it", FOOD_ITEM) }
 
     @Test
-    fun aCreatureCanBePickedWhileThePailHasRoomCountingWhatIsPicked() {
-        assertNull(refusal("r", 2, inPail = 2, cart = fish(2), day = PondDay(), credits = 50, total = 4))
-        assertEquals(Buying.Full, refusal("r", 2, inPail = 2, cart = fish(3), day = PondDay(), credits = 50, total = 6))
+    fun aCreatureCanBePickedWhileAsManyAsThePailHoldsAreNotYetWaiting() {
+        assertNull(refusal("r", 2, waiting = 2, cart = fish(2), credits = 50, total = 4))
+        assertEquals(Buying.Full, refusal("r", 2, waiting = 2, cart = fish(3), credits = 50, total = 6))
         // Food needs no room in the pail.
-        assertNull(refusal(FOOD_ITEM, 1, inPail = 5, cart = fish(0), day = PondDay(), credits = 50, total = 0))
+        assertNull(refusal(FOOD_ITEM, 1, waiting = 5, cart = fish(0), credits = 50, total = 0))
+    }
+
+    @Test
+    fun whatIsInThePailDoesNotStopAPurchase() {
+        // The pail may stand full of today's own fish: what is bought waits for it and goes in as it has room,
+        // so the market can be walked to at any time. Only what already waits is counted, as the service counts it.
+        assertNull(refusal("r", 2, waiting = 0, cart = emptyList(), credits = 50, total = 0))
     }
 
     @Test
     fun thereIsNoDailyCeilingOnWhatIsBought() {
-        val day = PondDay(fishToday = 200, foodToday = 200)
-        assertNull(refusal("r", 2, 0, fish(1), day, 500, 2))
-        assertNull(refusal(FOOD_ITEM, 1, 0, food(40), day, 500, 40))
+        assertNull(refusal("r", 2, 0, fish(1), 500, 2))
+        assertNull(refusal(FOOD_ITEM, 1, 0, food(40), 500, 40))
     }
 
     @Test
     fun tooFewCreditsForTheWholeCartIsSaidAtThePickAndUnknownCreditsAreLeftToTheService() {
-        assertEquals(Buying.NotEnough, refusal("r", 2, 0, fish(2), PondDay(), credits = 5, total = 4))
-        assertNull(refusal("r", 2, 0, fish(2), PondDay(), credits = 6, total = 4))
-        assertNull(refusal("r", 2, 0, fish(2), PondDay(), credits = null, total = 4))
+        assertEquals(Buying.NotEnough, refusal("r", 2, 0, fish(2), credits = 5, total = 4))
+        assertNull(refusal("r", 2, 0, fish(2), credits = 6, total = 4))
+        assertNull(refusal("r", 2, 0, fish(2), credits = null, total = 4))
     }
 
     @Test
     fun nothingIsPickedBeforeThereIsAPrice() {
-        assertEquals(Buying.NoPrice, refusal("r", 0, 0, emptyList(), PondDay(), 50, 0))
+        assertEquals(Buying.NoPrice, refusal("r", 0, 0, emptyList(), 50, 0))
     }
 
     @Test

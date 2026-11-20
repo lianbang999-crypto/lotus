@@ -315,4 +315,109 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun v11ToV12KeepsEveryCountAsTheSumOfItsPartsAndNotesNothingYet() {
+        helper.createDatabase(name, 11).use { db ->
+            db.execSQL(
+                "INSERT INTO recitation_session (id, day, phrase, count, startedAt, updatedAt) " +
+                    "VALUES ('s1', '2026-11-18', '南無阿彌陀佛', 10800, 1, 2), ('s2', '2026-11-19', '南無阿彌陀佛', 0, 3, 4)",
+            )
+            db.execSQL(
+                "INSERT INTO record (id, type, title, body, date, repeat, aiReadable, createdAt, updatedAt) " +
+                    "VALUES ('r1', 'todo', '買香', '', '2026-11-20', 'None', 1, 1, 2)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(name, 12, true).use { db ->
+            db.query("SELECT count FROM recitation_session WHERE id = 's1'").use {
+                it.moveToFirst()
+                assertEquals(10800, it.getInt(0))
+            }
+            // Every count so far is the part of no phone in particular, written by none from now on.
+            db.query("SELECT session, device, count FROM recitation_part ORDER BY session").use {
+                assertEquals(1, it.count)
+                it.moveToFirst()
+                assertEquals("s1", it.getString(0))
+                assertEquals(SyncSchema.BEFORE, it.getString(1))
+                assertEquals(10800, it.getInt(2))
+            }
+            db.query("SELECT recording, applying FROM sync_state WHERE id = 1").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+                assertEquals(0, it.getInt(1))
+            }
+            db.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND (name LIKE 'sync_%' OR name LIKE 'part_%')").use {
+                it.moveToFirst()
+                assertEquals(SyncSchema.TABLES.size * 3 + 3, it.getInt(0))
+            }
+            // Sync is not on: a change is not noted.
+            db.execSQL("UPDATE record SET title = '買香和蠟燭' WHERE id = 'r1'")
+            db.query("SELECT COUNT(*) FROM sync_outbox").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+            // A count made after the migration, before the app sets this phone's id, still adds up.
+            db.execSQL("UPDATE recitation_session SET count = count + 108 WHERE id = 's1'")
+            db.query("SELECT SUM(count) FROM recitation_part WHERE session = 's1'").use {
+                it.moveToFirst()
+                assertEquals(10908, it.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun v12ToV13HangsEveryCountOnThePracticesOwnIdAndLosesNone() {
+        helper.createDatabase(name, 12).use { db ->
+            db.execSQL(
+                "INSERT INTO recitation_session (id, day, phrase, count, startedAt, updatedAt) VALUES " +
+                    "('s1', '2026-11-18', '南無阿彌陀佛', 10800, 1, 2), " +
+                    "('s2', '2026-11-19', '南無阿彌陀佛', 108, 3, 4), " +
+                    "('s3', '2026-11-19', '大悲咒', 7, 5, 6)",
+            )
+            // A version 12 database holds each sitting's parts; the helper makes the tables, not the triggers.
+            db.execSQL(
+                "INSERT INTO recitation_part (session, device, count) VALUES " +
+                    "('s1', '" + SyncSchema.BEFORE + "', 10800), ('s2', '" + SyncSchema.BEFORE + "', 108), " +
+                    "('s3', '" + SyncSchema.BEFORE + "', 7)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(name, 13, true).use { db ->
+            // Each name is now its 功課's own id, worked out from that very name, and the counts are untouched.
+            db.query("SELECT id, practice, count FROM recitation_session ORDER BY id").use {
+                assertEquals(3, it.count)
+                it.moveToFirst()
+                assertEquals(PracticeId.of("南無阿彌陀佛"), it.getString(1))
+                assertEquals(10800, it.getInt(2))
+                it.moveToNext()
+                assertEquals(PracticeId.of("南無阿彌陀佛"), it.getString(1))
+                assertEquals(108, it.getInt(2))
+                it.moveToNext()
+                assertEquals(PracticeId.of("大悲咒"), it.getString(1))
+                assertEquals(7, it.getInt(2))
+            }
+            // The three every practitioner knows read plainly, and nothing is left under a name.
+            db.query("SELECT COUNT(*) FROM recitation_session WHERE practice = 'namo-amituofo'").use {
+                it.moveToFirst()
+                assertEquals(2, it.getInt(0))
+            }
+            // The sitting's parts follow their sessions; the table was rebuilt to rename the column, so
+            // its triggers went with the old one and the app makes them again at every open.
+            db.query("SELECT SUM(count) FROM recitation_part WHERE session = 's1'").use {
+                it.moveToFirst()
+                assertEquals(10800, it.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'part_%'").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+            SyncSchema.install(db, SyncSchema.BEFORE)
+            db.execSQL("UPDATE recitation_session SET count = count + 108 WHERE id = 's1'")
+            db.query("SELECT SUM(count) FROM recitation_part WHERE session = 's1'").use {
+                it.moveToFirst()
+                assertEquals(10908, it.getInt(0))
+            }
+        }
+    }
 }

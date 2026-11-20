@@ -116,7 +116,8 @@ class Agenda(
         val last = item.lastDay ?: return item.schedule.occurrences(from, to)
         val first = maxOf(from, LocalDate.parse(item.date))
         val end = minOf(to, last)
-        return if (first > end) emptyList() else first.datesUntil(end.plusDays(1)).toList()
+        // Not LocalDate.datesUntil: Android only has it from API 34, and this runs on API 26 up.
+        return if (first > end) emptyList() else generateSequence(first) { it.plusDays(1) }.takeWhile { it <= end }.toList()
     }
 
     /**
@@ -138,9 +139,9 @@ class Agenda(
     fun summaries(from: LocalDate, to: LocalDate): Flow<Map<LocalDate, DaySummary>> {
         val f = from.toString()
         val t = to.toString()
-        val activity = combine(db.recitation().phraseTotalsBetween(f, t), counter, db.reading().readCounts(f, t), dao.dated(f, t)) { counts, units, read, dated ->
+        val activity = combine(db.recitation().practiceTotalsBetween(f, t), counter, db.reading().readCounts(f, t), dao.dated(f, t)) { counts, units, read, dated ->
             Activity(
-                counts.filter { units.unitOf(it.phrase) == PracticeUnit.Sheng }.groupBy { LocalDate.parse(it.day) }.mapValues { (_, l) -> l.sumOf { it.total } },
+                counts.filter { units.unitOf(it.practice) == PracticeUnit.Sheng }.groupBy { LocalDate.parse(it.day) }.mapValues { (_, l) -> l.sumOf { it.total } },
                 read.associate { LocalDate.parse(it.day) to it.n },
                 dated.groupBy { LocalDate.parse(it.date) },
             )
@@ -253,28 +254,33 @@ class Agenda(
     }
 
     /**
-     * A change to a repeating item from one day on: [old] ends the day before [fresh]
-     * starts, and [fresh] carries the change. Both are written together, and what was
-     * marked done from that day on goes with [fresh]. Returns the way back, which puts [old] back as it
-     * was, with what was done or skipped from that day on, and whether the reminders could be set.
+     * A change to a repeating item from [from] on, the day it was changed from: [old] ends the day
+     * before [from], and [fresh] carries the change. [fresh] may start later than [from] — the day
+     * was moved on — and then the days between hold nothing, as the item was moved off them; were
+     * [old] cut at [fresh]'s own day instead, it would still stand on the days it was moved from.
+     * Both are written together, and what was marked done from that day on goes with [fresh].
+     * Returns the way back, which puts [old] back as it was, with what was done or skipped from
+     * that day on, and whether the reminders could be set.
      */
-    suspend fun split(old: Record, fresh: Record, tags: List<String>): Pair<Boolean, suspend () -> Unit> {
-        val cut = old.copy(repeatUntil = LocalDate.parse(fresh.date).minusDays(1).toString(), updatedAt = now())
+    suspend fun split(old: Record, fresh: Record, tags: List<String>, from: LocalDate): Pair<Boolean, suspend () -> Unit> {
+        val cut = old.copy(repeatUntil = from.minusDays(1).toString(), updatedAt = now())
         val started = fresh.copy(updatedAt = now())
         db.withTransaction {
             dao.save(cut)
             dao.save(started)
             dao.clearTags(started.id)
             dao.addTags(normalizeTags(tags).map { RecordTag(started.id, it) })
-            dao.moveDone(cut.id, started.id, started.date)
-            dao.moveSkips(cut.id, started.id, started.date)
+            // From the day it was changed: a done mark on a day the item has been moved off
+            // belongs with the change, not with the part that ends before it.
+            dao.moveDone(cut.id, started.id, from.toString())
+            dao.moveSkips(cut.id, started.id, from.toString())
         }
         val ended = remind(cut)
         val back: suspend () -> Unit = {
             db.withTransaction {
                 // Before the new record goes, or its marks would go with it.
-                dao.moveDone(started.id, old.id, started.date)
-                dao.moveSkips(started.id, old.id, started.date)
+                dao.moveDone(started.id, old.id, from.toString())
+                dao.moveSkips(started.id, old.id, from.toString())
                 dao.delete(started.id)
                 dao.save(old)
             }

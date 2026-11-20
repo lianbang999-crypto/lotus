@@ -45,17 +45,21 @@ internal fun hourLight(minuteOfDay: Int, dark: Boolean): HourLight {
     )
 }
 
-/** The light as a pool on the page, fading out long before its edges so that it shows no edge of its own. */
+/**
+ * The light as one shader for a page [width] by [height] pixels: a pool fading out long before its edges, so that it
+ * shows no edge of its own. A page that draws every frame (the 放生池) keeps this and draws it, rather than building
+ * it again each time.
+ */
+internal fun HourLight.lightWash(width: Float, height: Float): Brush = Brush.radialGradient(
+    0f to color.copy(alpha = strength),
+    0.45f to color.copy(alpha = strength * 0.45f),
+    1f to color.copy(alpha = 0f),
+    center = Offset(width * x, height * y),
+    radius = max(width, height) * 0.8f,
+)
+
+/** The light as a pool on the page, for a page that is drawn only when something has changed. */
 internal fun DrawScope.paintHourLight(light: HourLight) {
     if (light.strength <= 0f) return
-    val at = Offset(size.width * light.x, size.height * light.y)
-    drawRect(
-        Brush.radialGradient(
-            0f to light.color.copy(alpha = light.strength),
-            0.45f to light.color.copy(alpha = light.strength * 0.45f),
-            1f to light.color.copy(alpha = 0f),
-            center = at,
-            radius = max(size.width, size.height) * 0.8f,
-        ),
-    )
+    drawRect(light.lightWash(size.width, size.height))
 }

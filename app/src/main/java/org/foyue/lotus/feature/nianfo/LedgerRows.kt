@@ -219,7 +219,12 @@ internal fun WordsField(
  * What 印光大師 and 大安法師 say of the 功過格 and of keeping watch over one's own thoughts, in the order one might read
  * them; only those whose book is on the phone are shown. Whole in the reader, never summarised, never offered unasked.
  */
-internal val LEDGER_TALKS = listOf("jy-011", "jy-012", "jx-007", "jx-070", "q600-130", "q600-562", "da-qa-226")
+/**
+ * 開示 on the 功過格 itself (the user, 11-20: only what speaks of it): 印光大師's 存心立品, his preface to the 淨土問辨功過格合刊
+ * (in 續編, once downloaded), his letter on keeping one as 為己之學, his answers on it and on the 合刊, 袁了凡 keeping one, the
+ * 了凡四訓 preface, and 大安法師 on the black and white beans and on a case from the 功過格. Only those on the phone are shown.
+ */
+internal val LEDGER_TALKS = listOf("jy-012", "xb2-027", "jx-007", "q600-130", "q600-562", "jy-020", "jx-070", "da-s10-02", "da-s31-21")
 
 /**
  * 開示 at the foot of a day's list: a bound book lying shut, which a tap opens into the titles under it, a row each,

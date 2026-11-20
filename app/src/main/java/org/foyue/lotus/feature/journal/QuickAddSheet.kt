@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +81,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -103,6 +105,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.today
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.core.QuickParse
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
@@ -156,11 +159,16 @@ fun QuickAddSheet(
 ) {
     val c = LocalAppContainer.current
     val context = LocalContext.current
+    // Read through LocalResources, so what is said follows a change of locale or script.
+    val resources = LocalResources.current
     val categories by produceState(emptyList<Category>()) { value = c.agenda.categoriesNow() }
     val today = remember { c.time.today() }
     val start = initialTitle ?: draft
-    // The text, with the cursor after anything brought in so one can go on writing.
-    var field by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    // The text, with the cursor after anything brought in so one can go on writing. Kept across a
+    // phone turned or an app rebuilt under the sheet: a line typed and not yet saved is the user's.
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(start, TextRange(start.length)))
+    }
     val text = field.text
     val guess = remember(text) { QuickParse.parse(text, today) }
     // What the user set by hand wins over the guess, and stays.
@@ -258,7 +266,7 @@ fun QuickAddSheet(
             }
         }
         val day = date
-        val name = if (undated) context.getString(R.string.journal_todos) else where
+        val name = if (undated) resources.getString(R.string.journal_todos) else where
         c.appScope.launch {
             val stored = runCatching { c.agenda.save(record, emptyList()) }
             withContext(Dispatchers.Main) {
@@ -292,7 +300,9 @@ fun QuickAddSheet(
 
     /** Saves; with [keep] (the keyboard's return) the sheet stays for the next line. */
     fun save(keep: Boolean = false) {
-        if (!canSave) return
+        // Read as it stands, not as this composition found it: a burst of taps lands before the
+        // button has been drawn again, and a line must be written down once however often it is tapped.
+        if (saving || field.text.isBlank()) return
         val needsPermission = remind != null && time != null && !c.reminders.notificationsAllowed &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         if (needsPermission) {
@@ -360,8 +370,8 @@ fun QuickAddSheet(
                 BasicTextField(
                     value = field,
                     onValueChange = { v ->
-                        clipped = v.text.length > MAX_TEXT
-                        field = v.copy(text = v.text.take(MAX_TEXT))
+                        clipped = Clip.over(v.text, MAX_TEXT)
+                        field = v.copy(text = Clip.to(v.text, MAX_TEXT))
                         failed = false
                     },
                     textStyle = style.copy(color = Lotus.colors.ink),

@@ -5,15 +5,26 @@ import { DurableObject } from "cloudflare:workers";
 import {
   addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
-  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState, versionOf,
+  bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, POND_WAITING_MAX, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState, versionOf,
 } from "./rules";
 import {
-  CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, loginOf, newEmailCode,
-  newSessionToken, passwordMatches, passwordProblem, SESSION_TTL_MS, WRONG_PASSWORDS_PER_DAY,
+  CODE_GAP_MS, CODE_TRIES, CODE_TTL_MS, codeEmail, type CodePurpose, CODES_PER_DAY, hashPassword, kdfFromText, kdfOf, kdfText, loginKeyOf,
+  loginOf, newEmailCode, newSessionToken, passwordMatches, passwordProblem, SESSION_TTL_MS, standInKdf, WRONG_PASSWORDS_PER_DAY,
 } from "./accounts";
+import { fileBytesOf, KEY_ID, MAX_FILE_BYTES, MAX_PULL_LIMIT, packOf, PULL_LIMIT, type VaultKeys, wrapOf } from "./vault";
+import { Vault } from "./vault-store";
+import { briefOf, compose, ownBase, ownBody, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
+
+export { Vault };
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
+  /** One account's sealed rows (docs/SYNC.md), one object per account. */
+  VAULT: DurableObjectNamespace<Vault>;
+  /** The vaults' sealed files (photos, attachments, books of the user's own), under `v/<account>/<id>`. */
+  VAULT_FILES: R2Bucket;
+  /** Bytes of files an account may keep; 5 GiB unless set. */
+  VAULT_FILE_BYTES?: string;
   /** Book packs and their index, from tools/corpus/make_packs.py. */
   BOOKS: R2Bucket;
   /** The project's key to the model service at UPSTREAM (`wrangler secret put MODEL_KEY`); SILICONFLOW_KEY before. */
@@ -43,6 +54,8 @@ export interface Env {
   MEMORY_MODEL?: string;
   /** Greetings and thanks answered by that small model, per install per day, free. */
   DAILY_SMALL_TALK: string;
+  /** Questions passed on with a key of the user's own, per install per day; 400 unless set. */
+  DAILY_OWN_KEY?: string;
   /** Free credits each day, topped up, not added up. */
   DAILY_FREE_CREDITS: string;
   /** Credits a membership pays in each month. */
@@ -143,7 +156,11 @@ type Verdict = "ok" | "daily_quota" | "too_many_rounds" | "busy";
 /** How a question was paid for, so a failed answer can be paid back. */
 type Charge = { verdict: Verdict; charged: boolean };
 
-type Account = { id: string; email: string | null; phone: string | null; emailVerified: number; pass: string };
+/** [kdf] is set once the account signs in with a login key, never its password; null before (docs/SYNC.md). */
+type Account = { id: string; email: string | null; phone: string | null; emailVerified: number; pass: string; kdf: string | null };
+
+/** The vault's data key, sealed: with the password's key ([wrapKdf] names which password), and with the recovery code. */
+type KeptKeys = VaultKeys & { wrapKdf: string; at: number };
 
 type StatRow = Record<string, SqlStorageValue>;
 
@@ -227,9 +244,20 @@ export class Quota extends DurableObject<Env> {
       -- For the project's numbers only: which installs came by on a day (their random id and app version, nothing
       -- they did; kept 31 days), the APK downloads a day, and running totals that outlive the 31 days.
       CREATE TABLE IF NOT EXISTS seen (day TEXT NOT NULL, device TEXT NOT NULL, version TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, device));
+      -- Times an app could not reach the service, by day and network, told once it could; numbers only.
+      CREATE TABLE IF NOT EXISTS reach (day TEXT NOT NULL, net TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, net));
       CREATE TABLE IF NOT EXISTS downloads (day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, file));
       CREATE TABLE IF NOT EXISTS totals (name TEXT PRIMARY KEY, n INTEGER NOT NULL);
+      -- The vault's data key, sealed, kept with the account so a new password and its sealing change together.
+      CREATE TABLE IF NOT EXISTS vault_keys (
+        user TEXT PRIMARY KEY, wrap TEXT NOT NULL, wrapKdf TEXT NOT NULL, rwrap TEXT NOT NULL, keyId TEXT NOT NULL, at INTEGER NOT NULL
+      );
+      -- How much each vault holds, noted after it changes, for the project's sums only.
+      CREATE TABLE IF NOT EXISTS vault_usage (user TEXT PRIMARY KEY, chars INTEGER NOT NULL, fileBytes INTEGER NOT NULL, at INTEGER NOT NULL);
     `);
+    // Columns added after the table was first made, each once.
+    const userColumns = new Set(ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(users)").toArray().map((c) => c.name));
+    if (!userColumns.has("kdf")) ctx.storage.sql.exec("ALTER TABLE users ADD COLUMN kdf TEXT");
   }
 
   private one(query: string, ...args: unknown[]): number {
@@ -256,6 +284,16 @@ export class Quota extends DurableObject<Env> {
     );
   }
 
+  /** Times an install could not reach the service, added to the day's numbers. */
+  unreached(rows: ReachRow[]): void {
+    for (const r of rows) {
+      this.ctx.storage.sql.exec(
+        "INSERT INTO reach (day, net, n) VALUES (?, ?, ?) ON CONFLICT (day, net) DO UPDATE SET n = n + excluded.n",
+        r.day, r.net, r.n,
+      );
+    }
+  }
+
   /** One APK download begun. */
   downloaded(day: string, file: string): void {
     this.ctx.storage.sql.exec("INSERT INTO downloads (day, file, n) VALUES (?, ?, 1) ON CONFLICT (day, file) DO UPDATE SET n = n + 1", day, file);
@@ -279,6 +317,7 @@ export class Quota extends DurableObject<Env> {
       active: rows("SELECT day, COUNT(*) AS n FROM seen WHERE day >= ? GROUP BY day ORDER BY day", from),
       active7: this.one("SELECT COUNT(DISTINCT device) AS n FROM seen WHERE day >= ?", week),
       active30: this.one("SELECT COUNT(DISTINCT device) AS n FROM seen WHERE day >= ?", from),
+      unreached: rows("SELECT day, net, n FROM reach WHERE day >= ? ORDER BY day, net", from),
       versions: rows(
         "SELECT version, COUNT(*) AS n FROM (SELECT device, MAX(version) AS version FROM seen WHERE day >= ? GROUP BY device) GROUP BY version ORDER BY n DESC",
         week,
@@ -300,6 +339,10 @@ export class Quota extends DurableObject<Env> {
       refundedTotal: this.one("SELECT COALESCE(SUM(amount), 0) AS n FROM refunds"),
       accounts: rows(`SELECT ${dayAt("createdAt")} AS day, COUNT(*) AS n FROM users WHERE createdAt >= ? GROUP BY 1 ORDER BY 1`, fromMs),
       accountsTotal: this.one("SELECT COUNT(*) AS n FROM users"),
+      // Sync: how many accounts keep a vault and what they hold together, never whose or what.
+      vaults: this.one("SELECT COUNT(*) AS n FROM vault_keys"),
+      vaultChars: this.one("SELECT COALESCE(SUM(chars), 0) AS n FROM vault_usage"),
+      vaultFileBytes: this.one("SELECT COALESCE(SUM(fileBytes), 0) AS n FROM vault_usage"),
       pond: rows(`SELECT ${dayAt("at")} AS day, COUNT(*) AS n, COUNT(DISTINCT owner) AS players FROM pond_ops WHERE at >= ? GROUP BY 1 ORDER BY 1`, fromMs),
       feedback: rows(`SELECT ${dayAt("at")} AS day, kind, COUNT(*) AS n FROM feedback WHERE at >= ? GROUP BY 1, 2 ORDER BY 1`, fromMs),
       postsWaiting: this.one("SELECT COUNT(*) AS n FROM posts WHERE state = 'pending'"),
@@ -566,7 +609,10 @@ export class Quota extends DurableObject<Env> {
     }
     for (const op of ops) {
       const seen = this.ctx.storage.sql.exec<{ result: string }>("SELECT result FROM pond_ops WHERE owner = ? AND id = ?", owner, op.id).toArray()[0];
-      if (seen) {
+      // A former daily buying cap refused these ids without charging. Recheck that old refusal under
+      // today's rules; successful payments (and every other recorded answer) still replay exactly once.
+      const oldCap = seen?.result === "enough" && ["buy_pail", "buy_food", "buy_fish"].includes(op.kind);
+      if (seen && !oldCap) {
         results[op.id] = seen.result as PondResult;
         continue;
       }
@@ -580,7 +626,10 @@ export class Quota extends DurableObject<Env> {
         // A creature's line names it ("pond_fish:r"), so the record says what was bought.
         this.note(owner, now, -step.charged, op.kind === "buy_pail" ? "pond_pail" : op.kind === "buy_fish" ? `pond_fish:${op.look ?? ""}` : "pond_food");
       }
-      this.ctx.storage.sql.exec("INSERT INTO pond_ops (owner, id, result, at) VALUES (?, ?, ?, ?)", owner, op.id, step.result, now);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO pond_ops (owner, id, result, at) VALUES (?, ?, ?, ?) ON CONFLICT (owner, id) DO UPDATE SET result = excluded.result, at = excluded.at",
+        owner, op.id, step.result, now,
+      );
     }
     this.ctx.storage.sql.exec("INSERT INTO pond (owner, state) VALUES (?, ?) ON CONFLICT (owner) DO UPDATE SET state = excluded.state", owner, JSON.stringify(state));
     return { state, results };
@@ -627,16 +676,26 @@ export class Quota extends DurableObject<Env> {
 
   userBy(column: "email" | "phone" | "id", value: string): Account | null {
     return this.ctx.storage.sql.exec<Account>(
-      `SELECT id, email, phone, emailVerified, pass FROM users WHERE ${column} = ?`, value,
+      `SELECT id, email, phone, emailVerified, pass, kdf FROM users WHERE ${column} = ?`, value,
     ).toArray()[0] ?? null;
   }
 
-  /** A new account under [value]; null when that email or phone already has one. */
-  createUser(kind: "email" | "phone", value: string, pass: string, now: number): string | null {
+  /** A new account under [value]; null when that email or phone already has one. [kdf] is null for one made with a password. */
+  createUser(kind: "email" | "phone", value: string, pass: string, now: number, kdf: string | null = null): string | null {
     if (this.userBy(kind, value)) return null;
     const id = crypto.randomUUID();
-    this.ctx.storage.sql.exec(`INSERT INTO users (id, ${kind}, emailVerified, pass, createdAt) VALUES (?, ?, 0, ?, ?)`, id, value, pass, now);
+    this.ctx.storage.sql.exec(
+      `INSERT INTO users (id, ${kind}, emailVerified, pass, createdAt, kdf) VALUES (?, ?, 0, ?, ?, ?)`, id, value, pass, now, kdf,
+    );
     return id;
+  }
+
+  /**
+   * An account made with a password signing in with a login key for the first time: from here on its password stays
+   * on the phone. The password is the same, so the account's other sessions go on.
+   */
+  upgradeLogin(user: string, pass: string, kdf: string): void {
+    this.ctx.storage.sql.exec("UPDATE users SET pass = ?, kdf = ? WHERE id = ? AND kdf IS NULL", pass, kdf, user);
   }
 
   /** Wrong passwords for [login] today; [add] counts one more. */
@@ -658,10 +717,56 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("DELETE FROM sessions WHERE hash = ?", hash);
   }
 
-  /** A new password ends every session of the account. */
-  setPassword(user: string, pass: string): void {
-    this.ctx.storage.sql.exec("UPDATE users SET pass = ? WHERE id = ?", pass, user);
+  /**
+   * A new password ends every session of the account. [kdf] is the new password's, or null for a password the service
+   * hashed itself. [wrap] is the vault's data key sealed with the new password, set in the same breath, so the vault
+   * never stands sealed with a password the account no longer has while the phone that knew both is still there.
+   */
+  setPassword(user: string, pass: string, kdf: string | null = null, wrap: string | null = null): void {
+    this.ctx.storage.sql.exec("UPDATE users SET pass = ?, kdf = ? WHERE id = ?", pass, kdf, user);
+    if (wrap && kdf) this.ctx.storage.sql.exec("UPDATE vault_keys SET wrap = ?, wrapKdf = ? WHERE user = ?", wrap, kdf, user);
     this.ctx.storage.sql.exec("DELETE FROM sessions WHERE user = ?", user);
+  }
+
+  vaultKeys(user: string): KeptKeys | null {
+    return this.ctx.storage.sql.exec<KeptKeys>("SELECT wrap, wrapKdf, rwrap, keyId, at FROM vault_keys WHERE user = ?", user).toArray()[0] ?? null;
+  }
+
+  /**
+   * Keeps the vault's data key, sealed under the account's present password ([kdf]). The first device to ask makes it;
+   * another that made one of its own at the same moment is told of the first ("taken") and takes that. Sealing it
+   * again (a new recovery code, or a password set by email) names the sealing it [replaces], so two devices doing so
+   * at once cannot lose one another's, and keeps the same key: a new key means emptying the vault first.
+   */
+  putVaultKeys(user: string, keys: { wrap: string; rwrap: string | null; keyId: string }, replaces: string | null, kdf: string, now: number):
+    { ok: true; made: boolean } | { ok: false; reason: "taken" | "changed" | "missing"; keys: KeptKeys | null } {
+    const held = this.vaultKeys(user);
+    if (!held) {
+      if (replaces !== null || !keys.rwrap) return { ok: false, reason: "missing", keys: null };
+      this.ctx.storage.sql.exec(
+        "INSERT INTO vault_keys (user, wrap, wrapKdf, rwrap, keyId, at) VALUES (?, ?, ?, ?, ?, ?)", user, keys.wrap, kdf, keys.rwrap, keys.keyId, now,
+      );
+      return { ok: true, made: true };
+    }
+    if (replaces === null) return { ok: false, reason: "taken", keys: held };
+    if (replaces !== held.wrap || keys.keyId !== held.keyId) return { ok: false, reason: "changed", keys: held };
+    this.ctx.storage.sql.exec(
+      "UPDATE vault_keys SET wrap = ?, wrapKdf = ?, rwrap = ? WHERE user = ?", keys.wrap, kdf, keys.rwrap ?? held.rwrap, user,
+    );
+    return { ok: true, made: false };
+  }
+
+  dropVault(user: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM vault_keys WHERE user = ?", user);
+    this.ctx.storage.sql.exec("DELETE FROM vault_usage WHERE user = ?", user);
+  }
+
+  noteVault(user: string, chars: number, fileBytes: number, now: number): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO vault_usage (user, chars, fileBytes, at) VALUES (?, ?, ?, ?) " +
+        "ON CONFLICT (user) DO UPDATE SET chars = excluded.chars, fileBytes = excluded.fileBytes, at = excluded.at",
+      user, chars, fileBytes, now,
+    );
   }
 
   /** Why a code may not be sent to [email] now, or null after noting that one is. */
@@ -704,8 +809,8 @@ export class Quota extends DurableObject<Env> {
   }
 
   /**
-   * An install signing in to [user] for the first time: what it bought or redeemed, and its
-   * membership months, move to the account once. Its free credits stay with the day.
+   * An install signing in to [user] for the first time: what it bought or redeemed, its membership months and its
+   * 放生池 move to the account once. Its free credits stay with the day.
    */
   link(device: string, user: string, day: string, now: number, rules: CreditRules): void {
     if (this.one("SELECT COUNT(*) AS n FROM links WHERE device = ?", device) > 0) return;
@@ -713,6 +818,8 @@ export class Quota extends DurableObject<Env> {
     // What was unlocked goes with the rest of what was paid for, and whether or not any credits are left to move.
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO unlocks (owner, feature, at) SELECT ?, feature, at FROM unlocks WHERE owner = ?", `u:${user}`, device);
     this.ctx.storage.sql.exec("DELETE FROM unlocks WHERE owner = ?", device);
+    // The pond goes with the person too, or signing in would close the places it had opened.
+    this.carryPond(device, `u:${user}`, day);
     const from = this.wallet(device, day, now, rules);
     if (from.paid === 0 && from.memberLeft === 0) return;
     const owner = `u:${user}`;
@@ -723,18 +830,54 @@ export class Quota extends DurableObject<Env> {
     this.note(device, now, -from.paid, "moved");
   }
 
+  /**
+   * The pond of an install moving to the account it signs in to: how far the places have opened is the further of
+   * the two (never added up, so signing in opens nothing by itself), what was bought is put together, and today's
+   * free pails and handfuls count as used by the more of the two, so neither is given twice. The install's own pond
+   * is then dropped, and with it the ops already done under its name, so that one still on its way is not done again.
+   */
+  private carryPond(device: string, owner: string, day: string): void {
+    const row = this.ctx.storage.sql.exec<{ state: string }>("SELECT state FROM pond WHERE owner = ?", device).toArray()[0];
+    if (!row) return;
+    const theirs = pondOn({ ...emptyPond(day), ...JSON.parse(row.state) }, day);
+    const mineRow = this.ctx.storage.sql.exec<{ state: string }>("SELECT state FROM pond WHERE owner = ?", owner).toArray()[0];
+    const mine = mineRow ? pondOn({ ...emptyPond(day), ...JSON.parse(mineRow.state) }, day) : emptyPond(day);
+    const joined: PondState = {
+      day,
+      released: Math.max(mine.released, theirs.released),
+      pails: Math.max(mine.pails, theirs.pails),
+      feeds: Math.max(mine.feeds, theirs.feeds),
+      countedToday: Math.max(mine.countedToday ?? 0, theirs.countedToday ?? 0),
+      boughtPails: mine.boughtPails + theirs.boughtPails,
+      boughtFood: mine.boughtFood + theirs.boughtFood,
+      waiting: [...(mine.waiting ?? []), ...(theirs.waiting ?? [])].slice(0, POND_WAITING_MAX),
+      fishToday: (mine.fishToday ?? 0) + (theirs.fishToday ?? 0),
+      foodToday: (mine.foodToday ?? 0) + (theirs.foodToday ?? 0),
+    };
+    this.ctx.storage.sql.exec("INSERT INTO pond (owner, state) VALUES (?, ?) ON CONFLICT (owner) DO UPDATE SET state = excluded.state", owner, JSON.stringify(joined));
+    this.ctx.storage.sql.exec("DELETE FROM pond WHERE owner = ?", device);
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO pond_ops (owner, id, result, at) SELECT ?, id, result, at FROM pond_ops WHERE owner = ?", owner, device);
+    this.ctx.storage.sql.exec("DELETE FROM pond_ops WHERE owner = ?", device);
+  }
+
   used(device: string, day: string): number {
     return this.one("SELECT COUNT(*) AS n FROM turns WHERE device = ? AND day = ?", device, day);
   }
 
-  /** Counts are only needed for the day they limit; a month is kept for the cost record. */
-  prune(cutoff: string): void {
+  /**
+   * Counts are only needed for the day they limit; a month is kept for the cost record. The pond's ops are kept the
+   * same month, which is far longer than one is ever on its way: a purchase is never left waiting to be sent, so
+   * nothing is paid for twice by their going.
+   */
+  prune(cutoff: string, before: number): void {
     this.ctx.storage.sql.exec("DELETE FROM turns WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM charges WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM tries WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM usage WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM installs WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM seen WHERE day < ?", cutoff);
+    this.ctx.storage.sql.exec("DELETE FROM reach WHERE day < ?", cutoff);
+    this.ctx.storage.sql.exec("DELETE FROM pond_ops WHERE at < ?", before);
   }
 }
 
@@ -760,11 +903,74 @@ function sentBody(body: Record<string, unknown>, purpose: string | null, env: En
 async function chat(request: Request, env: Env, device: string, ctx: ExecutionContext): Promise<Response> {
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   if (!body || !Array.isArray(body.messages)) return failure(400, "bad_request", "請求格式不對");
-  const turn = await turnOf(body.messages, request.headers.get("x-lotus-turn"));
+  return forward(request, env, device, ctx, body, request.headers.get("x-lotus-purpose"));
+}
+
+/**
+ * 蓮寶's question as the app sends it now (docs/PROMPTS.md): what is true in `lotus`, the
+ * instructions put together here. With a key of the user's own it goes to their service.
+ */
+async function lotusChat(request: Request, env: Env, device: string, ctx: ExecutionContext): Promise<Response> {
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  if (!body || !Array.isArray(body.messages)) return failure(400, "bad_request", "請求格式不對");
+  const brief = briefOf(body.lotus);
+  if (!brief) return failure(400, "bad_request", "請求格式不對");
+  const system = compose(brief);
+  if (system === null) return failure(400, "prompt_version", "請更新蓮寶");
+  const { lotus: _brief, ...rest } = body;
+  const sent = { ...rest, messages: withInstructions(body.messages, system) };
+  const own = request.headers.get("x-lotus-own-key");
+  if (own) return ownChat(request, env, device, sent, own);
+  return forward(request, env, device, ctx, sent, purposeOf(brief.task));
+}
+
+/**
+ * A question with the user's own key: our instructions, their service and their bill. Only to the
+ * services the app knows (OWN_BASES), with an allowance of its own so this is no open proxy;
+ * nothing of it is kept.
+ */
+async function ownChat(request: Request, env: Env, device: string, body: Record<string, unknown>, key: string): Promise<Response> {
+  const base = ownBase(request.headers.get("x-lotus-own-base"));
+  if (!base) return failure(400, "own_base", "這個地址不經蓮寶的服務");
+  if (key.length > 400 || /[\s]/.test(key)) return failure(400, "bad_request", "密鑰格式不對");
+  const turn = await turnOf(body.messages as unknown[], request.headers.get("x-lotus-turn"));
+  if (!turn) return failure(400, "bad_request", "沒有提問");
+  const verdict = await quotaOf(env).count(
+    `o:${device}`, dayOf(Date.now()), turn, Number(env.DAILY_OWN_KEY ?? "400"), Number(env.MAX_ROUNDS) + 2, Number.MAX_SAFE_INTEGER,
+  );
+  if (verdict !== "ok") return failure(429, verdict, REFUSALS[verdict]);
+  const upstream = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+      accept: request.headers.get("accept") ?? "application/json",
+    },
+    body: JSON.stringify(ownBody(body, body.messages as unknown[])),
+  }).catch(() => null);
+  if (!upstream) return failure(502, "upstream", "連不上你的模型服務，請稍後再試");
+  // Their service's own answer, refusals included, so the app can say the key was refused.
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
+  });
+}
+
+/** The times the app could not reach us, told now that it can (docs/PROMPTS.md). */
+async function reach(request: Request, env: Env): Promise<Response> {
+  const rows = reachOf(await request.json<unknown>().catch(() => null), Date.now());
+  if (rows.length) await quotaOf(env).unreached(rows);
+  return json({ ok: true });
+}
+
+/** A chat request already in its final shape, counted and sent on with the project's key. */
+async function forward(
+  request: Request, env: Env, device: string, ctx: ExecutionContext, body: Record<string, unknown>, purpose: string | null,
+): Promise<Response> {
+  const turn = await turnOf(body.messages as unknown[], request.headers.get("x-lotus-turn"));
   if (!turn) return failure(400, "bad_request", "沒有提問");
   // Keeping 關於我 is 蓮寶's own work, not the user's question: its own small allowance, one round each.
   // Greetings and thanks are answered by the same small model, free, within an allowance of their own.
-  const purpose = request.headers.get("x-lotus-purpose");
   const memory = purpose === "memory";
   const small = purpose === "chat";
   const day = dayOf(Date.now());
@@ -1432,7 +1638,27 @@ async function ownerOf(request: Request, env: Env, device: string): Promise<stri
 }
 
 function accountJson(a: Account): Record<string, unknown> {
-  return { email: a.email, phone: a.phone, emailVerified: a.emailVerified === 1 };
+  return { email: a.email, phone: a.phone, emailVerified: a.emailVerified === 1, keyed: a.kdf !== null };
+}
+
+const UPDATE_TO_SIGN_IN = "這個帳號要用新版蓮寶登入，請先更新。";
+const BAD_KEY = "登入的資料不完整，請更新蓮寶後再試。";
+
+/**
+ * A new password as a newer app sends it: the login key made from it and how it was made ([kdf], kept as text).
+ * Null when the app sent the password itself, as an older one does; "bad" when what it sent will not do.
+ */
+function newKeyOf(body: Record<string, unknown>): { key: string; kdf: string } | "bad" | null {
+  if (body.key === undefined) return null;
+  const key = loginKeyOf(body.key);
+  const kdf = kdfOf(body.kdf);
+  return key && kdf ? { key, kdf: kdfText(kdf) } : "bad";
+}
+
+/** The data key sealed with a new password, when the app sent it; "bad" when what it sent will not do. */
+function newWrapOf(body: Record<string, unknown>): string | "bad" | null {
+  if (body.wrap === undefined || body.wrap === null) return null;
+  return wrapOf(body.wrap) ?? "bad";
 }
 
 /** Sends a code to [email], when the day's and the minute's limits allow; the code is kept only hashed. */
@@ -1476,12 +1702,28 @@ async function account(request: Request, env: Env, device: string, path: string)
   const day = dayOf(Date.now());
 
   switch (path) {
+    case "prelogin": {
+      // What the app needs to make the login key from the password: the account's salt and rounds. A name no account
+      // has gets a stand-in, the same each time. An account from before login keys says so, and the app sends the
+      // password once more to move it on; signing up already tells whether a name is taken, so this tells no more.
+      const login = loginOf(body.login);
+      if (!login) return failure(400, "bad_login", "請填寫正確的手機號或郵箱");
+      const a = await q.userBy(login.kind, login.value);
+      if (a && a.kdf === null) return json({ legacy: true, kdf: null });
+      return json({ legacy: false, kdf: a ? kdfFromText(a.kdf) : await standInKdf(env.DEVICE_SECRET, login.value) });
+    }
     case "register": {
       const login = loginOf(body.login);
       if (!login) return failure(400, "bad_login", "請填寫正確的手機號或郵箱");
-      const problem = passwordProblem(body.password);
-      if (problem) return failure(400, "weak_password", problem);
-      const user = await q.createUser(login.kind, login.value, await hashPassword(String(body.password)), Date.now());
+      // A newer app sends a login key and how it made it: the password stays on the phone, and was checked there.
+      const next = newKeyOf(body);
+      if (next === "bad") return failure(400, "bad_key", BAD_KEY);
+      if (!next) {
+        const problem = passwordProblem(body.password);
+        if (problem) return failure(400, "weak_password", problem);
+      }
+      const pass = await hashPassword(next ? next.key : String(body.password));
+      const user = await q.createUser(login.kind, login.value, pass, Date.now(), next ? next.kdf : null);
       if (!user) return failure(409, "taken", login.kind === "email" ? "這個郵箱已經註冊過了，請直接登入。" : "這個手機號已經註冊過了，請直接登入。");
       // An email given at sign-up is proven by a code, sent now; signing in does not wait for it.
       if (login.kind === "email") await mailCode(env, login.value, "verify");
@@ -1489,14 +1731,27 @@ async function account(request: Request, env: Env, device: string, path: string)
     }
     case "login": {
       const login = loginOf(body.login);
-      if (!login || typeof body.password !== "string") return failure(400, "bad_login", "請填寫手機號或郵箱和密碼");
+      const key = body.key === undefined ? null : loginKeyOf(body.key);
+      if (!login || (body.key !== undefined && !key) || (!key && typeof body.password !== "string")) {
+        return failure(400, "bad_login", "請填寫手機號或郵箱和密碼");
+      }
       if ((await q.wrongPasswords(login.value, day, false)) >= WRONG_PASSWORDS_PER_DAY) {
         return failure(429, "too_many_tries", "密碼錯太多次了，請明天再試，或用郵箱重設密碼。");
       }
       const a = await q.userBy(login.kind, login.value);
-      if (!a || !(await passwordMatches(body.password, a.pass))) {
+      // An account on login keys is proven by its key; its password was never kept, so an older app cannot sign in.
+      if (a?.kdf && !key) return failure(426, "update_app", UPDATE_TO_SIGN_IN);
+      const right = !a ? false : a.kdf ? await passwordMatches(key!, a.pass) : typeof body.password === "string" && (await passwordMatches(body.password, a.pass));
+      if (!a || !right) {
         await q.wrongPasswords(login.value, day, true);
         return failure(401, "wrong_password", "帳號或密碼不對");
+      }
+      if (!a.kdf && key) {
+        // An account from before login keys, signing in from an app that has them: it moves on now, with the
+        // password proven once more, and from here on the password stays on the phone.
+        const kdf = kdfOf(body.kdf);
+        if (!kdf) return failure(400, "bad_key", BAD_KEY);
+        await q.upgradeLogin(a.id, await hashPassword(key), kdfText(kdf));
       }
       return signedIn(env, device, a.id);
     }
@@ -1529,14 +1784,23 @@ async function account(request: Request, env: Env, device: string, path: string)
     }
     case "password/reset": {
       const login = loginOf(body.email);
-      const problem = passwordProblem(body.password);
-      if (problem) return failure(400, "weak_password", problem);
-      if (!login || login.kind !== "email" || !(await codeMatches(env, login.value, "reset", body.code))) {
-        return failure(400, "wrong_code", "驗證碼不對或已過期");
+      const next = newKeyOf(body);
+      const wrap = newWrapOf(body);
+      if (next === "bad" || wrap === "bad") return failure(400, "bad_key", BAD_KEY);
+      if (!next) {
+        const problem = passwordProblem(body.password);
+        if (problem) return failure(400, "weak_password", problem);
       }
+      if (!login || login.kind !== "email") return failure(400, "wrong_code", "驗證碼不對或已過期");
       const a = await q.userBy("email", login.value);
-      if (!a) return failure(400, "wrong_code", "驗證碼不對或已過期");
-      await q.setPassword(a.id, await hashPassword(String(body.password)));
+      // An older app would send the password itself, which an account on login keys never gives the service; it
+      // waits for the update, its code not spent.
+      if (a?.kdf && !next) return failure(426, "update_app", UPDATE_TO_SIGN_IN);
+      if (!(await codeMatches(env, login.value, "reset", body.code)) || !a) return failure(400, "wrong_code", "驗證碼不對或已過期");
+      // A phone that still holds the vault's data key seals it with the new password as it goes; any other leaves the
+      // vault sealed with the old one, to be opened by the recovery code or by a device that has the key.
+      if (next) await q.setPassword(a.id, await hashPassword(next.key), next.kdf, wrap);
+      else await q.setPassword(a.id, await hashPassword(String(body.password)));
       // The code proved the mailbox, so the email is now verified too.
       await q.setEmail(a.id, login.value);
       return signedIn(env, device, a.id);
@@ -1544,11 +1808,179 @@ async function account(request: Request, env: Env, device: string, path: string)
     case "password/change": {
       if (!me) return failure(401, "signed_out", "請先登入");
       const a = await q.userBy("id", me);
-      if (!a || typeof body.old !== "string" || !(await passwordMatches(body.old, a.pass))) return failure(401, "wrong_password", "原來的密碼不對");
-      const problem = passwordProblem(body.password);
-      if (problem) return failure(400, "weak_password", problem);
-      await q.setPassword(me, await hashPassword(String(body.password)));
+      if (!a) return failure(401, "wrong_password", "原來的密碼不對");
+      const next = newKeyOf(body);
+      const wrap = newWrapOf(body);
+      if (next === "bad" || wrap === "bad") return failure(400, "bad_key", BAD_KEY);
+      if (a.kdf) {
+        if (!next) return failure(426, "update_app", "請先更新蓮寶再改密碼。");
+        const old = loginKeyOf(body.oldKey);
+        if (!old || !(await passwordMatches(old, a.pass))) return failure(401, "wrong_password", "原來的密碼不對");
+        // While the vault is sealed with the present password, a new one comes with the data key sealed again.
+        const keys = await q.vaultKeys(me);
+        if (keys && keys.wrapKdf === a.kdf && !wrap) return failure(409, "needs_wrap", "改密碼時要一起重新鎖好同步的資料，請再試一次。");
+        await q.setPassword(me, await hashPassword(next.key), next.kdf, wrap);
+        return signedIn(env, device, me);
+      }
+      if (typeof body.old !== "string" || !(await passwordMatches(body.old, a.pass))) return failure(401, "wrong_password", "原來的密碼不對");
+      if (next) {
+        await q.setPassword(me, await hashPassword(next.key), next.kdf);
+      } else {
+        const problem = passwordProblem(body.password);
+        if (problem) return failure(400, "weak_password", problem);
+        await q.setPassword(me, await hashPassword(String(body.password)));
+      }
       return signedIn(env, device, me);
+    }
+  }
+  return failure(404, "not_found", "Not found");
+}
+
+// Sync (docs/SYNC.md): an account's sealed rows, in its own Vault, and its sealed files, in R2. Only a signed-in
+// account has one; the service keeps what the devices send and cannot open any of it.
+
+function vaultOf(env: Env, user: string): DurableObjectStub<Vault> {
+  return env.VAULT.get(env.VAULT.idFromName(`vault:${user}`));
+}
+
+/** Notes what [user]'s vault holds now, for the project's sums, after the answer. */
+function noteVault(env: Env, ctx: ExecutionContext, user: string): void {
+  ctx.waitUntil((async () => {
+    const u = await vaultOf(env, user).usage();
+    await quotaOf(env).noteVault(user, u.chars, u.fileBytes, Date.now());
+  })().catch(() => {}));
+}
+
+function keysJson(keys: KeptKeys, kdf: string | null): Record<string, unknown> {
+  // [current]: sealed with the password the account has now; otherwise the recovery code, or a device that holds the
+  // data key, opens it (a password set by email, on a phone without the key).
+  return { wrap: keys.wrap, rwrap: keys.rwrap, keyId: keys.keyId, wrapKdf: kdfFromText(keys.wrapKdf), current: keys.wrapKdf === kdf };
+}
+
+const NO_VAULT = "同步還沒有開始。";
+const KEY_CHANGED = "同步的鑰匙換過了，請在這台裝置上重新開始同步。";
+
+async function vault(request: Request, env: Env, ctx: ExecutionContext, user: string, part: string, fileId: string | undefined): Promise<Response> {
+  const q = quotaOf(env);
+  const store = vaultOf(env, user);
+  const method = request.method;
+  const now = Date.now();
+
+  if (part === "" && method === "GET") {
+    const a = await q.userBy("id", user);
+    if (!a) return failure(401, "signed_out", "請重新登入");
+    const keys = await q.vaultKeys(user);
+    const usage = await store.usage();
+    return json({
+      keyed: a.kdf !== null,
+      kdf: kdfFromText(a.kdf),
+      keys: keys ? keysJson(keys, a.kdf) : null,
+      schema: usage.schema,
+      usage: { rows: usage.rows, chars: usage.chars, files: usage.files, fileBytes: usage.fileBytes },
+      limits: { fileBytes: fileBytesOf(env.VAULT_FILE_BYTES), fileSize: MAX_FILE_BYTES },
+    });
+  }
+
+  if (part === "" && method === "DELETE") {
+    // The files first, a thousand at a time; what a request cannot finish, the next one does, and the rows and the
+    // keys go only once no file is left, so asking again always finishes it.
+    for (let round = 0; round < 20; round++) {
+      const listed = await env.VAULT_FILES.list({ prefix: `v/${user}/`, limit: 1000 });
+      if (listed.objects.length > 0) await env.VAULT_FILES.delete(listed.objects.map((o) => o.key));
+      if (!listed.truncated) {
+        await store.clear();
+        await q.dropVault(user);
+        return json({ done: true });
+      }
+    }
+    return json({ done: false }, 202);
+  }
+
+  if (part === "keys" && method === "POST") {
+    const body = (await request.json<Record<string, unknown>>().catch(() => null)) ?? {};
+    const a = await q.userBy("id", user);
+    if (!a) return failure(401, "signed_out", "請重新登入");
+    // Only an account whose password never reaches the service may keep a vault; otherwise the service could open it.
+    if (a.kdf === null) return failure(409, "update_login", "請先用新版蓮寶重新登入一次，再開同步。");
+    const given = (k: string) => body[k] !== undefined && body[k] !== null;
+    const wrap = wrapOf(body.wrap);
+    const rwrap = given("rwrap") ? wrapOf(body.rwrap) : null;
+    const replaces = given("replaces") ? wrapOf(body.replaces) : null;
+    const keyId = typeof body.keyId === "string" && KEY_ID.test(body.keyId) ? body.keyId : null;
+    if (!wrap || !keyId || (given("rwrap") && !rwrap) || (given("replaces") && !replaces)) return failure(400, "bad_keys", BAD_KEY);
+    const r = await q.putVaultKeys(user, { wrap, rwrap, keyId }, replaces, a.kdf, now);
+    if (r.ok) return json({ ok: true, made: r.made });
+    const message = r.reason === "taken" ? "這個帳號已經在同步了，請用它的鑰匙。" : r.reason === "missing" ? NO_VAULT : "同步的鑰匙剛被別的裝置改過，請再試一次。";
+    return json({ error: { code: r.reason, message }, keys: r.keys ? keysJson(r.keys, a.kdf) : null }, 409);
+  }
+
+  if (part === "push" && method === "POST") {
+    const pack = packOf(await request.json().catch(() => null));
+    if (pack === "too_big") return failure(413, "too_big", "一次送的太多了，請分開送。");
+    if (pack === "bad_pack") return failure(400, "bad_pack", "送來的資料不對。");
+    const keys = await q.vaultKeys(user);
+    if (!keys) return failure(409, "no_keys", NO_VAULT);
+    // Sealed with a key the vault no longer has (it was emptied and begun again elsewhere): kept, nobody could open it.
+    if (pack.key !== keys.keyId) return failure(409, "key_changed", KEY_CHANGED);
+    const r = await store.push(pack, now);
+    if (!r.ok) {
+      const said = {
+        update_app: [409, "請更新蓮寶再同步；這台裝置的改動留著，更新後就送。"],
+        clock: [409, "這台裝置的時間不對，請校正時間後再同步。"],
+        full: [413, "同步的資料已經放滿了。"],
+      } as const;
+      const [status, message] = said[r.reason];
+      return json({ error: { code: r.reason, message }, schema: r.schema }, status);
+    }
+    noteVault(env, ctx, user);
+    return json(r);
+  }
+
+  if (part === "pull" && method === "GET") {
+    const params = new URL(request.url).searchParams;
+    const after = Number(params.get("after") ?? "0");
+    if (!Number.isSafeInteger(after) || after < 0) return failure(400, "bad_after", "送來的資料不對。");
+    const limit = Math.min(MAX_PULL_LIMIT, Math.max(1, Math.floor(Number(params.get("limit") ?? PULL_LIMIT)) || PULL_LIMIT));
+    const keys = await q.vaultKeys(user);
+    if (!keys) return failure(409, "no_keys", NO_VAULT);
+    if (params.get("key") !== keys.keyId) return failure(409, "key_changed", KEY_CHANGED);
+    return json(await store.pull(after, limit));
+  }
+
+  if (part === "file" && fileId) {
+    const key = `v/${user}/${fileId}`;
+    if (method === "GET") {
+      const object = await env.VAULT_FILES.get(key);
+      if (!object) return failure(404, "not_found", "沒有這個檔案。");
+      return new Response(object.body, {
+        // Sealed, and named by what it holds, so it never changes under its name.
+        headers: { "content-type": "application/octet-stream", "content-length": String(object.size), "cache-control": "private, max-age=31536000, immutable" },
+      });
+    }
+    if (method === "PUT") {
+      const size = Number(request.headers.get("content-length"));
+      if (!Number.isSafeInteger(size) || size <= 0 || !request.body) return failure(411, "length_required", "送來的檔案不對。");
+      if (size > MAX_FILE_BYTES) return failure(413, "too_big", "這個檔案太大了，同步不了。");
+      const keys = await q.vaultKeys(user);
+      if (!keys) return failure(409, "no_keys", NO_VAULT);
+      if (request.headers.get("x-lotus-key") !== keys.keyId) return failure(409, "key_changed", KEY_CHANGED);
+      const may = await store.mayKeepFile(fileId, size, fileBytesOf(env.VAULT_FILE_BYTES));
+      if (may === "there") return json({ ok: true, there: true });
+      if (may === "full") return failure(413, "full", "同步的照片和檔案已經放滿了。");
+      const put = await env.VAULT_FILES.put(key, request.body);
+      if (!put || put.size !== size) {
+        await env.VAULT_FILES.delete(key);
+        return failure(400, "short", "檔案沒有送完整，請再試一次。");
+      }
+      await store.keptFile(fileId, size, now);
+      noteVault(env, ctx, user);
+      return json({ ok: true, there: false });
+    }
+    if (method === "DELETE") {
+      await env.VAULT_FILES.delete(key);
+      await store.droppedFile(fileId);
+      noteVault(env, ctx, user);
+      return json({ ok: true });
     }
   }
   return failure(404, "not_found", "Not found");
@@ -1607,7 +2039,16 @@ export default {
       return account(request, env, device, accountPath[1]);
     }
 
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
+    const vaultPath = pathname.match(/^\/v1\/vault(?:\/(keys|push|pull)|\/(file)\/([0-9a-f]{64}))?$/);
+    if (vaultPath) {
+      if (!(await deviceOf(bearer(request), env.DEVICE_SECRET))) return failure(401, "unauthorized", "裝置未登記");
+      const token = request.headers.get(ACCOUNT_HEADER);
+      const user = token ? await quotaOf(env).sessionUser(await sha256(token), Date.now()) : null;
+      if (!user) return failure(401, "signed_out", "請重新登入");
+      return vault(request, env, ctx, user, vaultPath[1] ?? vaultPath[2] ?? "", vaultPath[3]);
+    }
+
+    if (pathname === "/v1/chat/completions" || pathname === "/v1/lotus/chat/completions" || pathname === "/v1/reach" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
       pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
       const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
       if (!installed) return failure(401, "unauthorized", "裝置未登記");
@@ -1615,6 +2056,8 @@ export default {
       // A signed-in account spends its own credits and allowances, on whichever install.
       const device = await ownerOf(request, env, installed);
       if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
+      if (method === "POST" && pathname === "/v1/lotus/chat/completions") return lotusChat(request, env, device, ctx);
+      if (method === "POST" && pathname === "/v1/reach") return reach(request, env);
       if (method === "GET" && pathname === "/v1/models") return json({ object: "list", data: MODELS.map((id) => ({ id, object: "model" })) });
       if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
       if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
@@ -1631,6 +2074,6 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await quotaOf(env).prune(dayOf(Date.now() - 31 * 86400_000));
+    await quotaOf(env).prune(dayOf(Date.now() - 31 * 86400_000), Date.now() - 31 * 86400_000);
   },
 } satisfies ExportedHandler<Env>;

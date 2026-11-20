@@ -1,0 +1,71 @@
+{
+  "studiedOn": "2026-11-17",
+  "method": "Both local video files were decoded with AVFoundation, sampling every two seconds from 0 through 34 seconds. All eighteen sampled compositions of the unique video and its final title card were visually inspected.",
+  "videos": [
+    {
+      "file": "/Users/lianbang/Downloads/敦煌繪畫/微信影片2026-11-13_102337_028.mp4",
+      "durationSeconds": 36,
+      "sha256": "7a05cebed512109c3ff90fc700f292e739d940fe77aa81ad1070aa0690f60763"
+    },
+    {
+      "file": "/Users/lianbang/Downloads/敦煌繪畫/微信影片2026-11-13_102921_352.mp4",
+      "durationSeconds": 36,
+      "sha256": "7a05cebed512109c3ff90fc700f292e739d940fe77aa81ad1070aa0690f60763",
+      "duplicateOf": 0
+    }
+  ],
+  "titleCard": {
+    "visibleCaption": "帆船 莫高窟第288窟 五代",
+    "visiblePublisher": "敦煌研究院 / DUNHUANG ACADEMY",
+    "visibleDate": "2026/09/30",
+    "verificationScope": "Transcribed from the supplied video's final card, not independently authenticated as cave attribution or publication metadata."
+  },
+  "otherLocalReferences": [
+    {
+      "file": "/Users/lianbang/Downloads/敦煌繪畫/微信圖片_20261113102659_325_1.jpg",
+      "observed": "Separated everyday travellers, greeting gestures, green-red rock forms, and large open paper spaces.",
+      "authorship": "Unknown from local file; used for visual study only."
+    },
+    {
+      "file": "/Users/lianbang/Downloads/蓮寶圖片/敦煌生活貼紙-A版白底-1.png",
+      "role": "Earlier project draft reviewed to understand previous scale and subject choices, not adopted as the new painting style."
+    }
+  ],
+  "observations": [
+    {
+      "rangeSeconds": [
+        0,
+        10
+      ],
+      "observed": "Ochre boat with terracotta-robed figures; repeated malachite/turquoise water brush bands; thin umber fold contours; pale flesh and ivory accents.",
+      "designConsequence": "Use mineral green, terracotta, ochre and ivory in broad flat shapes, with a visible brown contour."
+    },
+    {
+      "rangeSeconds": [
+        12,
+        20
+      ],
+      "observed": "The camera pans across the same mural, revealing additional figures, aquatic creatures and religious imagery.",
+      "designConsequence": "Study the handling of line, pigment and rhythm; simplify to one mundane action per sticker and do not transfer the source's sacred figures, threatening creatures or religious narrative."
+    },
+    {
+      "rangeSeconds": [
+        22,
+        34
+      ],
+      "observed": "The view pulls back to the whole daily-art card with title, attribution and date.",
+      "designConsequence": "Record the actual reference precisely; do not describe the clip as a collection of different murals or claim each newly invented everyday action is depicted in Cave 288."
+    }
+  ],
+  "adaptations": [
+    "Rounder, simplified ordinary people with fewer folds for tiny calendar cells.",
+    "Original scenes of giving water, planting, reading, sweeping, travelling, greeting, resting, tea, holding a lotus, boating, lotus in rain and listening to wind.",
+    "Actual transparent backgrounds, no white die-cut borders, no sheet-like paper outside the art, no hearts, halos or deity figures."
+  ],
+  "limitations": [
+    "The video's soundtrack was not studied; this is a visual sticker task.",
+    "Style inspiration is distinct from archaeological reconstruction or scripture illustration.",
+    "Original reference frames are kept for local research and excluded from the deliverable ZIP.",
+    "The new sticker pack is not installed in the Android app."
+  ]
+}

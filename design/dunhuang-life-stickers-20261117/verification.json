@@ -1,0 +1,259 @@
+{
+  "count" : 12,
+  "derivatives" : "crop transparent margins, fit within 86% of 512 and 192 pixel square; preserve alpha",
+  "runtimeVerified" : false,
+  "stickers" : [
+    {
+      "id" : "01-shishui",
+      "name" : "施水",
+      "opaquePixels" : 654,
+      "outputs" : [
+        "individual\/01-shishui.png",
+        "individual-192\/01-shishui.png"
+      ],
+      "partialAlphaPixels" : 744172,
+      "sourceBounds" : [
+        0,
+        0,
+        1240,
+        1254
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 827690
+    },
+    {
+      "id" : "02-zhaishu",
+      "name" : "栽樹",
+      "opaquePixels" : 783,
+      "outputs" : [
+        "individual\/02-zhaishu.png",
+        "individual-192\/02-zhaishu.png"
+      ],
+      "partialAlphaPixels" : 632233,
+      "sourceBounds" : [
+        0,
+        18,
+        1240,
+        1236
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 939500
+    },
+    {
+      "id" : "03-dujing",
+      "name" : "讀經",
+      "opaquePixels" : 440,
+      "outputs" : [
+        "individual\/03-dujing.png",
+        "individual-192\/03-dujing.png"
+      ],
+      "partialAlphaPixels" : 655160,
+      "sourceBounds" : [
+        0,
+        16,
+        1242,
+        1238
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 916916
+    },
+    {
+      "id" : "04-saoting",
+      "name" : "掃庭",
+      "opaquePixels" : 618,
+      "outputs" : [
+        "individual\/04-saoting.png",
+        "individual-192\/04-saoting.png"
+      ],
+      "partialAlphaPixels" : 457855,
+      "sourceBounds" : [
+        0,
+        15,
+        1236,
+        1239
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1114043
+    },
+    {
+      "id" : "05-xinglu",
+      "name" : "行路",
+      "opaquePixels" : 611,
+      "outputs" : [
+        "individual\/05-xinglu.png",
+        "individual-192\/05-xinglu.png"
+      ],
+      "partialAlphaPixels" : 479783,
+      "sourceBounds" : [
+        0,
+        1,
+        1240,
+        1233
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1092122
+    },
+    {
+      "id" : "06-xiangfeng",
+      "name" : "相逢",
+      "opaquePixels" : 803,
+      "outputs" : [
+        "individual\/06-xiangfeng.png",
+        "individual-192\/06-xiangfeng.png"
+      ],
+      "partialAlphaPixels" : 719762,
+      "sourceBounds" : [
+        0,
+        18,
+        1240,
+        1232
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 851951
+    },
+    {
+      "id" : "07-xiexi",
+      "name" : "樹下歇息",
+      "opaquePixels" : 664,
+      "outputs" : [
+        "individual\/07-xiexi.png",
+        "individual-192\/07-xiexi.png"
+      ],
+      "partialAlphaPixels" : 722059,
+      "sourceBounds" : [
+        0,
+        16,
+        1248,
+        1238
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 849793
+    },
+    {
+      "id" : "08-chaxie",
+      "name" : "茶歇",
+      "opaquePixels" : 533,
+      "outputs" : [
+        "individual\/08-chaxie.png",
+        "individual-192\/08-chaxie.png"
+      ],
+      "partialAlphaPixels" : 600534,
+      "sourceBounds" : [
+        0,
+        13,
+        1222,
+        1227
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 971449
+    },
+    {
+      "id" : "09-penglian",
+      "name" : "捧蓮",
+      "opaquePixels" : 538,
+      "outputs" : [
+        "individual\/09-penglian.png",
+        "individual-192\/09-penglian.png"
+      ],
+      "partialAlphaPixels" : 355192,
+      "sourceBounds" : [
+        89,
+        12,
+        1111,
+        1226
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1216786
+    },
+    {
+      "id" : "10-fanzhou",
+      "name" : "泛舟",
+      "opaquePixels" : 457,
+      "outputs" : [
+        "individual\/10-fanzhou.png",
+        "individual-192\/10-fanzhou.png"
+      ],
+      "partialAlphaPixels" : 613330,
+      "sourceBounds" : [
+        0,
+        17,
+        1240,
+        1217
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 958729
+    },
+    {
+      "id" : "11-heyu",
+      "name" : "荷雨",
+      "opaquePixels" : 738,
+      "outputs" : [
+        "individual\/11-heyu.png",
+        "individual-192\/11-heyu.png"
+      ],
+      "partialAlphaPixels" : 263172,
+      "sourceBounds" : [
+        0,
+        17,
+        1234,
+        1205
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 1308606
+    },
+    {
+      "id" : "12-tingfeng",
+      "name" : "聽風",
+      "opaquePixels" : 591,
+      "outputs" : [
+        "individual\/12-tingfeng.png",
+        "individual-192\/12-tingfeng.png"
+      ],
+      "partialAlphaPixels" : 585797,
+      "sourceBounds" : [
+        0,
+        19,
+        1234,
+        1213
+      ],
+      "sourceSize" : [
+        1254,
+        1254
+      ],
+      "transparentPixels" : 986128
+    }
+  ]
+}

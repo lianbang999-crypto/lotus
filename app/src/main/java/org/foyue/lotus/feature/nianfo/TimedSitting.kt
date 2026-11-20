@@ -71,7 +71,7 @@ class TimedSitting : Service() {
         ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch {
             script = c.interfaceScript()
-            combine(c.settings.counter, c.counter.todayByPhrase, c.sittingTimer.endsAt) { s, counts, end -> Triple(s, counts[s.phrase] ?: 0, end) }
+            combine(c.settings.counter, c.counter.todayByPractice, c.sittingTimer.endsAt) { s, counts, end -> Triple(s, counts[s.practice] ?: 0, end) }
                 .collect { (s, count, end) ->
                     settings = s
                     today = count
@@ -115,7 +115,7 @@ class TimedSitting : Service() {
             .build()
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_lotus)
-            .setContentTitle(script(settings.phrase))
+            .setContentTitle(script(settings.name))
             .setContentText(text)
             .setContentIntent(open)
             .addAction(0, getString(R.string.pocket_stop), stop)

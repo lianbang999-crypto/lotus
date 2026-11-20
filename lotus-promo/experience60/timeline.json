@@ -1,0 +1,191 @@
+{
+  "title": "莲宝 · 一分钟实际使用体验",
+  "duration": 60,
+  "fps": 30,
+  "size": [
+    1920,
+    1080
+  ],
+  "screen": {
+    "x": 1280,
+    "y": 60,
+    "width": 432,
+    "height": 960
+  },
+  "chapters": [
+    {
+      "id": "home",
+      "start": 0,
+      "end": 5,
+      "label": "莲宝",
+      "specific_problem": "想读一段经教",
+      "title": "从今天\n开始",
+      "body": "今日一则，带着出处。",
+      "action": "看看今天",
+      "clip": "raw/home.mp4",
+      "in": 0
+    },
+    {
+      "id": "journal",
+      "start": 5,
+      "end": 15,
+      "label": "手帐",
+      "specific_problem": "临时有事，怕忘了",
+      "title": "一句话\n记下安排",
+      "body": "日期、时间、提醒\n保存前一起确认",
+      "action": "写一句 → 核对 → 保存",
+      "clip": "raw/journal-edited.mp4",
+      "in": 0,
+      "focus_caption": "实际解析与保存结果 · 界面放大",
+      "focuses": [
+        {
+          "rect": [
+            40,
+            1370,
+            1000,
+            90
+          ],
+          "from": 1.8,
+          "to": 3.5
+        },
+        {
+          "rect": [
+            120,
+            740,
+            500,
+            100
+          ],
+          "from": 5.9,
+          "to": 7.7
+        },
+        {
+          "rect": [
+            120,
+            900,
+            800,
+            100
+          ],
+          "from": 7.7,
+          "to": 10
+        }
+      ]
+    },
+    {
+      "id": "diary",
+      "start": 15,
+      "end": 20,
+      "label": "日记",
+      "specific_problem": "有些见闻，想留下",
+      "title": "慢慢写下\n今天的话",
+      "body": "一整页，留给自己。",
+      "action": "写日记 → 保存",
+      "clip": "raw/diary-clean.mp4",
+      "in": 0.5,
+      "focus": {
+        "rect": [
+          50,
+          440,
+          980,
+          100
+        ],
+        "from": 0.7,
+        "to": 3.4,
+        "caption": "写下自己的话 · 实际界面放大"
+      }
+    },
+    {
+      "id": "reader",
+      "start": 20,
+      "end": 28,
+      "label": "阅读",
+      "specific_problem": "经书不在手边",
+      "title": "打开书架\n回到原文",
+      "body": "随身读经，接着往下读。",
+      "action": "选经书 → 打开正文",
+      "clip": "raw/reader.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          60,
+          660,
+          960,
+          90
+        ],
+        "from": 2,
+        "to": 3.8,
+        "caption": "正文阅读 · 实际界面放大"
+      }
+    },
+    {
+      "id": "listen",
+      "start": 28,
+      "end": 41,
+      "label": "听经",
+      "specific_problem": "不方便一直看屏幕",
+      "title": "选一集\n接着听",
+      "body": "暂停后继续；\n想核对时，打开原文。",
+      "action": "选集 → 播放 → 看文",
+      "clip": "raw/listen-edited.mp4",
+      "in": 0,
+      "focus": {
+        "rect": [
+          180,
+          1390,
+          730,
+          300
+        ],
+        "from": 3,
+        "to": 6.7,
+        "caption": "真实播放进度 · 暂停后继续"
+      }
+    },
+    {
+      "id": "counter",
+      "start": 41,
+      "end": 49,
+      "label": "功课",
+      "specific_problem": "念佛时，不必另记数",
+      "title": "轻轻点按\n数目记下来",
+      "body": "随着念珠，按自己的步调。",
+      "action": "点一下 → 记一声",
+      "clip": "raw/counter.mp4",
+      "in": 0.5,
+      "speed": 1.2,
+      "focus": {
+        "rect": [
+          350,
+          1030,
+          400,
+          170
+        ],
+        "from": 2,
+        "to": 8,
+        "caption": "实际点按，数目随之增加"
+      }
+    },
+    {
+      "id": "pond",
+      "start": 49,
+      "end": 56,
+      "label": "放生池",
+      "specific_problem": "想停一停",
+      "title": "看看画中的\n一池游鱼",
+      "body": "触一触水面，看鱼游过。",
+      "action": "打开池塘 → 轻触水面",
+      "clip": "raw/pond.mp4",
+      "in": 1.3
+    },
+    {
+      "id": "closing",
+      "start": 56,
+      "end": 60,
+      "label": "莲宝",
+      "specific_problem": "",
+      "title": "莲宝",
+      "body": "信愿持名，敦伦尽分。",
+      "action": "修行与生活，从容同行",
+      "clip": "raw/home.mp4",
+      "in": 0
+    }
+  ]
+}
