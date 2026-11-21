@@ -1,6 +1,7 @@
 // The journal as the rows the vault holds tell it: what each day holds and what is left to do, worked out as the
 // app's Agenda works it out (feature/journal/Agenda.kt), read only for now.
 
+import type { Position } from "./marks.ts";
 import type { Opened } from "./vault.ts";
 import {
   type Day, type FastDays, type Repeat, dayOf, holyDayOn, isFastDay, lunarDayName, lunarMonthName, lunarOf, nextOnOrAfter, occurrences, solarTermOn,
@@ -25,6 +26,11 @@ export type Record = {
   aiReadable: boolean;
   refTitle: string | null;
   refQuote: string | null;
+  /** A reading note's article and paragraph, the run it marks (`PassageMark`) and the text's version. */
+  refArticle: string | null;
+  refParagraph: number | null;
+  data: string | null;
+  refHash: string | null;
 };
 
 export type Category = { id: string; name: string; color: string; sortOrder: number };
@@ -56,6 +62,10 @@ function recordOf(r: any): Record | null {
     aiReadable: r.aiReadable === 1 || r.aiReadable === true,
     refTitle: r.refTitle ?? null,
     refQuote: r.refQuote ?? null,
+    refArticle: typeof r.refArticle === "string" ? r.refArticle : null,
+    refParagraph: typeof r.refParagraph === "number" ? r.refParagraph : null,
+    data: typeof r.data === "string" ? r.data : null,
+    refHash: typeof r.refHash === "string" ? r.refHash : null,
   };
 }
 
@@ -74,6 +84,10 @@ export class Journal {
   private skipped = new Set<string>();
   readonly settings = new Map<string, unknown>();
   readonly stickers: Sticker[] = [];
+  /** Where the reader left each article (`reading_position`). */
+  readonly positions = new Map<string, Position>();
+  /** The articles opened on each day, as `day U+001F articleId` → when first opened (`reading_day`). */
+  readonly readDays = new Map<string, number>();
 
   readonly rows: Opened[];
 
@@ -106,6 +120,17 @@ export class Journal {
           break;
         case "setting":
           this.settings.set(o.key, settingOf(o.row.v));
+          break;
+        case "reading_position":
+          if (typeof o.row.articleId === "string") {
+            this.positions.set(o.row.articleId, {
+              articleId: o.row.articleId, paragraph: Number(o.row.paragraph ?? 0), offset: Number(o.row.offset ?? 0),
+              contentHash: String(o.row.contentHash ?? ""), updatedAt: Number(o.row.updatedAt ?? 0),
+            });
+          }
+          break;
+        case "reading_day":
+          if (typeof o.row.day === "string" && typeof o.row.articleId === "string") this.readDays.set(`${o.row.day}\u001f${o.row.articleId}`, Number(o.row.firstAt ?? 0));
           break;
       }
     }

@@ -9,6 +9,8 @@
   --quiet: #f6f6f4;
   --soft: #f0f0ee;
   --lotus: #a64b55;
+  /* A 劃線: a pale ochre wash under the words. */
+  --mark: #f0dfb4;
   --sunday: #b5485a;
   --saturday: #3b6e96;
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
@@ -25,6 +27,7 @@
     --quiet: #1a1a1a;
     --soft: #2a2a2a;
     --lotus: #e08a92;
+    --mark: #5a4a28;
     --sunday: #eba3a9;
     --saturday: #8fb6d6;
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
@@ -704,3 +707,50 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 @media (max-width: 420px) {
   .views:not(.sub):not(.small) .tab { padding: 0 7px; font-size: 13px; }
 }
+
+/* 經書: what the reader keeps — a 劃線 under the words, a note's words under its paragraph, a ribbon on a bookmark */
+
+.page mark { color: inherit; border-radius: 2px; cursor: pointer; }
+.page mark.drawn { background: linear-gradient(transparent 58%, var(--mark) 58%); }
+.page mark.noted { background: none; text-decoration: underline dotted var(--ink-faint); text-underline-offset: 0.25em; }
+.para.ribboned::before {
+  content: ""; position: absolute; left: -18px; top: 0.3em; width: 8px; height: 18px; background: var(--lotus);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+}
+.entry.ribboned, .noteRow.ribboned { position: relative; }
+.entry.ribboned::after {
+  content: ""; display: inline-block; width: 6px; height: 12px; margin-left: 8px; vertical-align: -1px; background: var(--lotus);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+}
+.myNote {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; margin: -0.4em 0 0.9em; padding: 8px 12px; border: 0; border-left: 2px solid var(--hairline);
+  border-radius: 0 8px 8px 0; background: var(--quiet); text-align: left; font: inherit; font-size: 0.85em; color: var(--ink);
+}
+.myNote .quote, .noteRow .quote { color: var(--ink-faint); font-size: 0.9em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.myNote .body, .noteRow .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.selBar {
+  position: fixed; z-index: 20; display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: var(--paper);
+  border: 1px solid var(--hairline); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+.selBar .pill { border: 0; }
+
+.bookNotes { margin: 0 0 16px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 14px; }
+.bookNotes summary { cursor: pointer; color: var(--ink-soft); font-size: 14px; }
+.noteRow {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 4px; border: 0; border-top: 1px solid var(--hairline);
+  background: none; text-align: left; color: var(--ink); font-size: 14px;
+}
+.noteRow:first-of-type { border-top: 0; }
+.noteRow small { color: var(--ink-faint); font-size: 12px; }
+.noteRow:hover { background: var(--quiet); }
+
+.noteDialog { width: min(520px, calc(100vw - 32px)); }
+.noteDialog .answers .grow { flex: 1; }
+.noteBox {
+  width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 12px;
+  background: var(--quiet); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.6; resize: vertical;
+}
+
+.goOn.reading .cover { width: 40px; }
+.goOn.reading .cover .slip { display: none; }

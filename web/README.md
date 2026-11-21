@@ -108,6 +108,11 @@ sealed outbox give what it was for, changes kept until sent, with nothing readab
   word in either script, an article 原文, 對照 or 白話 at the reader's size, a passage opened lit, 問蓮寶 and 複製 on each
   paragraph; `src/fold.ts` 繁 to 簡 character by character from the app's `TSCharacters.txt` (made by `tools/fold.mjs`).
   `test/books.test.ts` holds them to the app's ShelfLineTest and TextLocatorTest.
+- `src/marks.ts` what the reader keeps, as the app keeps it: a 劃線 or 筆記 is a `note` record naming its article and
+  paragraph, its words whole in `refQuote` and its place in `data` (`PassageMark`, found again by its words, the app's
+  `locate`); bookmarks are the shared `reader.bookmarks`; where an article was left `reading_position` (its paragraph:
+  the phone's offset is in its own pixels) and the day it was opened `reading_day`. `test/marks.test.ts` holds them to
+  the app's PassageTest.
 - `src/gate.ts` the way in; `src/account.ts` 帳號; `src/main.ts` the journal; `src/ui.ts` what every page is made with.
 - `test/sync.test.ts` browsers of one account against the service's own Worker and Durable Objects, run in-process.
 - `dev/seed.ts` a throwaway account with a journal, on the service run on this machine only.
@@ -157,6 +162,14 @@ contents narrowed by a 簡體 word for 繁體 titles, 對照 line by line, 問�
 `read_passage` answering with [1] under 「依 1 篇原文」 and 打開原文 opening the letter at its first paragraph, lit, at
 phone width too. Not here yet: 劃線, 筆記 and bookmarks (records and settings the app keeps; they would sync), 朗讀,
 search across the books, a book of the user's own.
+
+**What the reader keeps (11-21):** words chosen on an article's page bring a small bar (劃線, 筆記, 問蓮寶, 複製);
+a 劃線 is drawn under the words and a tap rubs it out; a 筆記 stands under its paragraph; each paragraph has 書籤 and 筆記
+among its tools, with a ribbon on a bookmarked one; a book's page lists its 劃線與筆記, bookmarks first, and its contents
+mark an article holding a bookmark; the shelf opens with 接著讀, where the reader was last, here or on the phone; a reading
+note in the journal opens its passage. Walked through against the service on this machine and read back by
+`sync/device.ts` in the app's shapes (offsets checked against the source text). Not checked: a phone drawing these.
+Not here: 朗讀, search across the books, exporting a book's notes.
 
 **聽 (11-21):** the catalog comes through the service (`/v1/listen/catalog`, as foyue.org sends no CORS headers), the
 recordings from foyue.org itself (`media-src`). Walked through against the service on this machine: the wall with

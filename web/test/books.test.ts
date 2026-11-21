@@ -56,7 +56,7 @@ test("a quote finds its paragraph as the app's TextLocator finds it, and says no
 // A library served from memory, as the site serves web/dist/books.
 const book = {
   id: "jy", collection: "wenchao", title: "嘉言錄", subtitle: "",
-  articles: [{ id: "jy-1", ref: "jy/1.html", part: "", chapter: "", title: "論念佛", translator: "", trans: true, paras, notes: [] }],
+  articles: [{ id: "jy-1", ref: "jy/1.html", hash: "h1", part: "", chapter: "", title: "論念佛", translator: "", trans: true, paras, notes: [] }],
 };
 const index = {
   collections: [{ id: "wenchao", title: "印光大師文鈔", subtitle: "" }],

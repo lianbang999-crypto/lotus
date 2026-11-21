@@ -43,14 +43,14 @@ for (const path of sources) {
   const db = new DatabaseSync(path, { readOnly: true });
   for (const c of db.prepare("SELECT id, title, subtitle, sort FROM collection").all()) collections.set(c.id, c);
   for (const b of db.prepare("SELECT id, collection_id, title, subtitle, sort FROM book").all()) {
-    const articles = db.prepare("SELECT id, part, chapter, title, translator, has_trans, source_ref FROM article WHERE book_id = ? ORDER BY sort").all(b.id);
+    const articles = db.prepare("SELECT id, part, chapter, title, translator, has_trans, source_ref, content_hash FROM article WHERE book_id = ? ORDER BY sort").all(b.id);
     if (!articles.length) continue;
     const paras = db.prepare("SELECT kind, orig, trans FROM paragraph WHERE article_id = ? ORDER BY idx");
     const notes = db.prepare("SELECT para_idx, n, term, body FROM note WHERE article_id = ? ORDER BY para_idx, n");
     books.set(b.id, {
       id: b.id, collection: b.collection_id, title: b.title, subtitle: b.subtitle, sort: b.sort,
       articles: articles.map((a) => ({
-        id: a.id, ref: a.source_ref, part: a.part, chapter: a.chapter, title: a.title, translator: a.translator, trans: a.has_trans === 1,
+        id: a.id, ref: a.source_ref, hash: a.content_hash, part: a.part, chapter: a.chapter, title: a.title, translator: a.translator, trans: a.has_trans === 1,
         paras: paras.all(a.id).map((p) => (p.trans === null ? [p.kind, p.orig] : [p.kind, p.orig, p.trans])),
         notes: notes.all(a.id).map((n) => [n.para_idx, n.n, n.term, n.body]),
       })),

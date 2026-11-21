@@ -2,12 +2,13 @@
 // the keys in the order of the app's SyncSchema.TABLES, the clock by the app's HlcTest cases, and a deletion carrying
 // its record's tags, ticks, skipped days and photos as the phone's cascade would.
 
+import { positionRow, readingDayRow } from "../src/marks.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Clock, format } from "../src/clock.ts";
-import { KEYS, SCHEMA, categoryRow, deletionOf, doneRow, memoryRow, messageRow, newRecord, recordRow, settingChange, skipRow, stickerRow, threadRow } from "../src/rows.ts";
+import { KEYS, SCHEMA, categoryRow, keyOf, deletionOf, doneRow, memoryRow, messageRow, newRecord, recordRow, settingChange, skipRow, stickerRow, threadRow } from "../src/rows.ts";
 
 const repo = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const schemaDir = repo("app/schemas/org.foyue.lotus.data.LotusDatabase");
@@ -45,6 +46,14 @@ test("a conversation, its messages and 關於我 carry every column the app's ta
   assert.equal(mem.text, "早上六點 做早課");
   assert.deepEqual(settingChange("assistant.main_thread", "t").row, { v: { s: "t" } });
   assert.deepEqual(settingChange("assistant.answerPoints", true).row, { v: { b: true } });
+});
+
+test("where an article was left and the day it was opened carry every column the app's tables ask for", () => {
+  const at = positionRow("jy-001", 4, "7bfb002b6d7eb452", 1);
+  assert.deepEqual(Object.keys(at), columnsOf("reading_position").map((c) => c.columnName));
+  for (const c of columnsOf("reading_position")) if (c.notNull) assert.notEqual(at[c.columnName], null, c.columnName);
+  assert.deepEqual(Object.keys(readingDayRow("2026-11-21", "jy-001", 1, 2)), columnsOf("reading_day").map((c) => c.columnName));
+  assert.equal(keyOf("reading_day", readingDayRow("2026-11-21", "jy-001", 1, 2)), "2026-11-21\u001fjy-001");
 });
 
 test("a new record is private when its type starts private, as Agenda.create makes it", () => {

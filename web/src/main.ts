@@ -6,8 +6,8 @@ import { accountView } from "./account.ts";
 import { Library } from "./books.ts";
 import { fold } from "./fold.ts";
 import { type ChatContext, afterChatDraw, chatPage, handOver } from "./chat.ts";
-import { type Plan, defaultRemind, rawRecord, restoring, takeBack } from "./agenda.ts";
-import { type Day, buddhistYear, dayFrom, dayOf, monthLength, today, weekday, ymd } from "./days.ts";
+import { type Plan, defaultRemind, deleting, rawRecord, restoring, saved, takeBack } from "./agenda.ts";
+import { type Day, buddhistYear, dayFrom, dayOf, isoOf, monthLength, today, weekday, ymd } from "./days.ts";
 import { openDiary, photosOf } from "./diary.ts";
 import { type Preset, REPEATS, openEditor, remindLabel } from "./editor.ts";
 import { signInPage, type Way } from "./gate.ts";
@@ -15,13 +15,14 @@ import { Journal, type Occurrence, type Record, clock, colorOf, isoDay, lunarLab
 import { Lasting, Memory, type Keep } from "./keep.ts";
 import { Engine, Model } from "./lotus.ts";
 import { type Guess, parse } from "./quick.ts";
-import { type Change, type Row, categoryRow, doneRow, recordRow, settingChange, stickerRow } from "./rows.ts";
+import { type Change, type Row, SEP, categoryRow, doneRow, newRecord, recordRow, settingChange, stickerRow } from "./rows.ts";
 import { LISTEN_MEMORY, type Memory as Heard, readMemory, writeMemory } from "./listen.ts";
 import { type ListenHost, type Where, listenBar, listenPage, player } from "./player.ts";
 import { Refused, Service } from "./service.ts";
 import { STICKERS, STICKER_PACKS, stickerUrl } from "./stickers.ts";
 import { Talk } from "./talk.ts";
-import { type Place, readerPage } from "./reader.ts";
+import { type NewNote, type Place, type ReaderHost, leave, readerPage } from "./reader.ts";
+import { BOOKMARKS, type Bookmark, encodeMark, positionRow, readBookmarks, readingDayRow, toggled } from "./marks.ts";
 import { timeline } from "./timeline.ts";
 import { ask, h, redraw, say, words } from "./ui.ts";
 import { Stop, Vault } from "./vault.ts";
@@ -283,12 +284,27 @@ const diaryHost = { journal: () => state.journal!, vault: () => vault, change };
 /** Opens what [r] is: the editor of a to-do or event, the page of a diary or note. The 功過格 is the phone's. */
 function openRecord(r: Record, day: Day | null): void {
   if (r.type === "todo" || r.type === "event") openEditor(editorHost, day ?? dayOf(r.date), r);
-  else if (r.type === "diary" || r.type === "note") openDiary(diaryHost, dayOf(r.date), r);
+  // A reading note opens its passage, as on the phone; a free note its page.
+  else if (r.type === "note" && r.refArticle) {
+    const article = r.refArticle;
+    void library.bookIdOf(article).then((book) => {
+      if (!book) return openDiary(diaryHost, dayOf(r.date), r);
+      state.view = "read";
+      state.place = { book, article, at: r.refParagraph };
+      rememberView("read");
+      render();
+    });
+  } else if (r.type === "diary" || r.type === "note") openDiary(diaryHost, dayOf(r.date), r);
 }
+
+let drawnView: View | null = null;
 
 function render(): void {
   const j = state.journal;
   if (!j) return;
+  // Leaving 經書 keeps where the article was left, as turning the page away does on the phone.
+  if (drawnView === "read" && state.view !== "read") leave(readerHost);
+  drawnView = state.view;
   const header = h("header", { class: "top" },
     h("div", { class: "brand" }, "蓮寶"),
     titleOf(),
@@ -375,7 +391,11 @@ const listenHost: ListenHost = {
   },
 };
 
-const readerHost = {
+/**
+ * 經書's marks are the account's, written as the journal's changes are: a 劃線 or 筆記 is a reading note (with ↶), a
+ * bookmark the shared setting `reader.bookmarks`; where an article was left and the day it was opened go quietly.
+ */
+const readerHost: ReaderHost = {
   library,
   get place() { return state.place; },
   go: (place: Place) => {
@@ -387,6 +407,47 @@ const readerHost = {
     state.view = "lotus";
     rememberView("lotus");
     render();
+  },
+  notes: () => [...(state.journal?.records.values() ?? [])].filter((r) => r.type === "note" && r.refArticle !== null),
+  bookmarks: () => readBookmarks(state.journal?.settings.get(BOOKMARKS)),
+  toggleBookmark: (b: Bookmark) => void change((j) => {
+    const was = j.settings.get(BOOKMARKS);
+    const now = readBookmarks(was);
+    const next = toggled(now, b);
+    const added = next.length > now.length;
+    return {
+      changes: [settingChange(BOOKMARKS, JSON.stringify(next))],
+      said: added ? "放了書籤" : "拿掉了書籤",
+      before: [settingChange(BOOKMARKS, typeof was === "string" ? was : null)],
+    };
+  }),
+  addNote: (n: NewNote) => void change(() => {
+    const row = newRecord("note", isoOf(today()), Date.now(), {
+      body: n.body, refArticle: n.articleId, refParagraph: n.paragraph, refTitle: n.title, refQuote: n.quote, refHash: n.hash,
+      data: n.span ? encodeMark(n.span) : null,
+    });
+    const id = String(row.id);
+    return { changes: [{ table: "record", key: id, row }], said: n.body ? "筆記存好了" : "劃好了", before: [], back: takeBack(id) };
+  }),
+  editNote: (id: string, body: string) => void change((j) => {
+    const raw = rawRecord(j, id);
+    if (!raw) return null;
+    const changes = saved(j, { ...raw, body }, Date.now());
+    return { changes, said: "改好了", before: restoring(j, changes) };
+  }),
+  deleteNote: (id: string) => void change((j) => deleting(j, id, "拿掉了")),
+  position: (articleId: string) => state.journal?.positions.get(articleId) ?? null,
+  latest: () => [...(state.journal?.positions.values() ?? [])].reduce((a, b) => (!a || b.updatedAt > a.updatedAt ? b : a), null as null | ReturnType<ReaderHost["latest"]>),
+  keepPosition: (articleId: string, paragraph: number, hash: string) => {
+    const kept = state.journal?.positions.get(articleId);
+    if (kept && kept.paragraph === paragraph && kept.contentHash === hash) return;
+    void quiet([{ table: "reading_position", key: articleId, row: positionRow(articleId, paragraph, hash, Date.now()) }]);
+  },
+  opened: (articleId: string) => {
+    const day = isoOf(today());
+    if (!state.journal || state.journal.readDays.has(`${day}${SEP}${articleId}`)) return;
+    const now = Date.now();
+    void quiet([{ table: "reading_day", key: `${day}${SEP}${articleId}`, row: readingDayRow(day, articleId, now, now) }]);
   },
 };
 

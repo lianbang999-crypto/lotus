@@ -14,7 +14,8 @@ export type BookInfo = { id: string; collection: string; title: string; subtitle
 export type Para = [string, string] | [string, string, string];
 
 export type Article = {
-  id: string; ref: string; part: string; chapter: string; title: string; translator: string; trans: boolean;
+  /** [hash] is the text's version (`content_hash`), which a reading note and a place keep, as on the phone. */
+  id: string; ref: string; hash: string; part: string; chapter: string; title: string; translator: string; trans: boolean;
   paras: Para[];
   /** [paragraph, n, term, body] */
   notes: [number, number, string, string][];
@@ -91,6 +92,14 @@ export class Library {
     const book = await this.book(bookId);
     const article = book.articles.find((a) => a.id === articleId);
     return article ? { book, article } : null;
+  }
+
+  /** An article's book and its row in that book's contents, from the index alone (no book fetched). */
+  async entry(articleId: string): Promise<{ book: BookInfo; entry: Entry } | null> {
+    const bookId = await this.bookIdOf(articleId);
+    const book = bookId ? await this.info(bookId) : null;
+    const entry = book?.contents.find((e) => e[0] === articleId);
+    return book && entry ? { book, entry } : null;
   }
 
   /** The article a service's source id names, or null. */

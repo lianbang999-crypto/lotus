@@ -270,6 +270,7 @@ LOTUS_SERVICE=http://127.0.0.1:8787/v1 LOTUS_LOGIN=… LOTUS_PASSWORD=… node -
    工具是網頁做得到的那些（手帳、農曆、問文鈔和大安、關於我）。服務對網頁多開了提問、問書和積分三扇門。
    11-21 經書：網站帶著整套經書（`web/books.mjs` 從 App 的經書庫做成一本一個檔），書架、目錄（繁簡都找得到）、原文／對照／白話；
    出處在書裡逐字找到了才算核對過，`read_passage` 和手機一樣；打開原文到那一段、亮著。網址定為 app.foyue.org（用戶 11-21 選的），一個只放這些檔的 Worker。
+   11-21 經書的劃線、筆記、書籤、讀到哪裡：和手機同樣的記錄（`note` 帶出處和 `PassageMark`）、同一個共用設定 `reader.bookmarks`、同樣的 `reading_position` 和 `reading_day` 行；`device.ts` 讀回對過。
    11-21 聽：錄音目錄經服務轉（foyue.org 不給跨站讀），錄音直接從 foyue.org 播；晝夜六時照手機的時刻表；每部聽到哪裡、速度、聽完的勾存在共用設定 `listen.memory`，和手機同一個 JSON，`device.ts` 讀回對過。
 5. 其餘照上面「先做的」的順序。
 
