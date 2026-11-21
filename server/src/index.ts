@@ -2465,7 +2465,7 @@ async function vault(request: Request, env: Env, ctx: ExecutionContext, user: st
  */
 // The web version stands alone on app.foyue.org (the user, 11-21), where nothing but its own two files runs.
 const WEB_ORIGINS = ["https://app.foyue.org", "http://127.0.0.1:5598", "http://localhost:5598"];
-const WEB_DOORS = /^\/v1\/(install|account\/[a-z/]+|vault(\/.*)?|lotus\/chat\/completions|ask\/(wenchao|daan)|quota)$/;
+const WEB_DOORS = /^\/v1\/(install|account\/[a-z/]+|vault(\/.*)?|lotus\/chat\/completions|ask\/(wenchao|daan)|quota|listen\/catalog)$/;
 
 function webCors(request: Request): Record<string, string> | null {
   const origin = request.headers.get("origin") ?? "";
@@ -2496,12 +2496,32 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+/**
+ * foyue.org's catalog of recordings (聽), for the web: its page may not read foyue.org, which sends no CORS headers, so
+ * the catalog is passed on from here as it is, kept an hour. The recordings themselves the page plays from foyue.org.
+ */
+async function listenCatalog(env: Env, ctx: ExecutionContext): Promise<Response> {
+  const cache = typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default;
+  const key = new Request("https://lotus-api.foyue.org/v1/listen/catalog");
+  const kept = await cache?.match(key).catch(() => undefined);
+  if (kept) return kept;
+  const init = { headers: { accept: "application/json" } };
+  // foyue.org's own Worker first, as for 大安; where it does not answer (a service run on this machine), the site.
+  let r = env.FOYUE ? await env.FOYUE.fetch("https://foyue.org/catalog.json", init).catch(() => null) : null;
+  if (!r?.ok) r = await fetch("https://foyue.org/catalog.json", init).catch(() => null);
+  if (!r?.ok) return failure(502, "upstream", "錄音的目錄沒有取到，請稍後再試");
+  const out = new Response(await r.text(), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  if (cache) ctx.waitUntil(cache.put(key, out.clone()));
+  return out;
+}
+
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
   if (books && request.method === "GET") return book(env, books[1]);
   const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
   // HEAD too: some phones' download managers ask it first, and the publish script does.
   if (download && (request.method === "GET" || request.method === "HEAD")) return app(request, env, ctx, download[1]);
+  if (new URL(request.url).pathname === "/v1/listen/catalog" && request.method === "GET") return listenCatalog(env, ctx);
   const movie = new URL(request.url).pathname.match(/^\/v1\/film\/([^/]+)$/);
   if (movie && (request.method === "GET" || request.method === "HEAD")) return film(env, movie[1], request);
 

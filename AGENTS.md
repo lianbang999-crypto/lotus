@@ -243,7 +243,10 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
   `src/tools.ts` the app's own words for the tools the web can carry out; every change a card first, written on the yes;
   each source found in the books the site serves and verified only where its words are, `read_passage` as the app's;
   held by `web/test/lotus.test.ts`), and 經書 (`src/books.ts`, `src/reader.ts`: the app's corpus as one file a book made by
-  `web/books.mjs`, the shelf, contents narrowed in either script, 原文/對照/白話, a source opened lit; `web/test/books.test.ts`). The service lets only the install,
+  `web/books.mjs`, the shelf, contents narrowed in either script, 原文/對照/白話, a source opened lit; `web/test/books.test.ts`),
+  and 聽 (`src/listen.ts`, `src/player.ts`: the catalog through the service's `/v1/listen/catalog`, the recordings from
+  foyue.org, 晝夜六時 on the app's timetable, places in the shared `listen.memory`; `web/test/listen.test.ts`). Its brief
+  says `web: true`, so the service's words name only what the web has. The service lets only the install,
   account and vault doors, 蓮寶's question, the two books and the day's credits be called from it (`WEB_ORIGINS`, `WEB_DOORS`). It stands alone with an account: sign-up, reset, turning
   sync on (the recovery code shown first), a new code or password, deleting. Writes go as `SyncEngine`'s do: kept here
   sealed (`pending`), one action at a time worked out from the rows as they stand, then pulled and sent, the later

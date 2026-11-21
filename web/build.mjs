@@ -34,11 +34,24 @@ const js = named(bundle, "js");
 rmSync(bundle);
 const css = named(join(here, "style.css"), "css");
 copyFileSync(join(here, "../site/assets/favicon.svg"), join(out, "favicon.svg"));
+// The mark, for a page put on a home screen (which also keeps a browser from clearing what this site keeps).
+for (const f of ["icon-192.png", "icon-512.png", "apple-touch-icon.png"]) copyFileSync(join(here, "../site/assets", f), join(out, f));
+writeFileSync(join(out, "manifest.webmanifest"), JSON.stringify({
+  name: "蓮寶", short_name: "蓮寶", lang: "zh-Hant", start_url: "./", scope: "./", display: "standalone",
+  background_color: "#ffffff", theme_color: "#ffffff",
+  icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }, { src: "icon-512.png", sizes: "512x512", type: "image/png" }],
+}));
 // The app's own stickers, by their keys, which never change.
 mkdirSync(join(out, "stickers"));
 const drawables = join(here, "../app/src/main/res/drawable-nodpi");
 for (const f of readdirSync(drawables)) {
   if (f.startsWith("sticker_") && f.endsWith(".png")) copyFileSync(join(drawables, f), join(out, "stickers", f.slice("sticker_".length)));
+}
+
+// 聽's records: the painted labels, one to each kind of series and to each sutra lecture (the app's `record_label_*`).
+mkdirSync(join(out, "labels"));
+for (const f of readdirSync(drawables)) {
+  if (f.startsWith("record_label_") && f.endsWith(".jpg")) copyFileSync(join(drawables, f), join(out, "labels", f.slice("record_label_".length)));
 }
 
 // The books, from the app's corpus (web/books.mjs), and the drawn covers they stand in.
@@ -54,6 +67,9 @@ const csp = [
   "style-src 'self'",
   "img-src 'self' data: blob:",
   `connect-src 'self' ${origin}`,
+  // 聽's recordings, played from foyue.org itself (the catalog comes through the service).
+  "media-src https://foyue.org",
+  "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -70,6 +86,10 @@ writeFileSync(join(out, "index.html"), `<!doctype html>
 <meta name="color-scheme" content="light dark">
 <title>蓮寶</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="${css.name}" integrity="${css.sri}">
 <script type="module" src="${js.name}" integrity="${js.sri}"></script>
 </head>
@@ -97,6 +117,8 @@ writeFileSync(join(out, "_headers"), `/*
 /stickers/*
   Cache-Control: public, max-age=86400
 /covers/*
+  Cache-Control: public, max-age=86400
+/labels/*
   Cache-Control: public, max-age=86400
 /books/*
   Cache-Control: public, max-age=31536000, immutable

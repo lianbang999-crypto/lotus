@@ -57,6 +57,8 @@ export type Brief = {
   points: boolean;
   simplified: boolean;
   closing: boolean;
+  /** Asked from the web: the service's words then speak of what the web has (no 下載經書, no recordings, no web search). */
+  web: true;
 };
 
 export function briefOf(j: Journal, talk: Talk, latest: string, now = new Date()): Brief {
@@ -80,6 +82,7 @@ export function briefOf(j: Journal, talk: Talk, latest: string, now = new Date()
     points: j.settings.get("assistant.answerPoints") === true,
     simplified: false,
     closing: false,
+    web: true,
   };
 }
 

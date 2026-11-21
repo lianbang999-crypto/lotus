@@ -97,6 +97,11 @@ sealed outbox give what it was for, changes kept until sent, with nothing readab
   `src/timeline.ts` the week and the day; `src/stickers.ts` the stickers (their pictures copied from the app by `build.mjs`).
 - `src/talk.ts` the conversations and 關於我 from the rows; `src/lotus.ts` the brief, the service and the loop;
   `src/tools.ts` 蓮寶's tools; `src/chat.ts` the page. `test/lotus.test.ts` the loop against a stand-in model.
+- `src/listen.ts` 聽 as the app works it out: foyue.org's catalog, each series' record and painted label (the app's
+  `record_label_*`, copied by `build.mjs`), 晝夜六時 on the app's `LiveSchedule`, and `listen.memory`, the shared setting
+  holding where each series was left, the speed and the heard ticks, in the app's JSON; `src/player.ts` the one `<audio>`
+  of the visit, the wall, a series' page, the player and the bar at the foot. `test/listen.test.ts` holds them to the
+  app's ListenLiveTest, ListenCatalogTest and DiscTest.
 - `src/books.ts` the books (`Library`: `library.json` and one file a book, made from the app's corpus by `books.mjs`,
   each source id found as `CorpusStore.articleIdForSource` finds it, a quote's paragraph as `TextLocator` finds it);
   `src/reader.ts` the shelf (the app's covers, titles down the slip by `slipColumns`), a book's contents narrowed by a
@@ -153,6 +158,19 @@ contents narrowed by a 簡體 word for 繁體 titles, 對照 line by line, 問�
 phone width too. Not here yet: 劃線, 筆記 and bookmarks (records and settings the app keeps; they would sync), 朗讀,
 search across the books, a book of the user's own.
 
-**Next:** 聽, then 功課. Still missing from the journal: 繁簡 alike in search, tags, moving a
+**聽 (11-21):** the catalog comes through the service (`/v1/listen/catalog`, as foyue.org sends no CORS headers), the
+recordings from foyue.org itself (`media-src`). Walked through against the service on this machine: the wall with
+晝夜六時 and 接著聽, a series' page, a recording played from foyue.org, a seek, 1.25×, a pause by hand, 接著聽 coming
+back with 聽到 10:02, `sync/device.ts` reading `listen.memory` back in the app's JSON, the channel with its timetable,
+phone width. Not checked: a phone reading that place (same JSON, same setting row), the lock screen's controls, the
+sleep timer running out, a network lost and found. Not here: the 敦煌 look's wall and murals, the machine with its
+tonearm, winding the disc, 看文 beside a lecture.
+
+**Also 11-21:** 蓮寶's brief says `web: true`, so the service's words speak of what the web has; a manifest and the
+mark's icons let the page stand on a home screen (where Safari does not clear what a site keeps after seven days);
+the page asks the browser to keep its storage (`navigator.storage.persist`) on the user's own computer.
+
+**Next:** 功課 (the counter writes recitation counts, which only `RecitationCounter` may write, one op at a time and
+each device its own part: it needs that care, not a quick port), then settings and 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
 own to lie on the disk).

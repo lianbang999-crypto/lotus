@@ -15,7 +15,9 @@ import { Journal, type Occurrence, type Record, clock, colorOf, isoDay, lunarLab
 import { Lasting, Memory, type Keep } from "./keep.ts";
 import { Engine, Model } from "./lotus.ts";
 import { type Guess, parse } from "./quick.ts";
-import { type Change, type Row, categoryRow, doneRow, recordRow, stickerRow } from "./rows.ts";
+import { type Change, type Row, categoryRow, doneRow, recordRow, settingChange, stickerRow } from "./rows.ts";
+import { LISTEN_MEMORY, type Memory as Heard, readMemory, writeMemory } from "./listen.ts";
+import { type ListenHost, type Where, listenBar, listenPage, player } from "./player.ts";
 import { Refused, Service } from "./service.ts";
 import { STICKERS, STICKER_PACKS, stickerUrl } from "./stickers.ts";
 import { Talk } from "./talk.ts";
@@ -37,6 +39,9 @@ let vault!: Vault;
 const way: Way = {
   async start(borrowed) {
     keep = borrowed || !("indexedDB" in window) ? new Memory() : await Lasting.open();
+    // On the user's own computer, asks the browser not to clear what is kept here (sealed rows not yet sent among it)
+    // when it runs short of room; on a borrowed one nothing is kept to ask about.
+    if (keep.lasting) void navigator.storage?.persist?.().catch(() => false);
     vault = new Vault(new Service(LOTUS_SERVICE), keep);
     return vault;
   },
@@ -46,10 +51,10 @@ const way: Way = {
 
 // The journal
 
-type View = "lotus" | "month" | "week" | "day" | "todos" | "search" | "read" | "account";
+type View = "lotus" | "month" | "week" | "day" | "todos" | "search" | "read" | "listen" | "account";
 const CALENDARS: View[] = ["month", "week", "day"];
 /** The views a reload comes back to. */
-const KEPT_VIEWS: View[] = ["lotus", "read", ...CALENDARS];
+const KEPT_VIEWS: View[] = ["lotus", "read", "listen", ...CALENDARS];
 const JOURNAL: View[] = [...CALENDARS, "todos", "search"];
 
 const state = {
@@ -68,6 +73,8 @@ const state = {
   tray: false,
   /** Where 經書 stands: the shelf, a book's contents, or an article (lit at a paragraph). */
   place: { book: null, article: null, at: null } as Place,
+  /** Where 聽 stands: the wall, a series, or the player. */
+  where: { at: "wall", series: null } as Where,
 };
 
 const library = new Library();
@@ -220,6 +227,7 @@ function sync(): Promise<void> {
 function stopped(err: Error): void {
   clearInterval(timer);
   state.journal = null;
+  player.close();
   for (const d of document.querySelectorAll("dialog")) (d as HTMLDialogElement).close();
   void vault.signOut().catch(() => {});
   signInPage(way, err instanceof Refused ? "請重新登入。" : err.message);
@@ -284,8 +292,8 @@ function render(): void {
   const header = h("header", { class: "top" },
     h("div", { class: "brand" }, "蓮寶"),
     titleOf(),
-    h("nav", { class: "views", "aria-label": "蓮寶、手帳、經書、帳號" },
-      section("蓮寶", "lotus"), section("手帳", "journal"), section("經書", "read"), section("帳號", "account")),
+    h("nav", { class: "views", "aria-label": "蓮寶、手帳、經書、聽、帳號" },
+      section("蓮寶", "lotus"), section("手帳", "journal"), section("經書", "read"), section("聽", "listen"), section("帳號", "account")),
     JOURNAL.includes(state.view) ? h("nav", { class: "views sub", "aria-label": "手帳的看法" },
       tab("月", "month"), tab("週", "week"), tab("日", "day"), tab("待辦", "todos"), tab("搜尋", "search")) : null,
   );
@@ -293,6 +301,7 @@ function render(): void {
   switch (state.view) {
     case "lotus": body = chatPage(chat!); break;
     case "read": body = readerPage(readerHost); break;
+    case "listen": body = listenPage(listenHost); break;
     case "month": body = h("div", { class: "split" }, monthGrid(j), dayPanel(j, state.selected)); break;
     case "week": body = h("div", { class: "split" }, hoursOf(j, weekOf(state.selected)), dayPanel(j, state.selected)); break;
     case "day": body = h("div", { class: "split" }, hoursOf(j, [state.selected]), dayPanel(j, state.selected)); break;
@@ -304,7 +313,8 @@ function render(): void {
     state.trouble ? h("span", { class: "trouble" }, state.trouble + (state.waiting ? "　寫下的留在這裡，連上就送。" : "")) : null,
     keep.lasting ? null : h("span", {}, "這台電腦不留下任何東西，關掉分頁就沒了。"),
   );
-  redraw(header, body, foot);
+  const bar = state.view === "listen" && state.where.at === "player" ? null : listenBar(listenHost);
+  redraw(header, body, ...(bar ? [bar] : []), foot);
   if (state.view === "lotus") afterChatDraw();
 }
 
@@ -330,9 +340,40 @@ function titleOf(): HTMLElement {
     }
     default:
       return h("div", { class: "when" }, h("div", { class: "title" }, h("strong", {},
-        state.view === "lotus" ? "蓮寶" : state.view === "read" ? "經書" : state.view === "account" ? "帳號" : state.view === "search" ? "搜尋" : state.showDone ? "已完成" : "待辦")));
+        state.view === "lotus" ? "蓮寶" : state.view === "read" ? "經書" : state.view === "listen" ? "聽" : state.view === "account" ? "帳號" : state.view === "search" ? "搜尋" : state.showDone ? "已完成" : "待辦")));
   }
 }
+
+/**
+ * 聽's place in the account: `listen.memory`, the setting every device shares, read from the rows as they stand and
+ * written as the journal's changes are (sealed here, sent soon). A borrowed computer writes it as well, as the place
+ * is the account's.
+ */
+const listenHost: ListenHost = {
+  memory: () => readMemory(state.journal?.settings.get(LISTEN_MEMORY)),
+  keep: (change: (m: Heard) => Heard) => {
+    if (!state.journal) return;
+    writes = writes.then(async () => {
+      const now = readMemory(new Journal(await vault.open()).settings.get(LISTEN_MEMORY));
+      const next = writeMemory(change(now));
+      if (next === writeMemory(now)) return;
+      await vault.write([settingChange(LISTEN_MEMORY, next)]);
+      await reopen();
+      soon();
+      clearTimeout(sendTimer);
+      sendTimer = window.setTimeout(() => void sync(), keep.lasting ? SEND_AFTER_MS : 0);
+    }).catch(() => {});
+  },
+  changed: () => soon(),
+  get where() { return state.where; },
+  go: (where: Where) => {
+    state.where = where;
+    state.view = "listen";
+    rememberView("listen");
+    render();
+    window.scrollTo(0, 0);
+  },
+};
 
 const readerHost = {
   library,
@@ -349,8 +390,8 @@ const readerHost = {
   },
 };
 
-/** One of the four parts of the page; 手帳 opens on the calendar last used, and a second tap on 經書 is the shelf. */
-function section(label: string, which: "lotus" | "journal" | "read" | "account"): HTMLElement {
+/** One of the parts of the page; 手帳 opens on the calendar last used, and a second tap on 經書 or 聽 is its start. */
+function section(label: string, which: "lotus" | "journal" | "read" | "listen" | "account"): HTMLElement {
   const on = which === "journal" ? JOURNAL.includes(state.view) : state.view === which;
   return h("button", { class: on ? "tab on" : "tab", "aria-pressed": on ? "true" : "false", onclick: () => {
     if (which === "journal") {
@@ -358,6 +399,7 @@ function section(label: string, which: "lotus" | "journal" | "read" | "account")
       state.view = rememberedCalendar();
     } else {
       if (on && which === "read") state.place = { book: null, article: null, at: null };
+      if (on && which === "listen") state.where = { at: "wall", series: null };
       state.view = which;
     }
     state.hours = null;
@@ -425,6 +467,7 @@ async function signOut(): Promise<void> {
     ? `還有 ${left} 項改動沒送到服務，登出就沒了。先連上網，等它送出再登出比較好。`
     : "登出這台電腦？這裡留著的手帳會一起清掉；手機和服務上的都不受影響。";
   if (!(await ask(question, left ? "仍然登出" : "登出"))) return;
+  player.close();
   clearInterval(timer);
   state.journal = null;
   await vault.signOut();

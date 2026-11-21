@@ -607,3 +607,100 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 @media (max-width: 860px) {
   .views.sub { order: 4; width: 100%; justify-content: center; }
 }
+
+/* 聽: a wall of round paintings by kind, a series' record, the player, and the bar at the foot while something is on */
+
+.listen { width: 100%; max-width: 760px; margin: 0 auto; padding: 12px 16px 48px; flex: 1; }
+.listen .loading { text-align: center; padding: 48px 0; }
+.listen .empty { text-align: center; padding: 48px 0; color: var(--ink-faint); }
+.listen h3 { font-size: 13px; color: var(--ink-faint); font-weight: 500; margin: 24px 0 4px; }
+
+/* The record: black vinyl, the label at its middle turned its own way, the light on it standing still as it turns. */
+.disc { position: relative; display: block; width: var(--size); height: var(--size); flex: none; border-radius: 50%; }
+.disc .spin { position: absolute; inset: 0; border-radius: 50%; animation: turn 9s linear infinite; animation-play-state: paused; }
+.disc .spin.on { animation-play-state: running; }
+.disc .grooves {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: repeating-radial-gradient(circle, #141414 0 1px, #1d1d1d 1px 2.2px), #161616;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+.disc .label { position: absolute; left: 28%; top: 28%; width: 44%; height: 44%; border-radius: 50%; object-fit: cover; }
+.disc .spin::after {
+  content: ""; position: absolute; left: calc(50% - 2px); top: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: #0c0c0c;
+}
+.disc .sheen {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 20deg, transparent 0 8%, rgba(255, 255, 255, 0.07) 14%, transparent 22% 58%, rgba(255, 255, 255, 0.05) 64%, transparent 72%);
+  -webkit-mask: radial-gradient(circle, transparent 0 22%, #000 23%); mask: radial-gradient(circle, transparent 0 22%, #000 23%);
+}
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .disc .spin { animation: none; } }
+
+.liveCard, .goOn {
+  display: flex; align-items: center; gap: 16px; width: 100%; margin: 0 0 12px; padding: 16px; text-align: left;
+  border: 1px solid var(--hairline); border-radius: 22px; background: var(--paper); color: var(--ink);
+}
+.liveCard:hover, .goOn:hover { background: var(--quiet); }
+.goOn { padding: 10px 16px; border-radius: 18px; }
+.liveCard .words, .goOn .words, .episode .words, .listenBar .words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.liveCard small, .goOn small { color: var(--ink-faint); font-size: 12px; }
+.liveCard strong { font-size: 20px; font-weight: 600; }
+.goOn strong { font-size: 15px; font-weight: 600; }
+.liveCard span span, .goOn .words > span { color: var(--ink-soft); font-size: 14px; }
+
+.kind { font-size: 13px; color: var(--ink-faint); font-weight: 500; margin: 24px 0 10px; }
+.albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 8px; }
+.album { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--ink); min-width: 0; }
+.album .round { width: min(104px, 100%); aspect-ratio: 1; border-radius: 50%; object-fit: cover; transition: transform 150ms; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+.album:hover .round { filter: brightness(1.03); }
+.album .name { font-size: 13px; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+.album .meta { font-size: 11px; color: var(--ink-faint); }
+
+.albumHead { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 12px; text-align: center; }
+.albumHead .disc { margin-bottom: 8px; }
+.albumHead h2 { font-size: 20px; font-weight: 600; margin: 4px 0 0; }
+.albumHead .hint { margin: 0; }
+
+.episodes { list-style: none; margin: 0; padding: 0; }
+.episode {
+  display: flex; align-items: center; gap: 16px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 12px;
+  background: none; text-align: left; color: var(--ink);
+}
+.episode:hover { background: var(--quiet); }
+.episode strong { font-size: 15px; font-weight: 400; }
+.episode.on strong { font-weight: 600; }
+.episode small { font-size: 12px; color: var(--ink-faint); }
+.episode .words { flex: 1; }
+.episode .heard { color: var(--ink-faint); opacity: 0.6; font-size: 14px; }
+.episode .state { font-size: 13px; }
+.timetable .episodes li { display: flex; padding: 8px 12px; }
+.timetable .words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.timetable strong { font-size: 15px; font-weight: 400; }
+.timetable small { font-size: 12px; color: var(--ink-faint); }
+.timetable li.now strong { font-weight: 600; }
+.timetable li small:empty { display: none; }
+
+.player .albumHead { padding-top: 0; }
+.timeline { margin: 8px 0 0; }
+.timeline .place { width: 100%; accent-color: var(--ink); }
+.times { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.controls { display: flex; justify-content: center; align-items: center; gap: 24px; margin: 8px 0 4px; }
+.controls .icon:disabled { opacity: 0.3; }
+.play { width: 64px; height: 64px; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 20px; }
+.choices { display: flex; justify-content: center; margin: 10px 0 0; }
+.choices .views { flex-wrap: wrap; justify-content: center; }
+
+.listenBar {
+  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px;
+  background: var(--paper); border-top: 1px solid var(--hairline);
+}
+.listenBar .what { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; border: 0; background: none; padding: 4px; text-align: left; color: var(--ink); }
+.listenBar strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.listenBar small { font-size: 12px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 860px) {
+  .views:not(.sub):not(.small) .tab { padding: 0 9px; }
+}
+@media (max-width: 420px) {
+  .views:not(.sub):not(.small) .tab { padding: 0 7px; font-size: 13px; }
+}

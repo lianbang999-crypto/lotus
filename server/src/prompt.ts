@@ -29,6 +29,11 @@ export interface Brief {
   simplified: boolean;
   /** The question's last round, offered no tools. */
   closing: boolean;
+  /**
+   * Asked from the web version (app.foyue.org), which carries the books whole and has no search of them, no
+   * recitation counts, no recordings to play and no web search: the words speak of what is there.
+   */
+  web: boolean;
 }
 
 /** The versions the service has words for. 2 added read_passage. */
@@ -85,6 +90,7 @@ export function briefOf(raw: unknown): Brief | null {
     points: o.points === true,
     simplified: o.simplified === true,
     closing: o.closing === true,
+    web: o.web === true,
   };
 }
 
