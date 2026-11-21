@@ -83,6 +83,19 @@ class AttachmentStore(context: Context) : AttachmentSource {
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Copies of a sent message's attachments, staged again for the line being put right: the sent ones stay
+     * where they are until the message goes, so putting the change aside loses nothing.
+     */
+    fun restage(sent: List<Attachment>): List<Attachment> = sent.mapNotNull { a ->
+        runCatching {
+            staging.mkdirs()
+            val copy = File(staging, UUID.randomUUID().toString().take(8) + "-" + a.file.name.substringAfter('-'))
+            a.file.copyTo(copy)
+            read(copy)
+        }.getOrNull()
+    }
+
     /** A staged attachment put back. */
     fun drop(a: Attachment) {
         if (a.file.parentFile == staging) a.file.delete()

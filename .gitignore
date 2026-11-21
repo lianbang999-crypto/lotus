@@ -43,3 +43,6 @@ app/src/main/assets/corpus/
 # Caches
 __pycache__/
 .wrangler/
+
+# The web version is built (node web/build.mjs), never committed
+web/dist/

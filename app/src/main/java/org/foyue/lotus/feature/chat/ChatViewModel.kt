@@ -81,6 +81,8 @@ data class MessageUi(
     val byPhone: Boolean = false,
     /** The last answer of its turn that has words: where the turn's sources are shown. */
     val turnEnd: Boolean = false,
+    /** The last tool that only read something earlier in this turn, so that an answer being begun says what it is reading. */
+    val after: String? = null,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -132,6 +134,8 @@ private fun lotusUi(
     var turnFaithful: Boolean? = null
     // Whether the turn's cards so far were all made on the phone, with no model.
     var phoneTurn = false
+    // What the turn has read so far, the latest last.
+    var read: String? = null
     val out = ArrayList<MessageUi>()
     for (m in list) {
         if (m.toolCallId != null) {
@@ -145,6 +149,7 @@ private fun lotusUi(
             turnSources = emptyList()
             turnFaithful = null
             phoneTurn = false
+            read = null
             out.add(m.toUi(null).copy(attachments = attached(m.id)))
             continue
         }
@@ -165,9 +170,24 @@ private fun lotusUi(
         val stored = m.calls()
         val byPhone = phoneTurn && stored.isEmpty() && m.status == MessageStatus.Done
         if (stored.isNotEmpty()) phoneTurn = stored.all { it.onPhone }
-        out.add(m.toUi(live[m.id], calls, turnSources).copy(byPhone = byPhone, faithful = m.faithful ?: turnFaithful))
+        out.add(m.toUi(live[m.id], calls, turnSources).copy(byPhone = byPhone, faithful = m.faithful ?: turnFaithful, after = read))
+        stored.lastOrNull { it.preview == null && it.call.name != RecordTools.CHOICES }?.let { read = it.call.name }
     }
     return turnEnds(out)
+}
+
+/**
+ * The one line of the user's that can be put right and asked again: the newest, once its answer is
+ * written, and only while nothing it led to was written into the journal. A card kept stays kept,
+ * so asking again over it would leave the record standing beside a new one; that is said anew instead.
+ */
+internal fun editableLine(list: List<MessageUi>): String? {
+    val i = list.indexOfLast { it.fromUser }
+    if (i < 0) return null
+    val after = list.subList(i + 1, list.size)
+    if (after.any { m -> m.status == MessageStatus.Streaming || m.calls.any { it.state == CallState.Running } }) return null
+    if (after.any { m -> m.calls.any { it.preview != null && it.state == CallState.Done } }) return null
+    return list[i].id.takeIf { list[i].text.isNotBlank() }
 }
 
 /**
@@ -442,7 +462,33 @@ class ChatViewModel(
         _attachNotice.value = null
     }
 
-    fun send(text: String, defaultQuestion: String) {
+    /** What stood in the box before a line was taken up to be put right, given back if the change is let go. */
+    private var beforeEdit: Pair<Quote?, List<Attachment>>? = null
+
+    /** Takes the user's line [m] up again into the box: its passage and copies of what it brought, staged anew. */
+    fun beginEdit(m: MessageUi) {
+        if (beforeEdit == null) beforeEdit = _quote.value to _staged.value
+        _staged.value.filter { a -> beforeEdit?.second?.contains(a) != true }.forEach(c.attachments::drop)
+        _quote.value = m.quote
+        _staged.value = c.attachments.restage(m.attachments)
+    }
+
+    /** The change let go: the box holds what it held before, and the copies staged for it go. */
+    fun cancelEdit() {
+        val (q, kept) = beforeEdit ?: return
+        _staged.value.filter { it !in kept }.forEach(c.attachments::drop)
+        _quote.value = q
+        _staged.value = kept
+        beforeEdit = null
+    }
+
+    /**
+     * [replacing]: the user's line being put right. It and everything after it go from the
+     * conversation in the same step as the new line is sent, so the answer is written afresh.
+     */
+    fun send(text: String, defaultQuestion: String, replacing: String? = null) {
+        val replaced = replacing?.let { r -> messages.value.firstOrNull { it.id == r } }?.takeIf { it.id == editableLine(messages.value) }
+        beforeEdit = null
         val q = _quote.value
         val staged = _staged.value
         // Something attached may go on its own; the words are then left to the model to ask about.
@@ -465,6 +511,11 @@ class ChatViewModel(
             }
             _quote.value = null
             _staged.value = emptyList()
+            if (replaced != null) {
+                val gone = messages.value.dropWhile { it.id != replaced.id }.map { it.id }
+                if (speaking.value in gone) stopReading()
+                withContext(NonCancellable) { c.database.chat().deleteFrom(id, replaced.at) }
+            }
             if (_agent.value == Agent.Lotus) {
                 // 蓮寶 reads the passage as part of the message, and sees what was attached.
                 val about = q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n" }

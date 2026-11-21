@@ -101,8 +101,11 @@ sealed interface Route {
     ) : Route
     /** Settings; [feedback] opens it at 意見回饋, as after a crash. */
     data class Settings(override val tab: Tab = Tab.Home, val feedback: Boolean = false) : Route
-    /** 商店, a section of its own: the credits held, what they are exchanged for, the packs, a redeem code and the record. */
-    data class Shop(override val tab: Tab = Tab.Home) : Route
+    /**
+     * 商店, a section of its own: the credits held, what they are exchanged for, the packs, a redeem code and the record.
+     * [market]: opened from the 放生池's market, so that once credits have come it leads back there.
+     */
+    data class Shop(override val tab: Tab = Tab.Home, val market: Boolean = false) : Route
     /** The 放生池, opened from the 功課 page or the shop: one picture to be touched, full-screen as the counter is. */
     data class Pond(override val tab: Tab = Tab.Home) : Route
     /** The 放生池's market: a stall to buy one more pail or handful from, and its creatures told of. */

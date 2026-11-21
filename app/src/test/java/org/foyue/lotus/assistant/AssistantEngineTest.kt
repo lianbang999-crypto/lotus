@@ -477,6 +477,9 @@ internal class FakeChatDao : ChatDao {
     override suspend fun deleteMessages(ids: List<String>, calls: List<String>) {
         state.value = state.value.filterNot { it.id in ids || it.toolCallId in calls }
     }
+    override suspend fun deleteFrom(threadId: String, from: Long) {
+        state.value = state.value.filterNot { it.threadId == threadId && it.createdAt >= from }
+    }
     override fun cardMessages(): kotlinx.coroutines.flow.Flow<List<ChatMessage>> =
         state.map { list -> list.filter { it.toolCalls != null || it.toolCallId != null } }
 

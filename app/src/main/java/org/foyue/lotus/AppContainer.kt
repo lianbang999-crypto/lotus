@@ -31,6 +31,7 @@ import org.foyue.lotus.ask.ServiceKind
 import org.foyue.lotus.ask.WenchaoAskClient
 import org.foyue.lotus.assistant.AccountSession
 import org.foyue.lotus.core.ReachLog
+import org.foyue.lotus.core.UsageLog
 import org.foyue.lotus.assistant.Accounts
 import org.foyue.lotus.assistant.AnswerNotice
 import org.foyue.lotus.assistant.AssistantEngine
@@ -99,6 +100,11 @@ class AppContainer(context: Context) {
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
     val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time, ::interfaceScript) }
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
+    /** The words left unsent in a conversation's box, on the phone only. */
+    val chatDrafts: org.foyue.lotus.feature.chat.ChatDrafts by lazy {
+        org.foyue.lotus.feature.chat.ChatDrafts(java.io.File(appContext.filesDir, "chat-drafts.json"))
+    }
+
     /** Files attached in chats, on the phone only. */
     val attachments: AttachmentStore by lazy {
         AttachmentStore(appContext).also { store ->
@@ -115,8 +121,91 @@ class AppContainer(context: Context) {
         }
     }
 
-    /** The last time the app closed by itself, offered once at the next open and sent only if the user says so. */
+    /** The last time the app closed by itself: sent by itself while 幫助改進蓮寶 is on, and offered once at the next open. */
     val crashes = CrashNote(java.io.File(appContext.filesDir, "last_crash.txt"))
+
+    /** How the app is used, counted on the phone by day (docs/INSIGHT.md); [reportUsage] sends it. */
+    val usage: UsageLog by lazy { UsageLog(File(appContext.filesDir, "usage.json"), { java.time.LocalDate.now().toString() }) }
+    private val reporting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * While 幫助改進蓮寶 is on: a crash not yet sent goes now, and the kept days of use (with the counts read from the
+     * database: records made by kind, questions by agent, each day's whole recitation) at most every few hours.
+     * Never what a record, a conversation or the 功過格 holds. A failure is simply tried at the next chance.
+     */
+    fun reportUsage(force: Boolean = false) {
+        if (!reporting.compareAndSet(false, true)) return
+        appScope.launch(Dispatchers.IO) {
+            try {
+                if (!settings.usageShared.first()) return@launch
+                val about = org.foyue.lotus.assistant.FeedbackAbout(
+                    BuildConfig.VERSION_NAME, "Android ${android.os.Build.VERSION.RELEASE}",
+                    "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(),
+                )
+                crashes.unsent()?.let { trace -> runCatching { service.crash(trace, about) }.onSuccess { crashes.markSent() } }
+                val now = System.currentTimeMillis()
+                if (!force && now - settings.usageSentAt.first() < USAGE_EVERY_MS) return@launch
+                usage.save()
+                val days = usage.snapshot().mapValues { it.value.toMutableMap() }.toMutableMap()
+                val recited = mutableMapOf<String, Int>()
+                val first = java.time.LocalDate.now().minusDays(UsageLog.DAYS.toLong() - 1)
+                val from = first.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val db = database.openHelper.readableDatabase
+                fun read(sql: String, vararg args: Any, each: (String, String, Int) -> Unit) {
+                    db.query(sql, args).use { c -> while (c.moveToNext()) each(c.getString(0), c.getString(1), c.getInt(2)) }
+                }
+                // Records made, by kind; the 功過格's beans and reflections are left out, as they are the user's own.
+                read(
+                    "SELECT date(createdAt / 1000, 'unixepoch', 'localtime'), type, COUNT(*) FROM record " +
+                        "WHERE createdAt >= ? AND type NOT IN ('merit', 'fault', 'reflection') GROUP BY 1, 2", from,
+                ) { day, type, n -> days.getOrPut(day) { mutableMapOf() }["made:$type"] = n }
+                read(
+                    "SELECT date(m.createdAt / 1000, 'unixepoch', 'localtime'), t.agent, COUNT(*) FROM chat_message m " +
+                        "JOIN chat_thread t ON t.id = m.threadId WHERE m.fromUser = 1 AND m.createdAt >= ? GROUP BY 1, 2", from,
+                ) { day, agent, n -> UsageLog.keyOf("asked", agent)?.let { days.getOrPut(day) { mutableMapOf() }[it] = n } }
+                read("SELECT day, '', SUM(count) FROM recitation_session WHERE day >= ? GROUP BY day", first.toString()) { day, _, n ->
+                    if (n > 0) recited[day] = n
+                }
+                service.usage(days, recited, usageProps(about))
+                settings.setUsageSentAt(now)
+            } catch (_: Exception) {
+                // Tried again at the next open or leaving.
+            } finally {
+                reporting.set(false)
+            }
+        }
+    }
+
+    /** A report of use goes at most this often; a crash goes at once. */
+    private val USAGE_EVERY_MS = 4 * 3600_000L
+
+    /** The phone and how the app is set on it: what the admin page's shares are made of. */
+    private suspend fun usageProps(about: org.foyue.lotus.assistant.FeedbackAbout): Map<String, String> {
+        val res = appContext.resources
+        val config = res.configuration
+        val reader = settings.reader.first()
+        return buildMap {
+            put("version", about.version)
+            put("android", android.os.Build.VERSION.SDK_INT.toString())
+            put("brand", android.os.Build.MANUFACTURER.take(40))
+            put("model", android.os.Build.MODEL.take(60))
+            put("locale", config.locales[0].toLanguageTag())
+            put("interface", appContext.getString(R.string.interface_script))
+            put("fontScale", "%.2f".format(java.util.Locale.ROOT, config.fontScale))
+            put("screenDp", "${config.screenWidthDp}x${config.screenHeightDp}")
+            put("dark", ((config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES).toString())
+            put("look", settings.appLook.first())
+            put("script", settings.script.first().name)
+            put("journalView", settings.journalView.first())
+            put("practiceModules", settings.practiceModules.first().joinToString("+"))
+            put("reader.font", reader.font.name)
+            put("reader.paper", reader.paper.name)
+            put("reader.mode", reader.mode.name)
+            put("reader.size", reader.fontSize.toString())
+            put("signedIn", accounts.signedIn.toString())
+            put("ownKey", (secrets.get(SecretStore.MODEL_KEY)?.isNotBlank() == true).toString())
+        }
+    }
 
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 

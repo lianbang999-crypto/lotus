@@ -1,0 +1,16 @@
+# 蓮寶 on the web: web/dist as it is built, and nothing else, on app.foyue.org (the user, 11-21), a host of its own
+# so that no other script ever runs beside the keys it holds. No code of its own: Cloudflare serves the files, with
+# the CSP and caching that dist/_headers says.
+#
+#   node web/build.mjs && cd web && npx wrangler@4.45.0 deploy
+name = "lotus-v2-web"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[assets]
+directory = "./dist"
+not_found_handling = "none"
+
+[[routes]]
+pattern = "app.foyue.org"
+custom_domain = true

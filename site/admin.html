@@ -47,6 +47,18 @@
   .stats th { font-weight: 500; color: var(--ink-3); font-size: 13px; }
   .stats td.n, .stats th.n { text-align: right; }
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 36px; }
+  /* Filters over a list, a user's page, crash groups. */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
+  .filters select, .filters input { font: 14px var(--sans); padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+  .filters input[type=search] { flex: 1 1 200px; }
+  .filters label { font-size: 13px; color: var(--ink-2); display: flex; gap: 4px; align-items: center; }
+  .posts .user-row { cursor: pointer; }
+  .posts .user-row:hover { border-color: var(--ink-3); }
+  .admin-post pre { margin: 0; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper-2); border-radius: 10px; padding: 8px 10px; max-height: 320px; overflow: auto; }
+  .admin-post h3 { font: 600 16px var(--serif); margin: 6px 0 0; }
+  .admin-post .danger { color: #a33; border-color: #d9a6a6; }
+  .link { background: none; border: 0; padding: 0; color: var(--shiqing); cursor: pointer; font: inherit; text-decoration: underline; }
+  .scroll-x { overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -54,7 +66,7 @@
   <div class="wrap">
     <span class="kicker">只給做蓮寶的人</span>
     <h1 style="font-size:30px;margin:10px 0">蓮寶管理</h1>
-    <p style="color:var(--ink-2)">管理密鑰只存在這台電腦的瀏覽器裡，不會放進網頁。數據只有總數，看不到任何人說了什麼。公開的只有作者寫的字；聯絡方式、手機和記錄永遠只在這裡看得到。</p>
+    <p style="color:var(--ink-2)">管理密鑰只存在這台電腦的瀏覽器裡，不會放進網頁。這裡看得到帳號、每支手機的使用記錄和意外關閉的記錄，看不到任何人寫的手帳、對話或功過格。公開的只有作者寫的字；聯絡方式、手機和記錄永遠只在這裡看得到。</p>
     <form class="admin-key" id="key">
       <input type="password" name="key" placeholder="管理密鑰（ADMIN_SECRET）" autocomplete="off">
       <button class="button small" type="submit">記住</button>
@@ -67,6 +79,8 @@
         <button type="button" class="chip" data-view="shown" aria-pressed="false">已公開</button>
         <button type="button" class="chip" data-view="hidden" aria-pressed="false">不公開</button>
         <button type="button" class="chip" data-view="feedback" aria-pressed="false">全部回饋（私下）</button>
+        <button type="button" class="chip" data-view="users" aria-pressed="false">用戶</button>
+        <button type="button" class="chip" data-view="crashes" aria-pressed="false">閃退</button>
       </span>
     </div>
     <p class="board-said" id="said" role="status"></p>
@@ -142,22 +156,247 @@
     c.appendChild(acts);
     return c;
   }
+  var STATUS = [['', '（沒有狀態）'], ['heard', '收到了'], ['doing', '在做'], ['done', '做好了'], ['later', '暫時不做']];
+  function select(options, value) {
+    var sel = el('select');
+    options.forEach(function (o) { var op = el('option', null, o[1]); op.value = o[0]; if (value === o[0]) op.selected = true; sel.appendChild(op); });
+    return sel;
+  }
+  function isMail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || ''); }
   function feedbackCard(f) {
     var c = el('div', 'admin-post');
-    c.appendChild(el('div', 'meta', '#' + f.id + ' · ' + (KIND[f.kind] || f.kind) + ' · ' + (f.source === 'app' ? 'App' : '網站') + ' · ' + when(f.at) + (f.done ? ' · 已處理' : '')));
+    var meta = el('div', 'meta', '#' + f.id + ' · ' + (KIND[f.kind] || f.kind) + ' · ' + (f.source === 'app' ? 'App' : '網站') + ' · ' + when(f.at) +
+      (f.done ? ' · 已處理' : '') + (f.postState ? ' · 園地' + ({ pending: '待審', shown: '已公開', hidden: '不公開' }[f.postState] || '') : '') + (f.wants ? ' · ' + f.wants + ' 人想要' : ''));
+    if (f.owner) {
+      meta.appendChild(document.createTextNode(' · '));
+      var who = el('button', 'link', '看這支手機'); who.type = 'button';
+      who.addEventListener('click', function () { openUser(f.owner); });
+      meta.appendChild(who);
+    }
+    c.appendChild(meta);
     c.appendChild(el('div', 'text', f.text || '（只附記錄）'));
     var priv = [f.contact && '聯絡：' + f.contact, [f.version && '版本 ' + f.version, f.os, f.device].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
     if (priv) c.appendChild(el('div', 'private', priv));
-    if (f.log) { var d = el('details'); d.appendChild(el('summary', null, '記錄')); d.appendChild(el('div', 'private', f.log)); c.appendChild(d); }
-    var acts = el('div', 'row'); var note = el('span', 'said');
-    var b = el('button', 'button small ghost', f.done ? '標為未處理' : '標為已處理'); b.type = 'button';
-    b.addEventListener('click', function () {
-      api('/v1/admin/feedback/done', { id: f.id, done: !f.done }).then(function () { f.done = !f.done; b.textContent = f.done ? '標為未處理' : '標為已處理'; note.textContent = '已更新'; })
-        .catch(function (e) { note.textContent = e.message; });
+    if (f.log) { var d = el('details'); d.appendChild(el('summary', null, '記錄')); d.appendChild(el('pre', null, f.log)); c.appendChild(d); }
+    var replies = []; try { replies = JSON.parse(f.replies || '[]'); } catch (x) {}
+    replies.forEach(function (r) { c.appendChild(el('div', 'private', '我們回信（' + when(r.at) + '）：\n' + r.text)); });
+    var row = el('div', 'row');
+    var status = select(STATUS, f.status || '');
+    var note = el('textarea'); note.placeholder = '備註（只有這裡看得到）'; note.value = f.note || '';
+    row.appendChild(status); c.appendChild(row); c.appendChild(note);
+    var acts = el('div', 'row'); var said2 = el('span', 'said');
+    function button(text, cls, fn) { var b = el('button', 'button small' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', fn); acts.appendChild(b); return b; }
+    button('儲存狀態與備註', '', function () {
+      said2.textContent = '儲存中…';
+      api('/v1/admin/feedback/edit', { id: f.id, status: status.value, note: note.value }).then(function () { said2.textContent = '已儲存'; })
+        .catch(function (e) { said2.textContent = e.message; });
     });
-    acts.appendChild(b); acts.appendChild(note); c.appendChild(acts);
+    var doneB = button(f.done ? '標為未處理' : '標為已處理', 'ghost', function () {
+      api('/v1/admin/feedback/done', { id: f.id, done: !f.done }).then(function () { f.done = !f.done; doneB.textContent = f.done ? '標為未處理' : '標為已處理'; said2.textContent = '已更新'; })
+        .catch(function (e) { said2.textContent = e.message; });
+    });
+    button('刪除', 'ghost danger', function () {
+      if (!confirm('刪除 #' + f.id + '？它的字、聯絡方式、記錄和園地裡的帖子都會刪掉，不能復原。')) return;
+      api('/v1/admin/feedback/delete', { id: f.id }).then(function () { c.remove(); }).catch(function (e) { said2.textContent = e.message; });
+    });
+    acts.appendChild(said2); c.appendChild(acts);
+    if (isMail(f.contact)) {
+      var reply = el('textarea'); reply.placeholder = '回信給 ' + f.contact + '（用郵件寄出，私下）';
+      var r2 = el('div', 'row'); var rs = el('span', 'said');
+      var send = el('button', 'button small ghost', '寄出回信'); send.type = 'button';
+      send.addEventListener('click', function () {
+        if (!reply.value.trim()) return;
+        rs.textContent = '寄出中…';
+        api('/v1/admin/feedback/reply', { id: f.id, text: reply.value }).then(function () {
+          c.insertBefore(el('div', 'private', '我們回信（剛剛）：\n' + reply.value.trim()), row);
+          reply.value = ''; rs.textContent = '已寄出';
+        }).catch(function (e) { rs.textContent = e.message; });
+      });
+      r2.appendChild(send); r2.appendChild(rs); c.appendChild(reply); c.appendChild(r2);
+    }
     return c;
   }
+
+  // 全部回饋: filters over the private messages.
+  var fq = { state: 'open', kind: '', source: '', version: '', q: '', log: false, from: 0 };
+  function feedbackView() {
+    var bar = el('div', 'filters');
+    var state = select([['open', '未處理'], ['done', '已處理'], ['all', '全部']], fq.state);
+    var kind = select([['', '全部種類'], ['bug', '問題'], ['idea', '建議'], ['wish', '許願'], ['other', '其他']], fq.kind);
+    var source = select([['', 'App 和網站'], ['app', 'App'], ['site', '網站']], fq.source);
+    var version = select([['', '全部版本']], fq.version);
+    var q = el('input'); q.type = 'search'; q.placeholder = '搜尋字、聯絡、備註、記錄'; q.value = fq.q;
+    var logL = el('label'); var log = el('input'); log.type = 'checkbox'; log.checked = fq.log; logL.appendChild(log); logL.appendChild(document.createTextNode('只看附記錄的'));
+    [state, kind, source, version, q, logL].forEach(function (x) { bar.appendChild(x); });
+    list.appendChild(bar);
+    var box = el('div', 'posts'); list.appendChild(box);
+    var more = el('button', 'button small ghost', '再多一些'); more.type = 'button'; more.hidden = true; list.appendChild(more);
+    function read(append) {
+      fq = { state: state.value, kind: kind.value, source: source.value, version: version.value, q: q.value.trim(), log: log.checked, from: append ? fq.from : 0 };
+      var params = new URLSearchParams({ state: fq.state, limit: '100', from: String(fq.from) });
+      ['kind', 'source', 'version', 'q'].forEach(function (k) { if (fq[k]) params.set(k, fq[k]); });
+      if (fq.log) params.set('log', '1');
+      if (!append) box.textContent = '';
+      said.textContent = '讀取中…';
+      api('/v1/admin/feedback?' + params).then(function (b) {
+        (b.items || []).forEach(function (x) { box.appendChild(feedbackCard(x)); });
+        fq.from += (b.items || []).length;
+        said.textContent = '共 ' + num(b.total) + ' 條' + (b.total ? '' : '，這裡沒有。');
+        more.hidden = fq.from >= b.total;
+        if (version.options.length === 1) (b.versions || []).forEach(function (v) { var op = el('option', null, v); op.value = v; if (v === fq.version) op.selected = true; version.appendChild(op); });
+      }).catch(function (e) { said.textContent = e.message; });
+    }
+    [state, kind, source, version, log].forEach(function (x) { x.addEventListener('change', function () { read(false); }); });
+    var t; q.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { read(false); }, 300); });
+    more.addEventListener('click', function () { read(true); });
+    read(false);
+  }
+
+  // 用戶: accounts, or the phones that have reported, with one page for each.
+  var uq = { kind: 'accounts', q: '' };
+  function shortId(d) { return String(d || '').slice(0, 8); }
+  function propsOf(p) { try { return JSON.parse(p || '{}'); } catch (x) { return {}; } }
+  function usersView() {
+    var bar = el('div', 'filters');
+    var kind = select([['accounts', '帳號'], ['phones', '手機（含沒登入的）']], uq.kind);
+    var q = el('input'); q.type = 'search'; q.placeholder = uq.kind === 'accounts' ? '搜尋手機號、email 或帳號編號' : '手機編號的開頭'; q.value = uq.q;
+    bar.appendChild(kind); bar.appendChild(q); list.appendChild(bar);
+    var box = el('div', 'posts'); list.appendChild(box);
+    var more = el('button', 'button small ghost', '再多一些'); more.type = 'button'; more.hidden = true; list.appendChild(more);
+    var from = 0;
+    function read(append) {
+      uq = { kind: kind.value, q: q.value.trim() };
+      if (!append) { from = 0; box.textContent = ''; }
+      said.textContent = '讀取中…';
+      var params = new URLSearchParams({ kind: uq.kind, from: String(from) }); if (uq.q) params.set('q', uq.q);
+      api('/v1/admin/users?' + params).then(function (b) {
+        (b.items || []).forEach(function (u) { box.appendChild(uq.kind === 'accounts' ? accountRow(u) : phoneRow(u)); });
+        from += (b.items || []).length;
+        said.textContent = '共 ' + num(b.total) + (uq.kind === 'accounts' ? ' 個帳號' : ' 支手機');
+        more.hidden = from >= b.total;
+      }).catch(function (e) { said.textContent = e.message; });
+    }
+    kind.addEventListener('change', function () { q.placeholder = kind.value === 'accounts' ? '搜尋手機號、email 或帳號編號' : '手機編號的開頭'; read(false); });
+    var t; q.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { read(false); }, 300); });
+    more.addEventListener('click', function () { read(true); });
+    read(false);
+  }
+  function accountRow(u) {
+    var c = el('div', 'admin-post user-row');
+    c.appendChild(el('div', 'text', (u.email || u.phone || u.id) + (u.disabled ? '　（已停用）' : '')));
+    c.appendChild(el('div', 'meta', [
+      '註冊 ' + when(u.createdAt), '積分 ' + num(u.credits), '手機 ' + num(u.phones),
+      u.lastDay ? '最近 ' + u.lastDay : '還沒有使用記錄', u.paidAmount ? '付過 ' + yuan(u.paidAmount) : '', u.synced ? '開了同步' : '',
+    ].filter(Boolean).join(' · ')));
+    c.addEventListener('click', function () { openUser('u:' + u.id); });
+    return c;
+  }
+  function phoneRow(u) {
+    var p = propsOf(u.props), c = el('div', 'admin-post user-row');
+    c.appendChild(el('div', 'text', '手機 ' + shortId(u.device) + '　' + [p.brand, p.model].filter(Boolean).join(' ')));
+    c.appendChild(el('div', 'meta', [
+      '版本 ' + (u.version || '?'), 'Android API ' + (p.android || '?'), '第一次 ' + u.firstDay, '最近 ' + u.lastDay, num(u.days) + ' 天有記錄',
+      u.user ? '已登入' : '沒登入', u.credits != null ? '積分 ' + num(u.credits) : '',
+    ].filter(Boolean).join(' · ')));
+    c.addEventListener('click', function () { openUser(u.device); });
+    return c;
+  }
+  function openUser(owner) {
+    view = 'user';
+    document.querySelectorAll('[data-view]').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.view === 'users' ? 'true' : 'false'); });
+    list.textContent = ''; said.textContent = '讀取中…';
+    api('/v1/admin/user?owner=' + encodeURIComponent(owner)).then(function (d) { said.textContent = ''; showUser(d); }).catch(function (e) { said.textContent = e.message; });
+  }
+  function showUser(d) {
+    var back = el('button', 'button small ghost', '← 回到用戶'); back.type = 'button';
+    back.addEventListener('click', function () { view = 'users'; load(); });
+    list.appendChild(back);
+    var a = d.account, c = el('div', 'admin-post');
+    c.appendChild(el('h3', null, a ? (a.email || a.phone) : '手機 ' + shortId(d.owner)));
+    var lines = [];
+    if (a) {
+      lines.push('帳號 ' + a.id + ' · 註冊 ' + when(a.createdAt) + (a.email ? ' · email ' + (a.emailVerified ? '已驗證' : '未驗證') : '') + ' · 登入中 ' + num(d.sessions));
+      if (a.disabled) lines.push('已停用：' + a.disabledReason);
+    } else lines.push('手機編號 ' + d.owner);
+    if (d.wallet) lines.push('積分：今天送的剩 ' + num(d.wallet.free) + '，買的/兌換的 ' + num(d.wallet.paid));
+    if (d.vault) lines.push('同步：' + num(d.vault.chars) + ' 字、檔案 ' + (Number(d.vault.fileBytes) / 1048576).toFixed(1) + ' MB');
+    if ((d.unlocks || []).length) lines.push('兌換了：' + d.unlocks.map(function (u) { return u.feature; }).join('、'));
+    c.appendChild(el('div', 'private', lines.join('\n')));
+    // What the project can do.
+    var acts = el('div', 'row'), note = el('span', 'said');
+    var delta = el('input'); delta.type = 'number'; delta.placeholder = '積分 +/-'; delta.style.width = '110px';
+    var reason = el('input'); reason.placeholder = '原因（記在積分記錄，對方看到「蓮寶送的」）'; reason.style.flex = '1 1 240px';
+    var give = el('button', 'button small', '加／扣積分'); give.type = 'button';
+    give.addEventListener('click', function () {
+      note.textContent = '處理中…';
+      api('/v1/admin/user/credits', { owner: d.owner, delta: Number(delta.value), reason: reason.value }).then(function () { openUser(d.owner); })
+        .catch(function (e) { note.textContent = e.message; });
+    });
+    [delta, reason, give].forEach(function (x) { acts.appendChild(x); });
+    c.appendChild(acts);
+    var acts2 = el('div', 'row');
+    function act(text, cls, fn) { var b = el('button', 'button small ghost' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.addEventListener('click', fn); acts2.appendChild(b); }
+    if (a) {
+      var user = a.id;
+      act('讓所有登入失效', '', function () {
+        if (!confirm('這個帳號在所有手機上都會被登出，要再登入一次。')) return;
+        api('/v1/admin/user/sessions', { user: user }).then(function (r) { note.textContent = '已登出 ' + r.ended + ' 處'; }).catch(function (e) { note.textContent = e.message; });
+      });
+      if (a.disabled) act('恢復帳號', '', function () {
+        api('/v1/admin/user/disable', { user: user, disabled: false }).then(function () { openUser(d.owner); }).catch(function (e) { note.textContent = e.message; });
+      });
+      else act('停用帳號', 'danger', function () {
+        var why = prompt('停用的原因（對方登入時會看到）：'); if (!why) return;
+        api('/v1/admin/user/disable', { user: user, disabled: true, reason: why }).then(function () { openUser(d.owner); }).catch(function (e) { note.textContent = e.message; });
+      });
+      act('刪除帳號', 'danger', function () {
+        if (!confirm('刪除這個帳號？它的積分、兌換、放生池和同步的資料都會刪掉，不能復原。手機上的資料不受影響。')) return;
+        api('/v1/admin/user/delete', { user: user }).then(function (r) {
+          if (r.done) { view = 'users'; load(); said.textContent = '已刪除。'; } else note.textContent = '同步的檔案很多，還沒刪完，再按一次。';
+        }).catch(function (e) { note.textContent = e.message; });
+      });
+    } else act('刪除這支手機的使用記錄', 'danger', function () {
+      if (!confirm('刪除這支手機送來的使用記錄和閃退記錄？')) return;
+      api('/v1/admin/user/delete', { owner: d.owner }).then(function () { view = 'users'; load(); }).catch(function (e) { note.textContent = e.message; });
+    });
+    acts2.appendChild(note); c.appendChild(acts2);
+    list.appendChild(c);
+
+    var box = el('div', 'stats');
+    table(box, '手機', ['手機', '版本', '最近', '天數'], (d.phones || []).map(function (p) {
+      var pr = propsOf(p.props);
+      return [shortId(p.device) + ' ' + [pr.brand, pr.model].filter(Boolean).join(' ') + (pr.android ? ' · API ' + pr.android : ''), p.version || '?', p.lastDay || '—', num(p.days)];
+    }));
+    var setting = {}; (d.phones || []).forEach(function (p) { var pr = propsOf(p.props); Object.keys(pr).forEach(function (k) { setting[k] = pr[k]; }); });
+    table(box, '最近一次的設定', ['項目', '值'], Object.keys(setting).sort().map(function (k) { return [PROP[k] || k, setting[k]]; }));
+    var all = days(dayOf(Date.now() - 29 * 86400000), dayOf(Date.now()));
+    var charts = el('div', 'charts');
+    chart(charts, '近 30 天每天念佛', byDay(all, d.activity, function (r) { return r.recited; }));
+    box.appendChild(charts);
+    table(box, '近 30 天用了什麼', ['項目', '次數'], (d.features || []).map(function (f) { return [featureName(f.key), f.key.indexOf('secs:') === 0 ? minutes(f.n) : num(f.n)]; }));
+    table(box, '積分記錄', ['時間', '項目', '積分'], (d.ledger || []).map(function (l) { return [when(l.at), (CREDIT[l.kind] || l.kind) + (l.note ? '：' + l.note : ''), (l.delta > 0 ? '+' : '') + num(l.delta)]; }));
+    table(box, '付款', ['時間', '積分', '金額'], (d.purchases || []).map(function (p) { return [when(p.at), num(p.credits), yuan(p.amount)]; }));
+    table(box, '回饋', ['時間', '種類', '字'], (d.feedback || []).map(function (f) { return [when(f.at), KIND[f.kind] || f.kind, (f.text || '').slice(0, 60)]; }));
+    table(box, '閃退', ['時間', '版本', '在哪裡'], (d.crashes || []).map(function (x) { return [when(x.at), x.version, x.title]; }));
+    list.appendChild(box);
+  }
+
+  // 閃退: the crashes the app sent by itself, grouped by where they happened.
+  function crashesView() {
+    api('/v1/admin/crashes?days=30').then(function (b) {
+      said.textContent = (b.items || []).length ? '近 30 天，按出錯的地方歸在一起，影響的手機多的在前。' : '近 30 天沒有閃退。';
+      var box = el('div', 'posts'); list.appendChild(box);
+      (b.items || []).forEach(function (g) {
+        var c = el('div', 'admin-post');
+        c.appendChild(el('div', 'text', g.title));
+        c.appendChild(el('div', 'meta', num(g.n) + ' 次 · ' + num(g.phones) + ' 支手機 · 第一次 ' + when(g.first) + ' · 最近 ' + when(g.last)));
+        c.appendChild(el('div', 'private', '版本：' + (g.versions || '?') + '\n機型：' + (g.models || '?')));
+        var dd = el('details'); dd.appendChild(el('summary', null, '最近一次的記錄')); dd.appendChild(el('pre', null, g.trace)); c.appendChild(dd);
+        box.appendChild(c);
+      });
+    }).catch(function (e) { said.textContent = e.message; });
+  }
+
   // 數據 ---------------------------------------------------------------------------------------------
   var QUESTION = { question: '問蓮寶', scripture: '問經書', search: '網上搜尋' };
   var CREDIT = {
@@ -166,6 +405,36 @@
     pond_set_refund: '放生池 · 舊套裝退回', member: '會員月額',
   };
   function num(n) { return Number(n || 0).toLocaleString('zh-TW'); }
+  function minutes(secs) { var m = Math.round(Number(secs || 0) / 60); return m >= 120 ? (m / 60).toFixed(1) + ' 小時' : m + ' 分鐘'; }
+  function dayOf(ms) { return new Date(ms + 8 * 3600000).toISOString().slice(0, 10); }
+  // The names the app counts things under (docs/INSIGHT.md), in words.
+  var PAGE = {
+    home: '蓮寶頁', shelf: '書架', book: '一部書', search: '搜尋經書', practice: '功課頁', counter: '念佛計數', practice_records: '功課記錄',
+    journal: '手帳', journal_day: '手帳的一天', journal_item: '編輯事項', ledger: '功過格', diary: '日記', note: '筆記', library: '下載經書',
+    categories: '分類', journal_search: '手帳搜尋', todos: '待辦', listen: '聽', listen_series: '一個系列', listen_player: '播放器',
+    reader: '讀經', recite: '讀誦', chat: '對話', settings: '設定', feedback: '意見回饋', shop: '商店', pond: '放生池',
+    pond_market: '放生池市集', pond_map: '放生池地圖', about_me: '關於我',
+  };
+  var TAB = { home: '蓮寶', read: '閱讀', nianfo: '功課', journal: '手帳', listen: '聽' };
+  var MADE = { todo: '待辦', event: '行程', diary: '日記', note: '筆記' };
+  var PROP = {
+    version: '版本', android: 'Android API', brand: '品牌', model: '機型', locale: '語言地區', interface: '介面字', fontScale: '系統字號',
+    screenDp: '螢幕（dp）', dark: '深色', look: '主題', script: '經文繁簡', journalView: '手帳視圖', practiceModules: '功課頁模組',
+    'reader.font': '讀經字體', 'reader.paper': '讀經底色', 'reader.mode': '讀經模式', 'reader.size': '讀經字號', signedIn: '已登入', ownKey: '自己的密鑰',
+  };
+  function featureName(k) {
+    var i = k.indexOf(':'), kind = i < 0 ? k : k.slice(0, i), id = i < 0 ? '' : k.slice(i + 1);
+    if (k === 'app.open') return '打開 App';
+    if (kind === 'open') return '打開 · ' + (PAGE[id] || id);
+    if (kind === 'secs') return '停留 · ' + (TAB[id] || id);
+    if (kind === 'made') return '新增 · ' + (MADE[id] || id);
+    if (kind === 'asked') return '提問 · ' + ({ baolian: '蓮寶', wenchao: '文鈔', daan: '大安' }[id] || id);
+    if (kind === 'book') return '書 · ' + id;
+    if (kind === 'article') return '文章 · ' + id;
+    if (kind === 'series') return '聽的系列 · ' + id;
+    if (kind === 'agent') return '打開對話 · ' + id;
+    return k;
+  }
   function yuan(fen) { return '¥' + (Number(fen || 0) / 100).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
   function days(from, today) {
     var out = [], d = new Date(from + 'T00:00:00Z'), end = new Date(today + 'T00:00:00Z');
@@ -271,7 +540,48 @@
       Object.keys(cost).map(function (k) { return [USAGE[k] || k, num(cost[k].n), '¥' + (cost[k].m / 1e6).toFixed(2)]; }));
     var fb = {}; (s.feedback || []).forEach(function (r) { fb[r.kind] = (fb[r.kind] || 0) + Number(r.n); });
     table(box, '收到的回饋（近 ' + s.days + ' 天）', ['種類', '條數'], Object.keys(fb).map(function (k) { return [KIND[k] || k, num(fb[k])]; }));
+    showInsight(box, s, all);
     list.appendChild(box);
+  }
+
+  /** What the phones report of how they are used (0.3.2 on, while 幫助改進蓮寶 is on). */
+  function showInsight(box, s, all) {
+    var ins = s.insight; if (!ins) return;
+    box.appendChild(el('h3', null, '使用情況（0.3.2 起，手機每幾小時送一次）'));
+    var r = {}; (ins.retention || []).forEach(function (x) { r[x.days] = x; });
+    var pct = function (x) { return x && x.of ? Math.round(100 * x.back / x.of) + '%' : '—'; };
+    var tiles = el('div', 'tiles');
+    var reportingToday = (ins.reporting || []).filter(function (x) { return x.day === s.today; })[0];
+    tile(tiles, num(reportingToday ? reportingToday.n : 0), '今天送來記錄的手機');
+    tile(tiles, pct(r[1]), '隔天還在用', r[1] ? num(r[1].back) + ' / ' + num(r[1].of) : '');
+    tile(tiles, pct(r[7]), '7 天後還在用', r[7] ? num(r[7].back) + ' / ' + num(r[7].of) : '');
+    tile(tiles, pct(r[30]), '30 天後還在用', r[30] ? num(r[30].back) + ' / ' + num(r[30].of) : '');
+    box.appendChild(tiles);
+    box.appendChild(el('p', 'note', '「還在用」：第一次送記錄滿 N 天的手機裡，第 N 天或之後又送過記錄的比例。記錄留 180 天。'));
+    var charts = el('div', 'charts');
+    chart(charts, '每天送來記錄的手機', byDay(all, ins.reporting, function (x) { return x.n; }));
+    chart(charts, '每天念佛（全部手機合計）', byDay(all, ins.recited, function (x) { return x.n; }), num, function (d) {
+      var row = (ins.recited || []).filter(function (x) { return x.day === d; })[0]; return row ? '\n' + num(row.phones) + ' 支手機念了' : '';
+    });
+    chart(charts, '每天閃退', byDay(all, ins.crashes, function (x) { return x.n; }));
+    box.appendChild(charts);
+    var groups = [
+      ['頁面打開', function (k) { return k.indexOf('open:') === 0 || k === 'app.open'; }, num],
+      ['各分頁停留時間', function (k) { return k.indexOf('secs:') === 0; }, minutes],
+      ['新增與提問', function (k) { return k.indexOf('made:') === 0 || k.indexOf('asked:') === 0; }, num],
+      ['讀的書、文章，聽的系列，打開的對話', function (k) { return /^(book|article|series|agent):/.test(k); }, num],
+    ];
+    groups.forEach(function (g) {
+      var rows = (ins.features || []).filter(function (f) { return g[1](f.key); }).slice(0, 40)
+        .map(function (f) { return [featureName(f.key), num(f.phones), g[2](f.n)]; });
+      table(box, g[0] + '（近 ' + s.days + ' 天）', ['項目', '手機', '合計'], rows);
+    });
+    var props = ins.props || {};
+    var wrap = el('div', 'charts');
+    Object.keys(props).filter(function (k) { return k !== 'version'; }).forEach(function (k) {
+      table(wrap, (PROP[k] || k) + '（近 7 天各手機最新的）', ['值', '手機'], props[k].map(function (v) { return [v.value, num(v.n)]; }));
+    });
+    box.appendChild(wrap);
   }
 
   function load() {
@@ -282,9 +592,11 @@
       api('/v1/admin/stats?days=30').then(function (s) { said.textContent = ''; showStats(s); }).catch(function (e) { said.textContent = e.message; });
       return;
     }
-    var path = view === 'feedback' ? '/v1/admin/feedback?all=1&limit=200' : '/v1/admin/community?state=' + view;
-    api(path).then(function (b) {
-      (b.items || []).forEach(function (x) { list.appendChild(view === 'feedback' ? feedbackCard(x) : postCard(x)); });
+    if (view === 'feedback') { feedbackView(); return; }
+    if (view === 'users') { usersView(); return; }
+    if (view === 'crashes') { crashesView(); return; }
+    api('/v1/admin/community?state=' + view).then(function (b) {
+      (b.items || []).forEach(function (x) { list.appendChild(postCard(x)); });
       said.textContent = (b.items || []).length ? '' : '這裡沒有。';
     }).catch(function (e) { said.textContent = e.message; });
   }

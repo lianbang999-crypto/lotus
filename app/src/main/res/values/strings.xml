@@ -271,10 +271,6 @@
     <string name="nianfo_mode_fish">木魚</string>
     <string name="nianfo_sound">音效</string>
     <string name="nianfo_sound_volume">音效音量</string>
-    <string name="nianfo_sound_fish">木魚聲</string>
-    <string name="nianfo_sound_bead">念珠聲</string>
-    <string name="nianfo_sound_fish_changed">取一擊，調音量</string>
-    <string name="nianfo_sound_bead_changed">取一擊，放柔</string>
     <string name="nianfo_step">點一下算幾聲</string>
     <string name="nianfo_step_on">×%1$d</string>
     <string name="nianfo_step_by_word">一字一下</string>
@@ -429,6 +425,12 @@
     <string name="voice_consent_no">不用</string>
     <string name="settings_recording">錄音轉文字</string>
     <string name="settings_recording_hint">手機自己聽不了時，把錄音交給蓮寶的服務和硅基流動轉成文字。手機自己的語音識別由手機提供，也可能用到網絡。</string>
+    <!-- 幫助改進蓮寶 (docs/INSIGHT.md): said once on the first open; turned off in 意見回饋. -->
+    <string name="insight_told_title">內測期間，幫我們改進</string>
+    <string name="insight_told_text">內測這段時間，蓮寶會把使用記錄和意外關閉的記錄送給我們：打開了哪些頁面、讀哪部書、聽哪個系列、問了幾次、每天念了多少、用了多久，還有手機型號和設定。\n\n你寫的手帳、日記、照片、對話的內容、功過格和關於我，都不會送出。\n\n不想送的話，在 設定 › 意見回饋 裡關掉「幫助改進蓮寶」。</string>
+    <string name="insight_told_ok">知道了</string>
+    <string name="insight_switch">幫助改進蓮寶</string>
+    <string name="insight_switch_hint">送出使用記錄和意外關閉的記錄：打開的頁面、讀的書、聽的系列、問的次數、每天念的數目、手機型號和設定。不送你寫的任何內容。</string>
     <string name="voice_tap_done">說完了</string>
     <string name="voice_tap_speak">換我說</string>
     <string name="voice_end">結束語音對話</string>
@@ -721,6 +723,9 @@
     <string name="agent_lotus">蓮寶</string>
     <string name="agent_lotus_hint">生活與修行助理：幫你記事、查手帳、請教經典</string>
     <string name="chat_thinking_lotus">蓮寶在想…</string>
+    <string name="chat_thinking_after_books">蓮寶在讀找到的段落…</string>
+    <string name="chat_thinking_after_web">蓮寶在讀找到的網頁…</string>
+    <string name="chat_thinking_after_journal">蓮寶在看手帳裡查到的…</string>
     <string name="chat_disclaimer_lotus">AI 可能出錯，經文以原文為準</string>
     <string name="chat_err_needs_model_key">蓮寶需要模型密鑰才能回答。請在「設定」中填寫你的硅基流動（或其他兼容服務）密鑰。</string>
     <!-- What the empty 蓮寶 page offers, by the time of day: the journal, practice, the books. -->
@@ -858,6 +863,9 @@
     <string name="chat_time_today">今天 %s</string>
     <string name="chat_time_yesterday">昨天 %s</string>
     <string name="chat_reply">回覆</string>
+    <string name="chat_edit">修改</string>
+    <string name="chat_editing">改好送出，從這一句起重新回答</string>
+    <string name="chat_edit_cancel">不改了</string>
     <string name="chat_select">選取文字</string>
     <string name="chat_select_hint">按住文字即可選取，拖動兩端調整範圍。</string>
     <string name="chat_share_picture">分享為圖片</string>
@@ -1041,6 +1049,9 @@
     <string name="pond_times">×%1$d</string>
     <string name="pond_market_credits">你有 %1$d 積分</string>
     <string name="pond_market_to_shop">去商店</string>
+    <string name="pond_market_purse">你有 %1$d 積分，點一下去商店</string>
+    <string name="pond_map_counts">每天送的三桶，算作走的路。</string>
+    <string name="shop_back_to_market">回到市場</string>
     <string name="pond_market_failed">沒有連上，請再試一次。</string>
     <string name="pond_note_paid">放好了：%1$s，用了 %2$d 積分</string>
     <string name="pond_note_away">%1$s不住在池子現在的這片水，先留著沒付</string>
@@ -1049,7 +1060,7 @@
     <string name="pond_cart_and">、</string>
     <string name="pond_cart_pay">付 %1$d 積分，換揀好的</string>
     <string name="pond_unpick">把%1$s拿出來</string>
-    <string name="pond_rested">今天的三桶都放了，明天再來</string>
+    <string name="pond_rested">今天送的三桶放完了，明天再送三桶。想再放，點空桶去市場。</string>
     <!-- 買來的生物在等桶空出位置；只在池邊說一次。 -->
     <string name="pond_waiting">買的在等桶空出位置</string>
     <string name="pond_waiting_away">買的住在%1$s，到那片水才放得下</string>
@@ -1062,7 +1073,6 @@
     <string name="pond_chant_amituofo">南無阿彌陀佛</string>
     <string name="pond_chant_guanyin">南無觀世音菩薩</string>
     <string name="pond_chant_switch">換成%1$s</string>
-    <string name="pond_note_enough">今天就到這裡吧，明天再來。</string>
     <string name="pond_note_full">已經有五條等著進桶了，先到水邊放下牠們。</string>
     <string name="pond_note_elsewhere">牠住在%1$s，到那裡才能放入桶裡。</string>
     <string name="pond_note_not_reached">牠住在%1$s，那裡還沒有到。</string>
@@ -1124,6 +1134,8 @@
     <string name="shop_history_none">還沒有記錄。</string>
     <string name="shop_kind_purchase">購買</string>
     <string name="shop_kind_redeem">兌換碼</string>
+    <string name="shop_kind_admin_in">蓮寶送的</string>
+    <string name="shop_kind_admin_out">蓮寶收回</string>
     <string name="shop_kind_unlock">兌換</string>
     <string name="shop_kind_paid_back">退款</string>
     <string name="shop_kind_member">會員</string>

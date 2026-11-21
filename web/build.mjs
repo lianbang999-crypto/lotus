@@ -1,0 +1,107 @@
+// Builds the web version into web/dist: one script and one stylesheet, each named by its hash, an index.html whose
+// CSP allows only those and the service, and Cloudflare's _headers with the same CSP. Files never change under their
+// names, so anyone can check that what is served is what this source builds.
+//
+//   node web/build.mjs                                   # for lotus-api.foyue.org
+//   node web/build.mjs --service http://127.0.0.1:8787/v1   # for the service run on this machine
+
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const at = process.argv.indexOf("--service");
+const service = (at > 0 ? process.argv[at + 1] : "https://lotus-api.foyue.org/v1").replace(/\/$/, "");
+const origin = new URL(service).origin;
+const out = join(here, "dist");
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const bundle = join(out, "app.js");
+execFileSync("npx", ["--yes", "esbuild@0.24.0", join(here, "src/main.ts"), "--bundle", "--format=esm", "--target=es2022", "--minify",
+  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
+
+const named = (path, ext) => {
+  const bytes = readFileSync(path);
+  const name = `${ext === "js" ? "app" : "style"}.${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}.${ext}`;
+  writeFileSync(join(out, name), bytes);
+  return { name, sri: `sha384-${createHash("sha384").update(bytes).digest("base64")}` };
+};
+const js = named(bundle, "js");
+rmSync(bundle);
+const css = named(join(here, "style.css"), "css");
+copyFileSync(join(here, "../site/assets/favicon.svg"), join(out, "favicon.svg"));
+// The app's own stickers, by their keys, which never change.
+mkdirSync(join(out, "stickers"));
+const drawables = join(here, "../app/src/main/res/drawable-nodpi");
+for (const f of readdirSync(drawables)) {
+  if (f.startsWith("sticker_") && f.endsWith(".png")) copyFileSync(join(drawables, f), join(out, "stickers", f.slice("sticker_".length)));
+}
+
+// The books, from the app's corpus (web/books.mjs), and the drawn covers they stand in.
+execFileSync(process.execPath, ["--experimental-sqlite", "--no-warnings", join(here, "books.mjs"), out], { stdio: "inherit" });
+mkdirSync(join(out, "covers"));
+for (const f of readdirSync(drawables)) {
+  if (f.startsWith("book_") && f.endsWith(".png")) copyFileSync(join(drawables, f), join(out, "covers", f.slice("book_".length)));
+}
+
+const csp = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  `connect-src 'self' ${origin}`,
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+// A page may not be framed by another; only a header can say so, not the page's own meta.
+const headerCsp = `${csp}; frame-ancestors 'none'`;
+
+writeFileSync(join(out, "index.html"), `<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>蓮寶</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${css.name}" integrity="${css.sri}">
+<script type="module" src="${js.name}" integrity="${js.sri}"></script>
+</head>
+<body>
+<div id="app"></div>
+<noscript><p>蓮寶的網頁版要打開 JavaScript 才能用。</p></noscript>
+</body>
+</html>
+`);
+
+writeFileSync(join(out, "_headers"), `/*
+  Content-Security-Policy: ${headerCsp}
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Cross-Origin-Opener-Policy: same-origin
+/index.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/*.js
+  Cache-Control: public, max-age=31536000, immutable
+/*.css
+  Cache-Control: public, max-age=31536000, immutable
+/stickers/*
+  Cache-Control: public, max-age=86400
+/covers/*
+  Cache-Control: public, max-age=86400
+/books/*
+  Cache-Control: public, max-age=31536000, immutable
+/library.json
+  Cache-Control: no-cache
+`);
+
+console.log(`built web/dist for ${service}: ${js.name}, ${css.name}`);

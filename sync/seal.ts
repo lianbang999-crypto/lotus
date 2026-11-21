@@ -55,8 +55,18 @@ export async function hkdf(ikm: Uint8Array, info: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: encode(info) }, key, 256));
 }
 
-export async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
-  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+/**
+ * A key as raw bytes, or already imported: a browser keeps the vault's keys as CryptoKeys it cannot export
+ * (docs/SYNC.md), and they go through the same functions.
+ */
+export type Key = Uint8Array | CryptoKey;
+
+function isRaw(key: Key): key is Uint8Array {
+  return key instanceof Uint8Array;
+}
+
+export async function hmac(key: Key, data: Uint8Array): Promise<Uint8Array> {
+  const k = isRaw(key) ? await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]) : key;
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, data));
 }
 
@@ -85,16 +95,16 @@ export async function dataKeys(dataKey: Uint8Array): Promise<DataKeys> {
 
 // AES-256-GCM: what is sealed is nonce (12) || ciphertext || tag (16).
 
-export async function seal(key: Uint8Array, nonce: Uint8Array, plain: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
+export async function seal(key: Key, nonce: Uint8Array, plain: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
   if (nonce.length !== 12) throw new Error("nonce");
-  const k = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
+  const k = isRaw(key) ? await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]) : key;
   return concat(nonce, new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: aad }, k, plain)));
 }
 
 /** What [sealed] holds, or an error when it was not sealed with [key] for [aad] or was changed since. */
-export async function open(key: Uint8Array, sealed: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
+export async function open(key: Key, sealed: Uint8Array, aad: Uint8Array): Promise<Uint8Array> {
   if (sealed.length < 28) throw new Error("short");
-  const k = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+  const k = isRaw(key) ? await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]) : key;
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.subarray(0, 12), additionalData: aad }, k, sealed.subarray(12)));
 }
 
@@ -160,7 +170,7 @@ export function recoveryKey(bytes: Uint8Array): Promise<Uint8Array> {
 // Rows
 
 /** Where a row lies in the vault: HMAC of its table and key, joined by U+001F, as 43 base64url. */
-export async function slotOf(slotKey: Uint8Array, table: string, key: string): Promise<string> {
+export async function slotOf(slotKey: Key, table: string, key: string): Promise<string> {
   return b64url(await hmac(slotKey, encode(`${table}\u001f${key}`)));
 }
 
@@ -182,12 +192,12 @@ async function pipe(bytes: Uint8Array, stream: { readable: ReadableStream; writa
  * A row's bytes (its JSON, UTF-8) sealed for [slot]: base64url of 0x01 || nonce || GCM(row key, [how] || bytes).
  * The slot is in what is authenticated, so the service cannot move one row's blob to another's place.
  */
-export async function sealRow(rowKey: Uint8Array, slot: string, payload: Uint8Array, nonce: Uint8Array, how: number = RAW): Promise<string> {
+export async function sealRow(rowKey: Key, slot: string, payload: Uint8Array, nonce: Uint8Array, how: number = RAW): Promise<string> {
   const body = how === DEFLATED ? await pipe(payload, new CompressionStream("deflate-raw")) : payload;
   return b64url(concat(new Uint8Array([ROW_VERSION]), await seal(rowKey, nonce, concat(new Uint8Array([how]), body), rowAad(slot))));
 }
 
-export async function openRow(rowKey: Uint8Array, slot: string, blob: string): Promise<Uint8Array> {
+export async function openRow(rowKey: Key, slot: string, blob: string): Promise<Uint8Array> {
   const bytes = unb64url(blob);
   if (bytes[0] !== ROW_VERSION) throw new Error("row version");
   const plain = await open(rowKey, bytes.subarray(1), rowAad(slot));
@@ -197,7 +207,7 @@ export async function openRow(rowKey: Uint8Array, slot: string, blob: string): P
 }
 
 /** The JSON a row is sealed as, read back. */
-export async function openRowJson(rowKey: Uint8Array, slot: string, blob: string): Promise<unknown> {
+export async function openRowJson(rowKey: Key, slot: string, blob: string): Promise<unknown> {
   return JSON.parse(decode(await openRow(rowKey, slot, blob)));
 }
 
@@ -208,7 +218,7 @@ export const FILE_VERSION = 1;
 export const FILE_LOG2 = 16;
 
 /** A file's name in the vault: HMAC of its bytes with the file-id key, 64 hex; the same photo has the same name. */
-export async function fileIdOf(fileIdKey: Uint8Array, bytes: Uint8Array): Promise<string> {
+export async function fileIdOf(fileIdKey: Key, bytes: Uint8Array): Promise<string> {
   return hex(await hmac(fileIdKey, bytes));
 }
 
@@ -221,7 +231,7 @@ function fileNonce(prefix: Uint8Array, index: number, last: boolean): Uint8Array
 }
 
 /** 0x01 || log2 || prefix (7) || each chunk sealed (its bytes and a 16-byte tag), for the file named [id]. */
-export async function sealFile(fileKey: Uint8Array, id: string, bytes: Uint8Array, prefix: Uint8Array, log2 = FILE_LOG2): Promise<Uint8Array> {
+export async function sealFile(fileKey: Key, id: string, bytes: Uint8Array, prefix: Uint8Array, log2 = FILE_LOG2): Promise<Uint8Array> {
   if (prefix.length !== 7 || log2 < 4 || log2 > 24) throw new Error("file header");
   const size = 2 ** log2;
   const aad = encode(`lotus/file/v1|${id}`);
@@ -234,7 +244,7 @@ export async function sealFile(fileKey: Uint8Array, id: string, bytes: Uint8Arra
   return concat(...parts);
 }
 
-export async function openFile(fileKey: Uint8Array, id: string, sealed: Uint8Array): Promise<Uint8Array> {
+export async function openFile(fileKey: Key, id: string, sealed: Uint8Array): Promise<Uint8Array> {
   if (sealed.length < 9 + 16 || sealed[0] !== FILE_VERSION || sealed[1] < 4 || sealed[1] > 24) throw new Error("file header");
   const full = 2 ** sealed[1] + 16;
   const prefix = sealed.subarray(2, 9);

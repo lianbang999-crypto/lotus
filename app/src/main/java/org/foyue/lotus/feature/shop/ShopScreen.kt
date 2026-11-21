@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -246,19 +247,20 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
  * Paying is on the payment page in the browser (Waffo's); the credits come when it says it is paid, read again on return.
  */
 @Composable
-fun ShopScreen(onBack: () -> Unit, onPond: () -> Unit) {
+fun ShopScreen(onBack: () -> Unit, onPond: () -> Unit, onMarket: (() -> Unit)? = null) {
     val vm = lotusViewModel { ShopViewModel(it) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         TopBar(stringResource(R.string.shop_title), onBack = onBack)
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) { ShopPage(vm, onPond) }
+        ) { ShopPage(vm, onPond, onMarket) }
     }
 }
 
+/** [onMarket]: the shop was opened from the 放生池's market; once credits have come, one word leads back there. */
 @Composable
-private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit) {
+private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit, onMarket: (() -> Unit)? = null) {
     val context = LocalContext.current
     val quota by vm.quota.collectAsStateWithLifecycle()
     val shop by vm.shop.collectAsStateWithLifecycle()
@@ -297,6 +299,10 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit) {
                 modifier = Modifier.padding(top = 6.dp, start = 20.dp, end = 20.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
+            // Come from the market for them: what was picked there is still in the pail, and this goes back to it.
+            if (a is Arrival.Came && onMarket != null) {
+                TextButton(onClick = onMarket) { Text(stringResource(R.string.shop_back_to_market)) }
+            }
         }
     }
 
@@ -476,6 +482,8 @@ private fun kindLabel(kind: String, delta: Int): Int = when (kind) {
     "pond_pail", "pond_fish" -> R.string.shop_kind_pond
     "pond_food" -> R.string.shop_kind_pond_food
     "pond_set_refund" -> R.string.shop_kind_pond_refund
+    // Given or taken back by the project's hand, as when a fault of ours is made good.
+    "admin" -> if (delta > 0) R.string.shop_kind_admin_in else R.string.shop_kind_admin_out
     else -> R.string.shop_kind_other
 }
 

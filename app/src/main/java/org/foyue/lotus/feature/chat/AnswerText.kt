@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
@@ -240,10 +241,29 @@ private fun inline(
     marks(text.substring(at), citeColor, onCite, known)
 }
 
+/**
+ * A web address written out in an answer (a page 蓮寶 found, a 法會's sign-up), up to where the words go on:
+ * Chinese punctuation, a bracket or a space ends it, and a full stop or comma at its very end is the sentence's.
+ */
+internal val WEB_ADDRESS = Regex("""https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'*+,;=%]+""")
+
+/** [text] as plain words, with each web address in it opening the page. */
+private fun AnnotatedString.Builder.words(text: String, linkColor: Color) {
+    val plain = text.replace("**", "")
+    var at = 0
+    for (m in WEB_ADDRESS.findAll(plain)) {
+        val address = m.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '\'')
+        append(plain.substring(at, m.range.first))
+        withLink(LinkAnnotation.Url(address, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)))) { append(address) }
+        at = m.range.first + address.length
+    }
+    append(plain.substring(at))
+}
+
 private fun AnnotatedString.Builder.marks(text: String, citeColor: Color, onCite: (Int) -> Unit, known: Set<Int>) {
     var at = 0
     for (m in AnswerFormat.inline.findAll(text)) {
-        append(text.substring(at, m.range.first).replace("**", ""))
+        words(text.substring(at, m.range.first), citeColor)
         val bold = m.groups[1]
         if (bold != null) {
             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(bold.value) }
@@ -264,5 +284,5 @@ private fun AnnotatedString.Builder.marks(text: String, citeColor: Color, onCite
         }
         at = m.range.last + 1
     }
-    append(text.substring(at).replace("**", ""))
+    words(text.substring(at), citeColor)
 }

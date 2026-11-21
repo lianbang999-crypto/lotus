@@ -368,6 +368,24 @@ class Settings(context: Context) {
     suspend fun setRecordingAgreed(on: Boolean) = store.edit { it[RECORDING_AGREED] = on }
 
     /**
+     * 幫助改進蓮寶: how the app is used and its crashes go to the project (docs/INSIGHT.md). On unless turned off, said
+     * once on the first open ([usageToldShown]); this phone's own, never synced.
+     */
+    val usageShared: Flow<Boolean> = store.data.map { it[USAGE_SHARED] ?: true }.distinctUntilChanged()
+
+    suspend fun setUsageShared(on: Boolean) = store.edit { it[USAGE_SHARED] = on }
+
+    /** Whether the one screen saying what goes to the project has been seen. */
+    val usageToldShown: Flow<Boolean> = store.data.map { it[USAGE_TOLD] ?: false }.distinctUntilChanged()
+
+    suspend fun setUsageToldShown() = store.edit { it[USAGE_TOLD] = true }
+
+    /** When the last report of how the app is used was taken by the service (ms), so it is sent a few times a day at most. */
+    val usageSentAt: Flow<Long> = store.data.map { it[USAGE_SENT_AT] ?: 0L }.distinctUntilChanged()
+
+    suspend fun setUsageSentAt(at: Long) = store.edit { it[USAGE_SENT_AT] = at }
+
+    /**
      * Sync sends and fetches photos and files on mobile data too, not only on Wi-Fi. This phone's own (its network is),
      * off until the user turns it on; a diary page being opened fetches its photos on any network all the same.
      */
@@ -434,6 +452,10 @@ class Settings(context: Context) {
     /** Whether the market has been opened before: the first time, one basin is tapped by itself, so it is seen to open. */
     val pondMarketShown: Flow<Boolean> = store.data.map { it[POND_MARKET_SHOWN] ?: false }.distinctUntilChanged()
     suspend fun setPondMarketShown() = store.edit { it[POND_MARKET_SHOWN] = true }
+
+    /** Whether the pail has nodded once, after the first pail of all was let go, to say that it can be held. */
+    val pondHoldShown: Flow<Boolean> = store.data.map { it[POND_HOLD_SHOWN] ?: false }.distinctUntilChanged()
+    suspend fun setPondHoldShown() = store.edit { it[POND_HOLD_SHOWN] = true }
 
     /** A set's one free pail given. */
     /** An op that will not be sent after all: a purchase that could not reach the service is not made later behind the user's back. */
@@ -876,6 +898,7 @@ class Settings(context: Context) {
         val POND_FOOD_TODAY = intPreferencesKey("pond.food_today")
         val POND_SHOWN = booleanPreferencesKey("pond.shown")
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
+        val POND_HOLD_SHOWN = booleanPreferencesKey("pond.hold_shown")
         /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
         val POND_PENDING = stringPreferencesKey("pond.pending")
         val POND_PRICES = stringPreferencesKey("pond.prices")
@@ -910,6 +933,9 @@ class Settings(context: Context) {
         val BORN = booleanPreferencesKey("assistant.born")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
+        val USAGE_SHARED = booleanPreferencesKey("insight.shared")
+        val USAGE_TOLD = booleanPreferencesKey("insight.told")
+        val USAGE_SENT_AT = longPreferencesKey("insight.sentAt")
         val SYNC_FILES_MOBILE = booleanPreferencesKey("sync.filesOnMobile")
         val LEDGER = booleanPreferencesKey("practice.ledger")
         val PRACTICE_MODULES = stringPreferencesKey("practice.modules")

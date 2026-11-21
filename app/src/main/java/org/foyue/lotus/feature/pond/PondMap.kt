@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,7 +93,7 @@ class PondMapViewModel(private val c: AppContainer) : ViewModel() {
  * stands at the path's start, by the first water.
  */
 @Composable
-fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
+fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (String) -> Unit) {
     val vm = lotusViewModel { PondMapViewModel(it) }
     val pond by vm.pond.collectAsStateWithLifecycle()
     val s = pond ?: return
@@ -102,6 +104,8 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
     val scope = rememberCoroutineScope()
     var going by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var stall by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var talks by rememberSaveable { mutableStateOf(false) }
+    var book by remember { mutableStateOf(Offset.Zero) }
     val dark = Lotus.colors.paper.luminance() < 0.5f
     val tones = remember(dark) { Tones(dark) }
     // The places as they are at this hour and season: mist at dawn, the moon at night. Read when the page opens.
@@ -264,10 +268,29 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit) {
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            // At the path's foot: how it is walked, said once as it is (what is bought does not hurry it, so that no
+            // one waits for a place that buying would never bring), and the masters' words on 放生 in a bound book.
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    stringResource(R.string.pond_map_counts),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.onGloballyPositioned { book = it.boundsInRoot().center }) {
+                    DrawnButton(stringResource(R.string.pond_talks), { talks = true }) {
+                        scale(0.82f, 0.82f, Offset.Zero) { translate(-24f, -24f) { pictureTalks(tones, true) } }
+                    }
+                }
+            }
         }
         PondBar(onBack = onBack)
     }
+    TalksSheet(open = talks, from = book, onOpenArticle = { talks = false; onOpenArticle(it) }, onDismiss = { talks = false })
 }
 
 /** What swims in a place's picture on the map: the sea's own in the sea, the pond's koi elsewhere. */

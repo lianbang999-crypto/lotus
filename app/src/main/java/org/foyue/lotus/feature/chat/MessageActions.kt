@@ -77,6 +77,8 @@ fun MessageActions(
     onReadAloud: (() -> Unit)? = null,
     speaking: Boolean = false,
     onSaveNote: (() -> Unit)? = null,
+    /** The user's own newest line, taken up again into the box to be put right and asked again. */
+    onEdit: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
@@ -97,6 +99,7 @@ fun MessageActions(
     val pictureLabel = stringResource(R.string.chat_share_picture)
     val readLabel = stringResource(if (speaking) R.string.chat_stop_reading else R.string.chat_read_aloud)
     val noteLabel = stringResource(R.string.chat_save_note)
+    val editLabel = stringResource(R.string.chat_edit)
 
     val reply = { onReply(replyQuote(plain())) }
     val copy = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", plain()))) }; Unit }
@@ -124,6 +127,9 @@ fun MessageActions(
                     .semantics {
                         customActions = listOf(
                             CustomAccessibilityAction(replyLabel) { reply(); true },
+                        ) + listOfNotNull(
+                            onEdit?.let { e -> CustomAccessibilityAction(editLabel) { e(); true } },
+                        ) + listOf(
                             CustomAccessibilityAction(copyLabel) { copy(); true },
                         ) + listOfNotNull(
                             onReadAloud?.let { r -> CustomAccessibilityAction(readLabel) { r(); true } },
@@ -141,6 +147,7 @@ fun MessageActions(
         content()
         LotusMenu(expanded = menu, onDismissRequest = { menu = false }, offset = at, press = press) {
             Action(replyLabel, LotusIcons.Reply) { menu = false; reply() }
+            onEdit?.let { e -> Action(editLabel, LotusIcons.Pencil) { menu = false; e() } }
             Action(copyLabel, LotusIcons.Copy) { menu = false; copy() }
             onReadAloud?.let { r -> Action(readLabel, if (speaking) LotusIcons.StopFilled else LotusIcons.Volume) { menu = false; r() } }
             Action(selectLabel, LotusIcons.SelectAll) { menu = false; selecting = true }

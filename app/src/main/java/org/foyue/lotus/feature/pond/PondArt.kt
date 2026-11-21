@@ -118,12 +118,17 @@ internal class PondArt(
 
     val pail: Sprite = sprite(PAIL_BOX) { paintPail(tones) }
 
+    /** The pail turned over on the bank to rest, once today's given pails are done: only when the bank is drawn. */
+    val pailOver: Sprite by lazy { sprite(PAIL_BOX) { paintPailOver(tones) } }
+
     /** The stone a turtle basks on, where the water has one, painted round its own middle. */
     val stone: Sprite? = stoneOf(place, width, foot)?.let { st ->
         sprite(Rect(-st.rx - 12f, -st.ry - 12f, st.rx + 14f, st.ry + 16f)) { paintStone(tones, st.rx, st.ry) }
     }
     val jar: Sprite = sprite(JAR_BOX) { paintJar(tones) }
-    val sign: Sprite = sprite(SIGN_BOX) { paintSignpost(tones) }
+    /** The signpost with its upper board; the market's board is its own, so that it can swing on its nail. */
+    val sign: Sprite = sprite(SIGN_BOX) { paintSignpost(tones, market = false) }
+    val signMarket: Sprite by lazy { sprite(MARKET_BOARD_BOX) { translate(0f, -MARKET_NAIL) { paintMarketBoard(tones) } } }
     val petal: Sprite = sprite(Rect(-8f, -8f, 8f, 8f)) { paintPetal(tones, 6f) }
     val fallenLeaf: Sprite = sprite(Rect(-12f, -12f, 12f, 12f)) { paintFallenLeaf(tones) }
 
@@ -147,6 +152,10 @@ internal class PondArt(
         private const val J = PondStage.JAR_RADIUS
         val JAR_BOX = Rect(-J - 8f, -J - 8f, J + 8f, J + 12f)
         val SIGN_BOX = Rect(-30f, -68f, 30f, 8f)
+
+        /** The market's board hangs from a nail in the post this far above its foot, the sprite's origin. */
+        const val MARKET_NAIL = -33f
+        val MARKET_BOARD_BOX = Rect(-28f, -10f, 18f, 10f)
         private const val REED_BOX_W = 52f
         private const val REED_BOX_H = 150f
 
@@ -285,6 +294,47 @@ internal fun DrawScope.paintPail(t: Tones) {
     brush(water, 1.7f, t.line, closed = true, phase = 1f, breath = 6f)
     brush(rim, 2.3f, t.line, closed = true, phase = 3f, breath = 7f)
     // The ears the rope is tied through.
+    for (side in listOf(-1f, 1f)) wash(oval(side * (r - 3.5f), 3f, 2.6f, 2.6f, n = 16), t.line, 0.9f)
+}
+
+/**
+ * The pail turned over on the bank to rest, seen from above: its bottom's boards, end grain and two seams, within the
+ * staves sloping out to the rim, an iron hoop round them, and the rope handle laid down toward us as before.
+ */
+internal fun DrawScope.paintPailOver(t: Tones) {
+    val r = PondStage.PAIL_RADIUS
+    val inner = PondArt.PAIL_WATER
+    val rope = curve(Offset(-r + 1f, 4f), Offset(-r * 0.92f, r * 1.5f), Offset(r * 0.92f, r * 1.5f), Offset(r - 1f, 4f), 30)
+    brush(rope, 4.4f, t.clay(0xFFE7D2AE), taper = 30f, breath = 3f)
+    brush(rope, 1.5f, t.line, taper = 12f, phase = 3f)
+    val rim = oval(0f, 0f, r, r, n = 90, wob = 0.7f, p = 2f)
+    wash(rim, t.clay(0xFFD8B482))
+    inside(rim) {
+        wash(oval(-r * 0.3f, -r * 0.34f, r * 0.9f, r * 0.8f, n = 40, wob = 2f, p = 5f), t.clay(0xFFE6C99D), 0.6f)
+    }
+    for (i in 0 until 16) {
+        val a = TAU * i / 16f + 0.2f
+        brush(listOf(Offset(cos(a) * (inner + 0.5f), sin(a) * (inner + 0.5f)), Offset(cos(a) * (r - 0.6f), sin(a) * (r - 0.6f))), 1.1f, t.line, alpha = 0.55f, taper = 30f)
+    }
+    // The hoop, a little in from the rim.
+    val hoopR = inner + (r - inner) * 0.42f
+    brush(oval(0f, 0f, hoopR, hoopR, n = 70, wob = 0.4f, p = 6f), 2.6f, t.clay(0xFF6E5A48), alpha = 0.8f, closed = true, breath = 5f)
+    // The bottom: three boards side by side, the light on the far side from the shade.
+    val bottom = oval(0f, 0f, inner, inner, n = 80, wob = 0.5f, p = 4f)
+    wash(bottom, t.clay(0xFFCFA673))
+    inside(bottom) {
+        wash(oval(-inner * 0.25f, -inner * 0.3f, inner * 0.8f, inner * 0.7f, n = 40, wob = 2f, p = 1f), t.clay(0xFFE3C291), 0.65f)
+        for (x in listOf(-inner / 3f, inner / 3f)) {
+            brush(listOf(Offset(x, -inner), Offset(x + 0.6f, inner)), 1.1f, t.line, alpha = 0.6f, taper = 20f)
+        }
+        // A little end grain on each board.
+        for (k in 0 until 3) {
+            val cx = (k - 1) * inner * 0.66f
+            brush(List(9) { i -> Offset(cx - 2.5f + sin(i * 0.8f + k) * 0.8f, -inner * 0.55f + i * inner * 0.14f) }, 0.7f, t.line, alpha = 0.25f, taper = 10f)
+        }
+    }
+    brush(bottom, 1.7f, t.line, closed = true, phase = 1f, breath = 6f)
+    brush(rim, 2.3f, t.line, closed = true, phase = 3f, breath = 7f)
     for (side in listOf(-1f, 1f)) wash(oval(side * (r - 3.5f), 3f, 2.6f, 2.6f, n = 16), t.line, 0.9f)
 }
 

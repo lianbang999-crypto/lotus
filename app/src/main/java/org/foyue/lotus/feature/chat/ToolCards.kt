@@ -12,6 +12,7 @@ import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.LocalAppContainer
 
 import org.foyue.lotus.ui.components.LotusIcons
+import org.foyue.lotus.ui.components.InkRing
 import org.foyue.lotus.ui.components.TipIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledTonalButton
@@ -131,7 +131,7 @@ private fun ReadingLine(call: CallUi) {
 @Composable
 private fun StateMark(state: CallState) {
     when (state) {
-        CallState.Running, CallState.Pending -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Lotus.colors.accent)
+        CallState.Running, CallState.Pending -> InkRing(Lotus.colors.accent, size = 14.dp, label = stringResource(R.string.tool_working))
         CallState.Done -> Icon(LotusIcons.CircleCheck, stringResource(R.string.tool_done), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
         CallState.Declined -> Icon(LotusIcons.Ban, stringResource(R.string.tool_declined), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
         CallState.Failed -> Icon(LotusIcons.Alert, stringResource(R.string.tool_failed), tint = Lotus.colors.fault, modifier = Modifier.size(16.dp))
@@ -227,7 +227,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 TextButton(onClick = { onRespond(false) }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
             }
             CallState.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
+                InkRing(accent, size = 16.dp)
                 Text(stringResource(R.string.tool_working), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
             }
             CallState.Done -> Row(verticalAlignment = Alignment.CenterVertically) {

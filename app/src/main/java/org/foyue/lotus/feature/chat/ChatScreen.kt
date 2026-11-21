@@ -1,7 +1,9 @@
 package org.foyue.lotus.feature.chat
 
 import org.foyue.lotus.ui.theme.ground
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.foyue.lotus.ui.components.HoldToTalk
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.animateColorAsState
@@ -243,8 +245,19 @@ fun ChatScreen(
     val speaking by vm.speaking.collectAsStateWithLifecycle()
     // Reading aloud ends when the conversation is left.
     DisposableEffect(vm) { onDispose { vm.stopReading() } }
-    // Text from another app starts the input, quoted, for the user to ask about.
-    var draft by rememberSaveable { mutableStateOf(shared?.let { "「$it」\n" } ?: "") }
+    // Text from another app starts the input, quoted, for the user to ask about; otherwise what was left unsent here.
+    val draftKey = remember(main, threadId, agent) { ChatDrafts.keyOf(main, threadId, agent.id, agent == Agent.Lotus) }
+    var draft by rememberSaveable { mutableStateOf(shared?.let { "「$it」\n" } ?: container.chatDrafts.read(draftKey).orEmpty()) }
+    // The user's own line taken up again to be put right, by its id: sent, it and what came after it are asked afresh.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    // What stood in the box before, given back when the change is sent or let go.
+    var heldDraft by rememberSaveable { mutableStateOf("") }
+    // Kept on the phone as it is written; not a line being put right, which the conversation holds already.
+    LaunchedEffect(draft, editing) {
+        if (editing != null) return@LaunchedEffect
+        delay(DRAFT_SAVE_MS)
+        withContext(Dispatchers.IO) { container.chatDrafts.write(draftKey, draft) }
+    }
     // Replying to a message quotes it at the start of the input and brings up the keyboard.
     var focusKey by remember { mutableStateOf(0) }
     val reply = { quoted: String -> draft = quoted + draft; focusKey += 1 }
@@ -284,6 +297,24 @@ fun ChatScreen(
     // Speaking instead of typing: a tap on the microphone is dictation into the box, the same as in
     // the journal's quick add; a long press is the voice conversation, which takes the box's place.
     val dictation = rememberDictation(text = { draft }, onText = { draft = it })
+    // Only the newest line, once answered, and only while nothing it led to was written into the journal.
+    val editable = remember(messages) { editableLine(messages) }
+    val cancelEdit = {
+        editing = null
+        draft = heldDraft
+        heldDraft = ""
+        vm.cancelEdit()
+    }
+    // Something else said meanwhile (a choice, the voice conversation): the line is no longer the one to put right.
+    LaunchedEffect(editable) { if (editing != null && editing != editable) cancelEdit() }
+    val edit = { m: MessageUi ->
+        if (editing == null) heldDraft = draft
+        dictation.cancel()
+        editing = m.id
+        draft = m.text
+        vm.beginEdit(m)
+        focusKey += 1
+    }
     // What the user is doing this moment lies over it: 阿彌陀佛 or thanks is met at once, and words spoken into the box are listened to.
     val lastSaid by rememberUpdatedState(messages.lastOrNull { it.fromUser })
     val moment = rememberLotusMoment(lastSaid?.id, lastSaid?.at ?: 0L, now = { container.time.now().toInstant().toEpochMilli() }) { lastSaid?.text.orEmpty() }
@@ -484,7 +515,7 @@ fun ChatScreen(
                                     // After hours of quiet, or on a new day, the talk shows when it began again.
                                     Column {
                                         if (opensTalk(messages.getOrNull(i - 1)?.at, m.at, zone) && pages.earlier.none { it.from == i }) TimeLine(m.at)
-                                        UserMessage(m, onReply = reply, onDelete = delete)
+                                        UserMessage(m, onReply = reply, onDelete = delete, onEdit = if (m.id == editable) ({ edit(m) }) else null)
                                     }
                                 } else AnswerMessage(
                                     onDelete = delete,
@@ -630,9 +661,14 @@ fun ChatScreen(
                     follow = true
                     // Sent as it stands: no words of this take come after it into the empty box.
                     dictation.cancel()
-                    vm.send(draft, defaultQuestion)
-                    draft = ""
+                    vm.send(draft, defaultQuestion, replacing = editing)
+                    if (editing == null) container.appScope.launch(Dispatchers.IO) { container.chatDrafts.write(draftKey, "") }
+                    editing = null
+                    draft = heldDraft
+                    heldDraft = ""
                 },
+                editing = editing != null,
+                onCancelEdit = cancelEdit,
                 onStop = vm::stop,
                 // The 蓮寶 tab is a page to look at first; the keyboard waits for a tap.
                 autoFocus = !main && threadId == null && quote == null,
@@ -945,7 +981,7 @@ private fun Flash(on: Boolean, content: @Composable () -> Unit) {
 private const val FLASH_MS = 2_400L
 
 @Composable
-private fun UserMessage(m: MessageUi, onReply: (String) -> Unit, onDelete: (() -> Unit)?) {
+private fun UserMessage(m: MessageUi, onReply: (String) -> Unit, onDelete: (() -> Unit)?, onEdit: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         m.quote?.let { q ->
             Text(
@@ -959,7 +995,7 @@ private fun UserMessage(m: MessageUi, onReply: (String) -> Unit, onDelete: (() -
             )
         }
         if (m.attachments.isNotEmpty()) AttachedRow(m.attachments, Modifier.padding(bottom = 4.dp))
-        if (m.text.isNotBlank()) MessageActions(enabled = true, plain = { m.text }, shared = { m.text }, onReply = onReply, onDelete = onDelete) {
+        if (m.text.isNotBlank()) MessageActions(enabled = true, plain = { m.text }, shared = { m.text }, onReply = onReply, onDelete = onDelete, onEdit = onEdit) {
             Text(
                 m.text,
                 style = MaterialTheme.typography.bodyLarge,
@@ -1071,7 +1107,7 @@ private fun AnswerMessage(
         // The words, and the choices that answer them, together.
         if (thinking || m.text.isNotEmpty() || choices.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (thinking) {
-                AnswerBubble { Thinking(agent.thinking()) }
+                AnswerBubble { Thinking(m.after?.let { readingOf(it) } ?: agent.thinking()) }
             } else if (m.text.isNotEmpty()) {
                 // Shared outside the app, an answer says who gave it and that it may be wrong.
                 val from = stringResource(R.string.chat_shared_from, agent.label())
@@ -1284,6 +1320,9 @@ private fun Composer(
     streaming: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    /** A sent line taken up again to be put right: said over the box, with ✕ to let it go. */
+    editing: Boolean = false,
+    onCancelEdit: () -> Unit = {},
     autoFocus: Boolean,
     focusKey: Int,
     dictation: Dictation,
@@ -1334,6 +1373,22 @@ private fun Composer(
                 )
                 IconButton(onClick = onClearQuote, modifier = Modifier.size(48.dp)) {
                     Icon(LotusIcons.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        if (editing) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = if (onAttach != null) 12.dp else 0.dp)) {
+                Icon(LotusIcons.Pencil, null, tint = Lotus.colors.inkSoft, modifier = Modifier.size(16.dp))
+                Text(
+                    stringResource(R.string.chat_editing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkSoft,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                IconButton(onClick = onCancelEdit, modifier = Modifier.size(48.dp)) {
+                    Icon(LotusIcons.Close, stringResource(R.string.chat_edit_cancel), tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -1514,6 +1569,18 @@ fun Agent.label(): String = LocalAppContainer.current.agents.of(this).name.text(
 
 @Composable
 private fun Agent.hint(): String = LocalAppContainer.current.agents.of(this).hint.text()
+
+/** What 蓮寶 is doing as it begins to answer after a lookup in the same turn: reading what that found. */
+@Composable
+private fun readingOf(tool: String): String? = when (tool) {
+    RecordTools.ASK, RecordTools.SEARCH, RecordTools.READ_PASSAGE -> stringResource(R.string.chat_thinking_after_books)
+    RecordTools.WEB_SEARCH, RecordTools.READ_PAGE -> stringResource(R.string.chat_thinking_after_web)
+    RecordTools.QUERY, RecordTools.AGENDA, RecordTools.STATS, RecordTools.LUNAR -> stringResource(R.string.chat_thinking_after_journal)
+    else -> null
+}
+
+/** How long the box rests before what is in it is kept on the phone. */
+private const val DRAFT_SAVE_MS = 400L
 
 @Composable
 private fun Agent.thinking(): String = LocalAppContainer.current.agents.of(this).thinking.text()

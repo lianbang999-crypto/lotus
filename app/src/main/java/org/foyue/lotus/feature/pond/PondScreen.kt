@@ -190,8 +190,14 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         if (!place.keepsCreatures) return
         // Room in the pail: what was bought at the market goes in at once.
         if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
-        // The last of today's let go: the pail is set down to rest, and one line says today's are done (never the market).
-        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) _rested.value = true
+        // The last of today's let go: the pail is turned over on the bank to rest, one line says today's given pails are
+        // done and that the empty pail leads to the market, and the market's board on the signpost swings once.
+        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) {
+            _rested.value = true
+            stage.nudgeAwning()
+        }
+        // The first pail of all emptied: the pail nods once, that a finger can be held on it (what is said over the fish).
+        if (let > 0 && stage.inPail == 0) nodPailOnce()
         // The pail emptied: the next comes by itself after a moment, while today has one.
         if (stage.inPail == 0 && !fetching && _day.value.pailsLeft > 0) {
             fetching = true
@@ -285,14 +291,33 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         return true
     }
 
-    /** The first opening of all: one fish goes over the rim by itself, and the jar rocks, so that both are seen to be touched. */
+    /**
+     * The first opening of all: one fish goes over the rim by itself, the jar rocks, then the signpost, so that each is
+     * seen to be touched.
+     */
     private fun showOnce() {
         viewModelScope.launch {
             delay(1200)
             stage.release()
             delay(1600)
             stage.nudgeJar()
+            delay(1400)
+            stage.nudgeSign()
             c.settings.setPondShown()
+        }
+    }
+
+    private var nodded = false
+
+    /** Once ever, after the first pail is let go: the pail nods, a moment after the next comes or it is set to rest. */
+    private fun nodPailOnce() {
+        if (nodded) return
+        nodded = true
+        viewModelScope.launch {
+            if (c.settings.pondHoldShown.first()) return@launch
+            delay(NEXT_PAIL_MS + 900L)
+            stage.nudgePail()
+            c.settings.setPondHoldShown()
         }
     }
 
@@ -465,7 +490,7 @@ fun PondScreen(
             }
         }
         val line = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)
-        QuietLine(if (rested) stringResource(R.string.pond_rested) else null, still, line, vm::restedSaid)
+        QuietLine(if (rested) stringResource(R.string.pond_rested) else null, still, line, hold = RESTED_LINE_MS, onGone = vm::restedSaid)
         QuietLine(
             said?.let { chant ->
                 val name = stringResource(chant.label)
@@ -481,7 +506,7 @@ fun PondScreen(
             },
             still,
             line,
-            vm::waitingSaid,
+            onGone = vm::waitingSaid,
         )
         // One that swims, held under a finger: its kind, on a slip, and nothing else — no days, no number, no rank.
         QuietLine(named?.let { look -> speciesOf(look)?.let { stringResource(it.title) } }, still, line) { named = null }
@@ -515,13 +540,13 @@ private const val SPLASH_VOLUME = 0.35f
  * that today's pails are done. It comes and goes on the beat and asks nothing.
  */
 @Composable
-private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, onGone: () -> Unit) {
+private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, hold: Long = QUIET_LINE_MS, onGone: () -> Unit) {
     // Said in the game's one way (`PondWords`), for a while, then let go.
     var up by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(text) {
         if (text == null) return@LaunchedEffect
         up = text
-        kotlinx.coroutines.delay(QUIET_LINE_MS)
+        kotlinx.coroutines.delay(hold)
         up = null
         kotlinx.coroutines.delay(org.foyue.lotus.ui.BEAT_MS.toLong())
         onGone()
@@ -530,6 +555,9 @@ private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, onGone:
 }
 
 private const val QUIET_LINE_MS = 3200L
+
+/** The line that today's given pails are done says two things, and stays long enough for both to be read. */
+private const val RESTED_LINE_MS = 5600L
 
 /** Where ([x], [y]) on the water lies on the page, as a page's scale origin. */
 private fun PondStage.originOf(x: Float, y: Float) =

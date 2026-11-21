@@ -101,6 +101,10 @@ interface ChatDao {
     @Query("DELETE FROM chat_message WHERE id IN (:ids) OR toolCallId IN (:calls)")
     suspend fun deleteMessages(ids: List<String>, calls: List<String>)
 
+    /** A conversation from one of its messages on, that one included: the user's line put right and asked again. */
+    @Query("DELETE FROM chat_message WHERE threadId = :threadId AND createdAt >= :from")
+    suspend fun deleteFrom(threadId: String, from: Long)
+
     /** Every message that asked for a tool or answers one: what is needed to tell which cards still wait for a yes. */
     @Query("SELECT * FROM chat_message WHERE toolCalls IS NOT NULL OR toolCallId IS NOT NULL")
     fun cardMessages(): Flow<List<ChatMessage>>

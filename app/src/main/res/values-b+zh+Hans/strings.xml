@@ -271,10 +271,6 @@
     <string name="nianfo_mode_fish">木鱼</string>
     <string name="nianfo_sound">音效</string>
     <string name="nianfo_sound_volume">音效音量</string>
-    <string name="nianfo_sound_fish">木鱼声</string>
-    <string name="nianfo_sound_bead">念珠声</string>
-    <string name="nianfo_sound_fish_changed">取一击，调音量</string>
-    <string name="nianfo_sound_bead_changed">取一击，放柔</string>
     <string name="nianfo_step">点一下算几声</string>
     <string name="nianfo_step_on">×%1$d</string>
     <string name="nianfo_step_by_word">一字一下</string>
@@ -429,6 +425,12 @@
     <string name="voice_consent_no">不用</string>
     <string name="settings_recording">录音转文字</string>
     <string name="settings_recording_hint">手机自己听不了时，把录音交给莲宝的服务和硅基流动转成文字。手机自己的语音识别由手机提供，也可能用到网络。</string>
+    <!-- 帮助改进莲宝 (docs/INSIGHT.md): said once on the first open; turned off in 意见反馈. -->
+    <string name="insight_told_title">内测期间，帮我们改进</string>
+    <string name="insight_told_text">内测这段时间，莲宝会把使用记录和意外关闭的记录送给我们：打开了哪些页面、读哪部书、听哪个系列、问了几次、每天念了多少、用了多久，还有手机型号和设置。\n\n你写的手帐、日记、照片、对话的内容、功过格和关于我，都不会发送。\n\n不想送的话，在 设置 › 意见反馈 里关掉「帮助改进莲宝」。</string>
+    <string name="insight_told_ok">知道了</string>
+    <string name="insight_switch">帮助改进莲宝</string>
+    <string name="insight_switch_hint">发送使用记录和意外关闭的记录：打开的页面、读的书、听的系列、问的次数、每天念的数目、手机型号和设置。不送你写的任何内容。</string>
     <string name="voice_tap_done">说完了</string>
     <string name="voice_tap_speak">换我说</string>
     <string name="voice_end">结束语音对话</string>
@@ -721,6 +723,9 @@
     <string name="agent_lotus">莲宝</string>
     <string name="agent_lotus_hint">生活与修行助理：帮你记事、查手帐、请教经典</string>
     <string name="chat_thinking_lotus">莲宝在想…</string>
+    <string name="chat_thinking_after_books">莲宝在读找到的段落…</string>
+    <string name="chat_thinking_after_web">莲宝在读找到的网页…</string>
+    <string name="chat_thinking_after_journal">莲宝在看手帐里查到的…</string>
     <string name="chat_disclaimer_lotus">AI 可能出错，经文以原文为准</string>
     <string name="chat_err_needs_model_key">莲宝需要模型密钥才能回答。请在「设置」中填写你的硅基流动（或其他兼容服务）密钥。</string>
     <!-- What the empty 莲宝 page offers, by the time of day: the journal, practice, the books. -->
@@ -858,6 +863,9 @@
     <string name="chat_time_today">今天 %s</string>
     <string name="chat_time_yesterday">昨天 %s</string>
     <string name="chat_reply">回复</string>
+    <string name="chat_edit">修改</string>
+    <string name="chat_editing">改好发送，从这一句起重新回答</string>
+    <string name="chat_edit_cancel">不改了</string>
     <string name="chat_select">选取文字</string>
     <string name="chat_select_hint">按住文字即可选取，拖动两端调整范围。</string>
     <string name="chat_share_picture">分享为图片</string>
@@ -1041,6 +1049,9 @@
     <string name="pond_times">×%1$d</string>
     <string name="pond_market_credits">你有 %1$d 积分</string>
     <string name="pond_market_to_shop">去商店</string>
+    <string name="pond_market_purse">你有 %1$d 积分，点一下去商店</string>
+    <string name="pond_map_counts">每天送的三桶，算作走的路。</string>
+    <string name="shop_back_to_market">回到市场</string>
     <string name="pond_market_failed">没有连上，请再试一次。</string>
     <string name="pond_note_paid">放好了：%1$s，用了 %2$d 积分</string>
     <string name="pond_note_away">%1$s不住在池子现在的这片水，先留着没付</string>
@@ -1049,7 +1060,7 @@
     <string name="pond_cart_and">、</string>
     <string name="pond_cart_pay">付 %1$d 积分，换拣好的</string>
     <string name="pond_unpick">把%1$s拿出来</string>
-    <string name="pond_rested">今天的三桶都放了，明天再来</string>
+    <string name="pond_rested">今天送的三桶放完了，明天再送三桶。想再放，点空桶去市场。</string>
     <!-- 买来的生物在等桶空出位置；只在池边说一次。 -->
     <string name="pond_waiting">买的在等桶空出位置</string>
     <string name="pond_waiting_away">买的住在%1$s，到那片水才放得下</string>
@@ -1062,7 +1073,6 @@
     <string name="pond_chant_amituofo">南无阿弥陀佛</string>
     <string name="pond_chant_guanyin">南无观世音菩萨</string>
     <string name="pond_chant_switch">换成%1$s</string>
-    <string name="pond_note_enough">今天就到这里吧，明天再来。</string>
     <string name="pond_note_full">已经有五条等着进桶了，先到水边放下牠们。</string>
     <string name="pond_note_elsewhere">牠住在%1$s，到那里才能放入桶里。</string>
     <string name="pond_note_not_reached">牠住在%1$s，那里还没有到。</string>
@@ -1124,6 +1134,8 @@
     <string name="shop_history_none">还没有记录。</string>
     <string name="shop_kind_purchase">购买</string>
     <string name="shop_kind_redeem">兑换码</string>
+    <string name="shop_kind_admin_in">莲宝送的</string>
+    <string name="shop_kind_admin_out">莲宝收回</string>
     <string name="shop_kind_unlock">兑换</string>
     <string name="shop_kind_paid_back">退款</string>
     <string name="shop_kind_member">会员</string>

@@ -8,8 +8,9 @@ import java.io.PrintWriter
 import java.io.StringWriter
 
 /**
- * The last time the app closed by itself: what Android said went wrong, kept on the phone in [file]. It is never sent
- * by itself; the next open offers it once, and the user sees it, sends it with words of their own, or puts it away.
+ * The last time the app closed by itself: what Android said went wrong, kept on the phone in [file]. While 幫助改進蓮寶
+ * is on (the first open says so), the next open sends it to the project by itself ([unsent], [markSent]); either way
+ * that open offers it once, to send with words of their own as feedback, or to put away.
  */
 class CrashNote(private val file: File) {
     private val _last = MutableStateFlow(runCatching { file.takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() } }.getOrNull())
@@ -26,7 +27,18 @@ class CrashNote(private val file: File) {
 
     fun clear() {
         runCatching { file.delete() }
+        runCatching { sentMark.delete() }
         _last.value = null
+    }
+
+    private val sentMark get() = File(file.path + ".sent")
+
+    /** The crash kept, when it has not yet gone to the project by itself (docs/INSIGHT.md). */
+    fun unsent(): String? = _last.value?.takeIf { !sentMark.exists() }
+
+    /** It went: the line on the 蓮寶 page still offers to say more with it, but it is not sent again. */
+    fun markSent() {
+        runCatching { sentMark.writeText("1") }
     }
 
     companion object {

@@ -163,6 +163,7 @@ import org.foyue.lotus.feature.settings.SettingsScreen
 import org.foyue.lotus.ui.nav.NavEntry
 import org.foyue.lotus.ui.nav.Navigator
 import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.ui.nav.usageKeys
 import org.foyue.lotus.feature.listen.ListenMeteredDialog
 import org.foyue.lotus.feature.listen.ListenMiniBar
 import org.foyue.lotus.feature.listen.ListenPlayerScreen
@@ -225,6 +226,32 @@ fun LotusRoot(
     val pageSeek = remember { SeekableTransitionState(entry) }
     val pages = rememberTransition(pageSeek, label = "screen")
     LaunchedEffect(entry) { pageSeek.animateTo(entry) }
+    // How the app is used (docs/INSIGHT.md): which page opened, and how long each tab is in sight; sent while
+    // 幫助改進蓮寶 is on, when the app comes and goes.
+    LaunchedEffect(entry.key) {
+        entry.route.usageKeys().forEach { container.usage.count(it) }
+        container.usage.showing(entry.route.tab.name.lowercase())
+    }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    container.usage.back()
+                    container.usage.count("app.open")
+                    container.reportUsage()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    container.usage.away()
+                    container.usage.save()
+                    container.reportUsage()
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
+    }
     val beneath = nav.beneath
     val backScope = rememberCoroutineScope()
     PredictiveBackHandler(enabled = beneath != null) { progress ->
@@ -357,6 +384,22 @@ fun LotusRoot(
                 text = { Text(stringResource(R.string.voice_consent_text)) },
                 confirmButton = { TextButton(onClick = { consent.answer(true) }) { Text(stringResource(R.string.voice_consent_yes)) } },
                 dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
+            )
+        }
+        // Said once, on the first open after it came (docs/INSIGHT.md): what goes to the project, and where it is
+        // turned off. It is on meanwhile; nothing here asks anything of the user but to have read it.
+        val usageTold by container.settings.usageToldShown.collectAsStateWithLifecycle(true)
+        if (!usageTold) {
+            val tellScope = rememberCoroutineScope()
+            AlertDialog(
+                onDismissRequest = { tellScope.launch { container.settings.setUsageToldShown() } },
+                title = { Text(stringResource(R.string.insight_told_title)) },
+                text = { Text(stringResource(R.string.insight_told_text)) },
+                confirmButton = {
+                    TextButton(onClick = { tellScope.launch { container.settings.setUsageToldShown() } }) {
+                        Text(stringResource(R.string.insight_told_ok))
+                    }
+                },
             )
         }
         BoxWithConstraints(Modifier.fillMaxSize().ground(Lotus.colors.ground)) {
@@ -621,7 +664,7 @@ private fun Screen(
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, onShop = { nav.push(Route.Shop(r.tab)) }, feedback = r.feedback)
-        is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab)) })
+        is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab)) }, onMarket = if (r.market) ({ nav.back() }) else null)
         is Route.Pond -> PondScreen(
             onBack = { nav.back() },
             onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
@@ -630,13 +673,17 @@ private fun Screen(
             onMap = { nav.push(Route.PondMap(r.tab)) },
         )
         // A pail bought, or a set's pail given, goes straight back to the pond, past the map if the market was opened from there.
-        is Route.PondMarket -> PondMarketScreen(onBack = { nav.back() }, onShop = { nav.push(Route.Shop(r.tab)) }, onPond = {
+        is Route.PondMarket -> PondMarketScreen(onBack = { nav.back() }, onShop = { nav.push(Route.Shop(r.tab, market = true)) }, onPond = {
             if (nav.current.route is Route.PondMarket) {
                 nav.back()
                 if (nav.current.route is Route.PondMap) nav.back()
             }
         })
-        is Route.PondMap -> PondMapScreen(onBack = { nav.back() }, onMarket = { nav.push(Route.PondMarket(r.tab)) })
+        is Route.PondMap -> PondMapScreen(
+            onBack = { nav.back() },
+            onMarket = { nav.push(Route.PondMarket(r.tab)) },
+            onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
+        )
         is Route.AboutMe -> AboutMeScreen(onBack = { nav.back() }, onOpenThread = { nav.push(Route.Chat(it, Agent.Lotus, tab = r.tab)) })
         Route.Search -> SearchScreen(onOpen = open, onBack = { nav.back() })
         Route.Nianfo -> PracticeScreen(onOpen = open)

@@ -42,3 +42,21 @@ jobs:
             app/build/reports/tests/
             app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
+
+  # The web version (web/README.md): the sealing every device shares, the calendar held to the app's own tables and
+  # cases, its types, and that it builds.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sealing, calendar, types and build
+        run: |
+          node --experimental-strip-types --experimental-sqlite --test sync/seal.test.ts web/test/*.test.ts
+          npx --yes -p typescript@5.6.3 tsc -p web/tsconfig.json
+          node web/build.mjs

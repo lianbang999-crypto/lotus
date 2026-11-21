@@ -1,0 +1,158 @@
+# 蓮寶 on the web
+
+Why and what in `docs/SYNC.md` (網頁版). Static files, TypeScript bundled by esbuild, no framework and nothing from
+another party: the page is built with `textContent` only, under a CSP that allows its own two files and the service.
+
+**Used with an account alone (the user, 11-20: 「登錄就能使用」).** Signing up (a phone number or an email and a password,
+the password held to the service's rule here, `passwordProblem`; an email's code asked for next, or put off), signing in,
+a password forgotten (the email's code and a new password; the vault, still sealed under the old one, then opens with the
+recovery code and is sealed again with the new), and turning sync on for an account that has none: the plain words of
+docs/SYNC.md, then the recovery code shown once, and only once it is written down is the data key, sealed with the
+password and with the code, given to the service; if another device began sync meanwhile, its key is opened instead.
+An install token the service no longer knows is replaced once by itself. 帳號 holds a new password (the data key sealed
+again with it in the same step), a new recovery code (the password proving it), signing out, and at its foot deleting
+the vault's copy or the account, each asked once.
+
+**The journal:** the month (categories' colours, events as bars, to-dos as rings, stretches, lunar days, 節氣, holy days
+and fast days as the account's `journal.fastDays` says, what repeats daily only in today's cell, stickers in their cells),
+the week and the day (`src/timeline.ts`, the app's `Timeline`: a band of what has no hour, a stretch one bar through its
+days, 24 hours with a ruler, overlapping items side by side by the app's `timelineBlocks`, a line at now, opening two
+hours before now or at the earliest item; a click on an empty half hour adds an event there), a day's list (to-dos,
+events, diaries with the hour written and their first photo, notes, and only that a day holds 功過格 beans, never them),
+待辦 (with 已完成), and 搜尋 over titles, words and quoted passages (not the 功過格; plain matching, no 繁簡 folding yet).
+The view last used is remembered in this browser alone; a second click on a calendar's tab is today.
+
+Written here, each said in one line with ↶ (which stays while the pointer rests on it or it has focus):
+- **Quick add** (`src/quick.ts`, the app's `QuickParse` case for case, `test/quick.test.ts`): one line, what it heard in
+  one grey line under it (kind · day · time · reminder), the return key keeping it and leaving the box for the next, ✎
+  opening the editor with what was heard; what it could not place is said and left in the title; a diary's words open
+  the diary page. A new item with an hour is reminded as the app's `defaultRemind` says.
+- **The editor** (`src/editor.ts`, the app's `ItemEditorScreen`): 待辦 or 日程, the date (or 不定日子), the time and an
+  end with how long it makes, a stretch's last day, repeat (and until), reminder (set here, given on the phone) and
+  category, shown as rows once set and until then as one strip; a start moved keeps the item's length; a to-do ticked in
+  it; Esc or ✕ over an unsaved change asks 保存 or 不保存. A repeating item changed from a later day changes from that day
+  on (`src/agenda.ts` `split`, the app's `Agenda.split`: the old ends the day before, ticks and skipped days from that
+  day go with the new); a one-off to-do moved keeps its tick (`saved`, `keepDone`); a save keeps every column the web
+  does not show. 刪除 goes at once, or 只刪這一次 on what repeats.
+- **Diaries and notes** (`src/diary.ts`): a title if one likes, the words, and up to 20 photos three to a row, opened on
+  black with ← →, taken off with ✕. Photos are kept byte for byte, named as the phone names them
+  (`<13-digit time>-<8 hex>.<kind>`), sealed into the vault when the page is saved and before its rows
+  (`Vault.putFile`, one file for the same photo twice), and opened from the vault as a page shows them (`Vault.file`,
+  checked to be what its name says). Only the photos taken off on the page go; one that came meanwhile stays. Nothing of
+  a page being written is kept on the computer: leaving it unsaved is asked.
+- **Categories** (from the editor's 管理分類…): a name of up to 12 and one of the 48; deleting one asks once and leaves its
+  records uncategorized, as the phone does. **Stickers**: the app's own 34 (`src/stickers.ts`, held to `StickerArt`),
+  put on the day chosen from a tray of its two themes, taken off from the day's list.
+- A tick where a to-do stands, in the list, the band or the hours.
+
+**蓮寶's conversation** (`src/chat.ts`, `src/lotus.ts`, `src/tools.ts`, `src/talk.ts`; the app's 蓮寶 tab and
+`AssistantEngine`): the account's one main thread (`assistant.main_thread`, shared by every device; begun here with its
+first word if no device has begun it), each day a page, today's words open and earlier days folded to one line (the last
+seven one by one, older ones a line a month). Asked through the service's `/v1/lotus/chat/completions` with what is true
+now (`briefOf`: today, the lunar day, the categories, the tags most used, 關於我 chosen for the question as
+`MemoryRank` chooses, the answer's length and form from the shared settings) and `v` 2, the instructions put together
+there and the account's credits counted as the app's are; greetings go to the small model, free (`isSmallTalk`), and a
+plain sentence (明天三點看醫生) is carded here with no model (`onPhone`), both case for case from the app's
+`OnPhoneTest`. The tools offered are the app's own words for what the web can carry out: `query_records`,
+`list_agenda` (only what the user lets 蓮寶 read), `lunar_calendar`, `ask_scripture` (文鈔 and 大安 through the service's
+`/v1/ask/…`; no book is on this computer, so every source is `verified: false` and no quote is set as scripture),
+`create_record`, `update_record` (a repeating item changed from a later day split as the editor splits it),
+`set_todo_done`, `delete_record` (or one day of it), `offer_choices`, `remember` (at most one unasked, none after a no)
+and `forget`. Every change is a card (the app's words: 新增日程, 原為, 那天已有…, 確認 / 不要, 全部確認) and is written only on
+the yes, together with the outcome the model then hears (`confirmed`); a new message answers an open card as 用戶沒有確認.
+Sources an answer points at fold under 「依 N 篇原文」, numbered on through the turn (`renumber`, the app's
+`TurnSources`), a mark naming no source not drawn; 複製 and 朗讀 (the computer's own voice) under the newest answer, 重試
+after a failure (which is then not shown again), ■ while an answer is written. 關於我 opens from beside the box: every
+entry the user's to change or delete, or add. Every message is a row of the vault, written as the phone writes it, so the
+phone shows the same conversation. Not here yet: attachments (shown on the phone only), the web search (it waits on a
+card on the phone; the service's door is not open to pages), the books on this computer (`search_corpus`,
+`read_passage`), 聽 and the recitation record, the voice, a card adjusted in the editor, 存成筆記, side chats and the
+book agents' own conversations, and keeping 關於我 in the background (the phone does it from what it hears).
+
+**How a change goes (`src/vault.ts`, as the app's `SyncEngine`):** one action at a time, each working out what it
+changes from the rows as they stand when its turn comes (a tick and a deletion in quick succession once left the tick
+behind). It is sealed and kept here first (`pending`), with the moment it was made; then, a few seconds after the last,
+each sync pulls and sends. A pulled row overrules a change waiting here unless that change was made after it (the later
+change stands, not the later sync); a sent change is stamped from the moment it was made by this browser's clock
+(`src/clock.ts`, the app's `Hlc`). Rows carry every column as the app's schema has them (`src/rows.ts`, `SCHEMA`), held
+to the exported schema by `test/rows.test.ts`, so a phone takes them as its own. A file whose last row went from here
+is deleted from the vault a minute after that is sent, if nothing names it then (so ↶ still finds it). On a borrowed
+computer a change is sent at once and said to be kept only once the service has it; leaving with one unsent is asked.
+A redraw (a sync coming in) keeps what is being typed in every box, its focus and its cursor.
+
+**What it keeps:** in IndexedDB, the install token, the account's session, this browser's device id and clock, the
+vault's four keys as CryptoKeys that cannot be exported, the rows as the vault sent them and the changes made here, both
+**still sealed**; they are opened in memory at each visit, so nothing readable lies on the disk. Signing out clears all
+but the install token and the device id, and asks first when changes have not gone. "這台電腦不是我的" keeps nothing at
+all. (`docs/SYNC.md` planned SQLite in the browser. Decided against, 11-20: a journal is small enough to work out in
+memory, and SQLite would lay the words on the disk in the clear or need a seal of its own; the sealed rows and the
+sealed outbox give what it was for, changes kept until sent, with nothing readable at rest.)
+
+- `src/days.ts` the app's `Lunar`, `HolyDays`, `SolarTerms` and `Recurrence`, held to them by `test/days.test.ts`
+  (their tables read from the Kotlin files, their tests' cases).
+- `src/vault.ts` the account (sign-up, sign-in, reset, password, recovery code, deleting) and sync (write, pull, push).
+- `src/keep.ts` IndexedDB, or memory alone. `src/clock.ts` the clock. `src/rows.ts` rows as the phone holds them.
+- `src/journal.ts` the journal from the opened rows, as `Agenda` works it out; `src/agenda.ts` what a change writes.
+- `src/quick.ts` quick add's hearing; `src/editor.ts` the editor; `src/diary.ts` a diary page and its photos;
+  `src/timeline.ts` the week and the day; `src/stickers.ts` the stickers (their pictures copied from the app by `build.mjs`).
+- `src/talk.ts` the conversations and 關於我 from the rows; `src/lotus.ts` the brief, the service and the loop;
+  `src/tools.ts` 蓮寶's tools; `src/chat.ts` the page. `test/lotus.test.ts` the loop against a stand-in model.
+- `src/books.ts` the books (`Library`: `library.json` and one file a book, made from the app's corpus by `books.mjs`,
+  each source id found as `CorpusStore.articleIdForSource` finds it, a quote's paragraph as `TextLocator` finds it);
+  `src/reader.ts` the shelf (the app's covers, titles down the slip by `slipColumns`), a book's contents narrowed by a
+  word in either script, an article 原文, 對照 or 白話 at the reader's size, a passage opened lit, 問蓮寶 and 複製 on each
+  paragraph; `src/fold.ts` 繁 to 簡 character by character from the app's `TSCharacters.txt` (made by `tools/fold.mjs`).
+  `test/books.test.ts` holds them to the app's ShelfLineTest and TextLocatorTest.
+- `src/gate.ts` the way in; `src/account.ts` 帳號; `src/main.ts` the journal; `src/ui.ts` what every page is made with.
+- `test/sync.test.ts` browsers of one account against the service's own Worker and Durable Objects, run in-process.
+- `dev/seed.ts` a throwaway account with a journal, on the service run on this machine only.
+
+```sh
+node --experimental-strip-types --experimental-sqlite --test sync/seal.test.ts web/test/*.test.ts
+npx --yes -p typescript@5.6.3 tsc -p web/tsconfig.json
+node web/build.mjs                                       # web/dist, for lotus-api.foyue.org
+node web/build.mjs --service http://127.0.0.1:8787/v1    # for the service on this machine
+cd web && npx wrangler@4.45.0 deploy                     # web/dist to app.foyue.org (the service first)
+```
+
+The books are built from the whole corpus where it was built (`build/corpus/corpus.db`, see AGENTS.md), otherwise from
+what the APK carries and the packs in `build/books`; build it before deploying, or the site carries only the APK's books.
+
+The conversation, here: the service on this machine has no model key, so give it a stand-in that answers as told
+(`--var UPSTREAM:http://127.0.0.1:<port> --var MODEL_KEY:<anything>`; a few lines of node answering OpenAI's stream
+format), never the real key.
+
+Looking at it here: run the service (`docs/SYNC.md`, 在這台電腦上對一遍), seed an account
+(`LOTUS_SERVICE=http://127.0.0.1:8787/v1 LOTUS_SEED_OUT=<a file outside the repo> node --experimental-strip-types web/dev/seed.ts`),
+build for that service and serve `web/dist` on port 5598 (`lotus-web` in `.claude/launch.json` serves a copy from a
+scratch folder, since the preview cannot read inside Downloads). The service lets a page call only the install, account
+and vault doors, 蓮寶's question, the two books and the day's credits (`WEB_DOORS`), and only from `https://app.foyue.org` and port 5598 on this machine (`WEB_ORIGINS` in
+`server/src/index.ts`).
+
+**Where it is served:** app.foyue.org (the user, 11-21, choosing it over a path on foyue.org), a Worker of its own,
+`lotus-v2-web` (`web/wrangler.toml`), with no code: Cloudflare serves `web/dist` with what `dist/_headers` says (the CSP
+with `frame-ancestors`, which a meta cannot; the hashed files and books cached for good, the page and `library.json`
+never). The keys live per origin, so the host carries nothing but these pages: foyue.org's `analytics.js` and `sw.js`
+never reach it.
+
+**Not yet checked:** a row or a photo written here arriving on a phone (the same sealing and row shapes as
+`sync/device.ts`, whose rows a phone took on 11-20, the columns held to the app's schema, the photo's name to the phone's,
+and `sync/device.ts` read back what the pages wrote on 11-21; but no phone has run against these pages yet), and an
+email's code for real (the service on this machine sends no mail; the tests put the code in its store). Reminders are
+given by the phone alone; the web only sets them.
+
+**Not yet checked (the conversation):** a real model behind it (walked through on 11-21 against a stand-in: a greeting,
+a card confirmed and opened in the journal, a reading tool, a failure and 重試, 關於我, phone width; `sync/device.ts` read
+back the thread, its messages, the setting and the record), the books' real answers through the service, and the phone
+showing a conversation begun here. The service's words for 蓮寶 still speak of the phone (下載經書, the books on the
+phone); a brief field for where it is asked from would let them speak of the web, on the service first.
+
+**Reading (11-21):** walked through against the service on this machine and a stand-in model: the shelf, a book's
+contents narrowed by a 簡體 word for 繁體 titles, 對照 line by line, 問蓮寶 handing a passage to the conversation,
+`read_passage` answering with [1] under 「依 1 篇原文」 and 打開原文 opening the letter at its first paragraph, lit, at
+phone width too. Not here yet: 劃線, 筆記 and bookmarks (records and settings the app keeps; they would sync), 朗讀,
+search across the books, a book of the user's own.
+
+**Next:** 聽, then 功課. Still missing from the journal: 繁簡 alike in search, tags, moving a
+sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
+own to lie on the disk).

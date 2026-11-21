@@ -65,6 +65,26 @@
       ],
       "port": 5597,
       "autoPort": false
+    },
+    {
+      "name": "lotus-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/90966b24-dc4f-47d0-b08e-c14d06b327d4/scratchpad/web-dist' && exec python3 -m http.server 5598 --bind 127.0.0.1"
+      ],
+      "port": 5598,
+      "autoPort": false
+    },
+    {
+      "name": "lotus-admin-local",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang-Downloads------lotus-lotus-V2/15fea87b-1d42-4796-9563-0c1a2b2874fa/scratchpad/site' && exec python3 -m http.server 5591 --bind 127.0.0.1"
+      ],
+      "port": 5591,
+      "autoPort": false
     }
   ]
 }

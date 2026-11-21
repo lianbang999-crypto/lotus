@@ -564,10 +564,10 @@ class PondStage(private val random: Random = Random.Default) {
     var owned: Set<String> = emptySet()
         private set
 
-    /** Whether today's pails are all used; an empty pail then is set down to rest, leaning over (`pailLean`). */
+    /** Whether today's pails are all used; an empty pail then is turned over on the bank to rest (`pailLean`). */
     var daysPailsUsed = false
 
-    /** 0 standing, 1 at rest: it leans over in half a second once it is empty with today's pails used. */
+    /** 0 standing, 1 at rest: it is turned over in half a second once it is empty with today's pails used. */
     private var pailRest = 0f
     private val pailResting: Boolean get() = daysPailsUsed && inPail == 0 && place.keepsCreatures
     val pailLean: Float get() = if (still) (if (pailResting) 1f else 0f) else pailRest
@@ -578,6 +578,33 @@ class PondStage(private val random: Random = Random.Default) {
 
     fun nudgeJar() {
         if (!still) jarNudge = 1f
+    }
+
+    /** The signpost rocking a moment on its foot, 1 falling to nothing: on the first opening of all, that it can be touched. */
+    var signNudge = 0f
+        private set
+
+    fun nudgeSign() {
+        if (!still) signNudge = 1f
+    }
+
+    /**
+     * The market's board swinging a moment on its nail, 1 falling to nothing: once, as today's given pails are done,
+     * so that the way to more is seen in the picture. It asks nothing and is not repeated.
+     */
+    var awningNudge = 0f
+        private set
+
+    fun nudgeAwning() {
+        if (!still) awningNudge = 1f
+    }
+
+    /** The pail nodding a moment, 1 falling to nothing: once, after the first pail of all is let go, that it can be held. */
+    var pailNudge = 0f
+        private set
+
+    fun nudgePail() {
+        if (!still) pailNudge = 1f
     }
 
     /** Seconds gone by on the stage, for what only sways. */
@@ -1227,6 +1254,9 @@ class PondStage(private val random: Random = Random.Default) {
     private fun step(h: Float) {
         time += h
         if (jarNudge > 0f) jarNudge = max(0f, jarNudge - h * 0.9f)
+        if (signNudge > 0f) signNudge = max(0f, signNudge - h * 0.8f)
+        if (awningNudge > 0f) awningNudge = max(0f, awningNudge - h * 0.55f)
+        if (pailNudge > 0f) pailNudge = max(0f, pailNudge - h * 0.9f)
         pailRest = if (pailResting) min(1f, pailRest + h * PAIL_REST_RATE) else max(0f, pailRest - h * PAIL_REST_RATE * 2f)
         if (ripples.isNotEmpty()) {
             for (r in ripples) r.age += h

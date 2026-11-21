@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -659,23 +660,40 @@ private fun DrawScope.drawPond(
     if (stage.place == Place.Jewel) drawGlints(stage, art, unit)
 
     if (stage.bank <= 0f) return
-    piece(art.sign, unit, stage.signX, stage.signY)
-    // Set down at rest once today's pails are used and it is empty: leaning over a little, towards the jar.
-    val lean = stage.pailLean
-    if (lean > 0f) {
-        piece(art.pail, unit, stage.pailX - lean * 4f, stage.pailY + lean * 3f, turn = -lean * PAIL_REST_TURN)
+    // The signpost, rocking a moment on its foot on the first opening of all; its market board swinging on its nail
+    // once as today's given pails are done.
+    val signTurn = if (stage.signNudge > 0f) sin(stage.time * 12f) * 5f * stage.signNudge else 0f
+    piece(art.sign, unit, stage.signX, stage.signY, turn = signTurn)
+    val swing = if (stage.awningNudge > 0f) sin(stage.time * 7.5f) * 16f * stage.awningNudge * stage.awningNudge else 0f
+    if (signTurn != 0f) {
+        // Rocking with the post: the nail is carried round its foot.
+        val a = Math.toRadians(signTurn.toDouble())
+        val ny = PondArt.MARKET_NAIL
+        piece(art.signMarket, unit, stage.signX - (ny * sin(a)).toFloat(), stage.signY + (ny * cos(a)).toFloat(), turn = signTurn + swing)
     } else {
-        piece(art.pail, unit, stage.pailX, stage.pailY)
+        piece(art.signMarket, unit, stage.signX, stage.signY + PondArt.MARKET_NAIL, turn = swing)
     }
-    // Its wood darkened and smoothed where hands have held it, the more it has let go.
-    if (worn > 0f) scale(unit, unit, Offset.Zero) {
-        val c = Offset(stage.pailX - lean * 4f, stage.pailY + lean * 3f)
+    // Set down at rest once today's given pails are used and it is empty: turned over on the bank, as a pail is left
+    // when the day's work is done, lifted a little and flipped as it goes; turned back up as the next comes.
+    val lean = stage.pailLean
+    val nod = if (stage.pailNudge > 0f) sin(stage.time * 14f) * 7f * stage.pailNudge else 0f
+    if (lean > 0f) {
+        val flat = abs(cos(lean * PI.toFloat())).coerceAtLeast(0.06f)
+        val sprite = if (lean < 0.5f) art.pail else art.pailOver
+        piece(sprite, unit, stage.pailX, stage.pailY - sin(lean * PI.toFloat()) * 6f, turn = nod, tall = flat)
+    } else {
+        piece(art.pail, unit, stage.pailX, stage.pailY, turn = nod)
+    }
+    // Its wood darkened and smoothed where hands have held it, the more it has let go (gone as it is turned over).
+    val handled = worn * (1f - lean * 4f).coerceAtLeast(0f)
+    if (handled > 0f) scale(unit, unit, Offset.Zero) {
+        val c = Offset(stage.pailX, stage.pailY)
         val r = (PondArt.PAIL_WATER + PondStage.PAIL_RADIUS) / 2f
-        drawCircle(HANDLED_WOOD, r, c, alpha = worn * (if (art.dark) 0.18f else 0.3f), style = Stroke(PondStage.PAIL_RADIUS - PondArt.PAIL_WATER - 1.5f))
+        drawCircle(HANDLED_WOOD, r, c, alpha = handled * (if (art.dark) 0.18f else 0.3f), style = Stroke(PondStage.PAIL_RADIUS - PondArt.PAIL_WATER - 1.5f))
         drawArc(
             art.tones.shine, 200f, 80f, false,
             topLeft = c - Offset(r, r), size = Size(r * 2f, r * 2f),
-            alpha = worn * 0.35f, style = Stroke(2.2f, cap = StrokeCap.Round),
+            alpha = handled * 0.35f, style = Stroke(2.2f, cap = StrokeCap.Round),
         )
     }
     // Rocking a moment when it is first shown, to say it can be touched.
@@ -1136,4 +1154,3 @@ private const val WARM_AFTER_MS = 400L
 private const val POND_LIGHT = 0.62f
 
 /** How far an emptied pail leans over when it is set down at rest, in degrees. */
-private const val PAIL_REST_TURN = 18f

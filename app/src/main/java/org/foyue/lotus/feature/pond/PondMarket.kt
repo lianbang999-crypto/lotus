@@ -323,14 +323,16 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             shake.animateTo(0f, tween(BEAT_MS / 4))
         }
     }
+    // A tap on it goes to 商店, where credits are had: the coins one holds lead to where they come from, at any time.
     val purse: @Composable () -> Unit = {
-        val said = stringResource(R.string.pond_market_credits, credits ?: 0)
+        val said = stringResource(R.string.pond_market_purse, credits ?: 0)
         Box {
             Row(
                 Modifier
                     .offset { IntOffset(shake.value.dp.roundToPx(), 0) }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                    .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onShop)
                     .semantics { contentDescription = said }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -390,8 +392,11 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             Spacer(Modifier.height(88.dp))
         }
         // Above it all: back, and the coins one has; with too few, the shop's bag beside them, and after a failure, again.
+        // Too few is known before any tap once the credits cannot cover the cheapest thing here with what is picked.
+        val cheapest = (prices.fish.values + foodPrice).filter { it > 0 }.minOrNull() ?: 0
+        val short = credits != null && cheapest > 0 && credits < total + cheapest
         PondBar(onBack = onBack) {
-            if (buying == Buying.NotEnough) {
+            if (buying == Buying.NotEnough || (short && buying !is Buying.Bought && buying != Buying.Working)) {
                 DrawnButton(stringResource(R.string.pond_market_to_shop), onShop) { paintBag(tones) }
                 Spacer(Modifier.width(6.dp))
             }

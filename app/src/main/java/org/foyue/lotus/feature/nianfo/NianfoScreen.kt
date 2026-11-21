@@ -1094,8 +1094,6 @@ private fun CounterSettingsSheet(
                         modifier = Modifier.weight(1f).semantics { contentDescription = soundVolumeLabel },
                     )
                 }
-                // Where the beads' and the fish's sounds come from, as their licences ask: said, with links, under the sound.
-                SoundCredit()
             }
             ToggleRow(stringResource(R.string.nianfo_haptics), null, settings.haptics, vm::setHaptics)
             ToggleRow(stringResource(R.string.nianfo_volume_keys), stringResource(R.string.nianfo_volume_keys_hint), settings.volumeKeys, vm::setVolumeKeys)
@@ -1164,32 +1162,6 @@ private fun CounterSettingsSheet(
             dismissButton = { PaperWord(onClick = { typingStep = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-}
-
-/**
- * The recordings the beads and the fish sound with, said where they are heard: the wooden fish is CC BY 4.0, which asks
- * for its maker, its source, the licence and what was changed; the beads are CC0 and are named all the same.
- */
-@Composable
-private fun SoundCredit() {
-    val tones = stageTones()
-    val link = androidx.compose.ui.text.TextLinkStyles(SpanStyle(color = tones.line, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
-    fun AnnotatedString.Builder.linked(text: String, url: String) =
-        withLink(androidx.compose.ui.text.LinkAnnotation.Url(url, link)) { append(text) }
-    val fish = stringResource(R.string.nianfo_sound_fish)
-    val bead = stringResource(R.string.nianfo_sound_bead)
-    val fishChanged = stringResource(R.string.nianfo_sound_fish_changed)
-    val beadChanged = stringResource(R.string.nianfo_sound_bead_changed)
-    val words = buildAnnotatedString {
-        append("$fish　김용배〈목탁2〉 · ")
-        linked("공유마당", "https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?menuNo=200020&wrtSn=13253416")
-        append(" · ")
-        linked("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/")
-        append(" · $fishChanged\n$bead　jaset13045〈rosary〉 · ")
-        linked("Freesound", "https://freesound.org/people/jaset13045/sounds/347928/")
-        append(" · CC0 · $beadChanged")
-    }
-    Text(words, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
 }
 
 /** The name, one word to a tap: those said so far in ink, the rest still faint, as a line being written. */

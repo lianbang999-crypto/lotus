@@ -461,6 +461,35 @@ class LotusService(
         })
     }
 
+    /**
+     * How the app was used on each kept day ([days]: names and counts, [recited]: each day's whole count), with the
+     * phone's properties and settings ([props]); `/v1/usage`, docs/INSIGHT.md. The service keeps each day's latest.
+     */
+    suspend fun usage(days: Map<String, Map<String, Int>>, recited: Map<String, Int>, props: Map<String, String>) {
+        post("/usage", buildJsonObject {
+            put("days", buildJsonArray {
+                (days.keys + recited.keys).toSortedSet().forEach { day ->
+                    add(buildJsonObject {
+                        put("day", day)
+                        put("counts", buildJsonObject { days[day]?.forEach { (k, n) -> put(k, n) } })
+                        put("recited", recited[day] ?: 0)
+                    })
+                }
+            })
+            put("props", buildJsonObject { props.forEach { (k, v) -> put(k, v) } })
+        })
+    }
+
+    /** A crash, sent by itself on the next open (`/v1/crash`): where it happened and on what, nothing the user wrote. */
+    suspend fun crash(trace: String, about: FeedbackAbout) {
+        post("/crash", buildJsonObject {
+            put("trace", trace)
+            put("version", about.version)
+            put("os", about.android)
+            put("model", about.device)
+        })
+    }
+
     /** A POST to the service as this install; a refusal is thrown in the service's own words. */
     private suspend fun post(path: String, body: JsonObject): JsonObject =
         post(path, body.toString().toRequestBody("application/json".toMediaType()))

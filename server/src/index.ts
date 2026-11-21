@@ -3,7 +3,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
+  addMembership, REPLY_MAX, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, POND_WAITING_MAX, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState, versionOf,
 } from "./rules";
@@ -13,6 +13,10 @@ import {
 } from "./accounts";
 import { fileBytesOf, KEY_ID, MAX_FILE_BYTES, MAX_PULL_LIMIT, packOf, PULL_LIMIT, type VaultKeys, wrapOf } from "./vault";
 import { Vault } from "./vault-store";
+import {
+  crashOf, CRASHES_PER_DAY, type Crash, FEEDBACK_STATUS, type FeedbackQuery, feedbackQueryOf, type FeedbackStatus, feedbackWhere, featureTotals,
+  grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
+} from "./insight";
 import { briefOf, compose, ownBase, ownBody, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
 
 export { Vault };
@@ -258,6 +262,35 @@ export class Quota extends DurableObject<Env> {
     // Columns added after the table was first made, each once.
     const userColumns = new Set(ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(users)").toArray().map((c) => c.name));
     if (!userColumns.has("kdf")) ctx.storage.sql.exec("ALTER TABLE users ADD COLUMN kdf TEXT");
+    this.addColumns("users", { disabled: "INTEGER NOT NULL DEFAULT 0", disabledReason: "TEXT NOT NULL DEFAULT ''" });
+    this.addColumns("feedback", {
+      status: "TEXT NOT NULL DEFAULT ''", note: "TEXT NOT NULL DEFAULT ''", replies: "TEXT NOT NULL DEFAULT '[]'", owner: "TEXT NOT NULL DEFAULT ''",
+    });
+    this.addColumns("ledger", { note: "TEXT NOT NULL DEFAULT ''" });
+    // How each install is used, a row a day, and its crashes (docs/INSIGHT.md): counts and the phone, never words.
+    ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS usage_days (
+        device TEXT NOT NULL, day TEXT NOT NULL, user TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '',
+        props TEXT NOT NULL DEFAULT '{}', counts TEXT NOT NULL DEFAULT '{}', recited INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
+        PRIMARY KEY (device, day)
+      );
+      CREATE INDEX IF NOT EXISTS usage_days_day ON usage_days (day);
+      CREATE TABLE IF NOT EXISTS crashes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device TEXT NOT NULL, user TEXT NOT NULL DEFAULT '',
+        version TEXT NOT NULL, os TEXT NOT NULL, model TEXT NOT NULL, thread TEXT NOT NULL, title TEXT NOT NULL,
+        signature TEXT NOT NULL, trace TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS crashes_signature ON crashes (signature, at);
+      CREATE INDEX IF NOT EXISTS crashes_at ON crashes (at);
+    `);
+  }
+
+  /** Columns added to [table] after it was first made, each once. */
+  private addColumns(table: string, columns: Record<string, string>): void {
+    const have = new Set(this.ctx.storage.sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray().map((c) => c.name));
+    for (const [name, type] of Object.entries(columns)) {
+      if (!have.has(name)) this.ctx.storage.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
   }
 
   private one(query: string, ...args: unknown[]): number {
@@ -503,12 +536,12 @@ export class Quota extends DurableObject<Env> {
    * Keeps one message; null once [ip] has sent [limit] today, so a script cannot fill the box. One its writer opened
    * waits, as [who], for the project to read it before 蓮友園地 shows its words.
    */
-  feedback(f: Feedback, ip: string, day: string, limit: number, now: number, who: string): number | null {
+  feedback(f: Feedback, ip: string, day: string, limit: number, now: number, who: string, owner = ""): number | null {
     const n = this.one("INSERT INTO feedback_sent (ip, day, n) VALUES (?, ?, 1) ON CONFLICT (ip, day) DO UPDATE SET n = n + 1 RETURNING n", ip, day);
     if (n > limit) return null;
     const id = this.one(
-      "INSERT INTO feedback (at, kind, text, contact, version, os, device, log, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS n",
-      now, f.kind, f.text, f.contact, f.version, f.os, f.device, f.log, f.source,
+      "INSERT INTO feedback (at, kind, text, contact, version, os, device, log, source, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS n",
+      now, f.kind, f.text, f.contact, f.version, f.os, f.device, f.log, f.source, owner,
     );
     if (f.open) this.ctx.storage.sql.exec("INSERT INTO posts (id, kind, text, at, who) VALUES (?, ?, ?, ?, ?)", id, f.kind, f.text, now, who);
     return id;
@@ -558,15 +591,230 @@ export class Quota extends DurableObject<Env> {
     return true;
   }
 
-  /** The newest messages, those not yet marked done unless [all]. */
-  feedbackList(all: boolean, limit: number): Record<string, unknown>[] {
-    return this.ctx.storage.sql.exec(
-      `SELECT * FROM feedback ${all ? "" : "WHERE done = 0"} ORDER BY id DESC LIMIT ?`, limit,
+  /** The newest messages [q] picks, with how many it picks in all and the versions there are to pick from. */
+  feedbackList(q: FeedbackQuery): { items: Record<string, unknown>[]; total: number; versions: string[] } {
+    const { where, args } = feedbackWhere(q);
+    const items = this.ctx.storage.sql.exec(
+      `SELECT *, (SELECT state FROM posts p WHERE p.id = feedback.id) AS postState, (SELECT wants FROM posts p WHERE p.id = feedback.id) AS wants
+       FROM feedback ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      ...args, q.limit, q.from,
     ).toArray() as Record<string, unknown>[];
+    return {
+      items,
+      total: this.one(`SELECT COUNT(*) AS n FROM feedback ${where}`, ...args),
+      versions: this.ctx.storage.sql.exec<{ version: string }>("SELECT DISTINCT version FROM feedback WHERE version != '' ORDER BY version DESC LIMIT 40")
+        .toArray().map((r) => r.version),
+    };
   }
 
   feedbackDone(id: number, done: boolean): void {
     this.ctx.storage.sql.exec("UPDATE feedback SET done = ? WHERE id = ?", done ? 1 : 0, id);
+  }
+
+  /** The project's own status and note on a message; a status goes to its post in 蓮友園地 too. False for no such message. */
+  feedbackEdit(id: number, edit: { status?: FeedbackStatus; note?: string; done?: boolean }): boolean {
+    if (this.one("SELECT COUNT(*) AS n FROM feedback WHERE id = ?", id) === 0) return false;
+    if (edit.status !== undefined) {
+      this.ctx.storage.sql.exec("UPDATE feedback SET status = ? WHERE id = ?", edit.status, id);
+      this.ctx.storage.sql.exec("UPDATE posts SET status = ? WHERE id = ?", edit.status, id);
+      // Done, or set aside, is handled.
+      if (edit.done === undefined && (edit.status === "done" || edit.status === "later")) this.feedbackDone(id, true);
+    }
+    if (edit.note !== undefined) this.ctx.storage.sql.exec("UPDATE feedback SET note = ? WHERE id = ?", edit.note, id);
+    if (edit.done !== undefined) this.feedbackDone(id, edit.done);
+    return true;
+  }
+
+  feedbackOne(id: number): { text: string; contact: string; replies: string } | null {
+    return this.ctx.storage.sql.exec<{ text: string; contact: string; replies: string }>(
+      "SELECT text, contact, replies FROM feedback WHERE id = ?", id,
+    ).toArray()[0] ?? null;
+  }
+
+  /** A reply mailed to the writer, kept under the message. */
+  feedbackReplied(id: number, text: string, now: number): void {
+    const one = this.feedbackOne(id);
+    if (!one) return;
+    let replies: unknown[] = [];
+    try { replies = JSON.parse(one.replies); } catch { /* an unreadable list starts again */ }
+    replies.push({ at: now, text });
+    this.ctx.storage.sql.exec("UPDATE feedback SET replies = ? WHERE id = ?", JSON.stringify(replies), id);
+  }
+
+  /** A message gone at its writer's word: its words, contact and log, and its post with who wanted it. */
+  feedbackDelete(id: number): boolean {
+    if (this.one("SELECT COUNT(*) AS n FROM feedback WHERE id = ?", id) === 0) return false;
+    this.ctx.storage.sql.exec("DELETE FROM feedback WHERE id = ?", id);
+    this.ctx.storage.sql.exec("DELETE FROM posts WHERE id = ?", id);
+    this.ctx.storage.sql.exec("DELETE FROM wants WHERE post = ?", id);
+    return true;
+  }
+
+  // How the app is used (docs/INSIGHT.md).
+
+  /** A report from [device]: each day's row replaced by its latest totals, the phone's properties on every day it sent. */
+  usage(device: string, user: string, version: string, u: Usage, now: number): void {
+    const props = JSON.stringify(u.props);
+    for (const d of u.days) {
+      this.ctx.storage.sql.exec(
+        "INSERT INTO usage_days (device, day, user, version, props, counts, recited, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT (device, day) DO UPDATE SET user = excluded.user, version = excluded.version, props = excluded.props, " +
+          "counts = excluded.counts, recited = excluded.recited, at = excluded.at",
+        device, d.day, user, version, props, JSON.stringify(d.counts), d.recited, now,
+      );
+    }
+    if (!u.days.length && Object.keys(u.props).length) {
+      this.ctx.storage.sql.exec("UPDATE usage_days SET props = ? WHERE device = ? AND day = (SELECT MAX(day) FROM usage_days WHERE device = ?)", props, device, device);
+    }
+  }
+
+  /** A crash [device] sent by itself; false past the day's [limit]. */
+  crash(device: string, user: string, c: Crash, day: string, limit: number): boolean {
+    const n = this.one("INSERT INTO tries (owner, day, n) VALUES (?, ?, 1) ON CONFLICT (owner, day) DO UPDATE SET n = n + 1 RETURNING n", `crash:${device}`, day);
+    if (n > limit) return false;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO crashes (at, device, user, version, os, model, thread, title, signature, trace) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      c.at, device, user, c.version, c.os, c.model, c.thread, c.title, c.signature, c.trace,
+    );
+    return true;
+  }
+
+  /** Crashes since [fromMs] by where they happened, the most phones first, each with its latest trace. */
+  crashGroups(fromMs: number, limit: number): Record<string, unknown>[] {
+    return this.ctx.storage.sql.exec(
+      `SELECT signature, MAX(title) AS title, COUNT(*) AS n, COUNT(DISTINCT device) AS phones, MIN(at) AS first, MAX(at) AS last,
+         GROUP_CONCAT(DISTINCT version) AS versions, GROUP_CONCAT(DISTINCT model) AS models,
+         (SELECT trace FROM crashes c2 WHERE c2.signature = crashes.signature ORDER BY at DESC LIMIT 1) AS trace
+       FROM crashes WHERE at >= ? GROUP BY signature ORDER BY phones DESC, n DESC LIMIT ?`, fromMs, limit,
+    ).toArray() as Record<string, unknown>[];
+  }
+
+  /** What the usage rows since [from] say: what is used and by how many, how phones are set, who comes back. */
+  insight(from: string, today: string, week: string): Record<string, unknown> {
+    const rows = <T extends Record<string, SqlStorageValue>>(query: string, ...args: unknown[]) =>
+      this.ctx.storage.sql.exec<T>(query, ...args).toArray();
+    const days = rows<{ device: string; counts: string }>("SELECT device, counts FROM usage_days WHERE day >= ?", from);
+    const latest = rows<{ device: string; props: string }>(
+      "SELECT device, props FROM usage_days u WHERE day >= ? AND day = (SELECT MAX(day) FROM usage_days WHERE device = u.device)", week,
+    );
+    const back = rows<{ device: string; day: string }>("SELECT device, day FROM usage_days");
+    return {
+      reporting: rows("SELECT day, COUNT(*) AS n FROM usage_days WHERE day >= ? GROUP BY day ORDER BY day", from),
+      features: featureTotals(days).slice(0, 200),
+      props: propShares(latest),
+      retention: retention(back, today),
+      recited: rows("SELECT day, SUM(recited) AS n, SUM(recited > 0) AS phones FROM usage_days WHERE day >= ? GROUP BY day ORDER BY day", from),
+      crashes: rows(
+        "SELECT strftime('%Y-%m-%d', (at + 28800000) / 1000, 'unixepoch') AS day, COUNT(*) AS n, COUNT(DISTINCT device) AS phones FROM crashes " +
+          "WHERE at >= ? GROUP BY 1 ORDER BY 1", Date.parse(`${from}T00:00:00+08:00`),
+      ),
+    };
+  }
+
+  // Users, for the project's admin page.
+
+  /** Accounts, newest first, or those whose email, phone or id has [q] in it; each with its credits and its phones. */
+  accounts(q: string | null, from: number, limit: number): { items: Record<string, unknown>[]; total: number } {
+    const where = q ? "WHERE email LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR id LIKE ? ESCAPE '\\'" : "";
+    const args = q ? [likeOf(q), likeOf(q), likeOf(q)] : [];
+    const items = this.ctx.storage.sql.exec(
+      `SELECT id, email, phone, emailVerified, createdAt, disabled, disabledReason, kdf IS NOT NULL AS keyed,
+         (SELECT free + paid FROM wallet WHERE owner = 'u:' || users.id) AS credits,
+         (SELECT paid FROM wallet WHERE owner = 'u:' || users.id) AS paid,
+         (SELECT COUNT(*) FROM links WHERE user = users.id) AS phones,
+         (SELECT MAX(day) FROM usage_days WHERE user = users.id) AS lastDay,
+         (SELECT COALESCE(SUM(amount), 0) FROM purchases WHERE owner = 'u:' || users.id) AS paidAmount,
+         EXISTS (SELECT 1 FROM vault_keys WHERE user = users.id) AS synced
+       FROM users ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`, ...args, limit, from,
+    ).toArray() as Record<string, unknown>[];
+    return { items, total: this.one(`SELECT COUNT(*) AS n FROM users ${where}`, ...args) };
+  }
+
+  /** Phones that have used the service, the latest first, or those whose id starts with [q]; signed-in or not. */
+  phones(q: string | null, from: number, limit: number): { items: Record<string, unknown>[]; total: number } {
+    const where = q ? "WHERE device LIKE ?" : "";
+    const args = q ? [`${q.replace(/[^0-9a-f]/g, "")}%`] : [];
+    const base = `SELECT device, MAX(day) AS lastDay, MIN(day) AS firstDay, COUNT(*) AS days FROM usage_days ${where} GROUP BY device`;
+    const items = this.ctx.storage.sql.exec(
+      `SELECT b.*, u.version, u.props, u.user, (SELECT free + paid FROM wallet WHERE owner = b.device) AS credits
+       FROM (${base}) b JOIN usage_days u ON u.device = b.device AND u.day = b.lastDay ORDER BY b.lastDay DESC LIMIT ? OFFSET ?`, ...args, limit, from,
+    ).toArray() as Record<string, unknown>[];
+    return { items, total: this.one(`SELECT COUNT(*) AS n FROM (${base})`, ...args) };
+  }
+
+  /** Everything the service keeps of one owner: an account (`u:<id>`) or a phone; null when it has nothing. */
+  userDetail(owner: string, day: string, now: number, rules: CreditRules, fromDay: string): Record<string, unknown> | null {
+    const rows = (query: string, ...args: unknown[]) => this.ctx.storage.sql.exec(query, ...args).toArray() as Record<string, unknown>[];
+    const user = owner.startsWith("u:") ? owner.slice(2) : null;
+    const account = user ? rows(
+      "SELECT id, email, phone, emailVerified, createdAt, disabled, disabledReason, kdf IS NOT NULL AS keyed FROM users WHERE id = ?", user,
+    )[0] ?? null : null;
+    if (user && !account) return null;
+    const devices = user
+      ? rows("SELECT device, at FROM links WHERE user = ?", user).map((r) => String(r.device))
+      : [owner];
+    const hasWallet = this.one("SELECT COUNT(*) AS n FROM wallet WHERE owner = ?", owner) > 0;
+    if (!user && !hasWallet && this.one("SELECT COUNT(*) AS n FROM usage_days WHERE device = ?", owner) === 0) return null;
+    const marks = devices.map(() => "?").join(",") || "''";
+    const usage = rows(`SELECT device, counts FROM usage_days WHERE device IN (${marks}) AND day >= ?`, ...devices, fromDay)
+      .map((r) => ({ device: String(r.device), counts: String(r.counts) }));
+    return {
+      owner,
+      account,
+      wallet: hasWallet ? this.wallet(owner, day, now, rules) : null,
+      sessions: user ? this.one("SELECT COUNT(*) AS n FROM sessions WHERE user = ? AND expiresAt > ?", user, now) : 0,
+      unlocks: rows("SELECT feature, at FROM unlocks WHERE owner = ?", owner),
+      ledger: rows("SELECT at, delta, kind, note FROM ledger WHERE owner = ? ORDER BY at DESC, id DESC LIMIT 100", owner),
+      purchases: rows("SELECT at, credits, amount FROM purchases WHERE owner = ? ORDER BY at DESC LIMIT 50", owner),
+      vault: user ? rows("SELECT chars, fileBytes, at FROM vault_usage WHERE user = ?", user)[0] ?? null : null,
+      phones: devices.map((d) => ({
+        device: d,
+        ...(rows("SELECT day AS lastDay, version, props FROM usage_days WHERE device = ? ORDER BY day DESC LIMIT 1", d)[0] ?? {}),
+        firstDay: rows("SELECT MIN(day) AS d FROM usage_days WHERE device = ?", d)[0]?.d ?? null,
+        days: this.one("SELECT COUNT(*) AS n FROM usage_days WHERE device = ?", d),
+      })),
+      activity: rows(`SELECT day, SUM(recited) AS recited, COUNT(*) AS phones FROM usage_days WHERE device IN (${marks}) AND day >= ? GROUP BY day ORDER BY day`, ...devices, fromDay),
+      features: featureTotals(usage).slice(0, 80),
+      feedback: rows(`SELECT id, at, kind, text, status, done FROM feedback WHERE owner IN (${marks}) ORDER BY id DESC LIMIT 30`, ...devices),
+      crashes: rows(`SELECT id, at, version, title FROM crashes WHERE device IN (${marks}) ORDER BY at DESC LIMIT 30`, ...devices),
+    };
+  }
+
+  /** Credits given or taken by the project's hand, with its reason in the record; what is taken never goes below nothing. */
+  grant(owner: string, delta: number, reason: string, day: string, now: number, rules: CreditRules): Wallet {
+    const w = this.wallet(owner, day, now, rules);
+    const paid = Math.max(0, w.paid + delta);
+    const moved = paid - w.paid;
+    this.store(owner, { ...w, paid });
+    if (moved !== 0) this.ctx.storage.sql.exec("INSERT INTO ledger (owner, at, delta, kind, note) VALUES (?, ?, ?, 'admin', ?)", owner, now, moved, reason);
+    return { ...w, paid };
+  }
+
+  /** Every session of [user] ended: each phone signed in to it is signed out at its next request. */
+  endSessions(user: string): number {
+    const n = this.one("SELECT COUNT(*) AS n FROM sessions WHERE user = ?", user);
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE user = ?", user);
+    return n;
+  }
+
+  /** An account stopped (or let go again) by the project, with the reason it is told when it tries to sign in. */
+  disable(user: string, disabled: boolean, reason: string): boolean {
+    if (!this.userBy("id", user)) return false;
+    this.ctx.storage.sql.exec("UPDATE users SET disabled = ?, disabledReason = ? WHERE id = ?", disabled ? 1 : 0, disabled ? reason : "", user);
+    if (disabled) this.endSessions(user);
+    return true;
+  }
+
+  /** Why [user] is stopped, or null while it is not. */
+  disabledWhy(user: string): string | null {
+    const row = this.ctx.storage.sql.exec<{ disabled: number; disabledReason: string }>("SELECT disabled, disabledReason FROM users WHERE id = ?", user).toArray()[0];
+    return row?.disabled ? row.disabledReason : null;
+  }
+
+  /** What a phone sent of how it is used, and its crashes, gone. */
+  forgetUsage(device: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM usage_days WHERE device = ?", device);
+    this.ctx.storage.sql.exec("DELETE FROM crashes WHERE device = ?", device);
   }
 
   /** What [owner] has unlocked. */
@@ -921,6 +1169,12 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("DELETE FROM seen WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM reach WHERE day < ?", cutoff);
     this.ctx.storage.sql.exec("DELETE FROM pond_ops WHERE at < ?", before);
+  }
+
+  /** How the app is used is kept longer than the counts that limit a day, long enough to see who comes back. */
+  pruneUsage(cutoff: string, before: number): void {
+    this.ctx.storage.sql.exec("DELETE FROM usage_days WHERE day < ?", cutoff);
+    this.ctx.storage.sql.exec("DELETE FROM crashes WHERE at < ?", before);
   }
 }
 
@@ -1406,8 +1660,10 @@ async function stats(request: Request, env: Env): Promise<Response> {
   const from = dayOf(now - (days - 1) * 86400_000);
   // The first moment of [from] in China's day, as dayOf counts.
   const fromMs = Date.parse(`${from}T00:00:00+08:00`);
-  const numbers = await quotaOf(env).stats(from, fromMs, dayOf(now - 6 * 86400_000));
-  return withCors(request, json({ from, today: dayOf(now), days, perYuan: Number(env.CREDITS_PER_YUAN ?? "50"), ...numbers }));
+  const week = dayOf(now - 6 * 86400_000);
+  const numbers = await quotaOf(env).stats(from, fromMs, week);
+  const insight = await quotaOf(env).insight(from, dayOf(now), week);
+  return withCors(request, json({ from, today: dayOf(now), days, perYuan: Number(env.CREDITS_PER_YUAN ?? "50"), ...numbers, insight }));
 }
 
 /** Notes that an install came by today, with the version its app says (0.2.5 on), after the answer. */
@@ -1561,7 +1817,9 @@ async function feedback(request: Request, env: Env, ctx: ExecutionContext): Prom
   if (!f) return answer(failure(400, "bad_request", "沒有收到內容。"));
   const ip = await sha256(`${env.DEVICE_SECRET}:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
   const who = await whoOf(await writerOf(request, env, body, ip));
-  const id = await quotaOf(env).feedback(f, ip, dayOf(Date.now()), Number(env.FEEDBACK_PER_DAY ?? "20"), Date.now(), who);
+  const id = await quotaOf(env).feedback(
+    f, ip, dayOf(Date.now()), Number(env.FEEDBACK_PER_DAY ?? "20"), Date.now(), who, (await deviceOf(bearer(request), env.DEVICE_SECRET)) ?? "",
+  );
   if (id == null) return answer(failure(429, "too_many", "今天已經收到很多了，明天再寫給我們。"));
   if (env.FEEDBACK_TO && env.RESEND_API_KEY) {
     const { subject, text } = feedbackMail(f, id);
@@ -1633,12 +1891,157 @@ function withCors(request: Request, r: Response): Response {
   return r;
 }
 
-/** The messages, for the project only: `?all=1` includes those marked done. */
+/**
+ * The messages, for the project only, picked by `?state=open|done|all&kind=&source=&version=&q=&log=1&from=&limit=`
+ * (`?all=1` as before); with how many there are in all and the versions they came from.
+ */
 async function feedbackRead(request: Request, env: Env): Promise<Response> {
-  if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  return withCors(request, json(await quotaOf(env).feedbackList(feedbackQueryOf(new URL(request.url).searchParams))));
+}
+
+function isAdmin(request: Request, env: Env): boolean {
+  return Boolean(env.ADMIN_SECRET) && bearer(request) === env.ADMIN_SECRET;
+}
+
+async function adminBody(request: Request): Promise<Record<string, unknown>> {
+  return (await request.json<Record<string, unknown>>().catch(() => null)) ?? {};
+}
+
+/** The project's status (as 蓮友園地's), its own note, or done: `{ id, status?, note?, done? }`. */
+async function feedbackEditRoute(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  const body = await adminBody(request);
+  const id = Number(body.id);
+  if (!Number.isInteger(id)) return withCors(request, failure(400, "bad_request", "id"));
+  const edit: { status?: FeedbackStatus; note?: string; done?: boolean } = {};
+  if (typeof body.status === "string") {
+    const status = FEEDBACK_STATUS.find((x) => x === body.status);
+    if (status === undefined) return withCors(request, failure(400, "bad_request", "status"));
+    edit.status = status;
+  }
+  if (typeof body.note === "string") edit.note = body.note.trim().slice(0, NOTE_MAX);
+  if (typeof body.done === "boolean") edit.done = body.done;
+  if (!(await quotaOf(env).feedbackEdit(id, edit))) return withCors(request, failure(404, "not_found", "沒有這一條。"));
+  return withCors(request, json({ ok: true }));
+}
+
+/** A reply mailed to whoever wrote a message and left an email: `{ id, text }`; kept under the message once sent. */
+async function feedbackReplyRoute(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  const body = await adminBody(request);
+  const id = Number(body.id);
+  const text = typeof body.text === "string" ? body.text.trim().slice(0, REPLY_MAX) : "";
+  if (!Number.isInteger(id) || !text) return withCors(request, failure(400, "bad_request", "id and text"));
+  const one = await quotaOf(env).feedbackOne(id);
+  if (!one) return withCors(request, failure(404, "not_found", "沒有這一條。"));
+  if (!isMail(one.contact)) return withCors(request, failure(400, "no_mail", "這一條沒有留 email。"));
+  if (!env.RESEND_API_KEY) return withCors(request, failure(503, "not_ready", "暫時無法寄送郵件"));
+  const { subject, text: words } = replyMail(id, one.text, text);
+  const sent = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [one.contact], subject, text: words, ...(env.FEEDBACK_TO ? { reply_to: env.FEEDBACK_TO } : {}) }),
+  }).catch(() => null);
+  if (!sent?.ok) return withCors(request, failure(502, "mail_failed", "郵件寄不出去，請稍後再試。"));
+  await quotaOf(env).feedbackReplied(id, text, Date.now());
+  return withCors(request, json({ ok: true }));
+}
+
+/** A message deleted at its writer's word, with its post: `{ id }`. */
+async function feedbackDeleteRoute(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  const id = Number((await adminBody(request)).id);
+  if (!Number.isInteger(id)) return withCors(request, failure(400, "bad_request", "id"));
+  if (!(await quotaOf(env).feedbackDelete(id))) return withCors(request, failure(404, "not_found", "沒有這一條。"));
+  return withCors(request, json({ ok: true }));
+}
+
+/** Crashes over the last `?days=` (1 to 90), by where they happened. */
+async function crashesRead(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get("days") ?? "30") || 30));
+  return withCors(request, json({ days, items: await quotaOf(env).crashGroups(Date.now() - days * 86400_000, 200) }));
+}
+
+/** Accounts (`?kind=accounts`, the default) or phones (`?kind=phones`), `?q=` searching, `?from=` paging. */
+async function usersRead(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
   const url = new URL(request.url);
-  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? "100")));
-  return withCors(request, json({ items: await quotaOf(env).feedbackList(url.searchParams.get("all") === "1", limit) }));
+  const q = url.searchParams.get("q")?.trim() || null;
+  const from = Math.max(0, Math.min(1_000_000, Number(url.searchParams.get("from") ?? "0") || 0));
+  const page = (url.searchParams.get("kind") === "phones" ? await quotaOf(env).phones(q, from, 50) : await quotaOf(env).accounts(q, from, 50)) as
+    { items: Record<string, unknown>[]; total: number };
+  return withCors(request, json({ items: page.items, total: page.total, from, page: 50 }));
+}
+
+/** One account (`?owner=u:<id>`) or phone (`?owner=<install>`), everything kept of it, its use over 30 days. */
+async function userRead(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  const owner = new URL(request.url).searchParams.get("owner") ?? "";
+  if (!/^(u:[0-9a-f-]{36}|[0-9a-f]{32})$/.test(owner)) return withCors(request, failure(400, "bad_request", "owner"));
+  const now = Date.now();
+  const detail = await quotaOf(env).userDetail(owner, dayOf(now), now, creditRules(env), dayOf(now - 29 * 86400_000));
+  return withCors(request, detail ? json(detail) : failure(404, "not_found", "沒有這個用戶。"));
+}
+
+/** What the project does to one account or phone: `credits` `{ owner, delta, reason }`, `sessions` `{ user }`, `disable` `{ user, disabled, reason }`, `delete` `{ user }` or `{ owner }` for a phone's use. */
+async function userAct(request: Request, env: Env, action: string): Promise<Response> {
+  if (!isAdmin(request, env)) return withCors(request, failure(404, "not_found", "Not found"));
+  const body = await adminBody(request);
+  const q = quotaOf(env);
+  const now = Date.now();
+  const user = typeof body.user === "string" && /^[0-9a-f-]{36}$/.test(body.user) ? body.user : null;
+  switch (action) {
+    case "credits": {
+      const g = grantOf(body);
+      if (!g) return withCors(request, failure(400, "bad_request", "owner, a whole delta and a reason"));
+      const w = await q.grant(g.owner, g.delta, g.reason, dayOf(now), now, creditRules(env));
+      return withCors(request, json({ ok: true, wallet: w }));
+    }
+    case "sessions": {
+      if (!user) return withCors(request, failure(400, "bad_request", "user"));
+      return withCors(request, json({ ok: true, ended: await q.endSessions(user) }));
+    }
+    case "disable": {
+      if (!user) return withCors(request, failure(400, "bad_request", "user"));
+      const disabled = body.disabled !== false;
+      const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : "";
+      if (disabled && !reason) return withCors(request, failure(400, "bad_request", "停用要寫原因，對方登入時會看到。"));
+      if (!(await q.disable(user, disabled, reason))) return withCors(request, failure(404, "not_found", "沒有這個帳號。"));
+      return withCors(request, json({ ok: true }));
+    }
+    case "delete": {
+      if (typeof body.owner === "string" && /^[0-9a-f]{32}$/.test(body.owner)) {
+        await q.forgetUsage(body.owner);
+        return withCors(request, json({ done: true }));
+      }
+      if (!user) return withCors(request, failure(400, "bad_request", "user"));
+      const a = await q.userBy("id", user);
+      if (!a) return withCors(request, failure(404, "not_found", "沒有這個帳號。"));
+      if (!(await emptyVault(env, user))) return withCors(request, json({ done: false }, 202));
+      await q.dropUser(user, [a.email, a.phone].filter((n): n is string => !!n));
+      return withCors(request, json({ done: true }));
+    }
+  }
+  return withCors(request, failure(404, "not_found", "Not found"));
+}
+
+/** How this install is used, a day's totals at a time (docs/INSIGHT.md); a later report of a day replaces it. */
+async function usageReport(request: Request, env: Env, installed: string, owner: string): Promise<Response> {
+  const u = usageReportOf(await request.json<unknown>().catch(() => null), Date.now());
+  if (!u) return failure(400, "bad_request", "nothing to keep");
+  await quotaOf(env).usage(installed, owner.startsWith("u:") ? owner.slice(2) : "", versionOf(request.headers.get("x-lotus-version")), u, Date.now());
+  return json({ ok: true });
+}
+
+/** A crash the app sends by itself on its next open. */
+async function crashReport(request: Request, env: Env, installed: string, owner: string): Promise<Response> {
+  const now = Date.now();
+  const c = crashOf(await request.json<unknown>().catch(() => null), now);
+  if (!c) return failure(400, "bad_request", "trace");
+  await quotaOf(env).crash(installed, owner.startsWith("u:") ? owner.slice(2) : "", c, dayOf(now), CRASHES_PER_DAY);
+  return json({ ok: true });
 }
 
 /** Marks one message done (or not): `{ id, done }`. */
@@ -1729,6 +2132,8 @@ async function codeMatches(env: Env, email: string, purpose: CodePurpose, code: 
 
 /** Signs this install in to [user]: a new session, and its bought credits moved over once. */
 async function signedIn(env: Env, device: string, user: string, extra: Record<string, unknown> = {}): Promise<Response> {
+  const stopped = await quotaOf(env).disabledWhy(user);
+  if (stopped !== null) return failure(403, "disabled", `這個帳號已停用：${stopped}。有疑問請到蓮友園地告訴我們。`);
   const token = newSessionToken();
   const now = Date.now();
   await quotaOf(env).startSession(user, await sha256(token), now);
@@ -2053,94 +2458,136 @@ async function vault(request: Request, env: Env, ctx: ExecutionContext, user: st
   return failure(404, "not_found", "Not found");
 }
 
+/**
+ * Where the web version is served (docs/SYNC.md, 網頁版), and the doors it may call from a browser: an install token,
+ * the account, the vault, and 蓮寶's conversation (its question, the books it asks, what is left of the day's credits).
+ * Every other door stays closed to pages, as before.
+ */
+// The web version stands alone on app.foyue.org (the user, 11-21), where nothing but its own two files runs.
+const WEB_ORIGINS = ["https://app.foyue.org", "http://127.0.0.1:5598", "http://localhost:5598"];
+const WEB_DOORS = /^\/v1\/(install|account\/[a-z/]+|vault(\/.*)?|lotus\/chat\/completions|ask\/(wenchao|daan)|quota)$/;
+
+function webCors(request: Request): Record<string, string> | null {
+  const origin = request.headers.get("origin") ?? "";
+  if (!WEB_ORIGINS.includes(origin) || !WEB_DOORS.test(new URL(request.url).pathname)) return null;
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization, x-lotus-account, x-lotus-key, x-lotus-turn, x-lotus-purpose",
+    "access-control-max-age": "86400",
+    vary: "origin",
+  };
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
-    if (books && request.method === "GET") return book(env, books[1]);
-    const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
-    // HEAD too: some phones' download managers ask it first, and the publish script does.
-    if (download && (request.method === "GET" || request.method === "HEAD")) return app(request, env, ctx, download[1]);
-    const movie = new URL(request.url).pathname.match(/^\/v1\/film\/([^/]+)$/);
-    if (movie && (request.method === "GET" || request.method === "HEAD")) return film(env, movie[1], request);
-
-    const { pathname } = new URL(request.url);
-    const method = request.method;
-
-    // Scripture needs only the install secret (and, for 文鈔, its key), not the model key.
-    const ask = pathname.match(/^\/v1\/ask\/([a-z0-9-]+)$/);
-    if (ask && method === "POST") {
-      if (!env.DEVICE_SECRET) return failure(503, "not_ready", "服務尚未就緒");
-      const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
-      if (!installed) return failure(401, "unauthorized", "裝置未登記");
-      cameBy(request, env, ctx, installed);
-      return scripture(request, env, await ownerOf(request, env, installed), ask[1]);
-    }
-
-    // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
-    if (!env.DEVICE_SECRET || !modelKey(env)) return failure(503, "not_ready", "服務尚未就緒");
-
-    if (method === "POST" && pathname === "/v1/install") return register(request, env);
-    if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
-    if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
-    if (method === "GET" && pathname === "/v1/admin/stats") return stats(request, env);
-    // Feedback, from the app or the site; the site's browser asks first.
-    if (method === "OPTIONS" && (pathname === "/v1/feedback" || pathname.startsWith("/v1/community") || pathname.startsWith("/v1/admin/"))) {
-      return new Response(null, { status: 204, headers: cors(request) });
-    }
-    // 蓮友園地: anyone reads what is shown; the project reads what waits, and shows or answers it.
-    if (method === "GET" && pathname === "/v1/community") return communityRead(request, env);
-    if (method === "POST" && pathname === "/v1/community/want") return communityWant(request, env);
-    if (method === "GET" && pathname === "/v1/admin/community") return communityAdmin(request, env);
-    if (method === "POST" && pathname === "/v1/admin/community") return communityEdit(request, env);
-    if (pathname === "/v1/feedback" && method === "POST") return feedback(request, env, ctx);
-    if (method === "GET" && pathname === "/v1/admin/feedback") return feedbackRead(request, env);
-    if (method === "POST" && pathname === "/v1/admin/feedback/done") return feedbackMark(request, env);
-    // Stripe calls this, not the app; its signature is its key.
-    if (method === "POST" && pathname === "/v1/stripe/webhook") return stripeWebhook(request, env);
-    if (method === "POST" && pathname === "/v1/waffo/webhook") return waffoWebhook(request, env);
-
-    const accountPath = pathname.match(/^\/v1\/account\/([a-z/]+)$/);
-    if (accountPath) {
-      const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
-      if (!device) return failure(401, "unauthorized", "裝置未登記");
-      return account(request, env, device, accountPath[1]);
-    }
-
-    const vaultPath = pathname.match(/^\/v1\/vault(?:\/(keys|push|pull)|\/(file)\/([0-9a-f]{64}))?$/);
-    if (vaultPath) {
-      if (!(await deviceOf(bearer(request), env.DEVICE_SECRET))) return failure(401, "unauthorized", "裝置未登記");
-      const token = request.headers.get(ACCOUNT_HEADER);
-      const user = token ? await quotaOf(env).sessionUser(await sha256(token), Date.now()) : null;
-      if (!user) return failure(401, "signed_out", "請重新登入");
-      return vault(request, env, ctx, user, vaultPath[1] ?? vaultPath[2] ?? "", vaultPath[3]);
-    }
-
-    if (pathname === "/v1/chat/completions" || pathname === "/v1/lotus/chat/completions" || pathname === "/v1/reach" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
-      pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
-      const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
-      if (!installed) return failure(401, "unauthorized", "裝置未登記");
-      cameBy(request, env, ctx, installed);
-      // A signed-in account spends its own credits and allowances, on whichever install.
-      const device = await ownerOf(request, env, installed);
-      if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
-      if (method === "POST" && pathname === "/v1/lotus/chat/completions") return lotusChat(request, env, device, ctx);
-      if (method === "POST" && pathname === "/v1/reach") return reach(request, env);
-      if (method === "GET" && pathname === "/v1/models") return json({ object: "list", data: MODELS.map((id) => ({ id, object: "model" })) });
-      if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
-      if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
-      if (method === "POST" && pathname === "/v1/unlock") return unlock(request, env, device);
-      if (method === "POST" && pathname === "/v1/pond") return pond(request, env, device);
-      if (method === "GET" && pathname === "/v1/shop") return shop(env);
-      if (method === "POST" && pathname === "/v1/shop/checkout") return checkout(request, env, device);
-      if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
-      if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);
-      if (method === "POST" && pathname === "/v1/web/read") return readPage(request, env, device);
-      if (method === "POST" && pathname === "/v1/audio/transcriptions") return transcribe(request, env, device);
-    }
-    return failure(404, "not_found", "Not found");
+    const web = webCors(request);
+    if (web && request.method === "OPTIONS") return new Response(null, { status: 204, headers: web });
+    const answer = await route(request, env, ctx);
+    if (!web) return answer;
+    const out = new Response(answer.body, answer);
+    for (const [k, v] of Object.entries(web)) out.headers.set(k, v);
+    return out;
   },
 
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await quotaOf(env).prune(dayOf(Date.now() - 31 * 86400_000), Date.now() - 31 * 86400_000);
+    await quotaOf(env).pruneUsage(dayOf(Date.now() - USAGE_KEEP_DAYS * 86400_000), Date.now() - USAGE_KEEP_DAYS * 86400_000);
   },
 } satisfies ExportedHandler<Env>;
+
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
+  if (books && request.method === "GET") return book(env, books[1]);
+  const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
+  // HEAD too: some phones' download managers ask it first, and the publish script does.
+  if (download && (request.method === "GET" || request.method === "HEAD")) return app(request, env, ctx, download[1]);
+  const movie = new URL(request.url).pathname.match(/^\/v1\/film\/([^/]+)$/);
+  if (movie && (request.method === "GET" || request.method === "HEAD")) return film(env, movie[1], request);
+
+  const { pathname } = new URL(request.url);
+  const method = request.method;
+
+  // Scripture needs only the install secret (and, for 文鈔, its key), not the model key.
+  const ask = pathname.match(/^\/v1\/ask\/([a-z0-9-]+)$/);
+  if (ask && method === "POST") {
+    if (!env.DEVICE_SECRET) return failure(503, "not_ready", "服務尚未就緒");
+    const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
+    if (!installed) return failure(401, "unauthorized", "裝置未登記");
+    cameBy(request, env, ctx, installed);
+    return scripture(request, env, await ownerOf(request, env, installed), ask[1]);
+  }
+
+  // Until both secrets are set the proxy serves nothing: an empty secret would sign tokens anyone could forge.
+  if (!env.DEVICE_SECRET || !modelKey(env)) return failure(503, "not_ready", "服務尚未就緒");
+
+  if (method === "POST" && pathname === "/v1/install") return register(request, env);
+  if (method === "POST" && pathname === "/v1/admin/codes") return issue(request, env);
+  if (method === "GET" && pathname === "/v1/admin/report") return report(request, env);
+  if (method === "GET" && pathname === "/v1/admin/stats") return stats(request, env);
+  // Feedback, from the app or the site; the site's browser asks first.
+  if (method === "OPTIONS" && (pathname === "/v1/feedback" || pathname.startsWith("/v1/community") || pathname.startsWith("/v1/admin/"))) {
+    return new Response(null, { status: 204, headers: cors(request) });
+  }
+  // 蓮友園地: anyone reads what is shown; the project reads what waits, and shows or answers it.
+  if (method === "GET" && pathname === "/v1/community") return communityRead(request, env);
+  if (method === "POST" && pathname === "/v1/community/want") return communityWant(request, env);
+  if (method === "GET" && pathname === "/v1/admin/community") return communityAdmin(request, env);
+  if (method === "POST" && pathname === "/v1/admin/community") return communityEdit(request, env);
+  if (pathname === "/v1/feedback" && method === "POST") return feedback(request, env, ctx);
+  if (method === "GET" && pathname === "/v1/admin/feedback") return feedbackRead(request, env);
+  if (method === "POST" && pathname === "/v1/admin/feedback/done") return feedbackMark(request, env);
+  if (method === "POST" && pathname === "/v1/admin/feedback/edit") return feedbackEditRoute(request, env);
+  if (method === "POST" && pathname === "/v1/admin/feedback/reply") return feedbackReplyRoute(request, env);
+  if (method === "POST" && pathname === "/v1/admin/feedback/delete") return feedbackDeleteRoute(request, env);
+  if (method === "GET" && pathname === "/v1/admin/crashes") return crashesRead(request, env);
+  if (method === "GET" && pathname === "/v1/admin/users") return usersRead(request, env);
+  if (method === "GET" && pathname === "/v1/admin/user") return userRead(request, env);
+  const userAction = pathname.match(/^\/v1\/admin\/user\/(credits|sessions|disable|delete)$/);
+  if (method === "POST" && userAction) return userAct(request, env, userAction[1]);
+  // Stripe calls this, not the app; its signature is its key.
+  if (method === "POST" && pathname === "/v1/stripe/webhook") return stripeWebhook(request, env);
+  if (method === "POST" && pathname === "/v1/waffo/webhook") return waffoWebhook(request, env);
+
+  const accountPath = pathname.match(/^\/v1\/account\/([a-z/]+)$/);
+  if (accountPath) {
+    const device = await deviceOf(bearer(request), env.DEVICE_SECRET);
+    if (!device) return failure(401, "unauthorized", "裝置未登記");
+    return account(request, env, device, accountPath[1]);
+  }
+
+  const vaultPath = pathname.match(/^\/v1\/vault(?:\/(keys|push|pull)|\/(file)\/([0-9a-f]{64}))?$/);
+  if (vaultPath) {
+    if (!(await deviceOf(bearer(request), env.DEVICE_SECRET))) return failure(401, "unauthorized", "裝置未登記");
+    const token = request.headers.get(ACCOUNT_HEADER);
+    const user = token ? await quotaOf(env).sessionUser(await sha256(token), Date.now()) : null;
+    if (!user) return failure(401, "signed_out", "請重新登入");
+    return vault(request, env, ctx, user, vaultPath[1] ?? vaultPath[2] ?? "", vaultPath[3]);
+  }
+
+  if (pathname === "/v1/chat/completions" || pathname === "/v1/lotus/chat/completions" || pathname === "/v1/reach" || pathname === "/v1/usage" || pathname === "/v1/crash" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
+    pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
+    const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
+    if (!installed) return failure(401, "unauthorized", "裝置未登記");
+    cameBy(request, env, ctx, installed);
+    // A signed-in account spends its own credits and allowances, on whichever install.
+    const device = await ownerOf(request, env, installed);
+    if (method === "POST" && pathname === "/v1/chat/completions") return chat(request, env, device, ctx);
+    if (method === "POST" && pathname === "/v1/lotus/chat/completions") return lotusChat(request, env, device, ctx);
+    if (method === "POST" && pathname === "/v1/reach") return reach(request, env);
+    if (method === "POST" && pathname === "/v1/usage") return usageReport(request, env, installed, device);
+    if (method === "POST" && pathname === "/v1/crash") return crashReport(request, env, installed, device);
+    if (method === "GET" && pathname === "/v1/models") return json({ object: "list", data: MODELS.map((id) => ({ id, object: "model" })) });
+    if (method === "GET" && pathname === "/v1/quota") return quota(env, device);
+    if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
+    if (method === "POST" && pathname === "/v1/unlock") return unlock(request, env, device);
+    if (method === "POST" && pathname === "/v1/pond") return pond(request, env, device);
+    if (method === "GET" && pathname === "/v1/shop") return shop(env);
+    if (method === "POST" && pathname === "/v1/shop/checkout") return checkout(request, env, device);
+    if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
+    if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);
+    if (method === "POST" && pathname === "/v1/web/read") return readPage(request, env, device);
+    if (method === "POST" && pathname === "/v1/audio/transcriptions") return transcribe(request, env, device);
+  }
+  return failure(404, "not_found", "Not found");
+}
