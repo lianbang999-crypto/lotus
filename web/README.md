@@ -66,7 +66,7 @@ after a failure (which is then not shown again), ■ while an answer is written.
 entry the user's to change or delete, or add. Every message is a row of the vault, written as the phone writes it, so the
 phone shows the same conversation. Not here yet: attachments (shown on the phone only), the web search (it waits on a
 card on the phone; the service's door is not open to pages), the books on this computer (`search_corpus`,
-`read_passage`), 聽 and the recitation record, the voice, a card adjusted in the editor, 存成筆記, side chats and the
+`read_passage`), 聽 and the recitation record (`recitation_stats`), the voice, a card adjusted in the editor, 存成筆記, side chats and the
 book agents' own conversations, and keeping 關於我 in the background (the phone does it from what it hears).
 
 **How a change goes (`src/vault.ts`, as the app's `SyncEngine`):** one action at a time, each working out what it
@@ -183,7 +183,24 @@ tonearm, winding the disc, 看文 beside a lecture.
 mark's icons let the page stand on a home screen (where Safari does not clear what a site keeps after seven days);
 the page asks the browser to keep its storage (`navigator.storage.persist`) on the user's own computer.
 
-**Next:** 功課 (the counter writes recitation counts, which only `RecitationCounter` may write, one op at a time and
-each device its own part: it needs that care, not a quick port), then settings and 商店. Still missing from the journal: tags, moving a
+**經文繁簡 (11-21):** scripture is shown 照原書, 繁體 or 簡體 (Aa in the reader's bar, this browser's own choice, until
+chosen following the browser's language as the app follows the phone's), by the app's own tables (OpenCC's with the
+app's corrections, merged by `build.mjs` into `script/*.txt`, fetched only once a converting mode is chosen;
+`src/script.ts`, held to the app's ChineseScriptTest by `web/test/script.test.ts`, and checked to convert every
+paragraph of every book exactly as the app's tables do). For the eye only: a 劃線 drawn on 繁體 keeps the book's own words
+and source offsets (each run of text keeps its way back, `Lettering.mapped`), and 問蓮寶 and quotes stay as printed.
+聽's titles and a book source under an answer are lettered the same way.
+
+**功課 (11-21):** the counter (`src/counter.ts`, `src/practice.ts`, held to the app's RecitationCounterTest by
+`web/test/practice.test.ts`): a 功課 chosen among the three and the account's own (`counter.phrases`, `names`, `units`,
+`goals`, shared), its id worked out from its name as `PracticeId` does; a string of 108 beads with today's count, a
+click or the space bar (a ring's or pedal's keys) counting, ×1 or ×10 for a name; each count queued and written before
+the next as a sitting and this browser's own part of it (`recitation_part`, its device the vault's), the number moving
+only once kept; 撤銷 for a little while, never into yesterday or another 功課; 改數目 for seven days; 結束本座 saying
+what the sitting held and opening the 回向偈 or 蓮池大師's 發願文 from the books; 自定義功課 with its unit. Checked
+in the browser against the service run here, `sync/device.ts` reading back the sitting and its part. Not here: the
+lotus and the fish, sounds, the timer and censer, 一字一下, the quiet page, renaming or removing a 功課.
+
+**Next:** settings and 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
 own to lie on the disk).

@@ -93,6 +93,8 @@ internal class AreaState(
     /** The name of the 功課 being counted, as it is shown. */
     val name: String,
     val unit: PracticeUnit,
+    /** The word of a unit of the user's own, if it is one. */
+    val unitWord: String? = null,
     val mode: CounterMode,
     val today: Int,
     val goal: Int,
@@ -132,7 +134,7 @@ private fun ModuleTile(m: PracticeModule, s: AreaState, size: Dp, onOpen: () -> 
         PracticeModule.Counter -> LocalInterfaceScript.current(s.name)
         else -> stringResource(m.title)
     }
-    val unitLabel = stringResource(s.unit.label())
+    val unitLabel = labelOf(s.unit, s.unitWord)
     val label = if (m == PracticeModule.Counter) stringResource(R.string.practice_window, name, number.format(s.today), unitLabel) else name
     Tile(size, label, onOpen, picture = { ModulePicture(m, s) }) {
         Text(name, style = MaterialTheme.typography.titleSmall, color = Lotus.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)

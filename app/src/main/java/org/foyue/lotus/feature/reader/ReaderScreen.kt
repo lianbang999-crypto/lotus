@@ -107,6 +107,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -365,6 +366,10 @@ fun ReaderScreen(
                     if (id != article.id) {
                         if (recite) onRecite(id, true) else onOpenArticle(id)
                     }
+                },
+                onOpenAt = { id, paragraph ->
+                    showContents = false
+                    if (recite) onRecite(id, true) else onOpenPassage(id, paragraph)
                 },
                 onFind = {
                     showContents = false
@@ -693,13 +698,18 @@ private fun ArticleBody(
             ) {
                 item(key = "header") { ArticleHeader(article, settings) }
                 itemsIndexed(paragraphs, key = { _, p -> p.index }) { _, p ->
-                    ParagraphView(
-                        p = p,
-                        settings = settings,
-                        highlighted = p.index == highlight,
-                        noteCount = if (recite) 0 else notes[p.index]?.count { it.body.isNotBlank() } ?: 0,
-                        onNotes = { selector.clear(); selected = p },
-                    )
+                    // A topic begins here (論心性 …): its name stands over the paragraph, in the same item, so
+                    // opening at the paragraph from the 目錄 brings the name to the top with it.
+                    Column {
+                        p.subhead?.let { SubheadView(it, settings) }
+                        ParagraphView(
+                            p = p,
+                            settings = settings,
+                            highlighted = p.index == highlight,
+                            noteCount = if (recite) 0 else notes[p.index]?.count { it.body.isNotBlank() } ?: 0,
+                            onNotes = { selector.clear(); selected = p },
+                        )
+                    }
                 }
                 item(key = "footer") { footer() }
             }
@@ -951,6 +961,30 @@ private fun Ornament(@DrawableRes id: Int, height: Dp, modifier: Modifier = Modi
         colorFilter = ColorFilter.tint(Lotus.colors.inkFaint),
         contentScale = ContentScale.FillHeight,
         modifier = modifier.height(height),
+    )
+}
+
+/** A topic's name inside a long article, set as a heading in the article is: centred, with a line's room above it. */
+@Composable
+private fun SubheadView(title: String, settings: ReaderSettings) {
+    val size = settings.fontSize.sp
+    val density = LocalDensity.current
+    Text(
+        LocalScript.current(title),
+        style = TextStyle(
+            fontFamily = LocalReadingFace.current,
+            fontSize = size * 1.05f,
+            letterSpacing = 0.08.em,
+            fontWeight = FontWeight.SemiBold,
+            color = LocalReadingInks.current.ink,
+            lineBreak = HeadingBreak,
+        ),
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .textColumn()
+            .semantics { heading() }
+            .padding(horizontal = settings.margin.dp.dp)
+            .padding(top = with(density) { (size * 1.2f).toDp() }, bottom = with(density) { (size * 0.2f).toDp() }),
     )
 }
 

@@ -1,8 +1,8 @@
 package org.foyue.lotus.feature.reader
 
 import org.foyue.lotus.ui.components.Spot
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -120,15 +120,10 @@ fun LibraryScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val failed by vm.failed.collectAsStateWithLifecycle()
     val script = LocalScript.current
 
-    val context = LocalContext.current
+    // A book that did not come down is said in one quiet line at the foot, as the reader says things.
     val failedText = failed?.let { stringResource(R.string.shelf_download_failed, script(it)) }
-    LaunchedEffect(failedText) {
-        failedText?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            vm.failureShown()
-        }
-    }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.library_title), onBack = onBack)
         val list = library
@@ -161,6 +156,8 @@ fun LibraryScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                 item { Row(Modifier.navigationBarsPadding()) {} }
             }
         }
+    }
+    ReaderWord(failedText, onGone = vm::failureShown)
     }
 }
 

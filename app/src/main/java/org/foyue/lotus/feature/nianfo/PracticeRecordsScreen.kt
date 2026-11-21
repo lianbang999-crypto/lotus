@@ -55,7 +55,7 @@ import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.theme.Lotus
 
 /** One 功課's count, in its own unit, under the name it is shown by. */
-data class PracticeCount(val name: String, val count: Long, val unit: PracticeUnit)
+data class PracticeCount(val name: String, val count: Long, val unit: PracticeUnit, val word: String? = null)
 
 /** A day of the record: what was counted, and the 定課 done. */
 data class RecordDay(val day: LocalDate, val counts: List<PracticeCount>, val routines: List<String>)
@@ -69,14 +69,14 @@ data class RecordMonth(val totals: List<PracticeCount>, val days: List<RecordDay
  */
 fun recordMonth(rows: List<PracticeDayTotal>, done: List<Occurrence>, settings: CounterSettings): RecordMonth {
     val totals = rows.groupBy { it.practice }
-        .map { (p, l) -> PracticeCount(settings.nameOf(p), l.sumOf { it.total.toLong() }, settings.unitOf(p)) }
+        .map { (p, l) -> PracticeCount(settings.nameOf(p), l.sumOf { it.total.toLong() }, settings.unitOf(p), settings.unitWordOf(p)) }
         .sortedByDescending { it.count }
     val counts = rows.groupBy { LocalDate.parse(it.day) }
     val routines = done.filter { it.done && isPractice(it.item) }.groupBy { it.day }
     val days = (counts.keys + routines.keys).sortedDescending().map { d ->
         RecordDay(
             d,
-            counts[d].orEmpty().map { PracticeCount(settings.nameOf(it.practice), it.total.toLong(), settings.unitOf(it.practice)) }.sortedByDescending { it.count },
+            counts[d].orEmpty().map { PracticeCount(settings.nameOf(it.practice), it.total.toLong(), settings.unitOf(it.practice), settings.unitWordOf(it.practice)) }.sortedByDescending { it.count },
             routines[d].orEmpty().map { it.item.title },
         )
     }
@@ -116,7 +116,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
 
     @Composable
     fun line(counts: List<PracticeCount>): String =
-        counts.map { it.name + " " + number.format(it.count) + " " + stringResource(it.unit.label()) }.joinToString(" · ")
+        counts.map { it.name + " " + number.format(it.count) + " " + labelOf(it.unit, it.word) }.joinToString(" · ")
 
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.practice_records), onBack = onBack)
@@ -149,7 +149,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         r.totals.forEach { t ->
                             Row {
                                 Text(LocalInterfaceScript.current(t.name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                                Text(number.format(t.count) + " " + stringResource(t.unit.label()), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
+                                Text(number.format(t.count) + " " + labelOf(t.unit, t.word), style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.inkSoft)
                             }
                         }
                     }

@@ -100,7 +100,7 @@ class TimedSitting : Service() {
     }
 
     private fun note(): Notification {
-        val counted = number.format(today) + " " + getString(settings.unit.label())
+        val counted = number.format(today) + " " + settings.unitText(this)
         val text = endsAt?.let { counted + " · " + getString(R.string.nianfo_timer_left, SittingTimer.minutesLeft(it, System.currentTimeMillis())) } ?: counted
         val open = PendingIntent.getActivity(
             this, 0,

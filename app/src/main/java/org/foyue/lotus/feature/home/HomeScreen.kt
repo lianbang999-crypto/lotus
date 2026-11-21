@@ -99,6 +99,7 @@ import org.foyue.lotus.ui.theme.ReadingFont
 import java.text.NumberFormat
 import java.time.LocalDate
 import org.foyue.lotus.feature.nianfo.label
+import org.foyue.lotus.feature.nianfo.unitLabel
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Today's count of each 功課; the page shows the one being counted. */
@@ -115,14 +116,28 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** A newer version, on the day's page once, until it is taken or put aside; downloading and failing are said there too. */
     val update: StateFlow<UpdateState> = combine(c.updates.state, c.settings.updateSetAside) { s, aside ->
-        if (s is UpdateState.Available && s.release.versionCode <= aside) UpdateState.None else s
+        when {
+            (s is UpdateState.Available && s.release.versionCode <= aside) || (s is UpdateState.Ready && s.release.versionCode <= aside) -> UpdateState.None
+            // Coming down by itself on Wi-Fi: nothing to say here until it can be installed.
+            s is UpdateState.Downloading && s.quiet -> UpdateState.None
+            else -> s
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UpdateState.None)
+
+    /** A version downloaded and ready, asked about once with what it fixes; after that it is only the line. */
+    val offer: StateFlow<org.foyue.lotus.update.Release?> = combine(update, c.settings.updateOffered) { s, offered ->
+        (s as? UpdateState.Ready)?.release?.takeIf { it.versionCode > offered }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun takeUpdate() = viewModelScope.launch { c.updates.update() }
 
+    /** The offer answered, 安裝 or 以後: not asked again for this version. */
+    fun offered(versionCode: Int, install: Boolean) = viewModelScope.launch {
+        c.settings.setUpdateOffered(versionCode)
+        if (install) c.updates.update()
+    }
+
     /** The last time the app closed by itself, until the user sends it or puts it away. */
-    val crash: StateFlow<String?> = c.crashes.last
-    fun crashAside() = c.crashes.clear()
 
     fun setUpdateAside(versionCode: Int) = viewModelScope.launch { c.settings.setUpdateAside(versionCode) }
 
@@ -174,6 +189,9 @@ fun HomeScreen(
     val counter by vm.counter.collectAsStateWithLifecycle()
     val passage by vm.passage.collectAsStateWithLifecycle()
     val agenda by vm.agenda.collectAsStateWithLifecycle()
+    // A new version that came down by itself on Wi-Fi is asked about once, here on 蓮寶's page.
+    val offer by vm.offer.collectAsStateWithLifecycle()
+    offer?.let { r -> UpdateOffer(r, onAnswer = { install -> vm.offered(r.versionCode, install) }) }
 
     // The first open of all: the lotus birth over the whole screen (Muse's hatch). The first open
     // of a day: a small bow, as Muse waves. Otherwise 蓮寶 is simply at rest, or at work.
@@ -269,10 +287,6 @@ fun HomeScreen(
             item(key = "today") { Column {
                 val update by vm.update.collectAsStateWithLifecycle()
                 UpdateLine(update, onTake = { vm.takeUpdate() }, onAside = { vm.setUpdateAside(it) }, modifier = Modifier.padding(horizontal = 8.dp))
-                val crash by vm.crash.collectAsStateWithLifecycle()
-                if (crash != null) {
-                    CrashLine(onTell = { onOpen(Route.Settings(Tab.Home, feedback = true)) }, onAside = vm::crashAside, modifier = Modifier.padding(horizontal = 8.dp))
-                }
                 TodayLine(
                     counted = today[counter.practice] ?: 0,
                     counter = counter,
@@ -323,34 +337,45 @@ private fun UpdateLine(state: UpdateState, onTake: () -> Unit, onAside: (Int) ->
                 color = if (state is UpdateState.Failed) Lotus.colors.fault else Lotus.colors.ink,
             )
         }
-        if (state is UpdateState.Available) {
+        if (state is UpdateState.Available || state is UpdateState.Ready) {
             TipIconButton(LotusIcons.Close, stringResource(R.string.update_aside), onClick = { onAside(release.versionCode) }, tint = Lotus.colors.inkFaint)
         }
     }
 }
 
 /**
- * After the app closed by itself: one line as quiet as the update's, saying so. 告訴我們 opens 意見回饋 with the record
- * to see before anything is sent; ✕ puts it away. Nothing is sent by itself.
+ * A new version already downloaded, asked about once: its number, the few lines of what it fixes and makes better,
+ * and 安裝 or 以後. Android's own screen asks again before anything changes; 以後 leaves the line on the page.
  */
 @Composable
-private fun CrashLine(onTell: () -> Unit, onAside: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClick = onTell)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.crash_line), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.crash_tell), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Lotus.colors.ink)
-        }
-        TipIconButton(LotusIcons.Close, stringResource(R.string.crash_aside), onClick = onAside, tint = Lotus.colors.inkFaint)
-    }
+private fun UpdateOffer(release: org.foyue.lotus.update.Release, onAnswer: (Boolean) -> Unit) {
+    val say = org.foyue.lotus.core.LocalInterfaceScript.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(stringResource(R.string.update_ready_title, release.version)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                release.notes.filter { it.isNotBlank() }.take(MAX_NOTES).forEach { line ->
+                    Row {
+                        Text("·  ", style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+                        Text(say(line), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.ink)
+                    }
+                }
+                Text(
+                    stringResource(R.string.update_ready_kept),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.update_install)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.update_later)) } },
+    )
 }
+
+/** The most lines of what a version fixes that the offer shows; more belong on the site. */
+private const val MAX_NOTES = 6
 
 /** The page's own items above the conversation: 蓮寶 and the greeting, 今日一則, today's one line. */
 private const val HEADER_ITEMS = 3
@@ -389,7 +414,7 @@ private fun TodayLine(
     if (parts.isEmpty()) return
 
     val practice = LocalInterfaceScript.current(counter.name)
-    val amount = NumberFormat.getIntegerInstance().format(counted) + " " + stringResource(counter.unit.label())
+    val amount = NumberFormat.getIntegerInstance().format(counted) + " " + counter.unitLabel()
     val line = parts.map { part ->
         when (part) {
             TodayPart.Count -> "$practice $amount"

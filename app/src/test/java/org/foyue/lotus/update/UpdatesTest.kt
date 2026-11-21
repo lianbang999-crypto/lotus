@@ -30,8 +30,12 @@ class UpdatesTest {
     @After
     fun stop() = server.close()
 
-    private fun updates(current: Int = 1, enabled: Boolean = true, sdk: Int = 35, dir: File = tmp.root) = Updates(
+    private fun updates(
+        current: Int = 1, enabled: Boolean = true, sdk: Int = 35, dir: File = tmp.root,
+        wifi: Boolean = false, aside: Int = 0,
+    ) = Updates(
         OkHttpClient(), current, enabled, dir, install = { installed += it }, sdk = sdk,
+        unmetered = { wifi }, setAside = { aside },
         releaseUrl = server.url("/v1/app/release.json").toString(), now = { clock },
     )
 
@@ -68,6 +72,43 @@ class UpdatesTest {
         server.enqueue(ok(release(code = 2)))
         u.check()
         assertEquals(null, u.check())
+    }
+
+    @Test
+    fun onWifiANewReleaseComesDownByItselfAndWaitsToBeInstalled() = runBlocking {
+        server.enqueue(ok(release(code = 2).replace("}", ""","notes":["修正一處"]}""")))
+        server.enqueue(apkResponse())
+        val u = updates(current = 1, wifi = true)
+        u.check()
+        val ready = u.state.value as UpdateState.Ready
+        assertEquals(listOf("修正一處"), ready.release.notes)
+        // Downloaded, never installed by itself: only the user's 安裝 hands it over.
+        assertTrue(installed.isEmpty())
+        u.update()
+        assertEquals(1, installed.size)
+    }
+
+    @Test
+    fun onMobileDataOrPutAsideNothingComesDownByItself() = runBlocking {
+        server.enqueue(ok(release(code = 2)))
+        val data = updates(current = 1, wifi = false)
+        data.check()
+        assertTrue(data.state.value is UpdateState.Available)
+
+        server.enqueue(ok(release(code = 2)))
+        val aside = updates(current = 1, wifi = true, aside = 2)
+        aside.check()
+        assertTrue(aside.state.value is UpdateState.Available)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun aQuietDownloadThatFailsSaysNothingAndIsStillOffered() = runBlocking {
+        server.enqueue(ok(release(code = 2)))
+        server.enqueue(MockResponse.Builder().code(500).build())
+        val u = updates(current = 1, wifi = true)
+        u.check()
+        assertTrue(u.state.value is UpdateState.Available)
     }
 
     @Test

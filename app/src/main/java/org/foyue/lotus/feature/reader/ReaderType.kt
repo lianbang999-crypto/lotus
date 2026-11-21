@@ -66,7 +66,7 @@ fun contentsRow(entries: List<ArticleEntry>, bare: Set<String>, currentId: Strin
         }
         if (e.part in bare) part = e.part
         if (e.id == currentId) return row
-        row++
+        row += 1 + e.subheads.size
     }
     return 0
 }
@@ -106,7 +106,7 @@ class ScriptFold(val fold: (String) -> String)
  * whole book again. The part a row stands under is folded with it, so 「書一」 finds its letters.
  */
 fun foldedContents(entries: List<ArticleEntry>, convert: (String) -> String): List<String> =
-    entries.map { fold(it.title + "\u0000" + it.part, convert) }
+    entries.map { e -> fold((listOf(e.title, e.part) + e.subheads.map { it.title }).joinToString("\u0000"), convert) }
 
 /**
  * The rows of a 目錄 that answer [query]: 大安法師問答 holds 820 of them and 600問 621, and neither is

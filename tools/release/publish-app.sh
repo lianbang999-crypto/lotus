@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the signed release APK and puts it on the site: the APK to R2 first, then
+# Builds the signed release APK and puts it on the site, with tools/release/notes.txt as the
+# few lines the app shows before installing it: the APK to R2 first, then
 # release.json naming it, so neither the site's button nor the app's updater ever
 # points at a file that is not there. Raise versionCode and versionName in
 # app/build.gradle.kts before publishing again; a version already published is refused.
@@ -31,16 +32,19 @@ FILE="lotus-$NAME.apk"
 OUT=build/release
 mkdir -p "$OUT"
 cp "$APK" "$OUT/$FILE"
-cat > "$OUT/release.json" <<EOF
-{
-  "versionCode": $CODE,
-  "version": "$NAME",
-  "url": "$API/$FILE",
-  "size": $SIZE,
-  "sha256": "$SHA",
-  "minSdk": $MIN
-}
-EOF
+# What this version fixes and makes better, said in the app when it is ready to install.
+NOTES=tools/release/notes.txt
+[ -s "$NOTES" ] || { echo "write $NOTES first: a few lines of what this version fixes" >&2; exit 1; }
+python3 -I - "$OUT/release.json" "$NOTES" "$CODE" "$NAME" "$API/$FILE" "$SIZE" "$SHA" "$MIN" <<'PY'
+import json, sys
+out, notes, code, name, url, size, sha, min_sdk = sys.argv[1:]
+lines = [l.strip() for l in open(notes, encoding="utf-8") if l.strip() and not l.lstrip().startswith("#")]
+release = {"versionCode": int(code), "version": name, "url": url, "size": int(size), "sha256": sha,
+           "minSdk": int(min_sdk), "notes": lines}
+with open(out, "w", encoding="utf-8") as f:
+    json.dump(release, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+PY
 cat "$OUT/release.json"
 [ "${1:-}" = "--dry-run" ] && exit 0
 

@@ -6,6 +6,8 @@ import { accountView } from "./account.ts";
 import { Library } from "./books.ts";
 import { fold } from "./fold.ts";
 import { type ChatContext, afterChatDraw, chatPage, handOver } from "./chat.ts";
+import { type PracticeHost, leavePractice, practicePage } from "./counter.ts";
+import { Counter, sittingsOf } from "./practice.ts";
 import { type Plan, defaultRemind, deleting, rawRecord, restoring, saved, takeBack } from "./agenda.ts";
 import { type Day, buddhistYear, dayFrom, dayOf, isoOf, monthLength, today, weekday, ymd } from "./days.ts";
 import { openDiary, photosOf } from "./diary.ts";
@@ -52,10 +54,10 @@ const way: Way = {
 
 // The journal
 
-type View = "lotus" | "month" | "week" | "day" | "todos" | "search" | "read" | "listen" | "account";
+type View = "lotus" | "practice" | "month" | "week" | "day" | "todos" | "search" | "read" | "listen" | "account";
 const CALENDARS: View[] = ["month", "week", "day"];
 /** The views a reload comes back to. */
-const KEPT_VIEWS: View[] = ["lotus", "read", "listen", ...CALENDARS];
+const KEPT_VIEWS: View[] = ["lotus", "practice", "read", "listen", ...CALENDARS];
 const JOURNAL: View[] = [...CALENDARS, "todos", "search"];
 
 const state = {
@@ -108,6 +110,8 @@ async function journalPage(): Promise<void> {
   state.view = rememberedView();
   state.hours = null;
   state.login = (await vault.login()) ?? "";
+  myDevice = await vault.device();
+  counter = new Counter(counterHost);
   await reopen();
   startTalk();
   render();
@@ -163,6 +167,7 @@ function startTalk(): void {
       await quiet(changes);
       say(said);
     },
+    changed: () => render(),
     openPassage: (articleId, paragraph) => {
       void library.bookIdOf(articleId).then((book) => {
         state.view = "read";
@@ -229,6 +234,7 @@ function stopped(err: Error): void {
   clearInterval(timer);
   state.journal = null;
   player.close();
+  leavePractice();
   for (const d of document.querySelectorAll("dialog")) (d as HTMLDialogElement).close();
   void vault.signOut().catch(() => {});
   signInPage(way, err instanceof Refused ? "請重新登入。" : err.message);
@@ -308,14 +314,15 @@ function render(): void {
   const header = h("header", { class: "top" },
     h("div", { class: "brand" }, "蓮寶"),
     titleOf(),
-    h("nav", { class: "views", "aria-label": "蓮寶、手帳、經書、聽、帳號" },
-      section("蓮寶", "lotus"), section("手帳", "journal"), section("經書", "read"), section("聽", "listen"), section("帳號", "account")),
+    h("nav", { class: "views", "aria-label": "蓮寶、功課、手帳、經書、聽、帳號" },
+      section("蓮寶", "lotus"), section("功課", "practice"), section("手帳", "journal"), section("經書", "read"), section("聽", "listen"), section("帳號", "account")),
     JOURNAL.includes(state.view) ? h("nav", { class: "views sub", "aria-label": "手帳的看法" },
       tab("月", "month"), tab("週", "week"), tab("日", "day"), tab("待辦", "todos"), tab("搜尋", "search")) : null,
   );
   let body: HTMLElement;
   switch (state.view) {
     case "lotus": body = chatPage(chat!); break;
+    case "practice": body = practicePage(practiceHost); break;
     case "read": body = readerPage(readerHost); break;
     case "listen": body = listenPage(listenHost); break;
     case "month": body = h("div", { class: "split" }, monthGrid(j), dayPanel(j, state.selected)); break;
@@ -356,7 +363,7 @@ function titleOf(): HTMLElement {
     }
     default:
       return h("div", { class: "when" }, h("div", { class: "title" }, h("strong", {},
-        state.view === "lotus" ? "蓮寶" : state.view === "read" ? "經書" : state.view === "listen" ? "聽" : state.view === "account" ? "帳號" : state.view === "search" ? "搜尋" : state.showDone ? "已完成" : "待辦")));
+        state.view === "lotus" ? "蓮寶" : state.view === "practice" ? "功課" : state.view === "read" ? "經書" : state.view === "listen" ? "聽" : state.view === "account" ? "帳號" : state.view === "search" ? "搜尋" : state.showDone ? "已完成" : "待辦")));
   }
 }
 
@@ -451,8 +458,52 @@ const readerHost: ReaderHost = {
   },
 };
 
+// 功課 (counter.ts, practice.ts): one writer of counts for the page, writing in turn with every other change here; each
+// count kept is shown at once, and the rows are read again and sent a moment after the last of a burst.
+
+let myDevice: string | null = null;
+let counter!: Counter;
+let countTimer = 0;
+
+const counterHost = {
+  device: () => vault.device(),
+  sittings: async () => sittingsOf(await vault.open()),
+  write: (changes: Change[]) => {
+    const w = writes.then(() => vault.write(changes), () => vault.write(changes));
+    writes = w.catch(() => {});
+    return w;
+  },
+  now: () => Date.now(),
+  newId: () => crypto.randomUUID(),
+};
+
+const practiceHost: PracticeHost = {
+  journal: () => state.journal!,
+  get counter() { return counter; },
+  device: () => myDevice,
+  wrote: () => {
+    clearTimeout(countTimer);
+    countTimer = window.setTimeout(() => void reopen().then(render), 1_500);
+    clearTimeout(sendTimer);
+    sendTimer = window.setTimeout(() => void sync(), keep.lasting ? SEND_AFTER_MS : 0);
+  },
+  change: async (changes, said) => {
+    await quiet(changes);
+    say(said);
+  },
+  library,
+  openArticle: (articleId) => {
+    void library.bookIdOf(articleId).then((book) => {
+      state.view = "read";
+      state.place = { book, article: articleId, at: null };
+      rememberView("read");
+      render();
+    });
+  },
+};
+
 /** One of the parts of the page; 手帳 opens on the calendar last used, and a second tap on 經書 or 聽 is its start. */
-function section(label: string, which: "lotus" | "journal" | "read" | "listen" | "account"): HTMLElement {
+function section(label: string, which: "lotus" | "practice" | "journal" | "read" | "listen" | "account"): HTMLElement {
   const on = which === "journal" ? JOURNAL.includes(state.view) : state.view === which;
   return h("button", { class: on ? "tab on" : "tab", "aria-pressed": on ? "true" : "false", onclick: () => {
     if (which === "journal") {
@@ -529,6 +580,7 @@ async function signOut(): Promise<void> {
     : "登出這台電腦？這裡留著的手帳會一起清掉；手機和服務上的都不受影響。";
   if (!(await ask(question, left ? "仍然登出" : "登出"))) return;
   player.close();
+  leavePractice();
   clearInterval(timer);
   state.journal = null;
   await vault.signOut();

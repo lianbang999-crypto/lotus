@@ -397,6 +397,11 @@ export class Vault {
     return this.clock;
   }
 
+  /** This browser's device id, the one its changes are stamped with and its part of a sitting is kept under. */
+  async device(): Promise<string> {
+    return (await this.theClock()).device;
+  }
+
   /**
    * Keeps [changes] here, sealed, all together or none, to be sent at the next sync. [files] are vault files whose
    * last row these changes delete, to be deleted from the vault once that is sent.

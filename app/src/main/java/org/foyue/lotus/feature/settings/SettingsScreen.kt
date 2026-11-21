@@ -440,8 +440,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setRecordingAgreed(on: Boolean) = viewModelScope.launch { c.settings.setRecordingAgreed(on) }
 
     /** 幫助改進蓮寶 (docs/INSIGHT.md): how the app is used and its crashes go to the project while on. */
-    val usageShared: StateFlow<Boolean> = c.settings.usageShared.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    fun setUsageShared(on: Boolean) = viewModelScope.launch { c.settings.setUsageShared(on) }
 
     val speaking: StateFlow<SpeakingStyle> = c.settings.speaking.stateIn(viewModelScope, SharingStarted.Eagerly, SpeakingStyle())
     fun setAnswerLength(length: AnswerLength) = viewModelScope.launch { c.settings.setAnswerLength(length) }
@@ -932,8 +930,6 @@ private fun FeedbackPage(vm: SettingsViewModel) {
     SettingRow(stringResource(R.string.community_title), subtitle = stringResource(R.string.community_hint)) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, COMMUNITY_URL.toUri())) }
     }
-    val usageShared by vm.usageShared.collectAsStateWithLifecycle()
-    SwitchRow(stringResource(R.string.insight_switch), stringResource(R.string.insight_switch_hint), usageShared) { vm.setUsageShared(it) }
     Hairline()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         listOf("wish" to R.string.feedback_wish, "idea" to R.string.feedback_idea, "bug" to R.string.feedback_bug, "other" to R.string.feedback_other).forEach { (k, label) ->

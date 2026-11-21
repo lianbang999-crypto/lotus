@@ -234,6 +234,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                         state = AreaState(
                             name = counter.name,
                             unit = counter.unit,
+                            unitWord = counter.unitWordOf(counter.practice),
                             mode = counter.shownMode,
                             today = today[counter.practice] ?: 0,
                             goal = counter.goal,
@@ -258,7 +259,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                 items(others, key = { "t-$it" }) { p ->
                     val n = today[p] ?: 0
                     val goal = counter.goalOf(p)
-                    val unit = stringResource(counter.unitOf(p).label())
+                    val unit = counter.unitLabel(p)
                     GoalRow(
                         title = LocalInterfaceScript.current(counter.nameOf(p)),
                         lines = listOfNotNull(

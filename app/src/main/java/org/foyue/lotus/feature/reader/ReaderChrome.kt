@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -134,6 +135,8 @@ fun ContentsSheet(
     marked: Set<String>,
     fold: (String) -> String,
     onOpen: (String) -> Unit,
+    /** A topic inside an article (論心性 …), opened at its paragraph. */
+    onOpenAt: (String, Int) -> Unit,
     onFind: () -> Unit,
     onMarks: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -253,6 +256,27 @@ fun ContentsSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
+                    }
+                }
+                // The topics one long article is divided into, under it and set in, each opening at its place.
+                // Narrowed by a word, only the topics that hold it stay.
+                val q = fold(query.trim())
+                e.subheads.filter { q.isEmpty() || q in fold(it.title) || q in fold(e.title) }.forEach { sh ->
+                    item(key = "${e.id}#${sh.paragraph}") {
+                        Text(
+                            script(sh.title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = face,
+                            color = Lotus.colors.inkSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenAt(e.id, sh.paragraph) }
+                                .heightIn(min = 48.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                                .padding(start = 44.dp, end = 24.dp),
+                        )
                     }
                 }
             }

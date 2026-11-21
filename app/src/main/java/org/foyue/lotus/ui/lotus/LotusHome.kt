@@ -195,9 +195,17 @@ fun LotusHome(
                 DrawerStop.Half -> half
                 DrawerStop.Full -> full
             }
-            // Where the child stands whole: from under the status bar to above its name, the drawer at half.
+            // Where the child stands whole. Its size is what fits above its name with the drawer at half, and it keeps that
+            // size; with its name under it, it stands in the middle of what the drawer leaves of the page, so resting low
+            // the drawer leaves no empty band under the name (the user, 11-21: 居中).
             val pageTop = statusTop + px(12f)
-            val pageBottom = half - px(NAME_DP)
+            val childHeight = LotusFrame.WHOLE_H * minOf(w / LotusFrame.WHOLE_W, (half - px(NAME_DP) - pageTop) / LotusFrame.WHOLE_H)
+            /** How far the drawer is let down below half: 0 at half or above, 1 resting at its one line. */
+            fun lowered() = ((drawerY - half) / (peekY - half)).let { if (it.isNaN()) 1f else it.coerceIn(0f, 1f) }
+            fun childTop(): Float {
+                val room = half + (peekY - half) * lowered() - pageTop
+                return pageTop + maxOf(0f, (room - childHeight - px(NAME_DP)) / 2f)
+            }
             /** How far the drawer has taken the child up: 0 at half or below, 1 at full. */
             fun fold() = ((half - drawerY) / (half - full)).let { if (it.isNaN()) 0f else it.coerceIn(0f, 1f) }
 
@@ -245,12 +253,12 @@ fun LotusHome(
                 val a = arrive
                 val g = fold()
                 when (from) {
-                    LotusFrom.Bar -> flightFrame(cw, cw, pageBottom - pageTop, pageTop, barTop, barSize, maxOf(g, 1f - a))
+                    LotusFrom.Bar -> flightFrame(cw, cw, childHeight, childTop(), barTop, barSize, maxOf(g, 1f - a))
                     is LotusFrom.Hero -> flightFrame(
                         cw,
                         from.width + (cw - from.width) * a,
-                        from.height + (pageBottom - pageTop - from.height) * a,
-                        from.top + (pageTop - from.top) * a,
+                        from.height + (childHeight - from.height) * a,
+                        from.top + (childTop() - from.top) * a,
                         barTop, barSize, g,
                     )
                 }
@@ -295,7 +303,7 @@ fun LotusHome(
             // Its name and what it is doing, under it; they fade as the drawer takes it up.
             Column(
                 Modifier
-                    .offset { IntOffset(0, pageBottom.roundToInt()) }
+                    .offset { IntOffset(0, (childTop() + childHeight).roundToInt()) }
                     .fillMaxWidth()
                     .graphicsLayer { alpha = arrive * (1f - fold() * 2f).coerceAtLeast(0f) },
                 horizontalAlignment = Alignment.CenterHorizontally,

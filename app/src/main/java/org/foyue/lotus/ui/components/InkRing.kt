@@ -33,8 +33,10 @@ import kotlin.math.sin
  * (`tools/icons/pen.py`). It turns slowly while the work goes on; under "remove animations" it stands still.
  */
 @Composable
-fun InkRing(color: Color, modifier: Modifier = Modifier, size: Dp = 14.dp, label: String? = null) {
-    val still = rememberAnimationsOff()
+fun InkRing(color: Color, modifier: Modifier = Modifier, size: Dp = 14.dp, label: String? = null, progress: Float? = null) {
+    val still = rememberAnimationsOff() || progress != null
+    // Where the work has a measure (a book coming down), the ring is written as far as it has got and does not turn.
+    val sweep = SWEEP * (progress?.coerceIn(0.02f, 1f) ?: 1f)
     val turn = if (still) 0f else {
         val t = rememberInfiniteTransition(label = "ink ring")
         val a by t.animateFloat(0f, 360f, infiniteRepeatable(tween(TURN_MS, easing = LinearEasing), RepeatMode.Restart), label = "turn")
@@ -43,15 +45,17 @@ fun InkRing(color: Color, modifier: Modifier = Modifier, size: Dp = 14.dp, label
     // One path, reused: the ribbon of the stroke, built again only when the ring's size changes.
     val path = remember { Path() }
     val built = remember { arrayOf(Size.Zero) }
+    val builtSweep = remember { floatArrayOf(-1f) }
     Canvas(modifier.size(size).semantics { label?.let { contentDescription = it } }) {
         val heavy = this.size.minDimension * 0.14f
         val r = this.size.minDimension / 2f - heavy / 2f
-        if (built[0] != this.size) {
+        if (built[0] != this.size || builtSweep[0] != sweep) {
             built[0] = this.size
+            builtSweep[0] = sweep
             path.reset()
             // The outer edge round, then the inner edge back: one filled ribbon in one tone, so nothing overlaps into beads.
-            for (i in 0..POINTS) path.edge(i, r, heavy, outer = true, first = i == 0)
-            for (i in POINTS downTo 0) path.edge(i, r, heavy, outer = false, first = false)
+            for (i in 0..POINTS) path.edge(i, r, heavy, sweep, outer = true, first = i == 0)
+            for (i in POINTS downTo 0) path.edge(i, r, heavy, sweep, outer = false, first = false)
             path.close()
         }
         rotate(turn) {
@@ -59,7 +63,7 @@ fun InkRing(color: Color, modifier: Modifier = Modifier, size: Dp = 14.dp, label
                 drawPath(path, color)
                 // Where the brush lands and where it leaves, round as its tip.
                 for (f in floatArrayOf(0f, 1f)) {
-                    val a = Math.toRadians((-90f + SWEEP * f).toDouble())
+                    val a = Math.toRadians((-90f + sweep * f).toDouble())
                     drawCircle(color, heavy * pressAt(f) / 2f, Offset((r * cos(a)).toFloat(), (r * sin(a)).toFloat()))
                 }
             }
@@ -72,10 +76,10 @@ internal fun pressAt(f: Float): Float =
     if (f < 0.3f) 0.45f + 0.55f * sin(PI / 2 * f / 0.3f).toFloat()
     else 1f - 0.65f * ((f - 0.3f) / 0.7f).toDouble().pow(1.4).toFloat()
 
-private fun Path.edge(i: Int, r: Float, heavy: Float, outer: Boolean, first: Boolean) {
+private fun Path.edge(i: Int, r: Float, heavy: Float, sweep: Float, outer: Boolean, first: Boolean) {
     val f = i / POINTS.toFloat()
     val w = heavy * pressAt(f) / 2f
-    val a = Math.toRadians((-90f + SWEEP * f).toDouble())
+    val a = Math.toRadians((-90f + sweep * f).toDouble())
     val at = if (outer) r + w else r - w
     val x = (at * cos(a)).toFloat()
     val y = (at * sin(a)).toFloat()

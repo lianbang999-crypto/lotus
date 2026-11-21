@@ -2,7 +2,6 @@ package org.foyue.lotus.feature.reader
 
 import org.foyue.lotus.ui.components.LotusIcons
 import android.text.format.Formatter
-import android.widget.Toast
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,7 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import org.foyue.lotus.ui.components.InkRing
 import org.foyue.lotus.ui.components.LotusMenu
 import org.foyue.lotus.ui.components.MenuPress
 import org.foyue.lotus.ui.components.LotusMenuItem
@@ -197,10 +196,13 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
         r?.let { books -> LibraryCount(books.count { it.id !in v }, books.count { it.id in v && v[it.id] != it.version }) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val recent: StateFlow<List<RecentArticle>> = c.database.reading().recent(1)
+    /** Where one is in each book read lately, the latest first: one row a book, a few books at most. */
+    val recent: StateFlow<List<RecentArticle>> = c.database.reading().recent(RECENT_LOOK)
         .map { positions ->
             val titles = c.corpus.titles(positions.map { it.articleId })
             positions.mapNotNull { p -> titles[p.articleId]?.let { RecentArticle(p.articleId, it.first, it.second) } }
+                .distinctBy { it.bookTitle }
+                .take(RECENT_BOOKS)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -273,6 +275,10 @@ class ShelfViewModel(private val c: AppContainer) : ViewModel() {
     private companion object {
         /** A book file larger than this is not taken in (30 MB holds a very long book). */
         const val MAX_OWN_BYTES = 30 shl 20
+
+        /** How many places read lately are looked through, and how many books' rows are shown from them. */
+        const val RECENT_LOOK = 60
+        const val RECENT_BOOKS = 3
     }
 }
 
@@ -290,9 +296,6 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
     val importing by vm.importing.collectAsStateWithLifecycle()
     val imported by vm.imported.collectAsStateWithLifecycle()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::import) }
-    val context = LocalContext.current
-    val script = LocalScript.current
-    val addedText = (imported as? ImportResult.Added)?.let { stringResource(R.string.own_added, script(it.title), it.chapters) }
     val failedText = (imported as? ImportResult.Failed)?.let {
         stringResource(
             when (it.kind) {
@@ -302,11 +305,13 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
             },
         )
     }
+    // A book taken in simply opens, its page saying what it holds; one that could not be is said in one
+    // quiet line at the foot of the shelf, as the reader says things, never a system Toast.
+    var said by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(imported) {
         val done = imported ?: return@LaunchedEffect
-        Toast.makeText(context, addedText ?: failedText, Toast.LENGTH_LONG).show()
         vm.importShown()
-        if (done is ImportResult.Added) onOpen(Route.Book(done.bookId))
+        if (done is ImportResult.Added) onOpen(Route.Book(done.bookId)) else said = failedText
     }
 
     // The bar stays put; the shelf scrolls under it.
@@ -327,6 +332,7 @@ fun ShelfScreen(onOpen: (Route) -> Unit) {
                     onFailure = { Message(stringResource(R.string.not_found)) },
                 )
             }
+            ReaderWord(said, onGone = { said = null })
         }
     }
 }
@@ -363,8 +369,8 @@ private fun ShelfContent(
             item { PageTitle(stringResource(R.string.shelf_title)) }
             item { SearchPill(onClick = { onOpen(Route.Search) }) }
 
-            recent.firstOrNull()?.let { r ->
-                item(key = "recent") { ContinueRow(r, onClick = { onOpen(Route.Reader(r.articleId)) }) }
+            recent.forEach { r ->
+                item(key = "recent-" + r.articleId) { ContinueRow(r, onClick = { onOpen(Route.Reader(r.articleId)) }) }
             }
 
             shelf.forEach { collection ->
@@ -457,12 +463,11 @@ internal fun ShelfItem(book: ShelfBook, modifier: Modifier, onOpen: () -> Unit, 
         ) {
             BookCover(book.info.collectionId, title, Modifier.fillMaxWidth())
             if (state is BookState.Downloading) {
-                CircularProgressIndicator(
-                    progress = { state.fraction },
-                    modifier = Modifier.size(28.dp).background(Lotus.colors.paper, CircleShape).padding(4.dp),
-                    strokeWidth = 2.dp,
-                    color = Lotus.colors.accent,
-                    trackColor = Lotus.colors.hairline,
+                InkRing(
+                    Lotus.colors.accent,
+                    Modifier.background(Lotus.colors.paper, CircleShape).padding(4.dp),
+                    size = 20.dp,
+                    progress = state.fraction,
                 )
             }
         }
@@ -591,13 +596,7 @@ internal fun BookRow(book: ShelfBook, onOpen: () -> Unit, onDownload: (RemoteBoo
                     )
                 }
                 is BookState.Downloading -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { state.fraction },
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = Lotus.colors.accent,
-                        trackColor = Lotus.colors.hairline,
-                    )
+                    InkRing(Lotus.colors.accent, size = 22.dp, progress = state.fraction)
                 }
                 is BookState.Here -> Unit
             }

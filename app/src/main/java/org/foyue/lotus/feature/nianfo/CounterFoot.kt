@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +64,9 @@ internal fun CenserFoot(
     animate: Boolean,
     onLight: (minutes: Int) -> Unit,
     onPutOut: () -> Unit,
+    /** The first counter of all: the three sticks rise out of the censer once by themselves, so it is seen to hold them. */
+    showOnce: Boolean = false,
+    onShown: () -> Unit = {},
 ) {
     val tones = stageTones()
     var open by remember { mutableStateOf(false) }
@@ -75,12 +80,35 @@ internal fun CenserFoot(
             flare.animateTo(0f, tween(BREATH_MS * 2, easing = Decelerate))
         }
     }
-    val label = if (endsAt != null) stringResource(R.string.nianfo_timer_left, SittingTimer.minutesLeft(endsAt, now)) else stringResource(R.string.nianfo_timer)
+    val peek = remember { Animatable(0f) }
+    LaunchedEffect(showOnce) {
+        if (!showOnce) return@LaunchedEffect
+        if (animate && !burning) {
+            delay(BREATH_MS * 2L)
+            peek.animateTo(1f, tween(BREATH_MS, easing = Decelerate))
+            delay(BREATH_MS.toLong())
+            peek.animateTo(0f, tween(BREATH_MS, easing = Decelerate))
+        }
+        onShown()
+    }
+    val leftWords = if (endsAt != null) stringResource(R.string.nianfo_timer_left, SittingTimer.minutesLeft(endsAt, now)) else null
+    val label = leftWords ?: stringResource(R.string.nianfo_timer)
     Box {
-        FootThing(label, onClick = { open = true }) {
-            Canvas(Modifier.size(56.dp)) {
-                scale(density, density, Offset.Zero) { translate(28f, 30f) { paintCenser(tones, if (burning) left else null, flare.value) } }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            FootThing(label, onClick = { open = true }) {
+                Canvas(Modifier.size(56.dp)) {
+                    scale(density, density, Offset.Zero) { translate(28f, 30f) { paintCenser(tones, if (burning) left else null, flare.value, peek.value) } }
+                }
             }
+            // While a stick burns, what is left is said under the censer in the foot's quiet ink; the line keeps its place
+            // when nothing burns, so the table never moves.
+            Text(
+                leftWords.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = Lotus.colors.inkFaint,
+                maxLines = 1,
+                modifier = Modifier.heightIn(min = 20.dp).clearAndSetSemantics {},
+            )
         }
         // The sticks to choose from stand up out of a paper tray, one after another; with one burning, a fourth puts it out.
         LotusMenu(expanded = open, onDismissRequest = { open = false }, paper = { paintPaper(tones, size) }) {
@@ -131,7 +159,7 @@ private fun StickChoice(minutes: Int, order: Int, animate: Boolean, onClick: () 
                     }
                 }
             }
-            Text(minutes.toString(), style = MaterialTheme.typography.labelSmall, color = Lotus.colors.inkFaint)
+            Text(stringResource(R.string.nianfo_timer_stick, minutes), style = MaterialTheme.typography.labelSmall, color = Lotus.colors.inkFaint)
         }
     }
 }
@@ -179,7 +207,7 @@ private fun FootThing(label: String, onClick: () -> Unit, content: @Composable (
  * A celadon censer on three feet, its ash pale. [left] is the stick burning in it, from 1 down to 0, or none; [flare]
  * brightens its tip as it is lit.
  */
-internal fun DrawScope.paintCenser(t: Tones, left: Float?, flare: Float = 0f) {
+internal fun DrawScope.paintCenser(t: Tones, left: Float?, flare: Float = 0f, peek: Float = 0f) {
     wash(oval(1f, 19.5f, 15f, 2.6f, n = 30), t.shadow, 0.12f)
     for (x in listOf(-9f, 0f, 9f)) brush(listOf(Offset(x, 14f), Offset(x * 1.12f, 19f)), 2.4f, t.line, alpha = 0.85f, taper = 6f)
     if (left != null) {
@@ -188,6 +216,15 @@ internal fun DrawScope.paintCenser(t: Tones, left: Float?, flare: Float = 0f) {
         if (flare > 0f) wash(oval(0.4f, top, 4f + 3f * flare, 4f + 3f * flare, n = 16), t.clay(0xFFF2B65A), 0.35f * flare)
         wash(oval(0.4f, top, 1.3f, 1.6f, n = 12), t.clay(0xFFD9744A))
         brush(curve(Offset(0.4f, top - 2f), Offset(-3.5f, top - 6f), Offset(3.5f, top - 10f), Offset(0.5f, top - 15f), 14), 1f, t.line, alpha = 0.28f, taper = 5f)
+    } else if (peek > 0f) {
+        // Shown once: the three sticks, short, middling and long, stand up out of the ash.
+        listOf(-4.5f to 10f, 0f to 17f, 4.5f to 25f).forEach { (x, h) ->
+            brush(listOf(Offset(x, 5f), Offset(x * 1.1f, 4f - h * peek)), 1.5f, t.clay(0xFF9A6A3E), alpha = 0.85f * peek, taper = 60f)
+            brush(listOf(Offset(x, 5f), Offset(x, 0.5f)), 1.6f, t.clay(0xFFC24E3A), alpha = 0.85f * peek, taper = 60f)
+        }
+        // The stick that leans in the ash gives way to them and comes back as they sink.
+        brush(listOf(Offset(-1f, 5f), Offset(3.5f, -11f)), 1.6f, t.clay(0xFF9A6A3E), alpha = 0.8f * (1f - peek), taper = 60f)
+        brush(listOf(Offset(-1f, 5f), Offset(0.2f, 0.5f)), 1.7f, t.clay(0xFFC24E3A), alpha = 0.8f * (1f - peek), taper = 60f)
     } else {
         // At rest, a stick not yet lit leans in the ash.
         brush(listOf(Offset(-1f, 5f), Offset(3.5f, -11f)), 1.6f, t.clay(0xFF9A6A3E), alpha = 0.8f, taper = 60f)

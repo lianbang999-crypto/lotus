@@ -104,7 +104,6 @@
     <string name="own_add">加入自己的書</string>
     <string name="own_add_line">.txt、.epub 或 Word（.docx），只留在這台手機上</string>
     <string name="own_adding">正在加入…</string>
-    <string name="own_added">已加入《%1$s》，共 %2$d 篇</string>
     <string name="own_unsupported">只能加入 .txt、.epub 或 .docx 檔</string>
     <string name="own_remove_title">移除《%1$s》？</string>
     <string name="own_remove_text">這是您自己加入的書，不能重新下載。移除後，只有之前匯出的備份檔裡還有它；在書裡寫的筆記會留著。</string>
@@ -230,6 +229,8 @@
     <string name="unit_sheng">聲</string>
     <string name="unit_bian">遍</string>
     <string name="unit_bai">拜</string>
+    <string name="unit_own">自定義</string>
+    <string name="nianfo_unit_own_hint">支香、部、卷…</string>
     <string name="nianfo_phrase_add_title">自定義功課</string>
     <string name="nianfo_phrase_hint">大悲咒、阿彌陀經、拜佛…</string>
     <string name="nianfo_phrase_save">加入</string>
@@ -258,6 +259,7 @@
     <string name="nianfo_volume_keys_hint">藍牙戒指、翻頁器或腳踏板</string>
     <string name="nianfo_timer">定時</string>
     <string name="nianfo_timer_minutes">%1$d 分鐘</string>
+    <string name="nianfo_timer_stick">%1$d 分</string>
     <string name="nianfo_timer_left">還有 %1$d 分</string>
     <string name="nianfo_timer_cancel">取消定時</string>
     <string name="nianfo_sitting">這一座 %1$s %2$s</string>
@@ -426,11 +428,6 @@
     <string name="settings_recording">錄音轉文字</string>
     <string name="settings_recording_hint">手機自己聽不了時，把錄音交給蓮寶的服務和硅基流動轉成文字。手機自己的語音識別由手機提供，也可能用到網絡。</string>
     <!-- 幫助改進蓮寶 (docs/INSIGHT.md): said once on the first open; turned off in 意見回饋. -->
-    <string name="insight_told_title">內測期間，幫我們改進</string>
-    <string name="insight_told_text">內測這段時間，蓮寶會把使用記錄和意外關閉的記錄送給我們：打開了哪些頁面、讀哪部書、聽哪個系列、問了幾次、每天念了多少、用了多久，還有手機型號和設定。\n\n你寫的手帳、日記、照片、對話的內容、功過格和關於我，都不會送出。\n\n不想送的話，在 設定 › 意見回饋 裡關掉「幫助改進蓮寶」。</string>
-    <string name="insight_told_ok">知道了</string>
-    <string name="insight_switch">幫助改進蓮寶</string>
-    <string name="insight_switch_hint">送出使用記錄和意外關閉的記錄：打開的頁面、讀的書、聽的系列、問的次數、每天念的數目、手機型號和設定。不送你寫的任何內容。</string>
     <string name="voice_tap_done">說完了</string>
     <string name="voice_tap_speak">換我說</string>
     <string name="voice_end">結束語音對話</string>
@@ -988,9 +985,6 @@
     <string name="feedback_send">送出</string>
     <string name="feedback_thanks">收到了，謝謝你告訴我們。</string>
     <string name="feedback_failed">沒有送出去，請稍後再試。</string>
-    <string name="crash_line">蓮寶上次意外關閉了</string>
-    <string name="crash_tell">告訴我們</string>
-    <string name="crash_aside">不用了</string>
     <string name="nianfo_mode_cost">%1$d 積分</string>
     <string name="lotus_trying">試用蓮花</string>
     <string name="lotus_exchange_for">%1$d 積分兌換</string>
@@ -1187,6 +1181,9 @@
     <string name="update_action">更新</string>
     <string name="update_downloading">下載中 %1$d%%</string>
     <string name="update_install">安裝</string>
+    <string name="update_ready_title">新版本 %1$s 已經下載好了</string>
+    <string name="update_ready_kept">安裝後，你的資料都會留著。</string>
+    <string name="update_later">以後</string>
     <string name="update_retry">沒下載成功，重試</string>
     <string name="update_install_retry">沒安裝成功，重試</string>
     <string name="settings_version">蓮寶 %1$s</string>

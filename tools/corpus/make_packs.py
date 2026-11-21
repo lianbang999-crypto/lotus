@@ -40,6 +40,7 @@ BOOK_TABLES = [
     ("article", "book_id = ?"),
     ("paragraph", "article_id IN (SELECT id FROM article WHERE book_id = ?)"),
     ("note", "article_id IN (SELECT id FROM article WHERE book_id = ?)"),
+    ("subhead", "article_id IN (SELECT id FROM article WHERE book_id = ?)"),
 ]
 
 

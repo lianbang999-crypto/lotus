@@ -3,6 +3,7 @@
 // its record's tags, ticks, skipped days and photos as the phone's cascade would.
 
 import { positionRow, readingDayRow } from "../src/marks.ts";
+import { sittingChanges } from "../src/practice.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -103,4 +104,15 @@ test("the clock, as the app's HlcTest has it", () => {
   seen.seen(format(4000, 0, other));
   assert.equal(seen.next(3000), format(5000, 9, me));
   assert.equal(new Clock(me, format(1000, 999_999, me)).next(500), format(1001, 0, me));
+});
+
+test("a sitting and this browser's part of it carry every column the app's tables ask for", () => {
+  const [session, part] = sittingChanges("s1", "0123456789abcdef", { day: "2026-11-21", practice: "namo-amituofo", startedAt: 1, updatedAt: 2, count: 3, others: 4 });
+  assert.deepEqual(Object.keys(session.row!), columnsOf("recitation_session").map((c) => c.columnName));
+  assert.deepEqual(Object.keys(part.row!), columnsOf("recitation_part").map((c) => c.columnName));
+  assert.equal(session.key, keyOf("recitation_session", session.row!));
+  assert.equal(part.key, keyOf("recitation_part", part.row!));
+  // The session says the sum; the part is this browser's own share, the only thing it ever writes of a sitting.
+  assert.equal(session.row!.count, 7);
+  assert.equal(part.row!.count, 3);
 });

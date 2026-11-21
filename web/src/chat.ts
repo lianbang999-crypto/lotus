@@ -9,6 +9,7 @@ import { type Day, dayOf, isoOf, today, weekday, ymd } from "./days.ts";
 import { REPEATS, remindLabel } from "./editor.ts";
 import type { Journal } from "./journal.ts";
 import type { Engine } from "./lotus.ts";
+import { letteringFor } from "./script.ts";
 import { type Message, type Preview, type StoredCall, type Talk, outcomeOf, statusOf } from "./talk.ts";
 import * as tools from "./tools.ts";
 import { ask, h, say } from "./ui.ts";
@@ -29,6 +30,8 @@ export type ChatContext = {
   openPassage(articleId: string, paragraph: number | null): void;
   /** Writes 關於我 as the user changed it. */
   write(changes: Change[], said: string): Promise<void>;
+  /** Something shown changed by itself (the lettering of the books came): draw it again. */
+  changed(): void;
 };
 
 /** What stays across a redraw: the days and months opened, and where the list was scrolled to. */
@@ -201,14 +204,17 @@ function citedBy(history: Message[], turn: Message[], sources: Source[]): Source
 
 function sourceList(c: ChatContext, id: string, cited: Source[]): HTMLElement {
   const articles = new Set(cited.map((s) => `${s.book}|${s.title}`)).size;
+  // A book's words are lettered as the reader chose for scripture; a web page's stay as the site wrote them.
+  const L = letteringFor(c.changed);
+  const t = (s: Source, x: string) => (s.url ? x : L.text(x));
   const d = h("details", { class: "sources", "data-for": id, ontoggle: (e: Event) => {
     if ((e.currentTarget as HTMLDetailsElement).open) sourcesOpen.add(id);
     else sourcesOpen.delete(id);
   } },
   h("summary", {}, `依 ${articles} 篇原文`),
   ...cited.map((s) => h("div", { class: "source", id: `src-${id}-${s.n}` },
-    h("div", { class: "srcHead" }, h("span", { class: "num" }, String(s.n)), h("strong", {}, s.title || s.book), s.title && s.book ? h("span", { class: "book" }, s.book) : null),
-    s.excerpt ? h("p", {}, s.excerpt) : null,
+    h("div", { class: "srcHead" }, h("span", { class: "num" }, String(s.n)), h("strong", {}, t(s, s.title || s.book)), s.title && s.book ? h("span", { class: "book" }, t(s, s.book)) : null),
+    s.excerpt ? h("p", {}, t(s, s.excerpt)) : null,
     h("div", { class: "srcFoot" },
       s.url ? h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, "打開網頁") : null,
       s.articleId ? h("button", { class: "pill small", onclick: () => c.openPassage(s.articleId!, s.paragraph ?? null) }, "打開原文") : null,

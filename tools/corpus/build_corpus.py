@@ -49,6 +49,11 @@ CREATE TABLE note (
   article_id TEXT NOT NULL, para_idx INTEGER NOT NULL, n INTEGER NOT NULL,
   term TEXT NOT NULL, body TEXT NOT NULL);
 CREATE INDEX note_by_para ON note (article_id, para_idx);
+-- A topic's name standing above a paragraph inside one long article (嘉言錄's 釋普通疑惑: 論理事, 論心性 …).
+-- Kept apart from the paragraphs so that their numbering, which marks and citations hold, stays the source's.
+CREATE TABLE subhead (
+  article_id TEXT NOT NULL, para_idx INTEGER NOT NULL, title TEXT NOT NULL,
+  PRIMARY KEY (article_id, para_idx)) WITHOUT ROWID;
 """
 
 # Paragraph kinds understood by the reader.
@@ -89,7 +94,7 @@ class Corpus:
     def book(self, bid, cid, title, subtitle, sort, count):
         self.db.execute("INSERT INTO book VALUES (?,?,?,?,?,?)", (bid, cid, title, subtitle, sort, count))
 
-    def article(self, aid, book_id, sort, part, chapter, title, translator, summary, paras, source_ref, notes=()):
+    def article(self, aid, book_id, sort, part, chapter, title, translator, summary, paras, source_ref, notes=(), subheads=()):
         """paras: list of (kind, orig, trans|None, source|None)."""
         if not paras:
             raise ValueError(f"{aid}: no paragraphs")
@@ -105,6 +110,7 @@ class Corpus:
             [(aid, i, k, o, t, s) for i, (k, o, t, s) in enumerate(paras)],
         )
         self.db.executemany("INSERT INTO note VALUES (?,?,?,?,?)", [(aid, *n) for n in notes])
+        self.db.executemany("INSERT INTO subhead VALUES (?,?,?)", [(aid, *h) for h in subheads])
         self.stats[book_id] = self.stats.get(book_id, 0) + 1
 
     def finish(self, sources):
@@ -119,6 +125,43 @@ class Corpus:
 
 # ---------------------------------------------------------------- 印光大師文鈔
 
+# The three a newcomer reads first stand first on the shelf (the user, 11-21): 白話精選, then 600問, then 嘉言錄.
+# Placed before the others rather than renumbering them, so no downloadable pack's sort changes.
+WENCHAO_FIRST = ["jx", "q600", "jy"]
+
+
+def shelf_sort(book_id, bsort):
+    if book_id in WENCHAO_FIRST:
+        return WENCHAO_FIRST.index(book_id) - len(WENCHAO_FIRST) + 1
+    return bsort
+
+
+# 嘉言錄's pieces that do not read on a phone (the user, 11-21): its 東林佛號 score lost every sign of the notation,
+# and the note on a 《文鈔》 reading list stands without the list it introduces.
+LEFT_OUT = {"jy-032", "jy-005"}
+# A title that says what is under it: 「附」 holds five letters, 示柴也愚書 first.
+RETITLED = {"jy-030": "附：示柴也愚书等五书"}
+
+# 「（內分理事、心性 … 諸類）」 at an article's head names the topics it is divided into.
+TOPICS = re.compile(r"[（(]内分(.+?)诸类[）)]")
+
+
+def topics_of(segments):
+    first = "".join(segments[0]["orig"]) if segments else ""
+    m = TOPICS.search(first)
+    return ["论" + t.strip() for t in m.group(1).split("、")] if m else []
+
+
+def split_topic(text, topics):
+    """(text, topic) with a topic's name taken off the end of [text], where one was glued there."""
+    if not text or not topics:
+        return text, None
+    for t in sorted(topics, key=len, reverse=True):
+        if text.endswith(t):
+            return text[: -len(t)].rstrip(), t
+    return text, None
+
+
 def build_wenchao(corpus, root):
     books = json.load(open(os.path.join(root, "books.json"), encoding="utf-8"))
     corpus.collection("wenchao", "印光大師文鈔", "嘉言錄 · 白話精選 · 增廣 · 續編 · 三編 · 念佛六百問", 1)
@@ -127,21 +170,29 @@ def build_wenchao(corpus, root):
         for juan in b["juans"]:
             for cat in juan["cats"]:
                 for item in cat["items"]:
-                    items.append((juan["name"], "" if cat["name"] == "正文" else cat["name"], item["id"]))
-        corpus.book(b["id"], "wenchao", b["name"], b.get("group", ""), bsort, len(items))
+                    if item["id"] not in LEFT_OUT:
+                        items.append((juan["name"], "" if cat["name"] == "正文" else cat["name"], item["id"]))
+        corpus.book(b["id"], "wenchao", b["name"], b.get("group", ""), shelf_sort(b["id"], bsort), len(items))
         for sort, (part, chapter, aid) in enumerate(items):
             a = json.load(open(os.path.join(root, "articles", aid + ".json"), encoding="utf-8"))
-            paras, notes = [], []
+            paras, notes, subheads = [], [], []
+            topics, pending = topics_of(a["segments"]), None
             for seg in a["segments"]:
                 orig = "\n".join(clean(x) for x in (BACK_COVER.sub("", y) for y in seg["orig"]) if clean(x))
                 trans = "\n".join(clean(x) for x in seg.get("trans", []) if clean(x)) or None
                 if not orig and not trans:
                     continue
+                # A topic's name came glued to the end of the paragraph before it (「…啊！論宗教」).
+                orig, o_head = split_topic(orig, topics)
+                trans, t_head = split_topic(trans, topics)
+                if pending:
+                    subheads.append((len(paras), pending))
+                pending = o_head or t_head
                 for n in seg.get("notes", []):
                     notes.append((len(paras), n["n"], n["term"], n["text"]))
                 paras.append((TEXT, orig, trans, seg.get("src")))
-            corpus.article(aid, b["id"], sort, part, chapter, a["title"], a.get("translator", ""),
-                           a.get("summary", ""), paras, source_ref=aid, notes=notes)
+            corpus.article(aid, b["id"], sort, part, chapter, RETITLED.get(aid, a["title"]), a.get("translator", ""),
+                           a.get("summary", ""), paras, source_ref=aid, notes=notes, subheads=subheads)
 
 
 # ---------------------------------------------------------- 大安法師文庫 / 淨土五經

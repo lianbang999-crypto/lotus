@@ -11,6 +11,7 @@ import {
   LISTEN_SPEEDS, LIVE_RECORD, LiveSchedule, type LiveSpot, type Memory, type Record_, type Series, WATCHES, audioUrl, chinaHour, clock, heard,
   labelUrl, length, nearEnd, paintingName, parseCatalog, placeToKeep, recordOf, resumeFrom, speedWords, watchOf, withHeard, withPlace,
 } from "./listen.ts";
+import { AS_PUBLISHED, type Lettering, letteringFor } from "./script.ts";
 import { ask, h } from "./ui.ts";
 
 export type Where = { at: "wall" | "series" | "player"; series: string | null };
@@ -396,7 +397,7 @@ class Player {
     }
     const record = this.live ? LIVE_RECORD : recordOf(s.id, s.cat);
     const art = new URL(labelUrl(record.label), location.href).href;
-    ms.metadata = new MediaMetadata({ title: e.title, artist: s.title, album: this.live ? "晝夜六時" : "蓮寶 · 聽", artwork: [{ src: art, sizes: "512x512", type: "image/jpeg" }] });
+    ms.metadata = new MediaMetadata({ title: t(e.title), artist: t(s.title), album: this.live ? "晝夜六時" : "蓮寶 · 聽", artwork: [{ src: art, sizes: "512x512", type: "image/jpeg" }] });
     ms.playbackState = this.playing ? "playing" : "paused";
   }
 }
@@ -423,10 +424,15 @@ function disc(record: Record_, size: number, place: string, turning: boolean): H
 
 const isOn = (s: Series) => !player.live && player.series?.id === s.id;
 
+// Titles of series and recordings lettered as the reader chose for scripture (經文繁簡), as the app's 聽 letters them.
+let L: Lettering = AS_PUBLISHED;
+const t = (x: string) => L.text(x);
+
 // The pages.
 
 export function listenPage(host: ListenHost): HTMLElement {
   player.host = host;
+  L = letteringFor(host.changed);
   catalog.load(host.changed);
   const all = catalog.series;
   if (!all) {
@@ -451,18 +457,18 @@ function wallView(host: ListenHost, all: Series[]): HTMLElement {
     const r = recordOf(left.id, left.cat);
     rows.push(h("button", { class: "goOn", onclick: () => void player.play(left, index, resumeFrom(place.at)) },
       disc(r, 48, `go:${left.id}`, false),
-      h("span", { class: "words" }, h("small", {}, "接著聽"), h("strong", {}, left.title),
-        h("span", {}, `${left.episodes[index].title}${place.at > 0 ? `　聽到 ${clock(place.at)}` : ""}`))));
+      h("span", { class: "words" }, h("small", {}, "接著聽"), h("strong", {}, t(left.title)),
+        h("span", {}, `${t(left.episodes[index].title)}${place.at > 0 ? `　聽到 ${clock(place.at)}` : ""}`))));
   }
   const kinds = new Map<string, Series[]>();
   for (const s of all) kinds.set(s.cat, [...(kinds.get(s.cat) ?? []), s]);
   for (const [kind, members] of kinds) {
-    rows.push(h("h2", { class: "kind" }, kind || "其他"));
+    rows.push(h("h2", { class: "kind" }, t(kind) || "其他"));
     rows.push(h("div", { class: "albums" }, ...members.map((s) => {
       const r = recordOf(s.id, s.cat);
       return h("button", { class: "album", onclick: () => host.go({ at: "series", series: s.id }) },
         h("img", { class: "round", src: labelUrl(r.label), alt: "", style: `transform:rotate(${r.turn}deg)` }),
-        h("span", { class: "name" }, s.title),
+        h("span", { class: "name" }, t(s.title)),
         h("span", { class: "meta" }, `${s.episodes.length} 集 · ${length(s.totalDur)}`));
     })));
   }
@@ -474,7 +480,7 @@ function liveCard(host: ListenHost): HTMLElement | null {
   const spot = catalog.schedule?.at(Date.now());
   if (!spot) return null;
   const on = player.live !== null;
-  const now = h("span", {}, `${spot.series.title} · ${spot.series.episodes[spot.index].title}`);
+  const now = h("span", {}, `${t(spot.series.title)} · ${t(spot.series.episodes[spot.index].title)}`);
   const card = h("button", { class: "liveCard", onclick: () => {
     if (on) host.go({ at: "player", series: null });
     else void player.playLive().then(() => { if (player.live) host.go({ at: "player", series: null }); });
@@ -496,7 +502,7 @@ function seriesView(host: ListenHost, s: Series): HTMLElement {
       if (on) player.toggle();
       else void player.play(s, i, kept !== null ? resumeFrom(kept) : 0);
     } },
-      h("span", { class: "words" }, h("strong", {}, e.title), h("small", {}, kept !== null ? `聽到 ${clock(kept)}` : length(e.dur))),
+      h("span", { class: "words" }, h("strong", {}, t(e.title)), h("small", {}, kept !== null ? `聽到 ${clock(kept)}` : length(e.dur))),
       mark));
   });
   const list = h("ol", { class: "episodes" }, ...rows);
@@ -507,7 +513,7 @@ function seriesView(host: ListenHost, s: Series): HTMLElement {
     h("div", { class: "readBar" }, h("button", { class: "pill", onclick: () => host.go({ at: "wall", series: null }) }, "‹ 聽")),
     h("div", { class: "albumHead" },
       disc(r, 200, `series:${s.id}`, isOn(s) && player.playing),
-      h("h2", {}, s.title),
+      h("h2", {}, t(s.title)),
       h("p", { class: "hint" }, `${paintingName(r.label)}　·　${s.episodes.length} 集 · ${length(s.totalDur)}`)),
     list);
 }
@@ -522,13 +528,13 @@ function playerView(host: ListenHost): HTMLElement {
     : player.failed ? h("p", { class: "trouble" }, "沒有播出來。", h("button", { class: "pill small", onclick: () => player.toggle() }, "重試")) : null;
   const playButton = h("button", { class: "play", "aria-label": player.playing ? "暫停" : "播放", onclick: () => player.toggle() }, player.playing ? "❚❚" : "▶");
   const parts: (HTMLElement | null)[] = [
-    h("div", { class: "readBar" }, h("button", { class: "pill", onclick: back }, live ? "‹ 聽" : `‹ ${s.title}`), h("span", { class: "grow" }),
+    h("div", { class: "readBar" }, h("button", { class: "pill", onclick: back }, live ? "‹ 聽" : `‹ ${t(s.title)}`), h("span", { class: "grow" }),
       h("button", { class: "icon small", "aria-label": "關閉播放", onclick: () => { player.close(); back(); } }, "✕")),
     h("div", { class: "albumHead" },
       disc(r, 240, live ? "live:player" : `series:${s.id}`, player.playing),
       live ? h("p", { class: "hint" }, `晝夜六時 · ${WATCHES[watchOf(chinaHour(Date.now()))]}`) : null,
-      h("h2", {}, e.title),
-      h("p", { class: "hint" }, s.title)),
+      h("h2", {}, t(e.title)),
+      h("p", { class: "hint" }, t(s.title))),
     state,
   ];
   if (live) {
@@ -592,7 +598,7 @@ function recordings(s: Series): HTMLElement {
   return h("ol", { class: "episodes" }, ...s.episodes.map((e, i) => {
     const on = player.index === i;
     return h("li", {}, h("button", { class: on ? "episode on" : "episode", "aria-current": on ? "true" : "false", onclick: () => (on ? player.toggle() : void player.play(s, i)) },
-      h("span", { class: "words" }, h("strong", {}, e.title), h("small", {}, length(e.dur))),
+      h("span", { class: "words" }, h("strong", {}, t(e.title)), h("small", {}, length(e.dur))),
       on ? h("span", { class: "state" }, player.playing ? "❚❚" : "▶") : memory && heard(memory, s.id, e.key) ? h("span", { class: "heard", title: "聽完了" }, "✓") : null));
   }));
 }
@@ -609,14 +615,15 @@ function timetable(): HTMLElement {
     h("h3", {}, "時刻表"),
     h("ol", { class: "episodes" },
       ...first.map((spot, k) => h("li", { class: k === 0 ? "now" : "" }, h("span", { class: "words" },
-        h("small", {}, k === 0 ? "正在播" : ""), h("strong", {}, spot.series.episodes[spot.index].title), h("small", {}, spot.series.title)))),
-      ...day.slice(1).map((t) => h("li", {}, h("span", { class: "words" },
-        h("small", {}, `${at(t.from)}　${WATCHES[t.spot.watch]}`), h("strong", {}, t.spot.series.episodes[t.spot.index].title), h("small", {}, t.spot.series.title))))));
+        h("small", {}, k === 0 ? "正在播" : ""), h("strong", {}, t(spot.series.episodes[spot.index].title)), h("small", {}, t(spot.series.title))))),
+      ...day.slice(1).map((w) => h("li", {}, h("span", { class: "words" },
+        h("small", {}, `${at(w.from)}　${WATCHES[w.spot.watch]}`), h("strong", {}, t(w.spot.series.episodes[w.spot.index].title)), h("small", {}, t(w.spot.series.title)))))));
 }
 
 /** The small bar at the foot while something is on: its disc, what it is, play or pause, and close. */
 export function listenBar(host: ListenHost): HTMLElement | null {
   player.host = host;
+  L = letteringFor(host.changed);
   const s = player.series;
   const e = player.episode;
   if (!s || !e) return null;
@@ -625,7 +632,7 @@ export function listenBar(host: ListenHost): HTMLElement | null {
   return h("div", { class: "listenBar", role: "region", "aria-label": "正在播放" },
     h("button", { class: "what", onclick: open },
       disc(r, 40, player.live ? "live:bar" : `bar:${s.id}`, player.playing),
-      h("span", { class: "words" }, h("strong", {}, e.title), h("small", {}, player.live ? `晝夜六時 · ${s.title}` : s.title))),
+      h("span", { class: "words" }, h("strong", {}, t(e.title)), h("small", {}, player.live ? `晝夜六時 · ${t(s.title)}` : t(s.title)))),
     h("button", { class: "icon", "aria-label": player.playing ? "暫停" : "播放", onclick: () => player.toggle() }, player.playing ? "❚❚" : "▶"),
     h("button", { class: "icon small", "aria-label": "關閉播放", onclick: () => player.close() }, "✕"));
 }

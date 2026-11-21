@@ -4,6 +4,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.feature.nianfo.label
+import org.foyue.lotus.feature.nianfo.unitLabel
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.ui.theme.outline
 import org.foyue.lotus.ui.theme.onShade
@@ -151,7 +152,7 @@ fun LazyListScope.dayEntries(
                 timed = timed,
                 label = stringResource(R.string.journal_section_nianfo),
                 icon = LotusIcons.Mala,
-                title = counts.map { (p, n) -> LocalInterfaceScript.current(counter.nameOf(p)) + " " + number.format(n) + " " + stringResource(counter.unitOf(p).label()) }.joinToString(" · "),
+                title = counts.map { (p, n) -> LocalInterfaceScript.current(counter.nameOf(p)) + " " + number.format(n) + " " + counter.unitLabel(p) }.joinToString(" · "),
                 subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
                 onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
             )

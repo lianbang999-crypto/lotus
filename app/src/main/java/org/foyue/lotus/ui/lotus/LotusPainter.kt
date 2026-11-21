@@ -116,8 +116,12 @@ class LotusFrame(val scale: Float, val left: Float, val top: Float) {
         }
 
         /** The whole flower with the child on it. */
+        /** The whole child on its flower, in the painter's own units: the box [whole] fits. */
+        const val WHOLE_W = 344f
+        const val WHOLE_H = 330f
+
         fun whole(w: Float, h: Float): LotusFrame {
-            val scale = min(w / 344f, h / 330f)
+            val scale = min(w / WHOLE_W, h / WHOLE_H)
             return LotusFrame(scale, (w - 360f * scale) / 2f, h * .5f - 312f * scale)
         }
     }

@@ -1,6 +1,7 @@
 // The journal as the rows the vault holds tell it: what each day holds and what is left to do, worked out as the
 // app's Agenda works it out (feature/journal/Agenda.kt), read only for now.
 
+import { type SittingRow, sittingsOf } from "./practice.ts";
 import type { Position } from "./marks.ts";
 import type { Opened } from "./vault.ts";
 import {
@@ -88,11 +89,14 @@ export class Journal {
   readonly positions = new Map<string, Position>();
   /** The articles opened on each day, as `day U+001F articleId` → when first opened (`reading_day`). */
   readonly readDays = new Map<string, number>();
+  /** Every sitting with its devices' parts (`recitation_session`, `recitation_part`). */
+  readonly sittings: Map<string, SittingRow>;
 
   readonly rows: Opened[];
 
   constructor(rows: Opened[]) {
     this.rows = rows;
+    this.sittings = sittingsOf(rows);
     for (const o of rows) {
       if (o.row === null) continue;
       switch (o.table) {

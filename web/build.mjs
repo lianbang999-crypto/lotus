@@ -20,9 +20,37 @@ const out = join(here, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
+// 經文繁簡: the app's conversion tables (OpenCC's, with its own corrections), each list merged as the app reads it,
+// later files overriding earlier ones and only the first candidate kept, into one file named by what it holds.
+const scriptDir = join(here, "../app/src/main/assets/script");
+mkdirSync(join(out, "script"));
+const merged = (name, files) => {
+  const map = new Map();
+  for (const f of files) {
+    for (const line of readFileSync(join(scriptDir, f), "utf8").split("\n")) {
+      if (!line.trim() || line.startsWith("#")) continue;
+      const tab = line.indexOf("\t");
+      if (tab <= 0) continue;
+      const value = line.slice(tab + 1).split(" ")[0].trim();
+      if (value) map.set(line.slice(0, tab), value);
+    }
+  }
+  const text = [...map].map(([k, v]) => `${k}\t${v}`).join("\n") + "\n";
+  const file = `script/${name}.${createHash("sha256").update(text).digest("hex").slice(0, 12)}.txt`;
+  writeFileSync(join(out, file), text);
+  return file;
+};
+// The same lists as web/src/script.ts (S2T_FILES, TW_FILES, T2S_FILES), held to the app's by web/test/script.test.ts.
+const script = {
+  s2t: merged("s2t", ["STCharacters.txt", "STPhrases.txt", "LotusSTPhrases.txt"]),
+  tw: merged("tw", ["TWVariants.txt", "LotusTWVariants.txt"]),
+  t2s: merged("t2s", ["TSCharacters.txt", "TSPhrases.txt"]),
+};
+copyFileSync(join(scriptDir, "OpenCC-LICENSE.txt"), join(out, "script/OpenCC-LICENSE.txt"));
+
 const bundle = join(out, "app.js");
 execFileSync("npx", ["--yes", "esbuild@0.24.0", join(here, "src/main.ts"), "--bundle", "--format=esm", "--target=es2022", "--minify",
-  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
+  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--define:LOTUS_SCRIPT=${JSON.stringify(script)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
 
 const named = (path, ext) => {
   const bytes = readFileSync(path);
@@ -121,6 +149,8 @@ writeFileSync(join(out, "_headers"), `/*
 /labels/*
   Cache-Control: public, max-age=86400
 /books/*
+  Cache-Control: public, max-age=31536000, immutable
+/script/*
   Cache-Control: public, max-age=31536000, immutable
 /library.json
   Cache-Control: no-cache

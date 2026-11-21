@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +61,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.corpus.ArticleEntry
 import org.foyue.lotus.corpus.BookInfo
 import org.foyue.lotus.data.Bookmark
@@ -201,6 +205,7 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                         stickyHeader(key = "p-${e.sort}") { PartHeader(script(e.part), onClick = { onOpen(Route.Reader(e.id)) }) }
                         lastPart = e.part
                         lastChapter = null
+                        subheadRows(e, script, onOpen)
                         return@forEach
                     }
                     if (e.part.isNotBlank() && e.part != lastPart) {
@@ -215,6 +220,7 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
                     item(key = e.id) {
                         EntryRow(e, isRead = e.id in read, onClick = { onOpen(Route.Reader(e.id)) })
                     }
+                    subheadRows(e, script, onOpen)
                 }
                 item { Spacer(Modifier.navigationBarsPadding()) }
             }
@@ -382,6 +388,28 @@ private fun ChapterHeader(text: String) {
         color = Lotus.colors.inkSoft,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
     )
+}
+
+/** The topics one long article is divided into (嘉言錄's 釋普通疑惑), under it and set in, each opening at its place. */
+private fun LazyListScope.subheadRows(e: ArticleEntry, script: ScriptDisplay, onOpen: (Route) -> Unit) {
+    e.subheads.forEach { sh ->
+        item(key = "${e.id}#${sh.paragraph}") {
+            Text(
+                script(sh.title),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = LocalReadingFace.current,
+                color = Lotus.colors.inkSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(Route.Reader(e.id, sh.paragraph)) }
+                    .heightIn(min = 44.dp)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(start = 38.dp, end = 20.dp),
+            )
+        }
+    }
 }
 
 @Composable

@@ -2,7 +2,8 @@
 // title written down the slip by code (the app's `BookCover`, `slipColumns`); a book's contents, narrowed by a word of a
 // title or of the part it stands under, with its 劃線與筆記 and bookmarks; an article as a printed book sets Chinese
 // (justified, no 。or 」 to begin a line), 原文, 對照 or 白話 where there is 白話, the size the reader's own. A passage a
-// source points at opens lit. The words are shown as the book has them (照原書); nothing here is AI-made.
+// source points at opens lit. The words are lettered as the reader chose (經文繁簡: 照原書, 繁體 or 簡體, script.ts), for
+// the eye only: what is quoted, kept or handed to 蓮寶 stays as the book has it. Nothing here is AI-made.
 //
 // What the reader keeps is the account's, as on the phone (marks.ts): words chosen on the page are drawn under (劃線)
 // or given a note (筆記), a paragraph can be bookmarked, and where an article was left is kept as it is read, so the
@@ -12,6 +13,7 @@ import { type Article, type Book, type BookInfo, type Library, type Para } from 
 import { fold } from "./fold.ts";
 import type { Record } from "./journal.ts";
 import { type Bookmark, type Layer, type Position, type Span, bookmarkAt, excerpt, layerText, locateMark, runs, spanOf, textOf, within } from "./marks.ts";
+import { type Lettering, type Mapped, SCRIPT_MODES, chooseMode, chosenMode, ready } from "./script.ts";
 import { h } from "./ui.ts";
 
 export type Mode = "orig" | "pair" | "trans";
@@ -67,10 +69,10 @@ export function slipColumns(title: string): string[][] {
   return out;
 }
 
-function cover(info: { collection: string; title: string }, big = false): HTMLElement {
+function cover(info: { collection: string; title: string }, L: Lettering, big = false): HTMLElement {
   return h("span", { class: big ? "cover big" : "cover", "aria-hidden": "true" },
     h("img", { src: coverOf(info.collection), alt: "" }),
-    h("span", { class: "slip" }, ...slipColumns(info.title).map((c) => h("span", {}, c.join("")))));
+    h("span", { class: "slip" }, ...slipColumns(L.text(info.title)).map((c) => h("span", {}, c.join("")))));
 }
 
 // What the reader chose, kept in this browser alone (a convenience, as the phone keeps its own).
@@ -108,7 +110,7 @@ export function readerPage(host: ReaderHost): HTMLElement {
   installOnce(host);
   const p = host.place;
   const l = look();
-  const key = JSON.stringify([p.book, p.article, p.at, l.mode, l.size]);
+  const key = JSON.stringify([p.book, p.article, p.at, l.mode, l.size, chosenMode()]);
   const marks = marksOf(host);
   if (shown?.key === key && shown.marks === marks) return shown.el;
   const again = shown?.key === key;
@@ -121,10 +123,11 @@ export function readerPage(host: ReaderHost): HTMLElement {
   const fill = async () => {
     const y = window.scrollY;
     try {
+      const L = await ready();
       if (p.article) {
         const got = await host.library.article(p.article);
         if (!got) throw new Error("這一篇不在書裡了。");
-        el.replaceChildren(...articleView(host, got.book, got.article, l));
+        el.replaceChildren(...articleView(host, got.book, got.article, l, L));
         if (again) window.scrollTo(0, y);
         else {
           host.opened(got.article.id);
@@ -144,10 +147,10 @@ export function readerPage(host: ReaderHost): HTMLElement {
       } else if (p.book) {
         const info = await host.library.info(p.book);
         if (!info) throw new Error("沒有這部書。");
-        el.replaceChildren(...bookView(host, info).filter((x): x is HTMLElement => x !== null));
+        el.replaceChildren(...bookView(host, info, L).filter((x): x is HTMLElement => x !== null));
         window.scrollTo(0, again ? y : 0);
       } else {
-        el.replaceChildren(...(await shelfView(host)));
+        el.replaceChildren(...(await shelfView(host, L)));
         window.scrollTo(0, again ? y : 0);
       }
     } catch (e) {
@@ -215,30 +218,30 @@ function topParagraph(): void {
 
 // The shelf.
 
-async function shelfView(host: ReaderHost): Promise<HTMLElement[]> {
+async function shelfView(host: ReaderHost, L: Lettering): Promise<HTMLElement[]> {
   const [collections, books] = await Promise.all([host.library.collections(), host.library.shelf()]);
   const out: HTMLElement[] = [];
   const latest = host.latest();
   const where = latest ? await host.library.entry(latest.articleId) : null;
   if (latest && where) {
     out.push(h("button", { class: "goOn reading", onclick: () => host.go({ book: where.book.id, article: latest.articleId, at: null }) },
-      cover(where.book),
-      h("span", { class: "words" }, h("small", {}, "接著讀"), h("strong", {}, where.entry[3] || where.book.title), h("span", {}, where.book.title))));
+      cover(where.book, L),
+      h("span", { class: "words" }, h("small", {}, "接著讀"), h("strong", {}, L.text(where.entry[3] || where.book.title)), h("span", {}, L.text(where.book.title)))));
   }
   for (const c of collections) {
     const mine = books.filter((b) => b.collection === c.id);
     if (!mine.length) continue;
     out.push(h("div", { class: "set" },
-      h("h2", {}, c.title, c.subtitle ? h("small", {}, c.subtitle) : null),
-      h("div", { class: "plank" }, ...mine.map((b) => h("button", { class: "bookFace", "aria-label": b.title, onclick: () => host.go({ book: b.id, article: null, at: null }) },
-        cover(b), h("span", { class: "name" }, b.title))))));
+      h("h2", {}, L.text(c.title), c.subtitle ? h("small", {}, L.text(c.subtitle)) : null),
+      h("div", { class: "plank" }, ...mine.map((b) => h("button", { class: "bookFace", "aria-label": L.text(b.title), onclick: () => host.go({ book: b.id, article: null, at: null }) },
+        cover(b, L), h("span", { class: "name" }, L.text(b.title)))))));
   }
   return out;
 }
 
 // A book: its contents and what was marked in it.
 
-function bookView(host: ReaderHost, info: BookInfo): (HTMLElement | null)[] {
+function bookView(host: ReaderHost, info: BookInfo, L: Lettering): (HTMLElement | null)[] {
   const ids = new Map(info.contents.map((e, k) => [e[0], k]));
   const marked = new Set(host.bookmarks().filter((b) => ids.has(b.articleId)).map((b) => b.articleId));
   const list = h("div", { class: "contents" });
@@ -251,13 +254,13 @@ function bookView(host: ReaderHost, info: BookInfo): (HTMLElement | null)[] {
     let part = "";
     for (const [k, [id, p, chapter, title]] of info.contents.entries()) {
       if (words && !folded[k].includes(words)) continue;
-      const head = [p, chapter].filter((x) => x).join(" · ");
+      const head = L.text([p, chapter].filter((x) => x).join(" · "));
       if (head !== part) {
         part = head;
         if (head) rows.push(h("h3", {}, head));
       }
       rows.push(h("button", { class: marked.has(id) ? "entry ribboned" : "entry", onclick: () => host.go({ book: info.id, article: id, at: null }) },
-        title || "（無題）"));
+        L.text(title) || "（無題）"));
     }
     list.replaceChildren(...(rows.length ? rows : [h("p", { class: "empty" }, "沒有找到。")]));
   };
@@ -265,17 +268,17 @@ function bookView(host: ReaderHost, info: BookInfo): (HTMLElement | null)[] {
   draw();
   return [
     h("div", { class: "readBar" }, h("button", { class: "pill", onclick: () => host.go({ book: null, article: null, at: null }) }, "‹ 書架")),
-    h("div", { class: "bookHead" }, cover(info, true), h("div", {}, h("h2", {}, info.title), info.subtitle ? h("p", { class: "hint" }, info.subtitle) : null,
+    h("div", { class: "bookHead" }, cover(info, L, true), h("div", {}, h("h2", {}, L.text(info.title)), info.subtitle ? h("p", { class: "hint" }, L.text(info.subtitle)) : null,
       h("p", { class: "hint" }, `${info.contents.length} 篇`))),
-    notesOfBook(host, info, ids),
+    notesOfBook(host, info, ids, L),
     filter,
     list,
   ];
 }
 
 /** 劃線與筆記: the book's bookmarks first, then what was marked, in the book's order. */
-function notesOfBook(host: ReaderHost, info: BookInfo, ids: Map<string, number>): HTMLElement | null {
-  const title = (id: string) => info.contents[ids.get(id)!]?.[3] ?? "";
+function notesOfBook(host: ReaderHost, info: BookInfo, ids: Map<string, number>, L: Lettering): HTMLElement | null {
+  const title = (id: string) => L.text(info.contents[ids.get(id)!]?.[3] ?? "");
   const bookmarks = host.bookmarks().filter((b) => ids.has(b.articleId));
   const notes = host.notes().filter((n) => n.refArticle && ids.has(n.refArticle)).sort((a, b) =>
     ids.get(a.refArticle!)! - ids.get(b.refArticle!)! || (a.refParagraph ?? 0) - (b.refParagraph ?? 0) || a.createdAt - b.createdAt);
@@ -284,16 +287,16 @@ function notesOfBook(host: ReaderHost, info: BookInfo, ids: Map<string, number>)
   return h("details", { class: "bookNotes" },
     h("summary", {}, `劃線與筆記 · ${bookmarks.length + notes.length}`),
     ...bookmarks.map((b) => h("button", { class: "noteRow ribboned", onclick: () => go(b.articleId, b.paragraph) },
-      h("small", {}, `書籤 · ${title(b.articleId) || b.title}`), h("span", { class: "quote" }, b.words))),
+      h("small", {}, `書籤 · ${title(b.articleId) || L.text(b.title)}`), h("span", { class: "quote" }, L.text(b.words)))),
     ...notes.map((n) => h("button", { class: "noteRow", onclick: () => go(n.refArticle!, n.refParagraph) },
-      h("small", {}, `${n.body ? "筆記" : "劃線"} · ${title(n.refArticle!) || n.refTitle || ""}`),
-      n.refQuote ? h("span", { class: "quote" }, n.refQuote) : null,
+      h("small", {}, `${n.body ? "筆記" : "劃線"} · ${title(n.refArticle!) || L.text(n.refTitle ?? "")}`),
+      n.refQuote ? h("span", { class: "quote" }, L.text(n.refQuote)) : null,
       n.body ? h("span", { class: "body" }, n.body) : null)));
 }
 
 // An article.
 
-function articleView(host: ReaderHost, book: Book, a: Article, l: Look): HTMLElement[] {
+function articleView(host: ReaderHost, book: Book, a: Article, l: Look, L: Lettering): HTMLElement[] {
   const i = book.articles.findIndex((x) => x.id === a.id);
   const before = book.articles[i - 1];
   const after = book.articles[i + 1];
@@ -302,7 +305,6 @@ function articleView(host: ReaderHost, book: Book, a: Article, l: Look): HTMLEle
     keepLook({ ...l, ...next });
     rebuild(host);
   };
-  const sizeAt = SIZES.indexOf(l.size);
   const modes = a.trans ? h("div", { class: "views small", role: "group", "aria-label": "原文或白話" },
     ...([["orig", "原文"], ["pair", "對照"], ["trans", "白話"]] as [Mode, string][]).map(([m, label]) =>
       h("button", { class: mode === m ? "tab on" : "tab", "aria-pressed": String(mode === m), onclick: () => set({ mode: m }) }, label))) : null;
@@ -312,7 +314,7 @@ function articleView(host: ReaderHost, book: Book, a: Article, l: Look): HTMLEle
   const mine = host.notes().filter((n) => n.refArticle === a.id);
   const spans = mine.map((n) => ({ note: n, span: n.data ? locateMark(n.data, n.refQuote, a.paras) : null }));
   const bookmarked = new Set(host.bookmarks().filter((b) => b.articleId === a.id).map((b) => b.paragraph));
-  const ctx: Ctx = { host, book, a, mode, spans, bookmarked };
+  const ctx: Ctx = { host, book, a, mode, spans, bookmarked, L };
   // Kept for the selection bar, which stands outside the page's own drawing.
   lastCtx = ctx;
   const text = h("div", { class: "page", style: `font-size:${l.size}px`, "data-article": a.id },
@@ -322,34 +324,39 @@ function articleView(host: ReaderHost, book: Book, a: Article, l: Look): HTMLEle
       h("button", { class: "pill", onclick: () => host.go({ book: book.id, article: null, at: null }) }, "‹ 目錄"),
       h("span", { class: "grow" }),
       modes,
-      h("button", { class: "icon small", "aria-label": "字小一點", disabled: sizeAt <= 0, onclick: () => set({ size: SIZES[sizeAt - 1] }) }, "A−"),
-      h("button", { class: "icon small", "aria-label": "字大一點", disabled: sizeAt >= SIZES.length - 1, onclick: () => set({ size: SIZES[sizeAt + 1] }) }, "A＋")),
+      h("button", { class: "icon small", "aria-label": "字號與繁簡", "aria-haspopup": "dialog", onclick: () => lookDialog(host, l) }, "Aa")),
     h("header", { class: "articleHead" },
-      h("p", { class: "hint" }, [book.title, a.part, a.chapter].filter((x) => x).join(" · ")),
-      h("h2", {}, a.title),
-      a.translator ? h("p", { class: "hint" }, a.translator) : null),
+      h("p", { class: "hint" }, L.text([book.title, a.part, a.chapter].filter((x) => x).join(" · "))),
+      h("h2", {}, L.text(a.title)),
+      a.translator ? h("p", { class: "hint" }, L.text(a.translator)) : null),
     text,
     h("nav", { class: "turn", "aria-label": "前後篇" },
-      before ? h("button", { class: "pill", onclick: () => host.go({ book: book.id, article: before.id, at: null }) }, `‹ ${before.title}`) : h("span", {}),
-      after ? h("button", { class: "pill", onclick: () => host.go({ book: book.id, article: after.id, at: null }) }, `${after.title} ›`) : h("span", {})),
+      before ? h("button", { class: "pill", onclick: () => host.go({ book: book.id, article: before.id, at: null }) }, `‹ ${L.text(before.title)}`) : h("span", {}),
+      after ? h("button", { class: "pill", onclick: () => host.go({ book: book.id, article: after.id, at: null }) }, `${L.text(after.title)} ›`) : h("span", {})),
   ];
 }
 
-type Ctx = { host: ReaderHost; book: Book; a: Article; mode: Mode; spans: { note: Record; span: Span | null }[]; bookmarked: Set<number> };
+type Ctx = { host: ReaderHost; book: Book; a: Article; mode: Mode; spans: { note: Record; span: Span | null }[]; bookmarked: Set<number>; L: Lettering };
+
+/** Each run of text set on the page with the way between what it shows and the source's offsets. */
+const shownAs = new WeakMap<HTMLElement, Mapped>();
 
 /**
  * One run of a paragraph's text, as it is set on the page: its layer and where in that layer's text it begins, so
- * words chosen in it are known by the offsets the app keeps; the user's marks drawn in it.
+ * words chosen in it are known by the offsets the app keeps (in the source, however it is lettered); the user's marks
+ * drawn in it.
  */
 function textRun(ctx: Ctx, k: number, layer: Layer, from: number, text: string, cls: string): HTMLElement {
+  const shown = ctx.L.mapped(text);
   const marks = ctx.spans.flatMap((s, tag) => {
     if (!s.span || s.span.layer !== layer) return [];
     const full = layerText(ctx.a.paras[k], layer) ?? "";
     const r = within(s.span, k, full.length);
-    return r ? [{ from: r[0] - from, to: r[1] - from, tag }] : [];
+    return r ? [{ from: shown.toDisplay(r[0] - from), to: shown.toDisplay(r[1] - from), tag }] : [];
   });
   const el = h("p", { class: cls, "data-layer": layer, "data-from": String(from) });
-  for (const run of runs(text, marks)) {
+  shownAs.set(el, shown);
+  for (const run of runs(shown.text, marks)) {
     if (run.tag === null) el.append(run.text);
     else {
       const n = ctx.spans[run.tag].note;
@@ -392,13 +399,13 @@ function para(ctx: Ctx, p: Para, k: number, glosses: [number, number, string, st
     h("button", { class: "pill small", onclick: () => noteDialog(ctx, null, { paragraph: k, quote: excerpt(mode === "trans" && trans ? trans : orig), span: null }) }, "筆記"),
     h("button", { class: marked ? "pill small on" : "pill small", "aria-pressed": String(marked), onclick: () => host.toggleBookmark(bookmarkAt(a.id, k, a.title, orig, Date.now())) },
       marked ? "取消書籤" : "書籤"),
-    h("button", { class: "pill small", onclick: () => void navigator.clipboard?.writeText(mode === "trans" && trans ? trans : orig) }, "複製"));
+    h("button", { class: "pill small", onclick: () => void navigator.clipboard?.writeText(ctx.L.text(mode === "trans" && trans ? trans : orig)) }, "複製"));
   return h("div", { class: `para ${kind}${lit ? " lit" : ""}${marked ? " ribboned" : ""}`, "data-i": String(k), tabindex: "-1" },
     ...shown,
     ...written.map((s) => h("button", { class: "myNote", onclick: () => noteDialog(ctx, s.note, null) },
-      s.span ? h("span", { class: "quote" }, s.note.refQuote ?? "") : null, h("span", { class: "body" }, s.note.body))),
+      s.span ? h("span", { class: "quote" }, ctx.L.text(s.note.refQuote ?? "")) : null, h("span", { class: "body" }, s.note.body))),
     glosses.length ? h("details", { class: "notes" }, h("summary", {}, `註 ${glosses.length}`),
-      ...glosses.map(([, n, term, body]) => h("p", {}, h("strong", {}, `${n}. ${term}`), `　${body}`))) : null,
+      ...glosses.map(([, n, term, body]) => h("p", {}, h("strong", {}, `${n}. ${ctx.L.text(term)}`), `　${ctx.L.text(body)}`))) : null,
     tools);
 }
 
@@ -430,7 +437,7 @@ function noteDialog(ctx: Ctx, note: Record | null, fresh: { paragraph: number; q
   };
   const dialog = h("dialog", { class: "detail noteDialog", "aria-label": "筆記", onclose: () => dialog.remove() },
     h("div", { class: "kinds" }, h("strong", {}, "筆記")),
-    quote ? h("blockquote", {}, quote, h("cite", {}, ctx.a.title)) : null,
+    quote ? h("blockquote", {}, ctx.L.text(quote), h("cite", {}, ctx.L.text(ctx.a.title))) : null,
     box,
     h("div", { class: "answers" },
       note ? h("button", { class: "pill", onclick: () => { ctx.host.deleteNote(note.id); dialog.close(); } }, "刪除") : null,
@@ -441,6 +448,38 @@ function noteDialog(ctx: Ctx, note: Record | null, fresh: { paragraph: number; q
   document.body.append(dialog);
   dialog.showModal();
   box.focus();
+}
+
+/** Aa: the size of the words and how scripture is lettered, as the app's Aa sheet holds them. */
+function lookDialog(host: ReaderHost, l: Look): void {
+  let look = l;
+  const body = h("div", { class: "lookBody" });
+  const draw = () => {
+    const at = SIZES.indexOf(look.size);
+    const mode = chosenMode();
+    body.replaceChildren(
+      h("p", { class: "hint" }, "字號"),
+      h("div", { class: "sizes" },
+        h("button", { class: "icon small", "aria-label": "字小一點", disabled: at <= 0, onclick: () => set({ size: SIZES[at - 1] }) }, "A−"),
+        h("span", { class: "size", "aria-live": "polite" }, String(look.size)),
+        h("button", { class: "icon small", "aria-label": "字大一點", disabled: at >= SIZES.length - 1, onclick: () => set({ size: SIZES[at + 1] }) }, "A＋")),
+      h("p", { class: "hint" }, "經文"),
+      h("div", { class: "views small", role: "group", "aria-label": "經文繁簡" }, ...SCRIPT_MODES.map(([m, label]) =>
+        h("button", { class: mode === m ? "tab on" : "tab", "aria-pressed": String(mode === m), onclick: () => void chooseMode(m).then(() => { draw(); rebuild(host); }) }, label))),
+      h("p", { class: "hint small" }, mode === "source" ? "每本書用它出版時的字。" : "只是看的字換了，摘下的、問蓮寶的都照原書。"));
+  };
+  const set = (next: Partial<Look>) => {
+    look = { ...look, ...next };
+    keepLook(look);
+    draw();
+    rebuild(host);
+  };
+  const dialog = h("dialog", { class: "detail lookDialog", "aria-label": "字號與繁簡", onclose: () => dialog.remove() },
+    body,
+    h("div", { class: "answers" }, h("span", { class: "grow" }), h("button", { class: "pill", onclick: () => dialog.close() }, "好"))) as HTMLDialogElement;
+  draw();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // Words chosen on the page: a small bar over them offers 劃線, 筆記, 問蓮寶 and 複製.
@@ -459,7 +498,7 @@ function selectionMoved(): void {
       ["劃線", () => ctx.host.addNote({ articleId: ctx.a.id, paragraph: span.from.paragraph, title: ctx.a.title, quote, hash: ctx.a.hash, span, body: "" })],
       ["筆記", () => noteDialog(ctx, null, { paragraph: span.from.paragraph, quote, span })],
       ["問蓮寶", () => ctx.host.ask(quote, `${ctx.book.title} · ${ctx.a.title}`)],
-      ["複製", () => void navigator.clipboard?.writeText(quote)],
+      ["複製", () => void navigator.clipboard?.writeText(ctx.L.text(quote))],
     ], true);
   }, 180);
 }
@@ -498,7 +537,9 @@ function spotOf(node: Node, offset: number): { layer: Layer; spot: { paragraph: 
       at += t.textContent?.length ?? 0;
     }
   }
-  return { layer: el.dataset.layer as Layer, spot: { paragraph: Number(para.dataset.i), offset: Number(el.dataset.from) + at } };
+  // What was counted is what is shown; the offset kept is the source's.
+  const source = shownAs.get(el)?.toSource(at) ?? at;
+  return { layer: el.dataset.layer as Layer, spot: { paragraph: Number(para.dataset.i), offset: Number(el.dataset.from) + source } };
 }
 
 /** A small bar of choices over [rect]; it goes once one is chosen, or the words are let go. */

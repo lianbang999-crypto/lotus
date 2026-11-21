@@ -29,7 +29,12 @@ data class ArticleEntry(
     val summary: String,
     val hasTrans: Boolean,
     val chars: Int,
+    /** The topics one long article is divided into (嘉言錄's 釋普通疑惑), each opening at its paragraph. */
+    val subheads: List<Subhead> = emptyList(),
 )
+
+/** A topic's name standing above paragraph [paragraph] of an article, kept apart from the paragraphs' own numbering. */
+data class Subhead(val paragraph: Int, val title: String)
 
 data class Article(
     val id: String,
@@ -55,6 +60,8 @@ data class Paragraph(
     val trans: String?,
     val source: String?,
     val notes: List<Note>,
+    /** The topic that begins at this paragraph, drawn above it as a heading. */
+    val subhead: String? = null,
 )
 
 data class Note(val n: Int, val term: String, val body: String)

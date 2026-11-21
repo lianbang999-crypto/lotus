@@ -155,12 +155,33 @@ data class PondSettings(
     val place: String = "pond",
 )
 
-/** What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations. */
+/**
+ * What a 功課 is counted in: 聲 for a name recited, 遍 for a sutra or mantra read through, 拜 for prostrations,
+ * or a word of the user's own (支香, 部, 卷…; the user, 11-21), kept beside it as `own:<word>` ([ownKey]).
+ */
 enum class PracticeUnit(val key: String) {
-    Sheng("sheng"), Bian("bian"), Bai("bai");
+    Sheng("sheng"), Bian("bian"), Bai("bai"), Own("own");
 
     companion object {
-        fun of(key: String?): PracticeUnit = entries.firstOrNull { it.key == key } ?: Sheng
+        fun of(key: String?): PracticeUnit =
+            if (key?.startsWith(OWN_PREFIX) == true) Own else entries.firstOrNull { it.key == key && it != Own } ?: Sheng
+
+        private const val OWN_PREFIX = "own:"
+
+        /** The longest word a unit of one's own may be, in characters. */
+        const val MAX_WORD = 4
+
+        /** The word of a unit of one's own as kept, or null if [key] is not one. */
+        fun wordOf(key: String?): String? = key?.takeIf { it.startsWith(OWN_PREFIX) }?.removePrefix(OWN_PREFIX)?.takeIf { it.isNotEmpty() }
+
+        /** A word typed for a unit, made ready to keep: no spaces or marks that would break the store, not too long. */
+        fun cleanWord(text: String): String? {
+            val cps = text.codePoints().toArray().filter { !Character.isWhitespace(it) && !Character.isISOControl(it) }.take(MAX_WORD)
+            return cps.joinToString("") { String(Character.toChars(it)) }.takeIf { it.isNotEmpty() }
+        }
+
+        /** How a unit of one's own is kept: its word after `own:`. */
+        fun ownKey(word: String): String = OWN_PREFIX + word
 
         /** A first guess from the name, which the user can change as they add it. */
         fun guess(name: String): PracticeUnit = when {
@@ -200,6 +221,8 @@ data class CounterSettings(
     val names: Map<String, String> = emptyMap(),
     /** Each 功課's unit by id, kept even after one is removed so its past counts still read right. Missing is 聲. */
     val units: Map<String, PracticeUnit> = emptyMap(),
+    /** The word of each 功課 counted in a unit of the user's own ([PracticeUnit.Own]), by id. */
+    val unitWords: Map<String, String> = emptyMap(),
     /** Each 功課's daily goal by id; 0 is none, missing is its unit's [defaultGoal]. Null until goals were first kept per 功課. */
     val goals: Map<String, Int>? = null,
     /** What every 功課 is counted on, a name, a sutra or a bow alike. */
@@ -236,6 +259,9 @@ data class CounterSettings(
 
     fun unitOf(p: String): PracticeUnit = units[p] ?: PracticeUnit.Sheng
 
+    /** The word of a unit of the user's own for this 功課, null for 聲, 遍 and 拜. */
+    fun unitWordOf(p: String): String? = unitWords[p]?.takeIf { unitOf(p) == PracticeUnit.Own }
+
     /** The goal set for this 功課 by hand: 0 for none, null where none was ever chosen. */
     private fun chosenGoal(p: String): Int? = goals?.get(p) ?: dailyGoal.takeIf { goals == null && p == practice && it > 0 }
 
@@ -260,6 +286,8 @@ data class CounterSettings(
         fun defaultGoal(unit: PracticeUnit): Int = when (unit) {
             PracticeUnit.Sheng, PracticeUnit.Bai -> 108
             PracticeUnit.Bian -> 1
+            // Nothing can be told of a unit of one's own, so it has no goal until one is chosen.
+            PracticeUnit.Own -> 0
         }
         const val DEFAULT_PHRASE = "南無阿彌陀佛"
         val PHRASES = listOf("阿彌陀佛", "南無阿彌陀佛", "南無觀世音菩薩")
@@ -344,6 +372,11 @@ class Settings(context: Context) {
 
     suspend fun setUpdateAside(versionCode: Int) = store.edit { it[UPDATE_ASIDE] = versionCode }
 
+    /** The newest version whose 安裝 was asked about once (a downloaded update is offered once, then stays a line). */
+    val updateOffered: Flow<Int> = store.data.map { it[UPDATE_OFFERED] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setUpdateOffered(versionCode: Int) = store.edit { it[UPDATE_OFFERED] = versionCode }
+
     /** 蓮寶's one long conversation (Muse's main chat), the 蓮寶 tab itself; blank until the first word. */
     val mainThread: Flow<String> = store.data.map { it[MAIN_THREAD].orEmpty() }.distinctUntilChanged()
 
@@ -366,19 +399,6 @@ class Settings(context: Context) {
     val recordingAgreed: Flow<Boolean> = store.data.map { it[RECORDING_AGREED] ?: false }.distinctUntilChanged()
 
     suspend fun setRecordingAgreed(on: Boolean) = store.edit { it[RECORDING_AGREED] = on }
-
-    /**
-     * 幫助改進蓮寶: how the app is used and its crashes go to the project (docs/INSIGHT.md). On unless turned off, said
-     * once on the first open ([usageToldShown]); this phone's own, never synced.
-     */
-    val usageShared: Flow<Boolean> = store.data.map { it[USAGE_SHARED] ?: true }.distinctUntilChanged()
-
-    suspend fun setUsageShared(on: Boolean) = store.edit { it[USAGE_SHARED] = on }
-
-    /** Whether the one screen saying what goes to the project has been seen. */
-    val usageToldShown: Flow<Boolean> = store.data.map { it[USAGE_TOLD] ?: false }.distinctUntilChanged()
-
-    suspend fun setUsageToldShown() = store.edit { it[USAGE_TOLD] = true }
 
     /** When the last report of how the app is used was taken by the service (ms), so it is sent a few times a day at most. */
     val usageSentAt: Flow<Long> = store.data.map { it[USAGE_SENT_AT] ?: 0L }.distinctUntilChanged()
@@ -454,6 +474,10 @@ class Settings(context: Context) {
     suspend fun setPondMarketShown() = store.edit { it[POND_MARKET_SHOWN] = true }
 
     /** Whether the pail has nodded once, after the first pail of all was let go, to say that it can be held. */
+    /** Whether the counter's censer has shown its three sticks once by itself. */
+    val censerShown: Flow<Boolean> = store.data.map { it[CENSER_SHOWN] ?: false }.distinctUntilChanged()
+    suspend fun setCenserShown() = store.edit { it[CENSER_SHOWN] = true }
+
     val pondHoldShown: Flow<Boolean> = store.data.map { it[POND_HOLD_SHOWN] ?: false }.distinctUntilChanged()
     suspend fun setPondHoldShown() = store.edit { it[POND_HOLD_SHOWN] = true }
 
@@ -696,6 +720,7 @@ class Settings(context: Context) {
             byWord = p[BY_WORD] ?: false,
             own = p[PHRASES_OWN]?.split('\n')?.filter { it.isNotBlank() }?.map(::idOf)?.distinct().orEmpty(),
             units = CounterSettings.pairs(p[UNITS]).mapKeys { idOf(it.key) }.mapValues { PracticeUnit.of(it.value) },
+            unitWords = CounterSettings.pairs(p[UNITS]).mapKeys { idOf(it.key) }.mapNotNull { (k, v) -> PracticeUnit.wordOf(v)?.let { k to it } }.toMap(),
             goals = p[GOALS]?.let { g -> CounterSettings.pairs(g).mapKeys { idOf(it.key) }.mapValues { it.value.toIntOrNull() ?: 0 } },
             mode = CounterMode.of(p[COUNTER_MODE]),
             sound = p[COUNTER_SOUND] ?: false,
@@ -749,8 +774,11 @@ class Settings(context: Context) {
      * down under, so one taken away and written again finds its old number; were the unit written over,
      * 16 聲 counted before would be read as 16 遍 after, and a count must say what it counted.
      */
-    suspend fun addPractice(text: String, unit: PracticeUnit = PracticeUnit.guess(text)) {
+    suspend fun addPractice(text: String, unit: PracticeUnit = PracticeUnit.guess(text), word: String? = null) {
         val name = CounterSettings.clean(text) ?: return
+        // A unit of one's own is kept with its word; with no word there is nothing to read the count in, so it is 聲.
+        val ownWord = word?.let(PracticeUnit::cleanWord)
+        val key = if (unit == PracticeUnit.Own) ownWord?.let(PracticeUnit::ownKey) ?: PracticeUnit.Sheng.key else unit.key
         val id = PracticeId.of(name)
         store.edit {
             it.settlePractices()
@@ -758,7 +786,7 @@ class Settings(context: Context) {
             if (id !in CounterSettings.PRACTICES && id !in own) {
                 it[PHRASES_OWN] = (own + id).takeLast(CounterSettings.MAX_OWN).joinToString("\n")
                 val units = CounterSettings.pairs(it[UNITS])
-                if (id !in units) it[UNITS] = CounterSettings.joinPairs(units + (id to unit.key))
+                if (id !in units) it[UNITS] = CounterSettings.joinPairs(units + (id to key))
             }
             if (id !in CounterSettings.PRACTICES) {
                 it[NAMES] = CounterSettings.joinPairs(CounterSettings.pairs(it[NAMES]) + (id to name))
@@ -899,6 +927,7 @@ class Settings(context: Context) {
         val POND_SHOWN = booleanPreferencesKey("pond.shown")
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         val POND_HOLD_SHOWN = booleanPreferencesKey("pond.hold_shown")
+        val CENSER_SHOWN = booleanPreferencesKey("counter.censer_shown")
         /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
         val POND_PENDING = stringPreferencesKey("pond.pending")
         val POND_PRICES = stringPreferencesKey("pond.prices")
@@ -930,11 +959,10 @@ class Settings(context: Context) {
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")
         val GREETED = stringPreferencesKey("assistant.greeted_on")
         val UPDATE_ASIDE = intPreferencesKey("update.set_aside")
+        val UPDATE_OFFERED = intPreferencesKey("update.offered")
         val BORN = booleanPreferencesKey("assistant.born")
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
-        val USAGE_SHARED = booleanPreferencesKey("insight.shared")
-        val USAGE_TOLD = booleanPreferencesKey("insight.told")
         val USAGE_SENT_AT = longPreferencesKey("insight.sentAt")
         val SYNC_FILES_MOBILE = booleanPreferencesKey("sync.filesOnMobile")
         val LEDGER = booleanPreferencesKey("practice.ledger")

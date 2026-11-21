@@ -1,12 +1,11 @@
 # 幫助改進蓮寶 — what the app tells the project, and how it is read
 
 Decided by the user on 2026-11-21 for the beta: the project should know its users well enough to improve the app
-(「完善對用戶的畫像和了解」), crashes should come in by themselves, and it is on by default. The condition kept: it is
-**said**, once, on the first open after it comes, with 知道了, turned off in 設定 › 意見回饋, and written in
-`site/privacy.html` in the same release. Revisit before a store listing (Google Play's Data safety form, and the
+(「完善對用戶的畫像和了解」), crashes should come in by themselves, and it is simply sent. The user, 11-21, asked for no
+first-open dialog and no switch in 設定 › 意見回饋 during the beta; it is written in `site/privacy.html`. Revisit before a store listing (Google Play's Data safety form, and the
 mainland's 個人信息保護法, ask for consent rather than notice).
 
-## Sent (while 幫助改進蓮寶 is on)
+## Sent (always, during the beta)
 
 | What | Where on the phone | To |
 |---|---|---|

@@ -386,22 +386,6 @@ fun LotusRoot(
                 dismissButton = { TextButton(onClick = { consent.answer(false) }) { Text(stringResource(R.string.voice_consent_no)) } },
             )
         }
-        // Said once, on the first open after it came (docs/INSIGHT.md): what goes to the project, and where it is
-        // turned off. It is on meanwhile; nothing here asks anything of the user but to have read it.
-        val usageTold by container.settings.usageToldShown.collectAsStateWithLifecycle(true)
-        if (!usageTold) {
-            val tellScope = rememberCoroutineScope()
-            AlertDialog(
-                onDismissRequest = { tellScope.launch { container.settings.setUsageToldShown() } },
-                title = { Text(stringResource(R.string.insight_told_title)) },
-                text = { Text(stringResource(R.string.insight_told_text)) },
-                confirmButton = {
-                    TextButton(onClick = { tellScope.launch { container.settings.setUsageToldShown() } }) {
-                        Text(stringResource(R.string.insight_told_ok))
-                    }
-                },
-            )
-        }
         BoxWithConstraints(Modifier.fillMaxSize().ground(Lotus.colors.ground)) {
             val panelWidth = (maxWidth * 0.84f).coerceAtMost(360.dp)
             val panelPx = with(LocalDensity.current) { panelWidth.toPx() }

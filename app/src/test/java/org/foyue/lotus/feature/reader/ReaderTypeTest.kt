@@ -83,6 +83,29 @@ class ReaderTypeTest {
         assertEquals(2, contentsRow(entries, bare, "b"))
     }
 
+    @Test
+    fun `the topics under a long article are rows the next article stands below`() {
+        val topics = listOf(org.foyue.lotus.corpus.Subhead(1, "論理事"), org.foyue.lotus.corpus.Subhead(12, "論心性"))
+        val entries = listOf(
+            e("a", "八、釋普通疑惑", "八、釋普通疑惑", 0).copy(subheads = topics),
+            e("b", "九、諭在家善信", "甲、示倫常大教", 1),
+        )
+        val bare = setOf("八、釋普通疑惑")
+        assertEquals(0, contentsRow(entries, bare, "a"))
+        // a, its two topics, then 九's own name: b is the fifth row.
+        assertEquals(4, contentsRow(entries, bare, "b"))
+    }
+
+    @Test
+    fun `a topic's name finds its article`() {
+        val entries = listOf(
+            e("a", "八、釋普通疑惑", "八、釋普通疑惑", 0).copy(subheads = listOf(org.foyue.lotus.corpus.Subhead(55, "論師道"))),
+            e("b", "九", "甲、示倫常大教", 1),
+        )
+        val folded = foldedContents(entries) { it }
+        assertEquals(listOf("a"), filterContents(entries, folded, "師道") { it }.map { it.id })
+    }
+
     /** A rough 繁→簡 for the tests: the few characters they use, one for one. */
     private val toSimple = mapOf("願" to "愿", "淨" to "净", "慮" to "虑", "問" to "问")
     private fun simple(text: String) = toSimple[text] ?: text

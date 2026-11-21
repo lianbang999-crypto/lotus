@@ -161,8 +161,20 @@ class CorpusStore(
         rawQuery("SELECT value FROM meta WHERE key = 'bundled'", null).map { it.str(0) }.firstOrNull()
             ?.removeSurrounding("[", "]")?.split(',')?.map { it.trim().removeSurrounding("\"") }?.toSet().orEmpty()
 
+    /** Whether [schema] holds the table [name]: `subhead` came after packs already given out, which lack it. */
+    private fun SQLiteDatabase.hasTable(name: String, schema: String = "main"): Boolean =
+        rawQuery("SELECT 1 FROM $schema.sqlite_master WHERE type = 'table' AND name = ?", arrayOf(name)).use { it.moveToFirst() }
+
+    /** The topics of [bookId]'s articles, by article, in paragraph order. */
+    private fun SQLiteDatabase.subheadsOf(where: String, arg: String): Map<String, List<Subhead>> =
+        if (!hasTable("subhead")) emptyMap()
+        else rawQuery("SELECT article_id, para_idx, title FROM subhead WHERE $where ORDER BY article_id, para_idx", arrayOf(arg))
+            .map { it.str(0) to Subhead(it.getInt(1), it.str(2)) }
+            .groupBy({ it.first }, { it.second })
+
     private fun SQLiteDatabase.deleteBook(bookId: String) {
         val ids = arrayOf(bookId)
+        if (hasTable("subhead")) execSQL("DELETE FROM subhead WHERE article_id IN (SELECT id FROM article WHERE book_id = ?)", ids)
         execSQL("DELETE FROM note WHERE article_id IN (SELECT id FROM article WHERE book_id = ?)", ids)
         execSQL("DELETE FROM paragraph WHERE article_id IN (SELECT id FROM article WHERE book_id = ?)", ids)
         execSQL("DELETE FROM article WHERE book_id = ?", ids)
@@ -185,6 +197,9 @@ class CorpusStore(
                 execSQL("INSERT INTO article SELECT * FROM incoming.article WHERE book_id = ?", ids)
                 execSQL("INSERT INTO paragraph SELECT * FROM incoming.paragraph WHERE article_id IN (SELECT id FROM incoming.article WHERE book_id = ?)", ids)
                 execSQL("INSERT INTO note SELECT * FROM incoming.note WHERE article_id IN (SELECT id FROM incoming.article WHERE book_id = ?)", ids)
+                if (hasTable("subhead") && hasTable("subhead", "incoming")) {
+                    execSQL("INSERT INTO subhead SELECT * FROM incoming.subhead WHERE article_id IN (SELECT id FROM incoming.article WHERE book_id = ?)", ids)
+                }
                 execSQL("INSERT OR REPLACE INTO pack (book_id, version) VALUES (?, ?)", arrayOf(bookId, version))
             }
         } finally {
@@ -211,6 +226,7 @@ class CorpusStore(
     suspend fun book(bookId: String): BookInfo? = query { db -> db.bookInfo(bookId) }
 
     suspend fun contents(bookId: String): List<ArticleEntry> = query { db ->
+        val subheads = db.subheadsOf("article_id IN (SELECT id FROM article WHERE book_id = ?)", bookId)
         db.rawQuery(
             "SELECT id, book_id, sort, part, chapter, title, summary, has_trans, chars " +
                 "FROM article WHERE book_id = ? ORDER BY sort",
@@ -220,6 +236,7 @@ class CorpusStore(
                 id = it.str(0), bookId = it.str(1), sort = it.getInt(2), part = it.str(3),
                 chapter = it.str(4), title = it.str(5), summary = it.str(6),
                 hasTrans = it.getInt(7) == 1, chars = it.getInt(8),
+                subheads = subheads[it.str(0)].orEmpty(),
             )
         }
     }
@@ -250,6 +267,7 @@ class CorpusStore(
         ).map { it.getInt(0) to Note(it.getInt(1), it.str(2), it.str(3)) }
             .groupBy({ it.first }, { it.second })
 
+        val subheads = db.subheadsOf("article_id = ?", articleId)[articleId].orEmpty().associate { it.paragraph to it.title }
         val paragraphs = db.rawQuery(
             "SELECT idx, kind, orig, trans, source FROM paragraph WHERE article_id = ? ORDER BY idx",
             arrayOf(articleId),
@@ -262,6 +280,7 @@ class CorpusStore(
                 trans = it.strOrNull(3),
                 source = it.strOrNull(4),
                 notes = notes[idx].orEmpty(),
+                subhead = subheads[idx],
             )
         }
 

@@ -429,6 +429,7 @@ class RecordTools(
             PracticeUnit.Sheng -> "聲"
             PracticeUnit.Bian -> "遍"
             PracticeUnit.Bai -> "拜"
+            PracticeUnit.Own -> units.unitWordOf(p) ?: "次"
         }
         // 蓮寶 is told each 功課 by the name it is shown under, never by the id the counts hang on.
         fun name(p: String) = units.nameOf(p)

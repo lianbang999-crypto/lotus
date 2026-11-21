@@ -31,13 +31,16 @@ data class Release(
     val size: Long,
     val sha256: String,
     val minSdk: Int = 26,
+    /** What this version fixes and makes better, a few short lines in 繁體 (`tools/release/notes.txt`). */
+    val notes: List<String> = emptyList(),
 )
 
 /** Where an update stands, for the one row in 設定 that offers it. */
 sealed interface UpdateState {
     data object None : UpdateState
     data class Available(val release: Release) : UpdateState
-    data class Downloading(val release: Release, val progress: Float) : UpdateState
+    /** [quiet]: fetched by itself on Wi-Fi, said nowhere but 設定 until it is ready to install. */
+    data class Downloading(val release: Release, val progress: Float, val quiet: Boolean = false) : UpdateState
     /** Downloaded and checked; Android's installer has been asked, or can be asked again. */
     data class Ready(val release: Release, val file: File) : UpdateState
     /** [reason] is Android's word for an install it turned down; null when the download itself failed. */
@@ -49,10 +52,11 @@ enum class Checked { Latest, Newer, Unreachable }
 
 /**
  * Updates from the project's own site, for the APK given out there (no store in between): the
- * newest release is read from [releaseUrl], downloaded only when the user taps 更新, checked by
- * size and SHA-256, and handed to Android's installer, which asks the user and keeps every bit
- * of data, as the new APK is signed with the same key. Nothing is installed without that ask,
- * and nothing nags: one quiet row in 設定 and a dot on its button.
+ * newest release is read from [releaseUrl]; on a network that is not metered it is downloaded by
+ * itself (the user, 11-21), and otherwise when the user taps 更新, whose size is then theirs to
+ * spend; either way it is checked by size and SHA-256 and handed to Android's installer only on
+ * the user's word, which asks again and keeps every bit of data, as the new APK is signed with the
+ * same key. Ready, it is offered once with what it fixes (the 蓮寶 page), then stays a quiet line.
  */
 class Updates(
     private val http: OkHttpClient,
@@ -63,6 +67,10 @@ class Updates(
     /** Hands a checked APK to Android's installer ([installApk] on a phone). */
     private val install: (File) -> Unit,
     private val sdk: Int = Build.VERSION.SDK_INT,
+    /** Whether the network now costs the user nothing by the byte (Wi-Fi), so a release may come down by itself. */
+    private val unmetered: () -> Boolean = { false },
+    /** The version the user put aside (✕), which is never fetched by itself. */
+    private val setAside: suspend () -> Int = { 0 },
     private val releaseUrl: String = RELEASE_URL,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -96,7 +104,28 @@ class Updates(
         }
         // An APK left from an update now installed is no longer needed.
         if (_state.value is UpdateState.None) withContext(Dispatchers.IO) { dir.deleteRecursively() }
+        fetchQuietly()
         return found
+    }
+
+    /**
+     * On Wi-Fi, a release found and not put aside comes down by itself, so that it is there to install
+     * when the user says so. A failure says nothing: the row still offers 更新 and the next look tries again.
+     */
+    private suspend fun fetchQuietly() {
+        val release = (_state.value as? UpdateState.Available)?.release ?: return
+        if (!unmetered() || release.versionCode <= setAside()) return
+        _state.value = UpdateState.Downloading(release, 0f, quiet = true)
+        val file = try {
+            download(release) { p -> _state.value = UpdateState.Downloading(release, p, quiet = true) }
+        } catch (e: CancellationException) {
+            _state.value = UpdateState.Available(release)
+            throw e
+        } catch (e: Exception) {
+            _state.value = UpdateState.Available(release)
+            return
+        }
+        _state.value = UpdateState.Ready(release, file)
     }
 
     private suspend fun fetch(): Release? = withContext(Dispatchers.IO) {

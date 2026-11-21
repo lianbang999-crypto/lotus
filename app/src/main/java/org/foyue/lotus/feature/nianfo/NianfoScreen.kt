@@ -257,7 +257,9 @@ class NianfoViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setPractice(p: String) = viewModelScope.launch { c.settings.setPractice(p) }
-    fun addPractice(name: String, unit: PracticeUnit) = viewModelScope.launch { c.settings.addPractice(name, unit) }
+    val censerShown = c.settings.censerShown
+    fun markCenserShown() = viewModelScope.launch { c.settings.setCenserShown() }
+    fun addPractice(name: String, unit: PracticeUnit, word: String? = null) = viewModelScope.launch { c.settings.addPractice(name, unit, word) }
     fun removePractice(p: String) = viewModelScope.launch { c.settings.removePractice(p) }
     fun renamePractice(p: String, name: String) = viewModelScope.launch { c.settings.renamePractice(p, name) }
     fun setGoal(g: Int) = viewModelScope.launch { c.settings.setGoal(settings.value.practice, g) }
@@ -387,7 +389,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     // What shows is the chosen 功課's own: 聲 of one name are never added to 遍 of a sutra.
     val shown = todayByPractice[settings.practice] ?: 0
     val unit = settings.unit
-    val unitLabel = stringResource(unit.label())
+    val unitLabel = settings.unitLabel()
     val goal = settings.goal
 
     // 蓮寶 rejoices once, quietly, when the user's own counting reaches the day's goal:
@@ -709,12 +711,17 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
                 delay(15_000L)
             }
         }
+        // Each thing on the table is level with the others; the censer's line of minutes left hangs under it.
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
-            CenserFoot(timerEndsAt, timerLength, now, animate, onLight = vm::startTimer, onPutOut = vm::cancelTimer)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val censerShown by vm.censerShown.collectAsStateWithLifecycle(initialValue = true)
+            CenserFoot(
+                timerEndsAt, timerLength, now, animate, onLight = vm::startTimer, onPutOut = vm::cancelTimer,
+                showOnce = !censerShown, onShown = vm::markCenserShown,
+            )
+            Box(Modifier.weight(1f).height(56.dp), contentAlignment = Alignment.Center) {
                 Row(
                     Modifier
                         .graphicsLayer { translationY = -pullShown * PULL_LIFT.toPx() }
@@ -765,7 +772,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     }
     if (showVow) {
         val line = sitting?.let { s ->
-            val u = stringResource(settings.unitOf(s.practice).label())
+            val u = settings.unitLabel(s.practice)
             if (s.minutes >= 1) stringResource(R.string.nianfo_sitting_minutes, number.format(s.count), u, s.minutes)
             else stringResource(R.string.nianfo_sitting, number.format(s.count), u)
         }
@@ -850,17 +857,25 @@ private fun Context.activityWindow(): Window? {
     return null
 }
 
-/** A 功課 of one's own: its words, and its unit, which follows the words as they are typed until one is picked. */
+/**
+ * A 功課 of one's own: its words, and its unit, which follows the words as they are typed until one is picked:
+ * 聲, 遍, 拜, or a word of the user's own written on a second slip (the user, 11-21).
+ */
 @Composable
-private fun PhraseAddDialog(counted: Map<String, PracticeUnit>, onAdd: (String, PracticeUnit) -> Unit, onDismiss: () -> Unit) {
+private fun PhraseAddDialog(counter: CounterSettings, onAdd: (String, PracticeUnit, String?) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     // The unit follows the name as it is typed (經、咒 → 遍, 拜 → 拜) until the user picks one.
     var picked by remember { mutableStateOf<PracticeUnit?>(null) }
+    var word by remember { mutableStateOf("") }
     val name = CounterSettings.clean(text)
     // A name counted before keeps what it was counted in, so its old number still reads right: it is
     // the same 功課, since a name written again takes the id it had before.
-    val kept = name?.let { counted[PracticeId.of(it)] }
+    val keptId = name?.let { PracticeId.of(it) }?.takeIf { it in counter.units }
+    val kept = keptId?.let { counter.unitOf(it) }
     val unit = kept ?: picked ?: PracticeUnit.guess(text)
+    val ownWord = PracticeUnit.cleanWord(word)
+    val ready = name != null && (kept != null || unit != PracticeUnit.Own || ownWord != null)
+    val save = { if (ready && name != null) onAdd(name, unit, ownWord.takeIf { kept == null }); onDismiss() }
     PaperDialog(
         onDismissRequest = { onDismiss() },
         title = { Text(stringResource(R.string.nianfo_phrase_add_title)) },
@@ -871,23 +886,32 @@ private fun PhraseAddDialog(counted: Map<String, PracticeUnit>, onAdd: (String, 
                     onValueChange = { text = it.take(CounterSettings.MAX_LENGTH) },
                     hint = stringResource(R.string.nianfo_phrase_hint),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { name?.let { onAdd(it, unit); onDismiss() } }),
+                    keyboardActions = KeyboardActions(onDone = { if (ready) save() }),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PracticeUnit.entries.forEach { u ->
                         PaperChoice(stringResource(u.label()), unit == u, enabled = kept == null) { picked = u }
                     }
                 }
-                if (kept != null) {
+                if (kept == null && unit == PracticeUnit.Own) {
+                    PaperField(
+                        value = word,
+                        onValueChange = { v -> word = v.filterNot(Char::isWhitespace).let { w -> PracticeUnit.cleanWord(w) ?: "" } },
+                        hint = stringResource(R.string.nianfo_unit_own_hint),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (ready) save() }),
+                    )
+                }
+                if (keptId != null) {
                     Text(
-                        stringResource(R.string.nianfo_phrase_counted_before, stringResource(kept.label())),
+                        stringResource(R.string.nianfo_phrase_counted_before, counter.unitLabel(keptId)),
                         style = MaterialTheme.typography.bodySmall,
                         color = Lotus.colors.inkFaint,
                     )
                 }
             }
         },
-        confirmButton = { PaperWord(onClick = { name?.let { onAdd(it, unit) }; onDismiss() }, enabled = name != null) { Text(stringResource(R.string.nianfo_phrase_save)) } },
+        confirmButton = { PaperWord(onClick = { save() }, enabled = ready) { Text(stringResource(R.string.nianfo_phrase_save)) } },
         dismissButton = { PaperWord(onClick = { onDismiss() }) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -1010,7 +1034,7 @@ private fun CounterSettingsSheet(
                         // A 功課 not counted in 聲 says its unit, so 大悲咒 reads as 遍 before it is chosen.
                         val u = settings.unitOf(p)
                         val name = LocalInterfaceScript.current(settings.nameOf(p))
-                        Text(if (u == PracticeUnit.Sheng) name else name + " · " + stringResource(u.label()), fontFamily = ReadingFont, color = Lotus.colors.ink, modifier = Modifier.weight(1f))
+                        Text(if (u == PracticeUnit.Sheng) name else name + " · " + settings.unitLabel(p), fontFamily = ReadingFont, color = Lotus.colors.ink, modifier = Modifier.weight(1f))
                         if (settings.isOwn(p)) {
                             MarkButton(stringResource(R.string.nianfo_phrase_rename, settings.nameOf(p)), { renaming = p }, WritingBrush)
                             MarkButton(stringResource(R.string.nianfo_phrase_remove, settings.nameOf(p)), { vm.removePractice(p) }, Cross)
@@ -1100,7 +1124,7 @@ private fun CounterSettingsSheet(
             Spacer(Modifier.height(4.dp))
         }
     }
-    if (adding) PhraseAddDialog(settings.units, onAdd = { p, u -> vm.addPractice(p, u) }, onDismiss = { adding = false })
+    if (adding) PhraseAddDialog(settings, onAdd = { p, u, w -> vm.addPractice(p, u, w) }, onDismiss = { adding = false })
     if (typing) {
         var text by remember { mutableStateOf("") }
         val goal = text.toIntOrNull()?.takeIf { it in 1..1_000_000 }
@@ -1112,7 +1136,7 @@ private fun CounterSettingsSheet(
                     value = text,
                     onValueChange = { v -> text = v.filter(Char::isDigit).take(7) },
                     hint = NumberFormat.getIntegerInstance().format(settings.goal.takeIf { it > 0 } ?: CounterSettings.defaultGoal(settings.unit)),
-                    suffix = stringResource(settings.unit.label()),
+                    suffix = settings.unitLabel(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { goal?.let(vm::setGoal); typing = false }),
                 )

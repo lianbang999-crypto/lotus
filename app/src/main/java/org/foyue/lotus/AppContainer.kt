@@ -129,7 +129,7 @@ class AppContainer(context: Context) {
     private val reporting = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
-     * While 幫助改進蓮寶 is on: a crash not yet sent goes now, and the kept days of use (with the counts read from the
+     * During the beta, always: a crash not yet sent goes now, and the kept days of use (with the counts read from the
      * database: records made by kind, questions by agent, each day's whole recitation) at most every few hours.
      * Never what a record, a conversation or the 功過格 holds. A failure is simply tried at the next chance.
      */
@@ -137,7 +137,6 @@ class AppContainer(context: Context) {
         if (!reporting.compareAndSet(false, true)) return
         appScope.launch(Dispatchers.IO) {
             try {
-                if (!settings.usageShared.first()) return@launch
                 val about = org.foyue.lotus.assistant.FeedbackAbout(
                     BuildConfig.VERSION_NAME, "Android ${android.os.Build.VERSION.RELEASE}",
                     "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(),
@@ -291,6 +290,8 @@ class AppContainer(context: Context) {
             enabled = !BuildConfig.DEBUG,
             dir = File(appContext.cacheDir, "updates"),
             install = { installApk(appContext, it) },
+            unmetered = { appContext.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false },
+            setAside = { settings.updateSetAside.first() },
         )
     }
 

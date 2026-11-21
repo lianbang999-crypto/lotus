@@ -130,4 +130,22 @@ class CounterSettingsTest {
         assertEquals(PracticeUnit.Bian, renamed.unit)
         assertEquals(7, renamed.goal)
     }
+
+    @Test
+    fun aUnitOfOnesOwnKeepsItsWord() {
+        val key = PracticeUnit.ownKey(PracticeUnit.cleanWord(" 支 香 ")!!)
+        assertEquals("own:支香", key)
+        assertEquals(PracticeUnit.Own, PracticeUnit.of(key))
+        assertEquals("支香", PracticeUnit.wordOf(key))
+        // The plain key alone is no unit of one's own: with no word it reads as 聲, as an older store would.
+        assertEquals(PracticeUnit.Sheng, PracticeUnit.of("own"))
+        assertNull(PracticeUnit.wordOf("bian"))
+        assertEquals("一二三四", PracticeUnit.cleanWord("一二三四五"))
+        assertNull(PracticeUnit.cleanWord(" \t\n"))
+        val id = PracticeId.of("香讚")
+        val s = CounterSettings(practice = id, units = mapOf(id to PracticeUnit.Own), unitWords = mapOf(id to "支香"))
+        assertEquals("支香", s.unitWordOf(id))
+        assertEquals(1, s.tapCounts)
+        assertEquals(0, s.goal)
+    }
 }
