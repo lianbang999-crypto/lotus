@@ -110,8 +110,9 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The 放生池 as it was left: the place it is at, and a few of the fish kept there, for its window. */
     val pond: StateFlow<Pair<org.foyue.lotus.feature.pond.Place, String>?> = c.settings.pond.map { s ->
-        val place = org.foyue.lotus.feature.pond.Place.of(s.place).takeIf { it.open(s.day.released) } ?: org.foyue.lotus.feature.pond.Place.Pond
-        val kept = s.fish[place.key].orEmpty().split(',').filter { it.isNotBlank() }.take(4).joinToString(",")
+        val place = org.foyue.lotus.feature.pond.Place.of(s.place).takeIf { it.open(s.day) } ?: org.foyue.lotus.feature.pond.Place.Pond
+        // Those who live there, not the day's guests.
+        val kept = org.foyue.lotus.feature.pond.residentsOf(s.fish[place.key].orEmpty(), 4)
         place to kept.ifEmpty { org.foyue.lotus.feature.pond.stillFishOf(place) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

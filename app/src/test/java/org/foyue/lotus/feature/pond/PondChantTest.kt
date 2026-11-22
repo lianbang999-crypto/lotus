@@ -21,7 +21,7 @@ class PondChantTest {
 
     @Test
     fun byTheJewelPondOnlyAmituofoIsSung() {
-        val open = PondDay(released = Place.Jewel.opensAt)
+        val open = PondDay(days = Place.Jewel.days)
         assertEquals(Chant.Amituofo, chantOf(PondSettings(sound = true, chant = "guanyin", place = "jewel", day = open)))
         // Not yet reached, the small pond is where the water is, and the chosen name is sung there.
         assertEquals(Chant.Guanyin, chantOf(PondSettings(sound = true, chant = "guanyin", place = "jewel", day = PondDay())))

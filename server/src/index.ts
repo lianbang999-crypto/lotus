@@ -1136,6 +1136,8 @@ export class Quota extends DurableObject<Env> {
     const joined: PondState = {
       day,
       released: Math.max(mine.released, theirs.released),
+      days: Math.max(mine.days ?? 0, theirs.days ?? 0),
+      opened: Math.max(mine.opened ?? 1, theirs.opened ?? 1),
       pails: Math.max(mine.pails, theirs.pails),
       feeds: Math.max(mine.feeds, theirs.feeds),
       countedToday: Math.max(mine.countedToday ?? 0, theirs.countedToday ?? 0),

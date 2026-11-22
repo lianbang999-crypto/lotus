@@ -2,6 +2,8 @@ package org.foyue.lotus.feature.pond
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PondDayTest {
@@ -48,6 +50,50 @@ class PondDayTest {
         d = d.on("2026-11-14").letGo(5)
         assertEquals(10 + PondDay.COUNTS_DAY + 5, d.released)
         assertEquals(5, d.countedToday)
+    }
+
+    @Test
+    fun aDayCountsTowardThePlacesOnceAWholePailOfItIsLetGo() {
+        var d = PondDay("2026-11-13").letGo(4)
+        assertEquals(0, d.days)
+        d = d.letGo(1)
+        assertEquals(1, d.days)
+        d = d.letGo(10)
+        assertEquals(1, d.days)
+        // However many are let go, or bought and let go, a day is one day.
+        d = d.letGo(30)
+        assertEquals(1, d.days)
+        // The next day need not follow on: a day is counted whenever a whole pail is let go.
+        d = d.on("2026-11-20").letGo(5)
+        assertEquals(2, d.days)
+        d = d.on("2026-11-21").letGo(5)
+        assertEquals(3, d.days)
+        assertTrue(Place.Stream.open(d))
+        assertEquals(2, d.opened)
+    }
+
+    @Test
+    fun whatTheServiceSaysNeverShortensTheDaysOrClosesAPlace() {
+        val phone = PondDay("2026-11-21", days = 5, opened = 3)
+        val service = PondDay("2026-11-21", pails = 2, days = 2, opened = 1)
+        val heard = phone.heard(service)
+        assertEquals(2, heard.pails)
+        assertEquals(5, heard.days)
+        assertEquals(3, heard.openCount)
+        assertEquals(phone.copy(pails = 2), phone.heard(phone.copy(pails = 2)))
+    }
+
+    @Test
+    fun aPondKeptBeforeTheDaysWereCountedKeepsEveryPlaceItHadOpened() {
+        // 160 let go: eleven days, and the river, opened at 150, stays open though eleven days would not reach it.
+        val d = PondDay.withDays(PondDay(released = 160), hadDays = false)
+        assertEquals(11, d.days)
+        assertEquals(4, d.openCount)
+        assertTrue(Place.River.open(d))
+        assertFalse(Place.Sea.open(d))
+        // Once counted, nothing is worked out again.
+        val counted = PondDay(released = 160, days = 2, opened = 1)
+        assertEquals(counted, PondDay.withDays(counted, hadDays = true))
     }
 
 }

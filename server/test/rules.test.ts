@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { versionOf, daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { versionOf, daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, withDays, placesOpenBy, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -429,7 +429,7 @@ test("the pond gives three pails and three handfuls a day, then what was bought,
   assert.equal(pondStep(s, { id: "c", kind: "buy_food" }, { ...w, free: 0 }, prices).result, "not_enough");
   // A new day: the free ones again, what was bought kept.
   const next = pondOn({ ...s, boughtFood: 2, released: 40 }, "2026-11-14");
-  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40, waiting: [], countedToday: 0, fishToday: 0, foodToday: 0 });
+  assert.deepEqual(next, { day: "2026-11-14", pails: 0, feeds: 0, boughtPails: 0, boughtFood: 2, released: 40, waiting: [], countedToday: 0, fishToday: 0, foodToday: 0, days: 3, opened: 2 });
 });
 
 test("one creature is bought at its own price, waits for the pail, and a pail holds no more than five", () => {
@@ -483,6 +483,41 @@ test("a day's letting-go counts toward the places only up to its free pails, so 
   s = pondOn(s, "2026-11-15");
   s = pondStep(s, { id: "r9", kind: "released", n: 5 }, w, prices).state;
   assert.equal(s.released, 20);
+});
+
+test("a day of letting go counts once, when its first whole pail is let go, and opens the places by days", () => {
+  const w = { free: 50, paid: 0, memberLeft: 0, memberNext: 0 } as any;
+  const prices = { pail: 5, food: 1 };
+  let s = pondOn(emptyPond("2026-11-21"), "2026-11-21");
+  assert.equal(s.days, 0);
+  assert.equal(s.opened, 1);
+  // Four let go is not yet a pail; the fifth makes the day; the rest of the day adds nothing.
+  s = pondStep(s, { id: "a", kind: "released", n: 4 }, w, prices).state;
+  assert.equal(s.days, 0);
+  s = pondStep(s, { id: "b", kind: "released", n: 1 }, w, prices).state;
+  assert.equal(s.days, 1);
+  s = pondStep(s, { id: "c", kind: "released", n: 10 }, w, prices).state;
+  assert.equal(s.days, 1);
+  // Days need not follow one another: three days of letting go open the 河.
+  for (const day of ["2026-11-23", "2026-11-30"]) {
+    s = pondOn(s, day);
+    s = pondStep(s, { id: `r${day}`, kind: "released", n: 5 }, w, prices).state;
+  }
+  assert.equal(s.days, 3);
+  assert.equal(s.opened, 2);
+  assert.equal(placesOpenBy(48), 6);
+  assert.equal(placesOpenBy(47), 5);
+});
+
+test("a pond kept before the days were counted keeps every place it had opened", () => {
+  // 250 let go opened the sea under the earlier rule; as days that is only 17, yet the sea stays open.
+  const s = withDays({ ...emptyPond("2026-11-20"), released: 250 });
+  assert.equal(s.days, 17);
+  assert.equal(s.opened, 5);
+  // And a later day's letting-go never closes it.
+  const next = pondStep(pondOn(s, "2026-11-21"), { id: "x", kind: "released", n: 5 }, { free: 0, paid: 0, memberLeft: 0, memberNext: 0 } as any, { pail: 5, food: 1 }).state;
+  assert.equal(next.days, 18);
+  assert.equal(next.opened, 5);
 });
 
 test("creatures and handfuls are bought with no daily ceiling, only as the credits and the pail allow", () => {

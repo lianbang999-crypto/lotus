@@ -290,6 +290,12 @@ export type PondState = {
   day: string; pails: number; feeds: number; boughtPails: number; boughtFood: number; released: number; waiting: string[];
   /** Today's: let go and counted toward the places (at most `POND_COUNTS_DAY`), and creatures and handfuls bought. */
   countedToday?: number; fishToday?: number; foodToday?: number;
+  /**
+   * The days on which a whole pail (`POND_DAY_PAIL`) was let go, each counted once, never in a row (11-21): what opens
+   * the places further off. [opened] is how many places are open, the small pond the first; it only ever grows, so a
+   * place opened under the earlier rule (by creatures let go) stays open.
+   */
+  days?: number; opened?: number;
 };
 export type PondOp = { id: string; kind: string; n?: number; look?: string };
 export type PondResult = "ok" | "none" | "not_enough" | "full" | "enough" | "bad";
@@ -322,13 +328,37 @@ export const POND_COUNTS_DAY = 15;
 /** The most creatures one op may say were let go: more than a pail's worth at once is not believed. */
 export const POND_MAX_RELEASED = 20;
 
+/** A day counts toward the places once a whole pail of it is let go. */
+export const POND_DAY_PAIL = 5;
+/** The days of letting go each place opens at, the small pond first, in the app's `Place` order: 河, 湖, 江, 海, 七寶池 (四十八願). */
+export const POND_PLACE_DAYS = [0, 3, 8, 15, 24, 48];
+/** What opened each place before 11-21, by creatures let go: only to keep open what was open then. */
+export const POND_PLACE_LEGACY = [0, 30, 80, 150, 250, 400];
+
+/** How many places [days] of letting go open. */
+export function placesOpenBy(days: number): number {
+  return POND_PLACE_DAYS.filter((d) => days >= d).length;
+}
+
+/**
+ * A pond kept before the days were counted is given them: a day for every fifteen let go (a day's free three pails),
+ * and the places it had opened by creatures let go stay open.
+ */
+export function withDays(s: PondState): PondState {
+  if (s.days !== undefined && s.opened !== undefined) return s;
+  const days = s.days ?? Math.ceil(s.released / POND_COUNTS_DAY);
+  const legacy = POND_PLACE_LEGACY.filter((at) => s.released >= at).length;
+  return { ...s, days, opened: Math.max(s.opened ?? 1, legacy, placesOpenBy(days)) };
+}
+
 export function emptyPond(day: string): PondState {
   return { day, pails: 0, feeds: 0, boughtPails: 0, boughtFood: 0, released: 0, waiting: [], countedToday: 0, fishToday: 0, foodToday: 0 };
 }
 
 /** As it stands on [day]: a new day's free ones are all there again; what was bought stays. */
 export function pondOn(s: PondState, day: string): PondState {
-  return s.day === day ? s : { ...s, day, pails: 0, feeds: 0, countedToday: 0, fishToday: 0, foodToday: 0 };
+  const kept = withDays(s);
+  return kept.day === day ? kept : { ...kept, day, pails: 0, feeds: 0, countedToday: 0, fishToday: 0, foodToday: 0 };
 }
 
 /**
@@ -379,8 +409,13 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
       const n = Math.floor(Number(op.n));
       if (!(n >= 1 && n <= POND_MAX_RELEASED)) return same("bad");
       // Counted toward the places only up to the day's free ones.
-      const counted = Math.max(0, Math.min(n, POND_COUNTS_DAY - (s.countedToday ?? 0)));
-      return { state: { ...s, released: s.released + counted, countedToday: (s.countedToday ?? 0) + counted }, wallet: w, result: "ok", charged: 0 };
+      const before = s.countedToday ?? 0;
+      const counted = Math.max(0, Math.min(n, POND_COUNTS_DAY - before));
+      // The day's first whole pail makes it a day of letting go.
+      const k = withDays(s);
+      const days = (k.days ?? 0) + (before < POND_DAY_PAIL && before + counted >= POND_DAY_PAIL ? 1 : 0);
+      const opened = Math.max(k.opened ?? 1, placesOpenBy(days));
+      return { state: { ...k, released: s.released + counted, countedToday: before + counted, days, opened }, wallet: w, result: "ok", charged: 0 };
     }
     default:
       return same("bad");

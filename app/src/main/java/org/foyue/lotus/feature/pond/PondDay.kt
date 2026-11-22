@@ -4,7 +4,8 @@ package org.foyue.lotus.feature.pond
  * What the 放生池 gives for a day, and what was bought beyond it: [FREE] pails to let go and [FREE] handfuls of food
  * each day, then whatever was bought at the market, which keeps until it is used. [pails] and [feeds] are what was
  * used of [day]'s free ones; a new day starts them again. Kept on the phone (`Settings.pondDay`); [released] is every
- * creature let go here, which opens the places further off (`Place.opensAt`).
+ * creature let go here (counted up to the day's free pails), and [days] the days a whole pail was let go, which open
+ * the places further off (`Place.days`).
  *
  * The limit is the user's own wish (2026-11-13): a gentle stop, so that the pond is not played without end.
  */
@@ -21,7 +22,17 @@ data class PondDay(
     val countedToday: Int = 0,
     val fishToday: Int = 0,
     val foodToday: Int = 0,
+    /**
+     * The days on which a whole pail ([DAY_PAIL]) was let go, each counted once and never needing to follow one
+     * another (11-21): what opens the places further off (`Place.days`).
+     */
+    val days: Int = 0,
+    /** How many places are open, the small pond the first; it only ever grows, so nothing once open is closed again. */
+    val opened: Int = 1,
 ) {
+    /** How many places are open now: those [days] open, and any opened before. */
+    val openCount: Int get() = maxOf(opened, Place.openBy(days))
+
     /** As it stands on [today]: a new day's free ones are all there again; what was bought stays. */
     fun on(today: String): PondDay =
         if (day == today) this else copy(day = today, pails = 0, feeds = 0, countedToday = 0, fishToday = 0, foodToday = 0)
@@ -29,8 +40,15 @@ data class PondDay(
     /** [n] let go: counted toward the places only up to the day's free pails, so that no place is ever bought. */
     fun letGo(n: Int): PondDay {
         val counted = n.coerceAtMost(COUNTS_DAY - countedToday).coerceAtLeast(0)
-        return copy(released = released + counted, countedToday = countedToday + counted)
+        // The day's first whole pail makes it a day of letting go.
+        val day = if (countedToday < DAY_PAIL && countedToday + counted >= DAY_PAIL) 1 else 0
+        val next = copy(released = released + counted, countedToday = countedToday + counted, days = days + day)
+        return next.copy(opened = next.openCount)
     }
+
+    /** The service's word, kept no shorter than this phone's: days and places only ever grow (as `carryPond`). */
+    fun heard(service: PondDay): PondDay =
+        service.copy(days = maxOf(service.days, days), opened = maxOf(service.openCount, openCount))
 
     val freePails: Int get() = (FREE - pails).coerceAtLeast(0)
     val freeFeeds: Int get() = (FREE - feeds).coerceAtLeast(0)
@@ -62,5 +80,19 @@ data class PondDay(
 
         /** What a day's letting-go counts toward the places: its free pails, five each. */
         const val COUNTS_DAY = FREE * 5
+
+        /** A day counts toward the places once a whole pail of it is let go. */
+        const val DAY_PAIL = 5
+
+        /**
+         * A pond kept before the days were counted (11-21): a day for every fifteen let go, and every place it had
+         * opened by creatures let go stays open.
+         */
+        fun withDays(d: PondDay, hadDays: Boolean): PondDay {
+            if (hadDays) return d
+            val days = (d.released + COUNTS_DAY - 1) / COUNTS_DAY
+            val legacy = Place.entries.count { d.released >= it.legacyAt }
+            return d.copy(days = days, opened = maxOf(d.opened, legacy, Place.openBy(days)))
+        }
     }
 }

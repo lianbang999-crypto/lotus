@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.foyue.lotus.data.CounterMode
+import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.ui.theme.LotusTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,7 +60,16 @@ class LedgerTest {
             LotusTheme(dark = false) {
                 PracticeArea(
                     shown = listOf(PracticeModule.Counter, PracticeModule.Ledger),
-                    state = AreaState("南無阿彌陀佛", org.foyue.lotus.data.PracticeUnit.Sheng, org.foyue.lotus.data.CounterMode.Mala, 0, 0, CounterStage(), null, Vessel.Bowl),
+                    state = AreaState(
+                        name = "南無阿彌陀佛",
+                        unit = PracticeUnit.Sheng,
+                        mode = CounterMode.Mala,
+                        today = 0,
+                        goal = 0,
+                        still = CounterStage(),
+                        pond = null,
+                        vessel = Vessel.Bowl,
+                    ),
                     anyLedger = false,
                     onOpen = { if (it == PracticeModule.Ledger) opened = true },
                     onShow = { _, _ -> },

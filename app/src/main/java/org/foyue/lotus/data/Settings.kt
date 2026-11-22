@@ -465,6 +465,47 @@ class Settings(context: Context) {
         if (place == "pond") it[POND_FISH] = fish else it[stringPreferencesKey(POND_FISH_IN + place)] = fish
     }
 
+    /**
+     * Several waters' fish changed together, as one write: one who had lived longest gone on downstream (`flowDown`),
+     * or the first of a water just opened (`firstOf`). [change] is given every water's fish by its place's key.
+     */
+    suspend fun movePondFish(change: (Map<String, String>) -> Map<String, String>) = store.edit { p ->
+        val now = p.asMap().entries.mapNotNull { (k, v) ->
+            when {
+                k.name == POND_FISH.name -> "pond" to (v as? String).orEmpty()
+                k.name.startsWith(POND_FISH_IN) -> k.name.removePrefix(POND_FISH_IN) to (v as? String).orEmpty()
+                else -> null
+            }
+        }.toMap()
+        for ((place, fish) in change(now)) {
+            if (now[place] == fish) continue
+            if (place == "pond") p[POND_FISH] = fish else p[stringPreferencesKey(POND_FISH_IN + place)] = fish
+        }
+    }
+
+    /** The waters in which one stayed on [day] (an epoch day): once a water is full, one a day stays. */
+    suspend fun pondStayed(day: Long): Set<String> {
+        val kept = store.data.first()[POND_STAYED].orEmpty()
+        if (kept.substringBefore(':').toLongOrNull() != day) return emptySet()
+        return kept.substringAfter(':', "").split(',').filter { it.isNotBlank() }.toSet()
+    }
+
+    suspend fun setPondStayed(day: Long, place: String) = store.edit { p ->
+        val kept = p[POND_STAYED].orEmpty()
+        val today = if (kept.substringBefore(':').toLongOrNull() == day) kept.substringAfter(':', "").split(',').filter { it.isNotBlank() }.toSet() else emptySet()
+        p[POND_STAYED] = "$day:" + (today + place).joinToString(",")
+    }
+
+    /** When the pond was last opened (epoch milliseconds, 0 never), set to [now] as it is read: for the welcome. */
+    suspend fun pondOpenedNow(now: Long): Long {
+        var was = 0L
+        store.edit { p ->
+            was = p[POND_LAST_OPEN] ?: 0L
+            p[POND_LAST_OPEN] = now
+        }
+        return was
+    }
+
     suspend fun setPondPail(pail: String) = store.edit { it[POND_PAIL] = pail }
     suspend fun setPondSeen(open: Int) = store.edit { it[POND_SEEN] = open }
     suspend fun setPondShown() = store.edit { it[POND_SHOWN] = true }
@@ -525,7 +566,9 @@ class Settings(context: Context) {
      */
     suspend fun settlePond(state: org.foyue.lotus.feature.pond.PondDay, answered: Set<String>) = store.edit {
         val left = org.foyue.lotus.feature.pond.decodeOps(it[POND_PENDING].orEmpty()).filter { op -> op.id !in answered }
-        putPondDay(it, org.foyue.lotus.feature.pond.applyPending(state, left))
+        // Days and places only ever grow: a service that has not counted them yet does not take them away.
+        // (Measured after what still waits is laid over it, as this phone's own count already holds that.)
+        putPondDay(it, pondDayIn(it).heard(org.foyue.lotus.feature.pond.applyPending(state, left)))
         it[POND_PENDING] = org.foyue.lotus.feature.pond.encodeOps(left)
     }
 
@@ -540,7 +583,9 @@ class Settings(context: Context) {
         countedToday = p[POND_COUNTED_TODAY] ?: 0,
         fishToday = p[POND_FISH_TODAY] ?: 0,
         foodToday = p[POND_FOOD_TODAY] ?: 0,
-    )
+        days = p[POND_DAYS] ?: 0,
+        opened = p[POND_OPENED] ?: 1,
+    ).let { org.foyue.lotus.feature.pond.PondDay.withDays(it, hadDays = p[POND_DAYS] != null) }
 
     private fun putPondDay(p: MutablePreferences, d: org.foyue.lotus.feature.pond.PondDay) {
         p[POND_DAY] = d.day
@@ -553,6 +598,8 @@ class Settings(context: Context) {
         p[POND_COUNTED_TODAY] = d.countedToday
         p[POND_FISH_TODAY] = d.fishToday
         p[POND_FOOD_TODAY] = d.foodToday
+        p[POND_DAYS] = d.days
+        p[POND_OPENED] = d.openCount
     }
 
     /** What of the pond was exchanged; the service's word brings it back on another phone of the account. */
@@ -927,12 +974,18 @@ class Settings(context: Context) {
         val POND_SHOWN = booleanPreferencesKey("pond.shown")
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         val POND_HOLD_SHOWN = booleanPreferencesKey("pond.hold_shown")
+
+        /** "epochDay:place,place": the waters in which one stayed that day. */
+        val POND_STAYED = stringPreferencesKey("pond.stayed")
+        val POND_LAST_OPEN = longPreferencesKey("pond.last_open")
         val CENSER_SHOWN = booleanPreferencesKey("counter.censer_shown")
         /** The pond's ops not yet answered by the service (`PondSync`), as "id:kind:n,…". */
         val POND_PENDING = stringPreferencesKey("pond.pending")
         val POND_PRICES = stringPreferencesKey("pond.prices")
         val POND_CHANT_TOLD = booleanPreferencesKey("pond.chant_told")
         val POND_DAY = stringPreferencesKey("pond.day")
+        val POND_DAYS = intPreferencesKey("pond.days")
+        val POND_OPENED = intPreferencesKey("pond.opened")
         val POND_PAILS = intPreferencesKey("pond.pails")
         val POND_FEEDS = intPreferencesKey("pond.feeds")
         val POND_BOUGHT_PAILS = intPreferencesKey("pond.bought_pails")

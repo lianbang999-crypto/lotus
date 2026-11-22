@@ -1036,7 +1036,7 @@
     <string name="pond_release">放一條魚到水裡</string>
     <string name="pond_market">市場</string>
     <string name="pond_map">地方</string>
-    <string name="pond_map_closed">%1$s，再放生 %2$d 條就到</string>
+    <string name="pond_map_closed">%1$s，再走 %2$d 天就到</string>
     <string name="pond_map_opened">%1$s開了，看地圖</string>
     <string name="pond_buy_food_label">揀一把魚食，%1$d 積分，還沒付</string>
     <string name="pond_market_food_left">罐裡還有 %1$d 把魚食</string>
@@ -1044,7 +1044,7 @@
     <string name="pond_market_credits">你有 %1$d 積分</string>
     <string name="pond_market_to_shop">去商店</string>
     <string name="pond_market_purse">你有 %1$d 積分，點一下去商店</string>
-    <string name="pond_map_counts">每天送的三桶，算作走的路。</string>
+    <string name="pond_map_counts">放完一桶的那天，算作走一天的路。</string>
     <string name="shop_back_to_market">回到市場</string>
     <string name="pond_market_failed">沒有連上，請再試一次。</string>
     <string name="pond_note_paid">放好了：%1$s，用了 %2$d 積分</string>
@@ -1054,15 +1054,11 @@
     <string name="pond_cart_and">、</string>
     <string name="pond_cart_pay">付 %1$d 積分，換揀好的</string>
     <string name="pond_unpick">把%1$s拿出來</string>
-    <string name="pond_rested">今天送的三桶放完了，明天再送三桶。想再放，點空桶去市場。</string>
     <!-- 買來的生物在等桶空出位置；只在池邊說一次。 -->
     <string name="pond_waiting">買的在等桶空出位置</string>
     <string name="pond_waiting_away">買的住在%1$s，到那片水才放得下</string>
     <!-- 第一次打開佛號時，順便說一次長按可以換一聲。 -->
     <string name="pond_chant_hold_hint">%1$s · 長按換一聲</string>
-    <string name="pond_market_why_pails">今天送的三桶已放完，明天又有三桶。</string>
-    <string name="pond_market_why_food">今天送的三把魚食已餵完，明天又有三把。</string>
-    <string name="pond_market_why_both">今天送的三桶和三把魚食都用完了，明天又有。</string>
     <string name="pond_card_close">關上</string>
     <string name="pond_chant_amituofo">南無阿彌陀佛</string>
     <string name="pond_chant_guanyin">南無觀世音菩薩</string>
@@ -1075,7 +1071,7 @@
     <string name="pond_put_label">揀一條%1$s進桶裡，%2$d 積分，還沒付</string>
     <string name="pond_spent">−%1$d</string>
     <string name="pond_note_working">正在付…</string>
-    <string name="pond_note_short">積分不夠，沒有扣。每天送的明天會補上，也可以到商店添一些。</string>
+    <string name="pond_note_short">積分不夠，沒有扣。</string>
     <string name="pond_note_no_price">還沒連上，看不到價錢，也不能換。正在再問一次。</string>
     <string name="pond_note_failed">沒有連上，沒有扣積分。可以再試一次。</string>
     <string name="pond_sp_carp">鯉魚</string>

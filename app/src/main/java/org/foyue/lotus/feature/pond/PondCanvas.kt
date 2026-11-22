@@ -70,7 +70,8 @@ import org.foyue.lotus.ui.theme.Lotus
  * one to where it is let go; a finger held on the pail is [onHoldPail] (念佛 and the three refuges, to say over
  * them). A tap on the jar throws a pinch of food; a finger drawn from it lets the food go where it is lifted. A tap
  * on the water rings it and the fish near start away; a finger resting there brings them to it; a finger drawn
- * through leaves a wake. A leaf tapped rocks. [onSplash] is each fish meeting the water (for a sound), [onChanged]
+ * slowly through leads those at home in a line behind it (a ring drawn, and they go round it), and drawn quickly
+ * leaves a wake. A leaf tapped rocks. [onSplash] is each fish meeting the water (for a sound), [onChanged]
  * the fish the water now holds, as they are to be kept.
  *
  * A day gives so many pails and handfuls ([pailsLeft], [feedsLeft], drawn as small pails and jars under the pail and the jar): an
@@ -295,12 +296,15 @@ internal fun PondCanvas(
                             answer()
                             return@awaitEachGesture
                         }
-                        // On the water: resting there brings the fish; drawn through, it leaves a wake; a tap rings.
+                        // On the water: resting there brings the fish; drawn slowly through, those at home follow it
+                        // (and a ring drawn has them go round it); drawn quickly, it leaves a wake; a tap rings.
                         var moved = false
                         var held = false
-                        var wake = down.position
                         val quick = withTimeoutOrNull(HOLD_MS) {
-                            follow(down.id) { at -> if ((at - down.position).getDistance() > slop) moved = true }
+                            follow(down.id) { at ->
+                                if ((at - down.position).getDistance() > slop) moved = true
+                                if (moved) stage.stroke(at.x / density, at.y / density)
+                            }
                         }
                         if (quick == null && !moved) {
                             // Held on one that swims: its kind is said, and the rest do not gather to the finger.
@@ -321,12 +325,10 @@ internal fun PondCanvas(
                                 stage.hold(at.x / density, at.y / density)
                             } else {
                                 if ((at - down.position).getDistance() > slop) moved = true
-                                if (moved && (at - wake).getDistance() > WAKE_EVERY * density) {
-                                    wake = at
-                                    stage.stir(at.x / density, at.y / density)
-                                }
+                                if (moved) stage.stroke(at.x / density, at.y / density)
                             }
                         }
+                        stage.strokeEnd()
                         if (held) stage.holdEnd() else if (ended && !moved) {
                             val touched = stage.tap(start.x, start.y)
                             if ((touched == Touched.Leaf || touched == Touched.Reed || touched == Touched.Frog || touched == Touched.Stone) && feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -502,7 +504,6 @@ private val STILL_PLACES = listOf(
 private const val SLOP = 10f
 private const val HOLD_MS = 320L
 private const val PAIL_HOLD_MS = 520L
-private const val WAKE_EVERY = 26f
 private const val CARRY_ABOVE = 46f
 private const val TAU = (2 * PI).toFloat()
 

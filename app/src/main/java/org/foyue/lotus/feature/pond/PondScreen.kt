@@ -75,11 +75,46 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
     private val _now = MutableStateFlow(c.time.now())
     val now: StateFlow<java.time.ZonedDateTime> = _now
 
-    /** The hour has got on (or the day turned) while the page stood open: the light and the creatures follow it. */
+    /**
+     * The hour has got on (or the day turned) while the page stood open: the light and the creatures follow it. Back
+     * on the page after hours away, those at home in the water come to the bank to meet the user.
+     */
     fun timePasses() {
         val at = c.time.now()
-        if (at.toLocalDate() != _now.value.toLocalDate()) stage.setToday(at.toLocalDate().toEpochDay())
+        if (at.toLocalDate() != _now.value.toLocalDate()) {
+            stage.setToday(at.toLocalDate().toEpochDay())
+            // A new day: in a full water, one may stay again.
+            stayed.clear()
+            stage.stayedToday = false
+        }
+        val millis = at.toInstant().toEpochMilli()
+        if (_ready.value && seenAt > 0L && millis - seenAt >= AWAY_MS) welcomeSoon()
+        seenAt = millis
         _now.value = at
+    }
+
+    /** When the page was last seen to be open, for the welcome after hours away. */
+    private var seenAt = 0L
+
+    /** The waters in which one stayed today (once a water is full, one a day stays), as the phone keeps them. */
+    private val stayed = HashSet<String>()
+
+    private val epochToday get() = _now.value.toLocalDate().toEpochDay()
+
+    /** The fish at home in the water come to the bank before the pail, a moment after the page is there. */
+    private fun welcomeSoon() {
+        viewModelScope.launch {
+            delay(WELCOME_AFTER_MS)
+            stage.welcome()
+        }
+    }
+
+    /** The day's fifteen just let go: once today, the water's fish go round it one behind another. */
+    private var roundOn = ""
+
+    override fun onCleared() {
+        val millis = c.time.now().toInstant().toEpochMilli()
+        c.appScope.launch { c.settings.pondOpenedNow(millis) }
     }
 
     private val today get() = c.pondSync.today()
@@ -98,11 +133,6 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
 
     /** A place opened that the map has not yet shown: it waits, small, at the top of the pond. */
     /** The last of today's pails just let go: said once, in one quiet line, that today's are done. Nothing more. */
-    private val _rested = MutableStateFlow(false)
-    val rested: StateFlow<Boolean> = _rested
-    fun restedSaid() {
-        _rested.value = false
-    }
 
     private val _newPlace = MutableStateFlow<Place?>(null)
     val newPlace: StateFlow<Place?> = _newPlace
@@ -127,12 +157,14 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val kept = c.settings.pond.first()
             _day.value = kept.day.on(today)
-            val place = Place.of(kept.place).takeIf { it.open(_day.value.released) } ?: Place.Pond
+            val place = Place.of(kept.place).takeIf { it.open(_day.value) } ?: Place.Pond
             _place.value = place
             stage.setGoods(kept.owned + kept.gifted)
             stage.setScene(place, _now.value.monthValue, _now.value.hour)
             // Each creature as its days in the water have made it.
-            stage.setToday(_now.value.toLocalDate().toEpochDay())
+            stage.setToday(epochToday)
+            stayed += c.settings.pondStayed(epochToday)
+            stage.stayedToday = place.key in stayed
             // Fish let go into the 七寶池 before it kept none (11-13) go back to the small pond, the eldest giving way.
             val jewelFish = kept.fish[Place.Jewel.key].orEmpty()
             if (jewelFish.isNotBlank()) {
@@ -141,6 +173,12 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
                 c.settings.setPondFish(Place.Jewel.key, "")
             }
             stage.restore(if (place.keepsCreatures) kept.fish[place.key].orEmpty() else "")
+            // The day's first opening, or the first after hours away: those at home in the water come to meet the user.
+            val nowMillis = _now.value.toInstant().toEpochMilli()
+            val was = c.settings.pondOpenedNow(nowMillis)
+            seenAt = nowMillis
+            val wasDay = java.time.Instant.ofEpochMilli(was).atZone(_now.value.zone).toLocalDate()
+            if (was > 0L && (wasDay != _now.value.toLocalDate() || nowMillis - was >= AWAY_MS)) welcomeSoon()
             when {
                 // By the 七寶池 the pail stands empty on the steps; what was in it waits, kept, for other water.
                 !place.keepsCreatures -> Unit
@@ -162,40 +200,66 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
                 // A pail bought at the market (an older app's way), with this one empty, is in it as the pond comes back.
                 if (_day.value.boughtPails > was.boughtPails && stage.inPail == 0) takePail()
                 // The map took the water elsewhere.
-                Place.of(s.place).takeIf { it != _place.value && it.open(_day.value.released) }?.let(::moveTo)
-                _newPlace.value = Place.entries.lastOrNull { it.open(_day.value.released) }?.takeIf { it.ordinal >= s.seenOpen }
+                Place.of(s.place).takeIf { it != _place.value && it.open(_day.value) }?.let(::moveTo)
+                _newPlace.value = Place.entries.lastOrNull { it.open(_day.value) }?.takeIf { it.ordinal >= s.seenOpen }
             }
         }
         // The service's word for the pond: what was bought elsewhere, and the day as it reckons it.
         viewModelScope.launch { runCatching { c.pondSync.push() } }
     }
 
-    /** The fish now in the water and what waits in the pail, kept for the next opening; what was let go, counted. */
+    /**
+     * The fish now in the water and what waits in the pail, kept for the next opening; what was let go, counted. One
+     * who had lived longest here and went on downstream is carried into the water below (`flowDown`); a guest who
+     * stayed is kept as today's for this water.
+     */
     fun keep(fish: String) {
         val place = _place.value
         val pail = stage.pailKept()
         val let = stage.drainReleased()
-        if (let > 0) {
-            val was = _day.value.released
-            val now = _day.value.letGo(let).released
-            // A place opened just now: it comes up, small, at the top of the pond.
-            Place.entries.lastOrNull { it.open(now) && !it.open(was) }?.let { _newPlace.value = it }
+        val down = stage.drainWentDown()
+        if (stage.drainStayed()) {
+            stayed += place.key
+            val day = epochToday
+            c.appScope.launch { c.settings.setPondStayed(day, place.key) }
         }
+        var opened: Place? = null
+        if (let > 0) {
+            val was = _day.value.on(today)
+            val now = was.letGo(let)
+            _day.value = now
+            // A place opened just now: it comes up, small, at the top of the pond, and the first fish goes over to it.
+            opened = Place.entries.lastOrNull { it.open(now) && !it.open(was) }
+            opened?.let { _newPlace.value = it }
+            // The day's fifteen let go: once, the water's fish go round it one behind another.
+            if (was.countedToday < PondDay.COUNTS_DAY && now.countedToday >= PondDay.COUNTS_DAY && roundOn != now.day) {
+                roundOn = now.day
+                viewModelScope.launch {
+                    delay(ROUND_AFTER_MS)
+                    stage.circleRound()
+                }
+            }
+        }
+        val dayNow = _day.value
         c.appScope.launch {
             c.settings.setPondFish(place.key, fish)
+            // On down the water: into the next open water below that it can live in, its eldest going on in turn.
+            if (down.isNotEmpty()) {
+                c.settings.movePondFish { now ->
+                    down.fold(now + (place.key to fish)) { waters, elder -> flowDown(waters, place, elder) { it.open(dayNow) } }
+                }
+            }
             // The pail set down by the 七寶池 keeps what it held for other water.
             if (place.keepsCreatures) c.settings.setPondPail(pail)
             c.pondSync.released(let)
         }
+        opened?.let { bringFirst(it, fish) }
         if (!place.keepsCreatures) return
         // Room in the pail: what was bought at the market goes in at once.
         if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
-        // The last of today's let go: the pail is turned over on the bank to rest, one line says today's given pails are
-        // done and that the empty pail leads to the market, and the market's board on the signpost swings once.
-        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) {
-            _rested.value = true
-            stage.nudgeAwning()
-        }
+        // The last of today's let go: the pail is turned over on the bank to rest and the market's board on the
+        // signpost swings once. The picture says it; no line tells today's are done (the user, 11-21).
+        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) stage.nudgeAwning()
         // The first pail of all emptied: the pail nods once, that a finger can be held on it (what is said over the fish).
         if (let > 0 && stage.inPail == 0) nodPailOnce()
         // The pail emptied: the next comes by itself after a moment, while today has one.
@@ -206,6 +270,22 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
                 fetching = false
                 if (stage.inPail == 0) takePail()
             }
+        }
+    }
+
+    /**
+     * A water just opened, with no one in it yet: the one who has lived longest in the water above it and can live
+     * there goes over first (`firstOf`), so that the user is met there by a fish they know. From the water on the
+     * screen ([here]'s fish, [fish]) it is seen to go round before the pail and out by the gate.
+     */
+    private fun bringFirst(to: Place, fish: String) {
+        val here = _place.value
+        val waters = settings.value?.fish.orEmpty() + (here.key to fish)
+        if (waters[to.key].orEmpty().isNotBlank()) return
+        val (entry, from) = firstOf(waters, to) ?: return
+        if (from == here) stage.sendOn(entry)
+        c.appScope.launch {
+            c.settings.movePondFish { now -> if (now[to.key].orEmpty().isNotBlank()) now else movedOne(now, entry, from, to) }
         }
     }
 
@@ -325,13 +405,26 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         _market.value = false
     }
 
-    /** The pond's water moved to [place] (from the map): the fish that live there, and the pail made of its water. */
+    /**
+     * The pond's water moved to [place] (from the map): the fish that live there, and the pail made of its water. A
+     * water opened elsewhere and still empty is first given the one from above who can live there, who meets the user.
+     */
     private fun moveTo(place: Place) {
         val s = settings.value ?: return
         val from = _place.value
+        val waters = s.fish + (from.key to stage.kept())
+        val first = if (waters[place.key].orEmpty().isBlank()) firstOf(waters, place) else null
         _place.value = place
         stage.setScene(place, _now.value.monthValue, _now.value.hour)
-        stage.restore(if (place.keepsCreatures) s.fish[place.key].orEmpty() else "")
+        stage.stayedToday = place.key in stayed
+        val there = first?.let { (entry, up) -> movedOne(waters, entry, up, place) } ?: waters
+        stage.restore(if (place.keepsCreatures) there[place.key].orEmpty() else "")
+        if (first != null) {
+            c.appScope.launch {
+                c.settings.movePondFish { now -> if (now[place.key].orEmpty().isNotBlank()) now else movedOne(now, first.first, first.second, place) }
+            }
+            welcomeSoon()
+        }
         // To the 七寶池 the pail is set down, what it holds kept; back from it, the pail is taken up again as it was.
         if (!place.keepsCreatures) return
         if (!from.keepsCreatures) stage.restorePail(s.pail)
@@ -350,6 +443,13 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 private const val NEXT_PAIL_MS = 1100L
+
+/** Away this long, and those at home in the water come to meet the user on coming back. */
+private const val AWAY_MS = 4 * 60 * 60 * 1000L
+
+/** How long after the page is there the welcome begins, and after the day's fifteenth lands the round. */
+private const val WELCOME_AFTER_MS = 900L
+private const val ROUND_AFTER_MS = 2200L
 
 /** How often the page looks at the clock again, so that the light follows the hour while it stands open. */
 private const val MINUTE_MS = 60_000L
@@ -377,7 +477,6 @@ fun PondScreen(
     val place by vm.place.collectAsStateWithLifecycle()
     val market by vm.market.collectAsStateWithLifecycle()
     val newPlace by vm.newPlace.collectAsStateWithLifecycle()
-    val rested by vm.rested.collectAsStateWithLifecycle()
     val waitingAt by vm.waiting.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     // The hour gets on while the page stands open: the light over the water, dusk and night follow it, as does
@@ -490,7 +589,6 @@ fun PondScreen(
             }
         }
         val line = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)
-        QuietLine(if (rested) stringResource(R.string.pond_rested) else null, still, line, hold = RESTED_LINE_MS, onGone = vm::restedSaid)
         QuietLine(
             said?.let { chant ->
                 val name = stringResource(chant.label)
@@ -555,9 +653,6 @@ private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, hold: L
 }
 
 private const val QUIET_LINE_MS = 3200L
-
-/** The line that today's given pails are done says two things, and stays long enough for both to be read. */
-private const val RESTED_LINE_MS = 5600L
 
 /** Where ([x], [y]) on the water lies on the page, as a page's scale origin. */
 private fun PondStage.originOf(x: Float, y: Float) =

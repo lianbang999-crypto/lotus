@@ -239,7 +239,10 @@ internal class FishShape {
         return Offset(nx[i], ny[i])
     }
 
-    private fun width(u: Float) = halfWidth(u, half, profile)
+    /** How full it is, 0 to 1: a full fish's belly is a little rounder for a while. */
+    private var belly = 0f
+
+    private fun width(u: Float) = halfWidth(u, half, profile) * (1f + BELLY * belly * bellyAt(u))
 
     private var strokeFor = -1f
     private var stroke = Stroke(1f)
@@ -257,10 +260,11 @@ internal class FishShape {
      * The fish as it is this frame. [fan] is how slowly it is going beside its cruising, 0 to 1: holding still, its
      * shoulder fins scull quicker to keep it there.
      */
-    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, look: FishLook = FishLook.Vermilion, fan: Float = 0f) {
+    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, look: FishLook = FishLook.Vermilion, fan: Float = 0f, belly: Float = 0f) {
         val kind = look.kind
         val p = profileOf(look)
         profile = p
+        this.belly = belly
         this.heading = heading
         val c = cos(heading)
         val s = sin(heading)
@@ -388,6 +392,11 @@ internal class FishShape {
             else half * (1f - p.taper * ((u - p.head) / (1f - p.head)).pow(1.25f))
     }
 }
+
+/** How much rounder a full fish's belly is at most, and where along it: from just behind the head to before the tail. */
+private const val BELLY = 0.16f
+
+private fun bellyAt(u: Float): Float = if (u <= 0.15f || u >= 0.7f) 0f else sin(PI.toFloat() * (u - 0.15f) / 0.55f)
 
 private val THIN = Stroke(width = 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val BACK = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -699,7 +708,7 @@ internal fun DrawScope.drawCreature(f: Fish, shape: FishShape, t: FishTones, len
         Kind.Snail -> drawSnail(x, y, f.heading, length, f.phase, f.tucked > 0f || f.where != Where.Water, t, alpha)
         else -> {
             val fan = if (f.where == Where.Water) (1f - f.speed / (f.kind.cruise * 1.1f)).coerceIn(0f, 1f) else 0f
-            shape.set(x, y, f.heading, len, f.phase, f.bend, f.look, fan)
+            shape.set(x, y, f.heading, len, f.phase, f.bend, f.look, fan, belly = smooth(f.full))
             if (shadow > 0f) drawFishShadow(shape, t, if (deep) 9f - 6.5f * d else 5f, shadow * alpha * (if (deep) 0.7f + 0.5f * d else 1f))
             drawFish(shape, f.look, f.seed, len, t, alpha, f.ripe, d)
         }

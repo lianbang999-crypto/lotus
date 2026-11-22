@@ -38,6 +38,9 @@ internal fun parsePondReply(text: String): PondReply? {
         countedToday = int("countedToday"),
         fishToday = int("fishToday"),
         foodToday = int("foodToday"),
+        // A service from before 11-21 counts no days: 0, and this phone's own count stands (`PondDay.heard`).
+        days = int("days"),
+        opened = int("opened").coerceAtLeast(1),
     )
     val results = (o["results"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
     val prices = o["prices"] as? JsonObject

@@ -110,13 +110,14 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
     val tones = remember(dark) { Tones(dark) }
     // The places as they are at this hour and season: mist at dawn, the moon at night. Read when the page opens.
     val now = remember { java.time.LocalDateTime.now() }
-    val released = s.day.released
-    val opened = Place.entries.count { it.open(released) }
-    val here = Place.of(s.place).takeIf { it.open(released) } ?: Place.Pond
+    val day = s.day
+    val days = day.days
+    val opened = Place.entries.count { it.open(day) }
+    val here = Place.of(s.place).takeIf { it.open(day) } ?: Place.Pond
     // Places opened since the map was last seen: their mist lifts once.
-    val mists = remember { Place.entries.associateWith { Animatable(if (it.open(released) && it.ordinal < s.seenOpen) 0f else 1f) } }
+    val mists = remember { Place.entries.associateWith { Animatable(if (it.open(day) && it.ordinal < s.seenOpen) 0f else 1f) } }
     LaunchedEffect(opened) {
-        val newly = Place.entries.filter { it.open(released) && mists.getValue(it).value > 0f }
+        val newly = Place.entries.filter { it.open(day) && mists.getValue(it).value > 0f }
         if (newly.isNotEmpty()) {
             if (!still) delay(500)
             for (p in newly) if (still) mists.getValue(p).snapTo(0f) else mists.getValue(p).animateTo(0f, tween(1400))
@@ -149,28 +150,30 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
                             val a = at(i)
                             val b = at(i + 1)
                             val path = curve(a, Offset(a.x, a.y + STEP * 0.55f), Offset(b.x, b.y - STEP * 0.55f), b, 40)
-                            // A path of trodden earth, and on it the beads that fill as fish are let go.
+                            // A path of trodden earth, and on it a bead for each day of letting go between the two
+                            // waters, filling as the days come (a place opened before keeps its path full).
                             brush(path, 14f, tones.clay(0xFFE9DCC4), taper = 60f, breath = 3f)
                             brush(path, 1.2f, tones.line, alpha = 0.3f, taper = 8f, phase = i.toFloat())
                             val from = Place.entries[i]
                             val to = Place.entries[i + 1]
-                            val share = ((released - from.opensAt).toFloat() / (to.opensAt - from.opensAt)).coerceIn(0f, 1f)
-                            val beads = 9
+                            val beads = to.days - from.days
+                            val walked = if (to.open(day)) beads else (days - from.days).coerceIn(0, beads)
+                            val r = if (beads > 12) 2.8f else 4.2f
                             for (k in 0 until beads) {
-                                val u = 0.2f + 0.6f * k / (beads - 1)
+                                val u = 0.14f + 0.72f * k / (beads - 1).coerceAtLeast(1)
                                 val p = path[(u * (path.size - 1)).toInt()]
-                                val full = share >= (k + 1f) / beads
-                                if (full) wash(oval(p.x, p.y, 4.2f, 4.2f, n = 14), tones.clay(0xFFE8A79A))
-                                brush(oval(p.x, p.y, 4.2f, 4.2f, n = 14), 1.1f, tones.line, closed = true, alpha = if (full) 0.8f else 0.35f)
+                                val full = k < walked
+                                if (full) wash(oval(p.x, p.y, r, r, n = 14), tones.clay(0xFFE8A79A))
+                                brush(oval(p.x, p.y, r, r, n = 14), 1.1f, tones.line, closed = true, alpha = if (full) 0.8f else 0.35f)
                             }
                         }
                     }
                 }
                 for (p in Place.entries) {
                     val c = at(p.ordinal)
-                    val open = p.open(released)
+                    val open = p.open(day)
                     val name = stringResource(placeName(p))
-                    val left = p.opensAt - released
+                    val left = (p.days - days).coerceAtLeast(1)
                     val said = if (open) name else stringResource(R.string.pond_map_closed, name, left)
                     Column(
                         Modifier
@@ -196,7 +199,10 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
                                 }
                                 .semantics { contentDescription = said },
                         ) {
-                            PondStill(Modifier.fillMaxSize(), place = p, fish = stillFishOf(p), month = now.monthValue, hour = now.hour)
+                            // Who truly lives there now, so that those gone down the water are seen there; a water not
+                            // yet reached shows its own kind under the mist.
+                            val lives = if (open) residentsOf(s.fish[p.key].orEmpty(), STILL_MOST) else stillFishOf(p)
+                            PondStill(Modifier.fillMaxSize(), place = p, fish = lives, month = now.monthValue, hour = now.hour)
                             val mist = mists.getValue(p).value
                             Canvas(Modifier.fillMaxSize()) {
                                 scale(density, density, Offset.Zero) {
@@ -209,8 +215,8 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(name, style = MaterialTheme.typography.titleSmall, color = if (open) Lotus.colors.ink else Lotus.colors.inkFaint)
-                        // The next to open: a pail and how many more.
-                        if (p == Place.next(released)) {
+                        // The next to open: a pail and how many more days of letting go.
+                        if (p == Place.next(day)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Canvas(Modifier.size(18.dp)) { scale(density * 0.19f, density * 0.19f, Offset.Zero) { translate(47f, 47f) { paintPail(tones) } } }
                                 Spacer(Modifier.width(4.dp))
@@ -315,6 +321,9 @@ internal fun heraldOf(place: Place): FishLook? = when (place) {
 }
 
 private const val HERALD = 54f
+
+/** At most this many of a water's own are drawn in its small round. */
+private const val STILL_MOST = 6
 private const val STEP = 230f
 private const val FIRST = 100f
 private const val VIGNETTE = 136f

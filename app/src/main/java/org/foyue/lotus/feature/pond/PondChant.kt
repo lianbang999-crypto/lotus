@@ -139,7 +139,7 @@ class PondChant(private val context: Context, private val listening: () -> Boole
 /** What the pond asks for: nothing with the sound off; by the 七寶池 only 阿彌陀佛, where all who hear its birds 念佛、念法、念僧. */
 internal fun chantOf(s: org.foyue.lotus.data.PondSettings?): Chant? {
     if (s == null || !s.sound) return null
-    val place = Place.of(s.place).takeIf { it.open(s.day.released) } ?: Place.Pond
+    val place = Place.of(s.place).takeIf { it.open(s.day) } ?: Place.Pond
     return if (place == Place.Jewel) Chant.Amituofo else Chant.of(s.chant)
 }
 

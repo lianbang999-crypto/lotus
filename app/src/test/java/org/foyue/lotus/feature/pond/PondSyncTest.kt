@@ -39,6 +39,10 @@ class PondSyncTest {
         assertEquals(mapOf("a" to "ok", "b" to "not_enough"), reply.results)
         assertEquals(PondPrices(pail = 5, food = 1, fish = mapOf("r" to 2, "st" to 5)), reply.prices)
         assertNull(parsePondReply("""{"pails":1}"""))
+        // The days of letting go and the places open, as the service counts them.
+        val counted = parsePondReply("""{"day":"2026-11-21","pails":0,"feeds":0,"days":9,"opened":4}""")!!
+        assertEquals(9, counted.state.days)
+        assertEquals(4, counted.state.openCount)
     }
 
     @Test

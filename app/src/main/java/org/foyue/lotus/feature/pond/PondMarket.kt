@@ -134,7 +134,7 @@ class MarketViewModel(private val c: AppContainer) : ViewModel() {
     val day: StateFlow<PondDay> = c.settings.pond.map { it.day.on(c.pondSync.today()) }.stateIn(viewModelScope, SharingStarted.Eagerly, PondDay())
 
     /** Where the pond is now: a creature is put in the pail only for the water it is going into. */
-    val place: StateFlow<Place> = c.settings.pond.map { s -> Place.of(s.place).takeIf { it.open(s.day.released) } ?: Place.Pond }
+    val place: StateFlow<Place> = c.settings.pond.map { s -> Place.of(s.place).takeIf { it.open(s.day) } ?: Place.Pond }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Place.Pond)
 
     /**
@@ -370,7 +370,7 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
                 maxItemsInEachRow = 3,
             ) {
                 for (sp in Species.entries) {
-                    val ready = sp.places.any { it.open(day.released) }
+                    val ready = sp.places.any { it.open(day) }
                     val keys = sp.looks.map { it.key }
                     Basin(
                         tones = tones,
@@ -406,15 +406,7 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             }
             purse()
         }
-        // One line at the foot, saying what a second tap takes, or how it went.
-        // With nothing turned, why one may have come: today's given pails or food are used, and tomorrow brings more.
-        // Said as it is, never as a reason to buy.
-        val why = when {
-            day.pailsLeft == 0 && day.feedsLeft == 0 -> stringResource(R.string.pond_market_why_both)
-            day.pailsLeft == 0 -> stringResource(R.string.pond_market_why_pails)
-            day.feedsLeft == 0 -> stringResource(R.string.pond_market_why_food)
-            else -> null
-        }
+        // One line at the foot, saying what a second tap takes, or how it went; with nothing turned, nothing.
         // At the foot: what happened, if anything; and what is picked, with the one tag that pays for it.
         if (told == null) {
             Column(
@@ -422,7 +414,7 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Note(buying, null, Modifier, idle = why.takeIf { cart.isEmpty() })
+                Note(buying, null, Modifier)
                 CartRow(tones, cart, total, buying, still, onPay = vm::checkout)
             }
         }
@@ -931,8 +923,8 @@ private fun SpeciesCard(
     var chosen by rememberSaveable(sp) { mutableStateOf(sp.sample.key) }
     val look = FishLook.of(chosen) ?: sp.sample
     val here = place.holds(look)
-    val reached = sp.places.any { it.open(day.released) }
-    val home = sp.places.firstOrNull { it.open(day.released) } ?: sp.places.firstOrNull()
+    val reached = sp.places.any { it.open(day) }
+    val home = sp.places.firstOrNull { it.open(day) } ?: sp.places.firstOrNull()
     val homeName = home?.let { stringResource(placeName(it)) }.orEmpty()
     val elsewhere = when {
         !reached -> stringResource(R.string.pond_note_not_reached, homeName)
@@ -992,7 +984,7 @@ private fun SpeciesCard(
             // Where it goes: each place as itself, those not yet open behind their mist.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (p in sp.places) {
-                    val open = p.open(day.released)
+                    val open = p.open(day)
                     val name = stringResource(placeName(p))
                     Tip(name) {
                         Box(Modifier.size(PLACE_STILL.dp).clip(CircleShape).semantics { contentDescription = name }) {
