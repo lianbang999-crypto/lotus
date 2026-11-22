@@ -549,6 +549,7 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .views.sub { background: none; padding: 0; }
 .views.sub .tab { min-height: 30px; font-size: 13px; }
 .views.sub .tab.on { background: var(--soft); box-shadow: none; }
+.views.sub .tab.add { flex: 0 0 48px; }
 .views.small .tab { min-height: 30px; padding: 0 10px; font-size: 13px; }
 
 .reader { width: 100%; max-width: 760px; margin: 0 auto; padding: 12px 16px 48px; }
@@ -817,3 +818,98 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .wordBox { width: 8em; }
 .tapArea:focus-visible { outline: 1px dashed var(--ink-faint); outline-offset: 6px; }
 .practiceTools .views { width: fit-content; }
+
+/* 功過格: the app's painted bowl, beans and jar on paper in the hour's light; words on paper slips in the brush's brown. */
+:root { --slip: #fbf7ef; --slip-line: rgba(138, 82, 51, 0.28); }
+@media (prefers-color-scheme: dark) { :root { --slip: #2f2b27; --slip-line: rgba(199, 154, 104, 0.3); } }
+.ledger { flex: 1; width: 100%; padding: 8px 16px 40px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ledgerHead { display: flex; align-items: center; gap: 8px; }
+.daySlip {
+  border: 0; border-radius: 4px; padding: 6px 14px; background: var(--slip); color: var(--brush); cursor: pointer; font: inherit; font-size: 15px;
+  font-family: "Songti TC", "Noto Serif TC", serif; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.daySlip strong { font-weight: 600; }
+.daySlip span { color: var(--ink-faint); }
+.vow { display: flex; flex-direction: column; align-items: center; min-height: 64px; }
+.vow .cord { width: 1px; height: 18px; background: var(--brush); opacity: 0.5; }
+.vowSlip {
+  border: 0; border-radius: 3px; padding: 6px 14px; background: var(--slip); color: var(--brush); cursor: pointer; max-width: min(88vw, 420px);
+  font: inherit; font-size: 15px; font-family: "Kaiti TC", "STKaiti", "Songti TC", "Noto Serif TC", serif; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.vowSlip.empty { padding: 4px 10px; }
+.vowSlip canvas { display: block; width: 32px; height: 32px; }
+.vowBox {
+  border: 0; border-radius: 3px; padding: 6px 14px; background: var(--slip) linear-gradient(var(--slip-line), var(--slip-line)) no-repeat 14px calc(100% - 6px) / calc(100% - 28px) 1px;
+  color: var(--brush); font: inherit; font-size: 15px; font-family: "Kaiti TC", "STKaiti", "Songti TC", "Noto Serif TC", serif; width: min(88vw, 360px); text-align: center;
+}
+.vowBox:focus { outline: 1px dashed var(--ink-faint); outline-offset: 3px; }
+.ledgerStage { position: relative; width: max(260px, min(100%, 460px, calc((100dvh - 330px) * 340 / 360))); }
+.ledgerStage canvas { display: block; width: 100%; aspect-ratio: 340 / 360; touch-action: none; cursor: pointer; }
+.ledgerStage .seed { position: absolute; border: 0; border-radius: 50%; background: none; cursor: pointer; padding: 0; }
+.ledgerStage .jarButton { border-radius: 30%; }
+.ledgerStage .seed:focus-visible { outline: 1px dashed var(--ink-faint); outline-offset: 2px; }
+.under { min-height: 52px; display: flex; align-items: center; justify-content: center; width: 100%; }
+.under .said { color: var(--ink-faint); font-size: 14px; margin-right: 8px; }
+.slip {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 6px 10px; border-radius: 4px;
+  background: var(--slip); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); max-width: 100%;
+}
+.slip .when, .beanRow .when { color: var(--brush); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 3em; text-align: center; }
+.slipBean { border: 0; background: none; padding: 2px; cursor: pointer; border-radius: 50%; display: flex; }
+.slipBean canvas, .monthDay canvas { display: block; }
+input.words {
+  border: 0; padding: 6px 4px; min-width: 0; width: 12em; flex: 1 1 8em; color: var(--brush); font: inherit; font-size: 15px;
+  font-family: "Kaiti TC", "STKaiti", "Songti TC", "Noto Serif TC", serif;
+  background: transparent linear-gradient(var(--slip-line), var(--slip-line)) no-repeat 0 calc(100% - 3px) / 100% 1px;
+}
+input.words:focus { outline: none; background-size: 100% 2px; }
+.dayChipBox { position: relative; display: inline-flex; }
+.dayChip { border: 0; border-radius: 999px; padding: 4px 10px; background: var(--soft); color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; }
+.dayPick { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.picture { border: 0; background: none; padding: 4px; min-width: 44px; min-height: 44px; cursor: pointer; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.picture canvas { display: block; width: 32px; height: 32px; }
+.picture:hover, .slipBean:hover { background: var(--soft); }
+.picture:focus-visible, .slipBean:focus-visible { outline: 1px dashed var(--ink-faint); outline-offset: 2px; }
+.ledgerList, .ledgerMonth { width: min(560px, calc(100vw - 24px)); background: var(--slip); color: var(--ink); }
+.ledgerList h2, .ledgerMonth h2 { margin: 0; flex: 1; text-align: center; font-family: "Songti TC", "Noto Serif TC", serif; color: var(--brush); }
+.ledgerList h2 small, .ledgerMonth h2 small { font-size: 13px; color: var(--ink-faint); font-family: initial; font-weight: 400; }
+.listHead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.listHead .close, .monthHead .close { position: static; margin-left: 4px; }
+.listHead .icon:disabled, .monthHead .icon:disabled, .calHead .icon:disabled { visibility: hidden; }
+.beanRows { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.beanRow { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--slip-line); }
+.oldReflection { color: var(--ink-soft); font-size: 14px; white-space: pre-wrap; border-left: 2px solid var(--slip-line); padding-left: 10px; }
+.listFoot { display: flex; align-items: center; margin-top: 12px; }
+.listFoot .grow { flex: 1; }
+.talks { list-style: none; margin: 4px 0 0; padding: 0; }
+.talk { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none; padding: 10px 4px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); border-bottom: 1px solid var(--slip-line); }
+.talk span { font-family: "Songti TC", "Noto Serif TC", serif; }
+.talk small { color: var(--ink-faint); font-size: 12px; }
+.beanCalendar { margin: 4px auto 8px; max-width: 320px; }
+.calHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--brush); }
+.calDays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.calDays .wd { font-size: 12px; color: var(--ink-faint); padding: 4px 0; }
+.calDays button { position: relative; border: 0; background: none; border-radius: 50%; aspect-ratio: 1; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.calDays button:disabled { color: var(--hairline); cursor: default; }
+.calDays button.on { background: var(--soft); color: var(--brush); font-weight: 600; }
+.calDays button.has::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--brush); }
+.roller { height: 12px; margin: -6px -10px 14px; border-radius: 6px; background: linear-gradient(#c9a577, #a7804f 55%, #8a6438); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.15); }
+.heaps { display: block; width: 100%; height: 120px; }
+.monthDays { list-style: none; margin: 8px 0 0; padding: 0; }
+.monthDay { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; border: 0; background: none; padding: 10px 4px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); border-bottom: 1px solid var(--slip-line); }
+.monthDay .date { color: var(--brush); font-family: "Songti TC", "Noto Serif TC", serif; }
+.monthDay .date small { color: var(--ink-faint); font-family: initial; }
+.monthDay .beans { display: flex; flex-wrap: wrap; gap: 1px; }
+.monthDay .line { display: flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 14px; font-family: "Kaiti TC", "STKaiti", "Songti TC", "Noto Serif TC", serif; }
+.jarPlank { margin: 10px 0 4px; }
+.jarPlank .jars { display: flex; justify-content: space-around; align-items: flex-end; }
+.shelfJar { display: flex; flex-direction: column; align-items: center; border: 0; background: none; cursor: pointer; padding: 0 6px; font: inherit; color: var(--ink-faint); }
+.shelfJar small { font-size: 12px; margin-top: 18px; }
+.shelfJar canvas { display: block; }
+.plankWood { display: block; width: 100%; height: 26px; margin-top: -42px; pointer-events: none; }
+.arrange .modules { list-style: none; padding: 0; margin: 12px 0; }
+.arrange .modules li { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.arrange .modules .state { color: var(--ink-faint); font-size: 14px; }
+.arrange .answers { display: flex; gap: 8px; margin-top: 12px; }
+.arrange .answers .grow { flex: 1; }
+.dayPanel .rowButton { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }

@@ -3,185 +3,20 @@
 // a brush's does, over washes, in the 功過格's hand. Each piece is painted once into a canvas of its own at the size it
 // is shown (a sprite), and a frame only places them; nothing is painted again for a frame's sake.
 
+import { type Ctx, P, type Pt, type Rgb, type Sprite, TAU, Tones, brush, css, curve, disc, groundShadow, inside, oval, rgb, rounded, sprite, trace, wash } from "./brush.ts";
 import { ARC_SECONDS, type CounterStage, MalaRing, handledOf } from "./counterStage.ts";
 
 export type CounterMode = "mala" | "fish";
 
-const TAU = 6.283185;
 const DEG = Math.PI / 180;
-
-// Colours, as Compose keeps them: sRGB, mixed in Oklab as its `lerp` mixes them.
-
-type Rgb = [number, number, number];
-
-const rgb = (c: number): Rgb => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
-
-const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-const toGamma = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
-
-function oklab([r0, g0, b0]: Rgb): Rgb {
-  const r = toLinear(r0), g = toLinear(g0), b = toLinear(b0);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
-}
-
-function fromOklab([L, A, B]: Rgb): Rgb {
-  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
-  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
-  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
-  const c = (v: number) => Math.min(1, Math.max(0, toGamma(v)));
-  return [c(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), c(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), c(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
-}
-
-function lerp(a: Rgb, b: Rgb, f: number): Rgb {
-  const x = oklab(a), y = oklab(b);
-  return fromOklab([x[0] + (y[0] - x[0]) * f, x[1] + (y[1] - x[1]) * f, x[2] + (y[2] - x[2]) * f]);
-}
-
-const css = ([r, g, b]: Rgb, alpha = 1) => `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${alpha})`;
-
-const WHITE: Rgb = [1, 1, 1];
-const BLACK: Rgb = [0, 0, 0];
-const NIGHT = rgb(0x121212);
-
-/** The colours, dimmed for a dark page so that nothing glares at night (the app's `Tones`). */
-class Tones {
-  readonly dark: boolean;
-  readonly line = rgb(0x8a5233);
-  /** A shadow on a dark page is darker than the page, never a glow on it. */
-  readonly shadow: Rgb;
-  readonly footShadow: Rgb;
-  readonly footShadowStrength: number;
-  readonly shine: Rgb;
-
-  constructor(dark: boolean) {
-    this.dark = dark;
-    this.shadow = dark ? BLACK : rgb(0x6e5338);
-    this.footShadow = dark ? BLACK : rgb(0xb99f7e);
-    this.footShadowStrength = dark ? 2.4 : 1;
-    this.shine = dark ? lerp(WHITE, NIGHT, 0.3) : WHITE;
-  }
-
-  clay(c: number): Rgb {
-    return this.dark ? lerp(rgb(c), NIGHT, 0.28) : rgb(c);
-  }
-
-  plant(c: number): Rgb {
-    return this.dark ? lerp(rgb(c), NIGHT, 0.32) : rgb(c);
-  }
-}
-
-// The brush, as LedgerArt's helpers.
-
-type Pt = { x: number; y: number };
-type Ctx = CanvasRenderingContext2D;
-
-const wobble = (a: number, f: number, p: number) => Math.sin(a * f + p) * 0.6 + Math.sin(a * f * 2.3 + p * 1.7) * 0.4;
-
-function oval(cx: number, cy: number, rx: number, ry: number, from = 0, to = TAU, n = 60, wob = 0, p = 0): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = from + ((to - from) * i) / n;
-    const w = wob === 0 ? 0 : wobble(a, 3, p) * wob;
-    out.push({ x: cx + (rx + w) * Math.cos(a), y: cy + (ry + (w * ry) / rx) * Math.sin(a) });
-  }
-  return out;
-}
-
-function curve(a: Pt, b: Pt, c: Pt, d: Pt, n = 18): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const u = 1 - t;
-    const k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
-    out.push({ x: a.x * k0 + b.x * k1 + c.x * k2 + d.x * k3, y: a.y * k0 + b.y * k1 + c.y * k2 + d.y * k3 });
-  }
-  return out;
-}
-
-const P = (x: number, y: number): Pt => ({ x, y });
-
-function trace(ctx: Ctx, points: Pt[]): void {
-  ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
-  ctx.closePath();
-}
-
-function wash(ctx: Ctx, points: Pt[], color: Rgb, alpha = 1): void {
-  trace(ctx, points);
-  ctx.fillStyle = css(color, alpha);
-  ctx.fill();
-}
-
-function inside(ctx: Ctx, points: Pt[], block: () => void): void {
-  ctx.save();
-  trace(ctx, points);
-  ctx.clip();
-  block();
-  ctx.restore();
-}
-
-type Stops = [number, Rgb, number?][];
-
-function radial(ctx: Ctx, cx: number, cy: number, radius: number, stops: Stops): CanvasGradient {
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-  for (const [at, c, a] of stops) g.addColorStop(at, css(c, a ?? 1));
-  return g;
-}
-
-/** Light from the upper left, falling off smoothly: a round thing shaded by a hard-edged wash reads as a marble. */
-function rounded(ctx: Ctx, points: Pt[], at: Pt, radius: number, stops: Stops): void {
-  trace(ctx, points);
-  ctx.fillStyle = radial(ctx, at.x, at.y, radius, stops);
-  ctx.fill();
-}
-
-function disc(ctx: Ctx, cx: number, cy: number, radius: number, stops: Stops): void {
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, TAU);
-  ctx.fillStyle = radial(ctx, cx, cy, radius, stops);
-  ctx.fill();
-}
-
-type BrushOpts = { closed?: boolean; alpha?: number; phase?: number; breath?: number; taper?: number };
-
-/**
- * A line of brush: an outline around [points] whose width breathes, tapering at the ends if it is open. The polygon is
- * what makes it read as drawn by hand rather than stroked by a machine.
- */
-function brush(ctx: Ctx, points: Pt[], width: number, color: Rgb, o: BrushOpts = {}): void {
-  const { closed = false, alpha = 1, phase = 0, breath = 9, taper = 7 } = o;
-  const n = points.length;
-  const left: Pt[] = [];
-  const right: Pt[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(n - 1, i + 1)];
-    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const dx = (b.x - a.x) / d;
-    const dy = (b.y - a.y) / d;
-    const t = i / (n - 1);
-    let k = 0.84 + 0.26 * wobble(t, breath, phase);
-    if (!closed) k *= Math.min(1, 0.28 + Math.min(t, 1 - t) * taper);
-    const h = (width * k) / 2;
-    left.push(P(points[i].x - dy * h, points[i].y + dx * h));
-    right.push(P(points[i].x + dy * h, points[i].y - dx * h));
-  }
-  wash(ctx, left.concat(right.reverse()), color, alpha);
-}
 
 // The pieces.
 
-type Box = { left: number; top: number; right: number; bottom: number };
-type Sprite = { image: HTMLCanvasElement; box: Box };
 
 /** The sizes beads are painted at, smallest first. */
 const BEAD_SIZES = [4, 8, 20];
 
-function paintBead(ctx: Ctx, t: Tones, r: number, guru: boolean, worn: boolean): void {
+export function paintBead(ctx: Ctx, t: Tones, r: number, guru: boolean, worn: boolean): void {
   const shape = oval(0, 0, r, r, 0, TAU, 48, r * 0.012, guru ? 1 : 0);
   const tones = guru ? [0xd2a06b, 0xb9824f, 0x96623a, 0x7e4f2d]
     // Handled: a warmer, deeper wood, still lighter than the guru bead's.
@@ -366,16 +201,10 @@ export class CounterArt {
     }
   }
 
-  private sprite(box: Box, paint: (ctx: Ctx) => void): Sprite {
-    const image = document.createElement("canvas");
-    image.width = Math.max(1, Math.ceil((box.right - box.left) * this.scale));
-    image.height = Math.max(1, Math.ceil((box.bottom - box.top) * this.scale));
-    const ctx = image.getContext("2d")!;
-    ctx.scale(this.scale, this.scale);
-    ctx.translate(-box.left, -box.top);
-    paint(ctx);
-    return { image, box };
+  private sprite(box: Sprite["box"], paint: (ctx: Ctx) => void): Sprite {
+    return sprite(box, this.scale, paint);
   }
+
 }
 
 // Drawing a frame: only placing what was painted.
@@ -396,11 +225,7 @@ function placed(ctx: Ctx, sprite: Sprite, art: CounterArt, x: number, y: number,
 }
 
 function softShadow(ctx: Ctx, art: CounterArt, x: number, y: number, rx: number, alpha: number): void {
-  const s = art.scale;
-  ctx.beginPath();
-  ctx.ellipse((x + 1.5) * s, y * s, rx * s, rx * 0.36 * s, 0, 0, TAU);
-  ctx.fillStyle = css(art.shadow, alpha);
-  ctx.fill();
+  groundShadow(ctx, art.shadow, art.scale, x, y, rx, alpha);
 }
 
 /** The guru bead's least size in the string's units: about half its size at the thumb. */

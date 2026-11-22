@@ -207,6 +207,26 @@ what the sitting held and opening the 回向偈 or 蓮池大師's 發願文 from
 in the browser against the service run here, `sync/device.ts` reading back the sitting and its part. Not here: the
 lotus (exchanged on the phone), the goal's painted lotus, sounds, the timer and censer, 一字一下, the quiet page, renaming or removing a 功課.
 
+**功過格 (11-22):** put on or away from 功課's own row (＋, 安排; `practice.modules` and `practice.ledger`, shared, as
+`PracticeModule` keeps them), and then a page of its own (`src/ledgerPage.ts`): the day's bowl, the two beans waiting at
+its foot and this month's 琉璃甕 between them, painted as the app paints them (`src/ledgerArt.ts`, LedgerArt line for
+line on a 2D canvas through the brush in `src/brush.ts`; the bowl's beans lie and roll as `BeanPile` has them,
+`src/beanPile.ts`, plain fixed-step arithmetic hashed by Java's own `hashCode`, so a bean lies where it lies on the phone;
+no tilt, as a computer is not held), all that moves in `src/ledgerStage.ts`, a frame asked for only while something does,
+lying in the hour's light (`hourLight`). A click on a bean puts it down: it flies, is written as a `merit` or `fault`
+record (never readable by 蓮寶) and lands only once kept, and a slip under the bowl gives its hour, a line to write,
+its day (moved to an earlier one, with ↶), the 回向偈 for a white one or the counter for a black one, and 拿掉. A bean in
+the bowl clicked rises over the rim to be read on the same slip, its bean clicked to turn it over; a click anywhere else
+puts it down. One line of a vow hangs over the bowl on a cord (`practice.ledger.vow`). Drawing the bowl down pours the
+day into the jar, with 撤銷, and the first opening on a new day pours the last day by itself (`ledgerView`,
+`practice.ledger.pouredAt` and `seen`, as `LedgerJar` works it out). The day's slip opens its list (the rows, 其他日子's
+calendar dotting days that hold a bean, the broom clearing the day with 撤銷, and 開示, `LEDGER_TALKS`, in the reader's
+script); the jar opens the month's record (two heaps by colour, `heapShares`, then the days with their beans and lines),
+and its 甕架 the year's jars on planks, sealed once their month is gone. An earlier day is its own bowl with no jar,
+補記, opened from the journal's day or the calendar; 功課 brings back today's. No number anywhere. `web/test/ledger.test.ts`
+holds it to the app's LedgerJarTest and LedgerShelfTest. Not here: the water, sounds, the jar taken up in the hand and
+poured by colour, the pour by standing the phone up, the old reflections' ten marks (their words are shown).
+
 **Next:** settings and 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
 own to lie on the disk).

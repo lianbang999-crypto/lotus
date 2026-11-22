@@ -6,7 +6,9 @@ import { accountView } from "./account.ts";
 import { Library } from "./books.ts";
 import { fold } from "./fold.ts";
 import { type ChatContext, afterChatDraw, chatPage, handOver } from "./chat.ts";
-import { type PracticeHost, leavePractice, practicePage } from "./counter.ts";
+import { type PracticeHost, leavePractice, practicePage, vowDialog } from "./counter.ts";
+import { ledgerOn, moduleChanges } from "./ledger.ts";
+import { type LedgerHost, leaveLedger, ledgerPage, ledgerToday, openLedgerOn } from "./ledgerPage.ts";
 import { Counter, sittingsOf } from "./practice.ts";
 import { type Plan, defaultRemind, deleting, rawRecord, restoring, saved, takeBack } from "./agenda.ts";
 import { type Day, buddhistYear, dayFrom, dayOf, isoOf, monthLength, today, weekday, ymd } from "./days.ts";
@@ -35,6 +37,33 @@ const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 const SYNC_EVERY_MS = 3 * 60_000;
 /** A burst of writes goes as one, a few seconds after the last, as on the phone. */
 const SEND_AFTER_MS = 3_000;
+
+type Module = "counter" | "ledger";
+
+/** Which part of 功課 is open: the counter or the 功過格, as this browser last left it. */
+function keptModule(): Module {
+  try {
+    return localStorage.getItem("lotus.module") === "ledger" ? "ledger" : "counter";
+  } catch {
+    return "counter";
+  }
+}
+
+let practiceModule: Module = keptModule();
+
+function openModule(m: Module): void {
+  practiceModule = m;
+  if (m === "ledger") ledgerToday();
+  try {
+    localStorage.setItem("lotus.module", m);
+  } catch {
+    // Kept for this visit only.
+  }
+  state.view = "practice";
+  rememberView("practice");
+  render();
+  window.scrollTo(0, 0);
+}
 
 let keep!: Keep;
 let vault!: Vault;
@@ -190,13 +219,15 @@ function rememberedCalendar(): View {
 
 /** Keeps [changes] here (sealed, all together), shows them, and sends them soon; nothing said, as a message is not a deed. */
 function quiet(changes: Change[]): Promise<void> {
-  writes = writes.then(async () => {
+  // Run after whatever came before it, kept or not: one write failing must not leave the next one unwritten.
+  const run = async () => {
     await vault.write(changes);
     await reopen();
     soon();
     clearTimeout(sendTimer);
     sendTimer = window.setTimeout(() => void sync(), keep.lasting ? SEND_AFTER_MS : 0);
-  }, async () => {});
+  };
+  writes = writes.then(run, run);
   return writes;
 }
 
@@ -235,6 +266,7 @@ function stopped(err: Error): void {
   state.journal = null;
   player.close();
   leavePractice();
+  leaveLedger();
   for (const d of document.querySelectorAll("dialog")) (d as HTMLDialogElement).close();
   void vault.signOut().catch(() => {});
   signInPage(way, err instanceof Refused ? "請重新登入。" : err.message);
@@ -318,11 +350,12 @@ function render(): void {
       section("蓮寶", "lotus"), section("功課", "practice"), section("手帳", "journal"), section("經書", "read"), section("聽", "listen"), section("帳號", "account")),
     JOURNAL.includes(state.view) ? h("nav", { class: "views sub", "aria-label": "手帳的看法" },
       tab("月", "month"), tab("週", "week"), tab("日", "day"), tab("待辦", "todos"), tab("搜尋", "search")) : null,
+    state.view === "practice" ? practiceNav(j) : null,
   );
   let body: HTMLElement;
   switch (state.view) {
     case "lotus": body = chatPage(chat!); break;
-    case "practice": body = practicePage(practiceHost); break;
+    case "practice": body = practiceModule === "ledger" && ledgerOn(j.settings) ? ledgerPage(ledgerHost) : practicePage(practiceHost); break;
     case "read": body = readerPage(readerHost); break;
     case "listen": body = listenPage(listenHost); break;
     case "month": body = h("div", { class: "split" }, monthGrid(j), dayPanel(j, state.selected)); break;
@@ -477,6 +510,51 @@ const counterHost = {
   newId: () => crypto.randomUUID(),
 };
 
+/** 功課's parts: 念佛 always, the 功過格 once put on the page, and 安排 to put it on or away, as on the phone. */
+function practiceNav(j: Journal): HTMLElement {
+  const on = ledgerOn(j.settings);
+  const part = (label: string, m: Module) => {
+    const chosen = (practiceModule === m && (m === "counter" || on)) || (m === "counter" && !on);
+    return h("button", { class: chosen ? "tab on" : "tab", "aria-pressed": chosen ? "true" : "false", onclick: () => openModule(m) }, label);
+  };
+  return h("nav", { class: "views sub", "aria-label": "功課" },
+    part("念佛", "counter"),
+    on ? part("功過格", "ledger") : null,
+    h("button", { class: "tab add", "aria-label": "安排", title: "安排", onclick: () => arrange() }, "＋"));
+}
+
+/** 安排: the 功過格 put on the 功課 page or away; what it kept stays, and only the phone deletes it. */
+function arrange(): void {
+  const j = state.journal;
+  if (!j) return;
+  const on = ledgerOn(j.settings);
+  const dialog = h("dialog", { class: "detail arrange", "aria-label": "安排", onclose: () => dialog.remove() },
+    h("h2", {}, "安排"),
+    h("ul", { class: "modules" },
+      h("li", {}, h("span", { class: "name" }, "念佛"), h("span", { class: "state" }, "一直在")),
+      h("li", {}, h("span", { class: "name" }, "功過格"),
+        h("button", { class: on ? "pill" : "pill strong", onclick: () => {
+          dialog.close();
+          void quiet(moduleChanges(j.settings, !on)).then(() => {
+            if (!on) openModule("ledger");
+            else openModule("counter");
+          }, () => say("沒有存好，再試一次"));
+        } }, on ? "從功課頁拿走" : "放到功課頁"))),
+    on ? h("p", { class: "hint" }, "拿走以後，放下的豆子都還在，再放回來就看得到。") : null,
+    h("div", { class: "answers" }, h("span", { class: "grow" }), h("button", { class: "pill", onclick: () => dialog.close() }, "好"))) as HTMLDialogElement;
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+const ledgerHost: LedgerHost = {
+  journal: () => state.journal!,
+  write: (changes) => quiet(changes),
+  library,
+  openArticle: (articleId) => practiceHost.openArticle(articleId),
+  dedicate: () => void vowDialog(library, (id) => practiceHost.openArticle(id), null),
+  recite: () => openModule("counter"),
+};
+
 const practiceHost: PracticeHost = {
   journal: () => state.journal!,
   get counter() { return counter; },
@@ -512,6 +590,7 @@ function section(label: string, which: "lotus" | "practice" | "journal" | "read"
     } else {
       if (on && which === "read") state.place = { book: null, article: null, at: null };
       if (on && which === "listen") state.where = { at: "wall", series: null };
+      if (which === "practice") ledgerToday();
       state.view = which;
     }
     state.hours = null;
@@ -581,6 +660,7 @@ async function signOut(): Promise<void> {
   if (!(await ask(question, left ? "仍然登出" : "登出"))) return;
   player.close();
   leavePractice();
+  leaveLedger();
   clearInterval(timer);
   state.journal = null;
   await vault.signOut();
@@ -684,7 +764,13 @@ function dayPanel(j: Journal, d: Day): HTMLElement {
   const written = j.writtenOn(d);
   const line = lunarLine(d, j.fastDays);
   const rows: HTMLElement[] = [...items.map((o) => occurrenceRow(o)), ...written.map((r) => writtenRow(r))];
-  if (j.hasLedger(d)) rows.push(h("li", { class: "row ledger" }, h("span", { class: "mark bean" }), h("span", { class: "what" }, "功過格")));
+  // Only that the day holds beans, and only while the 功過格 stands on the 功課 page.
+  if (j.hasLedger(d) && ledgerOn(j.settings)) {
+    rows.push(h("li", { class: "row ledger" }, h("button", { class: "rowButton", onclick: () => {
+      openModule("ledger");
+      openLedgerOn(isoDay(d));
+    } }, h("span", { class: "mark bean" }), h("span", { class: "what" }, "功過格"))));
+  }
   const stickers = j.stickersBetween(d, d).get(d) ?? [];
   return h("aside", { class: "dayPanel", "aria-live": "polite" },
     h("div", { class: "panelHead" },

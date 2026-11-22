@@ -323,6 +323,15 @@ async function endSitting(): Promise<void> {
   const s = await host.counter.end();
   const u = unitNow();
   const held = s ? (minutesOf(s) > 0 ? `這一座 ${s.count} ${unitWord(u)} · ${minutesOf(s)} 分鐘` : `這一座 ${s.count} ${unitWord(u)}`) : null;
+  paint();
+  await vowDialog(host.library, host.openArticle, held);
+}
+
+/**
+ * The 回向偈 or 蓮池大師's 發願文, read word for word from the books, as the app's Dedication: after a sitting with one
+ * plain line of what it held ([held]), or offered by a white bean in the 功過格 with none. Nothing is kept or counted.
+ */
+export async function vowDialog(library: Library, openArticle: (id: string) => void, held: string | null): Promise<void> {
   const body = h("div", { class: "vowBody" }, h("p", { class: "hint loading" }, "……"));
   const dialog = h("dialog", { class: "detail vowDialog", "aria-label": "回向", onclose: () => dialog.remove() },
     held ? h("p", { class: "held" }, held) : null,
@@ -330,14 +339,13 @@ async function endSitting(): Promise<void> {
     h("div", { class: "answers" }, h("span", { class: "grow" }), h("button", { class: "pill", onclick: () => dialog.close() }, "好"))) as HTMLDialogElement;
   document.body.append(dialog);
   dialog.showModal();
-  paint();
   const L = await ready();
   const vows: { id: string; name: string; lines: string[]; verse: boolean; book: string; title: string }[] = [];
   try {
-    const d = await host.library.article(DEDICATION_ARTICLE);
+    const d = await library.article(DEDICATION_ARTICLE);
     const lines = d ? verseOf(d.article.paras[0]?.[1] ?? "") : null;
     if (d && lines) vows.push({ id: DEDICATION_ARTICLE, name: "回向偈", lines, verse: true, book: d.book.title, title: d.article.title });
-    const v = await host.library.article(VOW_ARTICLE);
+    const v = await library.article(VOW_ARTICLE);
     const vow = v ? vowOf(v.article.paras.map((p) => p[1])) : null;
     if (v && vow) vows.push({ id: VOW_ARTICLE, name: "蓮池大師發願文", lines: vow, verse: false, book: v.book.title, title: v.article.title });
   } catch {
@@ -355,7 +363,7 @@ async function endSitting(): Promise<void> {
     body.replaceChildren(
       ...(vows.length > 1 ? [choices] : []),
       h("div", { class: v.verse ? "vow verse" : "vow" }, ...v.lines.map((line) => h("p", {}, L.text(line)))),
-      h("button", { class: "source", onclick: () => { dialog.close(); host.openArticle(v.id); } }, `——《${L.text(v.book)}》〈${L.text(v.title)}〉`));
+      h("button", { class: "source", onclick: () => { dialog.close(); openArticle(v.id); } }, `——《${L.text(v.book)}》〈${L.text(v.title)}〉`));
   };
   draw();
 }
