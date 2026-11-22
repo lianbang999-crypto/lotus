@@ -254,7 +254,9 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
   foyue.org, 晝夜六時 on the app's timetable, places in the shared `listen.memory`; `web/test/listen.test.ts`), 經文繁簡 by the
   app's own tables (`src/script.ts`, `web/test/script.test.ts`; display only, marks kept in source offsets), and 功課's counter
   (`src/counter.ts`, `src/practice.ts`: the shared `counter.*` settings, ids as `PracticeId`, each count written in turn as a
-  sitting and this browser's own `recitation_part`; `web/test/practice.test.ts`, as RecitationCounterTest). Its brief
+  sitting and this browser's own `recitation_part`; `web/test/practice.test.ts`, as RecitationCounterTest), told on the app's own
+  painting of the beads or the wooden fish (`src/counterArt.ts`, CounterArt and LedgerArt's brush on a canvas; `src/counterStage.ts`
+  as CounterStage, `web/test/counterStage.test.ts`; change the app's painting, change this). Its brief
   says `web: true`, so the service's words name only what the web has. The service lets only the install,
   account and vault doors, 蓮寶's question, the two books and the day's credits be called from it (`WEB_ORIGINS`, `WEB_DOORS`). It stands alone with an account: sign-up, reset, turning
   sync on (the recovery code shown first), a new code or password, deleting. Writes go as `SyncEngine`'s do: kept here

@@ -1,7 +1,9 @@
-// 功課 on the web, as the app's counter (feature/nianfo/NianfoScreen): the 功課's name, a string of 108 beads with
-// today's count in its middle, the beads this string has passed a warmer, handled wood; a click on it, or the space bar
-// (a ring's or pedal's arrow, enter or page key too), counts. The number moves only once the count is kept
-// (practice.ts), and a write that failed stays said until read. 撤銷 shows for a little while after something is done;
+// 功課 on the web, as the app's counter (feature/nianfo/NianfoScreen): the 功課's name, and the app's own painting of it
+// (counterArt.ts): a string of 108 wooden beads with today's count in its middle, the beads this string has passed a
+// warmer, handled wood, or the wooden fish under its mallet, chosen by two small pictures beside the name and kept by this
+// browser as a phone keeps its own. A click on it, or the space bar (a ring's or pedal's arrow, enter or page key too),
+// counts. The beads move only once the count is kept (practice.ts, counterStage.ts), and a write that failed stays said
+// until read. 撤銷 shows for a little while after something is done;
 // 結束本座 says plainly what the sitting held and opens the 回向偈 or 蓮池大師's 發願文 as the books print them;
 // 改數目 sets a day right for seven days. Nothing here is compared, totalled across days or praised; a goal reached
 // is said once, quietly.
@@ -12,6 +14,8 @@ import {
   type Counter, DEDICATION_ARTICLE, DEFAULT_PRACTICE, type Practices, VOW_ARTICLE, type Unit, addPractice, choicesOf, cleanName, cleanUnitWord,
   goalOf, guessUnit, localDay, minutesOf, nameOf, practiceIdOf, practiceUnit, practicesOf, unitWord, verseOf, vowOf,
 } from "./practice.ts";
+import { CounterArt, type CounterMode, MALA_MIDDLE, ROOM, drawCounter, scaleFor } from "./counterArt.ts";
+import { CounterStage } from "./counterStage.ts";
 import type { Change } from "./rows.ts";
 import { ready } from "./script.ts";
 import { h, say } from "./ui.ts";
@@ -29,11 +33,10 @@ export type PracticeHost = {
   openArticle(articleId: string): void;
 };
 
-const BEADS = 108;
 /** How long 撤銷 stays in sight after something is done. */
 const UNDO_SHOWN_MS = 8_000;
 const STEPS = [1, 10];
-const SVG = "http://www.w3.org/2000/svg";
+const MODES: [CounterMode, string][] = [["mala", "念珠"], ["fish", "木魚"]];
 
 // This browser's own choices, as each phone keeps its own: which 功課 is being counted, and how much a tap counts.
 
@@ -55,6 +58,7 @@ function keepIt(key: string, value: string): void {
 
 let practice = kept("lotus.practice") ?? DEFAULT_PRACTICE;
 let step = STEPS.includes(Number(kept("lotus.step"))) ? Number(kept("lotus.step")) : 1;
+let mode: CounterMode = kept("lotus.counterMode") === "fish" ? "fish" : "mala";
 
 // The page, built once and painted in place at every count, so a burst of taps never redraws the whole page.
 
@@ -66,7 +70,9 @@ let undoTimer = 0;
 
 const parts = {
   name: null as unknown as HTMLSelectElement,
-  beads: [] as SVGCircleElement[],
+  canvas: null as unknown as HTMLCanvasElement,
+  middle: null as unknown as HTMLElement,
+  modes: null as unknown as HTMLElement,
   count: null as unknown as HTMLElement,
   unit: null as unknown as HTMLElement,
   goal: null as unknown as HTMLElement,
@@ -101,36 +107,24 @@ function build(): HTMLElement {
     keepIt("lotus.practice", practice);
     paint();
   } }) as HTMLSelectElement;
-  const ring = document.createElementNS(SVG, "svg");
-  ring.setAttribute("viewBox", "0 0 240 240");
-  ring.setAttribute("class", "mala");
-  ring.setAttribute("aria-hidden", "true");
-  const string = document.createElementNS(SVG, "circle");
-  for (const [k, v] of [["cx", "120"], ["cy", "120"], ["r", "108"], ["class", "string"]]) string.setAttribute(k, v);
-  ring.append(string);
-  parts.beads = [];
-  // The guru bead at the top, then the 108 round the string.
-  for (let i = 0; i <= BEADS; i++) {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / (BEADS + 1);
-    const c = document.createElementNS(SVG, "circle");
-    c.setAttribute("cx", (120 + 108 * Math.cos(a)).toFixed(2));
-    c.setAttribute("cy", (120 + 108 * Math.sin(a)).toFixed(2));
-    c.setAttribute("r", i === 0 ? "6.4" : "2.9");
-    c.setAttribute("class", i === 0 ? "bead guru" : "bead");
-    ring.append(c);
-    if (i > 0) parts.beads.push(c);
-  }
+  parts.canvas = h("canvas", { "aria-hidden": "true" }) as HTMLCanvasElement;
   parts.count = h("strong", { class: "count" });
   parts.unit = h("span", { class: "unit" });
+  parts.middle = h("span", { class: "middle" }, parts.count, parts.unit);
   parts.goal = h("p", { class: "goal" });
-  parts.tap = h("button", { class: "tapArea", onclick: () => tap() }, ring, h("span", { class: "middle" }, parts.count, parts.unit)) as HTMLButtonElement;
+  parts.tap = h("button", { class: "tapArea", onclick: () => tap() }, parts.middle, parts.canvas) as HTMLButtonElement;
+  parts.modes = h("div", { class: "modes", role: "group", "aria-label": "怎麼計" }, ...MODES.map(([m, label]) =>
+    h("button", { class: "modeTile", "aria-label": label, title: label, "data-mode": m, onclick: () => chooseMode(m) }, h("canvas", { "aria-hidden": "true" }))));
+  new ResizeObserver(() => fit()).observe(parts.canvas);
+  watchPage();
   parts.trouble = h("button", { class: "trouble quietLine", hidden: true, onclick: () => { host.counter.failureSeen(); paint(); } },
     "有一筆沒存成功，這裡是已存的數目。可用改數目補上；點一下收起。");
   parts.undo = h("button", { class: "pill", hidden: true, onclick: () => void host.counter.undo(practice, tapCounts()).then(() => { host.wrote(); paint(); }) }, "撤銷上一次") as HTMLButtonElement;
   parts.steps = h("div", { class: "views small", role: "group", "aria-label": "點一下算幾聲" });
   return h("section", { class: "practice" },
     h("div", { class: "practiceHead" }, parts.name,
-      h("button", { class: "icon small", "aria-label": "自定義功課", title: "自定義功課", onclick: () => addDialog() }, "＋")),
+      h("button", { class: "icon small", "aria-label": "自定義功課", title: "自定義功課", onclick: () => addDialog() }, "＋"),
+      parts.modes),
     parts.tap,
     parts.goal,
     h("p", { class: "hint" }, "輕點計數，也可以按空白鍵、藍牙戒指或腳踏板"),
@@ -161,8 +155,21 @@ function paint(): void {
   parts.name.value = practice;
   const n = todayCount();
   const u = unitNow();
-  const passed = n <= 0 ? 0 : ((n - 1) % BEADS) + 1;
-  parts.beads.forEach((b, k) => b.classList.toggle("passed", k < passed));
+  if (practice !== stagedFor) {
+    stage.forget();
+    stagedFor = practice;
+  }
+  stage.setCount(Math.max(0, n));
+  if (stage.awake) wakeUp();
+  else draw();
+  parts.tap.classList.toggle("fish", mode === "fish");
+  parts.tap.classList.toggle("mala", mode === "mala");
+  parts.middle.style.top = mode === "mala" ? `${(MALA_MIDDLE * 100).toFixed(2)}%` : "";
+  for (const b of parts.modes.children) {
+    const on = (b as HTMLElement).dataset.mode === mode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
   parts.count.textContent = String(Math.max(0, n));
   parts.unit.textContent = unitWord(u);
   const goal = p ? goalOf(p, practice) : 0;
@@ -183,10 +190,112 @@ function paint(): void {
 }
 
 function tap(): void {
+  // The hand's own answer first, which does not wait; the beads move only once the count is kept.
+  stage.expectChange();
+  stage.tap();
+  wakeUp();
   void host.counter.recite(practice, tapCounts()).then(() => {
     host.wrote();
     paint();
   });
+}
+
+// The painting: the app's own, fitted to the room the page gives it, a frame asked for only while something moves.
+
+const stage = new CounterStage();
+let stagedFor = "";
+let art: CounterArt | null = null;
+let frame = 0;
+let lastFrame = -1;
+let dark = false;
+
+function fit(): void {
+  const c = parts.canvas;
+  const ratio = window.devicePixelRatio || 1;
+  const w = Math.round(c.clientWidth * ratio);
+  const hgt = Math.round(c.clientHeight * ratio);
+  if (w < 2 || hgt < 2) return;
+  if (c.width !== w || c.height !== hgt) {
+    c.width = w;
+    c.height = hgt;
+  }
+  const scale = scaleFor(mode, w, hgt);
+  if (!art || art.mode !== mode || art.dark !== dark || Math.abs(art.scale - scale) > 1e-3) art = new CounterArt(mode, scale, dark);
+  draw();
+}
+
+function draw(): void {
+  const c = parts.canvas;
+  if (!art || !c?.isConnected) return;
+  const ctx = c.getContext("2d");
+  if (ctx) drawCounter(ctx, stage, art, c.width, c.height);
+}
+
+function wakeUp(): void {
+  if (frame || !stage.awake) return;
+  lastFrame = -1;
+  frame = requestAnimationFrame(step0);
+}
+
+function step0(now: number): void {
+  frame = 0;
+  if (lastFrame >= 0) stage.advance(Math.min((now - lastFrame) / 1000, 0.05));
+  lastFrame = now;
+  draw();
+  if (stage.atRest) {
+    stage.sleep();
+    return;
+  }
+  // Off the page it waits where it is; the page coming back takes it up (paint, wakeUp).
+  if (stage.awake && parts.canvas.isConnected) frame = requestAnimationFrame(step0);
+}
+
+/** The two ways it is told on, each drawn small as it looks: the string's foot with its guru bead and tassel, the fish whole. */
+function drawTiles(): void {
+  const still = new CounterStage();
+  still.setCount(0);
+  const rooms: Record<CounterMode, typeof ROOM.mala> = { mala: { left: 46, top: 248, width: 248, height: 220 }, fish: { left: 30, top: 82, width: 290, height: 298 } };
+  for (const b of parts.modes.children) {
+    const m = (b as HTMLElement).dataset.mode as CounterMode;
+    const c = b.querySelector("canvas")!;
+    const ratio = window.devicePixelRatio || 1;
+    const size = Math.round((c.clientWidth || 36) * ratio);
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    if (ctx) drawCounter(ctx, still, new CounterArt(m, scaleFor(m, size, size, rooms[m]), dark), size, size, rooms[m]);
+  }
+}
+
+let watching = false;
+
+/** The page's light or dark and whether things may move, as the phone's own settings say. */
+function watchPage(): void {
+  const night = matchMedia("(prefers-color-scheme: dark)");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  dark = night.matches;
+  stage.holdStill(calm.matches);
+  requestAnimationFrame(drawTiles);
+  if (watching) return;
+  watching = true;
+  night.addEventListener("change", () => {
+    dark = night.matches;
+    fit();
+    drawTiles();
+  });
+  calm.addEventListener("change", () => {
+    stage.holdStill(calm.matches);
+    draw();
+  });
+}
+
+function chooseMode(m: CounterMode): void {
+  if (m === mode) return;
+  mode = m;
+  keepIt("lotus.counterMode", m);
+  paint();
+  // The room changes shape with the picture; the observer paints it once it has.
+  requestAnimationFrame(fit);
 }
 
 // Keys: the space bar and enter count, and a ring's or pedal's arrows and page key, never while words are typed.
@@ -348,6 +457,8 @@ function addDialog(): void {
 /** Forgets the page, as on signing out. */
 export function leavePractice(): void {
   page = null;
+  art = null;
+  stage.forget();
   practices = null;
   practicesFor = "";
 }

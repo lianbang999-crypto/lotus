@@ -193,13 +193,19 @@ and source offsets (each run of text keeps its way back, `Lettering.mapped`), an
 
 **功課 (11-21):** the counter (`src/counter.ts`, `src/practice.ts`, held to the app's RecitationCounterTest by
 `web/test/practice.test.ts`): a 功課 chosen among the three and the account's own (`counter.phrases`, `names`, `units`,
-`goals`, shared), its id worked out from its name as `PracticeId` does; a string of 108 beads with today's count, a
-click or the space bar (a ring's or pedal's keys) counting, ×1 or ×10 for a name; each count queued and written before
+`goals`, shared), its id worked out from its name as `PracticeId` does; today's count told on the app's own painting
+of the string of 108 beads or the wooden fish (`src/counterArt.ts`: CounterArt's beads, tassel, fish and mallet and
+LedgerArt's brush, line for line on a 2D canvas, painted once into sprites at the size shown and dimmed for a dark page as
+`Tones` dims them; `src/counterStage.ts`, the app's CounterStage, held to its CounterStageTest by
+`web/test/counterStage.test.ts`: the string turns and swings, the mallet falls and the fish gives, only on what is kept,
+a frame asked for only while something moves, still under reduced motion), which of the two chosen by two small paintings
+beside the name and kept by this browser (`lotus.counterMode`), as the app keeps it per phone; a click or the space bar
+(a ring's or pedal's keys) counting, ×1 or ×10 for a name; each count queued and written before
 the next as a sitting and this browser's own part of it (`recitation_part`, its device the vault's), the number moving
 only once kept; 撤銷 for a little while, never into yesterday or another 功課; 改數目 for seven days; 結束本座 saying
 what the sitting held and opening the 回向偈 or 蓮池大師's 發願文 from the books; 自定義功課 with its unit. Checked
 in the browser against the service run here, `sync/device.ts` reading back the sitting and its part. Not here: the
-lotus and the fish, sounds, the timer and censer, 一字一下, the quiet page, renaming or removing a 功課.
+lotus (exchanged on the phone), the goal's painted lotus, sounds, the timer and censer, 一字一下, the quiet page, renaming or removing a 功課.
 
 **Next:** settings and 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its

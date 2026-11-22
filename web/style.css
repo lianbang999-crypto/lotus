@@ -14,9 +14,8 @@
   --sunday: #b5485a;
   --saturday: #3b6e96;
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
-  /* A bead's wood, and the warmer wood of those the thumb has passed. */
-  --bead: #d9ccb6;
-  --bead-handled: #9a6b3f;
+  /* The brush's brown, for words written on the counter's page. */
+  --brush: #8a5233;
   color-scheme: light;
 }
 
@@ -34,8 +33,7 @@
     --sunday: #eba3a9;
     --saturday: #8fb6d6;
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
-    --bead: #4a4236;
-    --bead-handled: #c79a68;
+    --brush: #c79a68;
     color-scheme: dark;
   }
 }
@@ -773,23 +771,31 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 
 /* 功課: a string of 108 beads with today's count in its middle. */
 .practice { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.practiceHead { display: flex; align-items: center; gap: 8px; }
-.practiceName { font: inherit; font-size: 18px; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--paper); color: var(--ink); max-width: 70vw; }
+.practiceHead { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.practiceName { font: inherit; font-size: 18px; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--paper); color: var(--ink); min-width: 0; max-width: calc(100vw - 196px); }
+/* The two ways it is told on, each its own small painting. */
+.modes { display: flex; gap: 4px; }
+.modeTile { width: 44px; height: 44px; padding: 3px; border: 1px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+.modeTile canvas { display: block; width: 36px; height: 36px; }
+.modeTile.on { border-color: var(--hairline); background: var(--quiet); }
+.modeTile:focus-visible { outline: 1px dashed var(--ink-faint); outline-offset: 2px; }
+/* The app's painting, as large as the page has room for without scrolling, the count in the string's middle or over the fish. */
 .tapArea {
-  position: relative; width: min(320px, 82vw); aspect-ratio: 1; border: 0; border-radius: 50%; padding: 0; background: none; cursor: pointer;
+  position: relative; display: flex; flex-direction: column; align-items: center; border: 0; padding: 0; background: none; cursor: pointer;
   touch-action: manipulation; user-select: none; -webkit-user-select: none; color: var(--ink);
 }
-.tapArea:active .mala { transform: scale(0.985); }
-.mala { width: 100%; height: 100%; transition: transform 80ms ease-out; }
-.mala .string { fill: none; stroke: var(--hairline); stroke-width: 1; }
-.mala .bead { fill: var(--bead); }
-.mala .bead.passed { fill: var(--bead-handled); }
-.mala .bead.guru { fill: var(--bead-handled); }
-.tapArea .middle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }
-.tapArea .count { font-size: 56px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tapArea canvas { display: block; width: 100%; }
+.tapArea.mala { width: max(240px, min(100%, 380px, calc((100dvh - 290px) * 340 / 464))); }
+.tapArea.mala canvas { aspect-ratio: 340 / 464; }
+.tapArea.fish { width: max(240px, min(100%, 440px, calc((100dvh - 380px) * 410 / 318))); }
+.tapArea.fish canvas { aspect-ratio: 410 / 318; }
+.tapArea .middle { display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
+.tapArea.mala .middle { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
+.tapArea .count { font-family: "Songti TC", "Noto Serif TC", serif; font-size: 56px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tapArea.fish .count { font-size: 44px; }
 .tapArea .unit { color: var(--ink-faint); font-size: 14px; }
 .practice .goal { margin: 0; color: var(--ink-faint); font-size: 14px; min-height: 1.4em; }
-.practice .goal.reached { color: var(--bead-handled); }
+.practice .goal.reached { color: var(--brush); }
 .practice .hint { margin: 0; text-align: center; }
 .practiceTools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
 .quietLine { border: 0; background: none; font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
