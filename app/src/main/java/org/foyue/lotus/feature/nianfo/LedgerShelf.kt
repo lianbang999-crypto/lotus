@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -204,7 +205,7 @@ internal fun JarShelf(
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 row.forEach { m ->
                     Text(
-                        stringResource(R.string.ledger_month_short, m.monthValue),
+                        stringArrayResource(R.array.month_names)[m.monthValue - 1],
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = ReadingFont,
                         color = Lotus.colors.inkSoft,

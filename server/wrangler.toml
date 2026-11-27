@@ -5,6 +5,7 @@
 #   npx wrangler secret put WENCHAO_KEY      # a key from the 文鈔 service's API_KEYS
 #   npx wrangler secret put ADMIN_SECRET     # issues redeem codes and reads the cost report
 #   npx wrangler secret put RESEND_API_KEY   # sends sign-in codes, from MAIL_FROM
+#   npx wrangler secret put PLAY_SERVICE_ACCOUNT  # the JSON key of the service account Play Console lets read orders (docs/PLAY.md)
 name = "lotus-v2-api"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
@@ -20,6 +21,11 @@ CREDITS_PER_YUAN = "50"
 # The packs on sale, in 元, each at that one rate: none is a better deal. One under 10 元 is paid by WeChat Pay
 # alone (a card's or Alipay's fixed fee would take most of it), and is not sold while Stripe takes the payments.
 SHOP_YUAN = "6,30,100,300"
+# Google Play's build buys the same packs through Play's billing (docs/PLAY.md): the app's package and each product
+# id made in Play Console with the credits it adds. Its price is set in Play Console, in each country's money, at the
+# same one rate; the app shows Play's own. Not open until PLAY_SERVICE_ACCOUNT is set.
+PLAY_PACKAGE = "org.foyue.lotus"
+PLAY_PRODUCTS = "credits_300:300,credits_1500:1500,credits_5000:5000,credits_15000:15000"
 # The only email the service sends: sign-in and reset codes.
 MAIL_FROM = "蓮寶 <noreply@foyue.org>"
 # Credits: free ones each day (topped up, not added up), what a membership pays in each month,

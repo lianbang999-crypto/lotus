@@ -67,7 +67,7 @@ export type TimelineHost = {
 function dayHead(j: Journal, d: Day, host: TimelineHost): HTMLElement {
   const t = ymd(d);
   const wd = weekday(d);
-  const label = j.lunarShown ? lunarLabel(d, j.fastDays) : null;
+  const label = j.lunarShown ? lunarLabel(d, j.fastDays, j.lunarEveryDay) : null;
   return h("button", {
     class: ["tlDay", d === host.today ? "today" : "", d === host.selected ? "chosen" : ""].join(" ").trim(),
     "aria-label": `${t.m}月${t.d}日 週${WEEKDAYS[wd - 1]}`,

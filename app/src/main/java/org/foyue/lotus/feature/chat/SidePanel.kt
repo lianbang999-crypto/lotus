@@ -457,8 +457,8 @@ private fun FriendRow(
 @Composable
 private fun dayOf(at: Long): String {
     val day = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
-    val pattern = if (day.year == java.time.LocalDate.now().year) "M月d日" else "yyyy年M月d日"
-    return remember(day, pattern) { DateTimeFormatter.ofPattern(pattern).format(day) }
+    return if (day.year == java.time.LocalDate.now().year) stringResource(R.string.journal_date, day.monthValue, day.dayOfMonth)
+    else stringResource(R.string.chat_day_with_year, day.year, day.monthValue, day.dayOfMonth)
 }
 
 /** A place in a conversation holding the words sought: those words, set apart where they are, whose conversation it is and the day. */

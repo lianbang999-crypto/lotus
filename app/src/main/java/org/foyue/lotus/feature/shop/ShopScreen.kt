@@ -99,11 +99,36 @@ internal const val LOTUS = "lotus"
 /** Something exchanged once and for good. [price] is only ever the service's, null where it lists none. */
 internal class Goods(val id: String, val price: Int?, val owned: Boolean)
 
-/** After a payment page: the credits being looked for, then come (how many), or not come yet. */
+/** After paying: the credits being looked for, then come (how many), or not come yet, and why. */
 sealed interface Arrival {
     data object Waiting : Arrival
     data class Came(val credits: Int) : Arrival
     data object NotYet : Arrival
+
+    /** Google Play: paid in a way that finishes later; the credits come once Play says it is paid. */
+    data object Pending : Arrival
+
+    /** Google Play: paid, and the service not reached yet; told again at the next visit, so nothing is lost. */
+    data object Later : Arrival
+
+    /** Google Play did not take the payment; anything it did take is found and counted the next time. */
+    data object Failed : Arrival
+
+    /** The payment page could not be made: nothing was paid. */
+    data object NotOpened : Arrival
+}
+
+/** A pack as this build sells it: the service's pack and what is written on its button (Play's price, in Play's build). */
+internal class Offer(val pack: org.foyue.lotus.assistant.Pack, val price: String)
+
+/**
+ * The packs to show: in Google Play's build ([playPrices] not null) only those Play sells, at Play's price in the
+ * buyer's own money; in the site's, every pack at the service's price. A pack Play has no price for cannot be bought there.
+ */
+internal fun offersOf(shop: Shop?, playPrices: Map<String, String>?): List<Offer> {
+    val packs = shop?.takeIf { it.open }?.packs.orEmpty()
+    if (playPrices == null) return packs.map { Offer(it, it.price) }
+    return packs.mapNotNull { p -> p.play?.let(playPrices::get)?.let { Offer(p, it) } }
 }
 
 /** What stands under 兌換: the counter's lotus, once the service lists it or it is had. */
@@ -151,14 +176,50 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
     /** What the shop sells; null while it is being read or could not be. */
     val shop = MutableStateFlow<Shop?>(null)
     val shopFailed = MutableStateFlow(false)
-    /** The pack whose payment page is being made. */
+    /** The pack whose payment page is being made, or whose payment through Google Play is under way. */
     val buying = MutableStateFlow<String?>(null)
+
+    /** Google Play's billing, in Google Play's build only; the site's pays on Waffo's page. */
+    private val billing = c.billing
+
+    /** Whether this is Google Play's build, whose packs are paid through Play at Play's prices. */
+    val onPlay: Boolean = billing != null
+
+    /** Play's own price for each product it sells, by product id; empty before Play answers or where it sells none. */
+    val playPrices = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Play's prices are being read for the first time, so the packs' room is kept rather than saying none are sold. */
+    val pricing = MutableStateFlow(billing != null)
+
+    init {
+        billing?.let { b ->
+            viewModelScope.launch {
+                b.outcomes.collect { paid ->
+                    buying.value = null
+                    arrival.value = when (paid) {
+                        is org.foyue.lotus.store.Paid.Came -> Arrival.Came(paid.credits)
+                        org.foyue.lotus.store.Paid.Pending -> Arrival.Pending
+                        org.foyue.lotus.store.Paid.Later -> Arrival.Later
+                        org.foyue.lotus.store.Paid.Failed -> Arrival.Failed
+                        org.foyue.lotus.store.Paid.Cancelled -> null
+                    }
+                }
+            }
+        }
+    }
 
     fun loadShop() {
         viewModelScope.launch {
             shopFailed.value = false
-            shop.value = try { c.service.shop() } catch (e: AskFailure) { shopFailed.value = true; null }
+            shop.value = try { c.service.shop(billing?.store) } catch (e: AskFailure) { shopFailed.value = true; null }
             c.service.refreshQuota()
+            billing?.let { b ->
+                val ids = shop.value?.packs.orEmpty().mapNotNull { it.play }
+                playPrices.value = b.prices(ids)
+                pricing.value = false
+                // Anything paid on an earlier visit and not yet counted (a run killed, a network gone): counted now.
+                b.settle()
+            }
         }
     }
 
@@ -203,9 +264,27 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
                 arrival.value = null
                 open(url)
             } catch (e: AskFailure) {
-                shopFailed.value = true
+                arrival.value = Arrival.NotOpened
             } finally {
                 buying.value = null
+            }
+        }
+    }
+
+    /**
+     * Opens Google Play's own sheet for [pack]; what came of it arrives from Play and is said in one line. The button
+     * waits meanwhile, and is free again once Play answers or the sheet could not open.
+     */
+    fun buyOnPlay(activity: android.app.Activity, pack: org.foyue.lotus.assistant.Pack) {
+        val b = billing ?: return
+        val product = pack.play ?: return
+        if (buying.value != null) return
+        buying.value = pack.id
+        arrival.value = null
+        viewModelScope.launch {
+            if (!b.buy(activity, product, shop.value?.buyer)) {
+                buying.value = null
+                arrival.value = Arrival.Failed
             }
         }
     }
@@ -266,8 +345,11 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit, onMarket: (() -> Uni
     val shop by vm.shop.collectAsStateWithLifecycle()
     val failed by vm.shopFailed.collectAsStateWithLifecycle()
     val buying by vm.buying.collectAsStateWithLifecycle()
+    val playPrices by vm.playPrices.collectAsStateWithLifecycle()
+    val pricing by vm.pricing.collectAsStateWithLifecycle()
     val lotusOwned by vm.lotusOwned.collectAsStateWithLifecycle()
     val arrival by vm.arrival.collectAsStateWithLifecycle()
+    val activity = androidx.activity.compose.LocalActivity.current
     LifecycleResumeEffect(Unit) {
         vm.loadShop()
         vm.lookForPayment()
@@ -292,6 +374,10 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit, onMarket: (() -> Uni
                     Arrival.Waiting -> stringResource(R.string.shop_paid_waiting)
                     is Arrival.Came -> stringResource(R.string.shop_paid_came, a.credits)
                     Arrival.NotYet -> stringResource(R.string.shop_paid_not_yet)
+                    Arrival.Pending -> stringResource(R.string.shop_paid_pending)
+                    Arrival.Later -> stringResource(R.string.shop_paid_later)
+                    Arrival.Failed -> stringResource(R.string.shop_paid_failed)
+                    Arrival.NotOpened -> stringResource(R.string.shop_checkout_failed)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Lotus.colors.inkSoft,
@@ -330,22 +416,30 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit, onMarket: (() -> Uni
     }
 
     ShopHeading(stringResource(R.string.shop_packs))
+    val offers = offersOf(s, if (vm.onPlay) playPrices else null)
     when {
-        s != null && s.open -> s.packs.forEachIndexed { i, pack ->
+        offers.isNotEmpty() -> offers.forEachIndexed { i, offer ->
+            val pack = offer.pack
             if (i > 0) Hairline()
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.shop_pack, pack.credits), style = MaterialTheme.typography.titleMedium)
-                    if (pack.wechatOnly) {
+                    if (pack.wechatOnly && !vm.onPlay) {
                         Text(stringResource(R.string.shop_pack_wechat_only), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                     }
                 }
                 OutlinedButton(
-                    onClick = { vm.buy(pack.id) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } },
+                    onClick = {
+                        // Google Play's build pays through Play's own sheet; the site's on Waffo's page in the browser.
+                        if (vm.onPlay) activity?.let { vm.buyOnPlay(it, pack) }
+                        else vm.buy(pack.id) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+                    },
                     enabled = buying == null,
-                ) { Text(if (buying == pack.id) "…" else pack.price) }
+                ) { Text(if (buying == pack.id) "…" else offer.price) }
             }
         }
+        // Play's prices are still being read: the room they will take, so nothing jumps when they come.
+        s != null && s.open && pricing -> Box(Modifier.fillMaxWidth().height(64.dp))
         s != null -> Text(stringResource(R.string.shop_closed), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         failed -> Text(stringResource(R.string.shop_failed), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
         else -> Box(Modifier.fillMaxWidth().height(64.dp))
@@ -362,7 +456,7 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit, onMarket: (() -> Uni
     }
     if (showHistory) HistoryList(vm)
     Hairline()
-    Text(stringResource(R.string.shop_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 8.dp))
+    Text(stringResource(if (vm.onPlay) R.string.shop_note_play else R.string.shop_note), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable

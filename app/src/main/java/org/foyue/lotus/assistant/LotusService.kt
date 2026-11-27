@@ -102,9 +102,19 @@ data class FeedbackAbout(val version: String, val android: String, val device: S
     val line: String get() = "$version · $android · $device"
 }
 
-/** One credit pack: [amount] in the smallest unit of [currency] (分 for cny). Every pack is the same rate. */
-/** One credit pack; [methods] names the only ways it may be paid (the service's words, "wechat"), empty for any. */
-data class Pack(val id: String, val credits: Int, val amount: Int, val currency: String, val methods: List<String> = emptyList()) {
+/**
+ * One credit pack: [amount] in the smallest unit of [currency] (分 for cny), every pack at the same rate; [methods] names
+ * the only ways it may be paid (the service's words, "wechat"), empty for any. [play] is its product id on Google Play
+ * ("credits_1500"), where the service sells it there; its price is then Play's own, in the buyer's own money.
+ */
+data class Pack(
+    val id: String,
+    val credits: Int,
+    val amount: Int,
+    val currency: String,
+    val methods: List<String> = emptyList(),
+    val play: String? = null,
+) {
     /** Paid by WeChat Pay alone, as a small pack is. */
     val wechatOnly: Boolean get() = methods == listOf("wechat")
 
@@ -118,8 +128,26 @@ data class Pack(val id: String, val credits: Int, val amount: Int, val currency:
 /** Something credits are exchanged for, once and for good, by its unlock id ("lotus"). */
 data class ShopItem(val id: String, val price: Int)
 
-/** What the shop sells; [open] is false until the project has set up payment. Items are exchanged whether or not it is. */
-data class Shop(val open: Boolean, val packs: List<Pack>, val items: List<ShopItem> = emptyList())
+/**
+ * What the shop sells; [open] is false until the project has set up payment. Items are exchanged whether or not it is.
+ * [buyer] is the service's word for whose credits a Google Play payment buys, handed to Play with it (docs/PLAY.md).
+ */
+data class Shop(val open: Boolean, val packs: List<Pack>, val items: List<ShopItem> = emptyList(), val buyer: String? = null)
+
+/** What the service found of one Google Play payment it was told of. */
+sealed interface PlayVerdict {
+    /**
+     * Paid and counted: [credits] were added now (0 when this payment was counted before). [consumed]: the service
+     * told Play it is used up, so it can be bought again; when it could not, the phone tells Play itself.
+     */
+    data class Counted(val credits: Int, val consumed: Boolean) : PlayVerdict
+
+    /** Not paid yet (cash at a shop): nothing is added until Play says it is. */
+    data object Pending : PlayVerdict
+
+    /** Not a payment that adds credits here: cancelled, or another's. Nothing is added, and it is not asked again. */
+    data class Refused(val reason: String) : PlayVerdict
+}
 
 /** One line of where credits came from or went: [kind] as the service names it ("purchase", "unlock", "question"…). */
 data class CreditLine(val at: Long, val delta: Int, val kind: String)
@@ -155,14 +183,32 @@ fun parseShop(text: String): Shop {
         val credits = (p["credits"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
         val amount = (p["amount"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
         val methods = (p["methods"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
-        Pack(id, credits, amount, (p["currency"] as? JsonPrimitive)?.content ?: "cny", methods)
+        val play = (p["play"] as? JsonPrimitive)?.content?.takeIf { PLAY_PRODUCT.matches(it) }
+        Pack(id, credits, amount, (p["currency"] as? JsonPrimitive)?.content ?: "cny", methods, play)
     }
     val items = (o["items"] as? JsonArray).orEmpty().mapNotNull { e ->
         val p = e as? JsonObject ?: return@mapNotNull null
         val id = (p["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
         ShopItem(id, (p["price"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null)
     }
-    return Shop((o["open"] as? JsonPrimitive)?.booleanOrNull == true && packs.isNotEmpty(), packs, items)
+    val buyer = (o["buyer"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it.length <= 64 }
+    return Shop((o["open"] as? JsonPrimitive)?.booleanOrNull == true && packs.isNotEmpty(), packs, items, buyer)
+}
+
+/** What a product id on Google Play may be: lower-case letters, digits, underscores and dots, from a letter or digit. */
+private val PLAY_PRODUCT = Regex("[a-z0-9][a-z0-9_.]{0,138}")
+
+/** The service's answer to a Google Play payment it was told of; null where it says nothing this app knows. */
+fun parsePlayVerdict(text: String): PlayVerdict? {
+    val o = runCatching { LenientJson.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
+    val consumed = (o["consumed"] as? JsonPrimitive)?.booleanOrNull == true
+    return when ((o["state"] as? JsonPrimitive)?.content) {
+        "granted" -> PlayVerdict.Counted((o["credits"] as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0, consumed)
+        "counted" -> PlayVerdict.Counted(0, consumed)
+        "pending" -> PlayVerdict.Pending
+        "cancelled", "not_yours" -> PlayVerdict.Refused((o["state"] as JsonPrimitive).content)
+        else -> null
+    }
 }
 
 /**
@@ -252,11 +298,15 @@ class LotusService(
         return result
     }
 
-    /** What the shop sells, and whether it is open; thrown as [AskFailure] when the service cannot be reached. */
-    suspend fun shop(): Shop {
+    /**
+     * What the shop sells, and whether it is open; thrown as [AskFailure] when the service cannot be reached. [store]
+     * names where this build pays ("play" in Google Play's build), so that the service lists what is sold there.
+     */
+    suspend fun shop(store: String? = null): Shop {
         val token = token()
         return withContext(io) {
-            val request = Request.Builder().url(baseUrl.trimEnd('/') + "/shop").header("Authorization", "Bearer $token").get().build()
+            val url = baseUrl.trimEnd('/') + "/shop" + (store?.let { "?store=$it" } ?: "")
+            val request = Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()
             val response = try {
                 http.newCall(request).execute()
             } catch (e: IOException) {
@@ -326,6 +376,35 @@ class LotusService(
                 }
             }
         }
+    }
+
+    /**
+     * Tells the service of a payment made through Google Play: it asks Google itself whether [token] paid for
+     * [product], and by whom, and adds the credits once, however often it is told. Thrown as [AskFailure] when it
+     * cannot be reached or cannot reach Google, so the payment is told again later; nothing paid is lost meanwhile.
+     */
+    suspend fun playPurchase(product: String, token: String): PlayVerdict {
+        val install = token()
+        val verdict = withContext(io) {
+            val body = buildJsonObject { put("product", product); put("token", token) }.toString()
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/play/purchase")
+                .header("Authorization", "Bearer $install")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val response = try {
+                http.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AskFailure(AskFailure.Kind.Network, e.message, e)
+            }
+            response.use { r ->
+                // A refusal is an answer (403 another's, 409 cancelled); anything else unheard is asked again later.
+                if (!r.isSuccessful && r.code != 403 && r.code != 409) throw failureFor(r)
+                parsePlayVerdict(r.body.string()) ?: throw AskFailure(AskFailure.Kind.Protocol, "no verdict (${r.code})")
+            }
+        }
+        if (verdict is PlayVerdict.Counted) refreshQuota()
+        return verdict
     }
 
     /** The payment page (Waffo's, or Stripe's) for [product], to open in the browser; the credits come once it says it is paid. */

@@ -16,6 +16,9 @@
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
   /* The brush's brown, for words written on the counter's page. */
   --brush: #8a5233;
+  /* The frame (shell.ts): the rail down the side on a computer, the tab bar at the foot on a phone. */
+  --rail: 0px;
+  --below: 0px;
   color-scheme: light;
 }
 
@@ -114,12 +117,13 @@ button { cursor: pointer; }
 
 /* The bar */
 
-.top {
-  display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--hairline);
-  position: sticky; top: 0; background: var(--paper); z-index: 2;
-}
-
-.brand { font-weight: 600; letter-spacing: 0.1em; }
+.top { position: sticky; top: 0; z-index: 3; background: var(--paper); border-bottom: 1px solid var(--hairline); padding: 0 8px; }
+.top .bar { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; gap: 4px; min-height: 56px; }
+.barSide { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.barSide.right { justify-content: flex-end; }
+.pageTitle { margin: 0; font-size: 18px; font-weight: 600; text-align: center; white-space: nowrap; }
+.top > .views.sub { width: fit-content; min-width: 240px; margin: 0 auto 8px; }
+.top > .views.sub .tab { flex: 1; }
 
 .when { display: flex; align-items: center; gap: 4px; flex: 1; justify-content: center; }
 
@@ -160,6 +164,8 @@ button { cursor: pointer; }
   padding: 4px 4px 6px; border: 0; border-right: 1px solid var(--hairline); background: none; min-width: 0; overflow: hidden;
 }
 .day:last-child { border-right: 0; }
+/* A full cell clips what does not fit at its foot; its number and lunar day are never squeezed under the items. */
+.day > * { flex-shrink: 0; }
 .day:hover { background: var(--quiet); }
 .day.out { color: var(--ink-faint); }
 .day.out .n { opacity: 0.5; }
@@ -239,6 +245,7 @@ button { cursor: pointer; }
 /* The foot */
 
 .foot { display: flex; gap: 16px; justify-content: space-between; padding: 10px 16px; color: var(--ink-faint); font-size: 12px; border-top: 1px solid var(--hairline); }
+.foot:empty { display: none; }
 .trouble { color: var(--lotus); }
 
 /* A phone's width: the month over the day */
@@ -252,8 +259,6 @@ button { cursor: pointer; }
   .chip.ring i { width: 7px; height: 7px; border-width: 1.4px; }
   .num { flex-wrap: wrap; gap: 0 3px; }
   .lunar { order: 3; flex-basis: 100%; line-height: 1.3; }
-  .brand { display: none; }
-  .top { gap: 6px; padding: 8px 8px; }
   .title { min-width: 76px; }
   .quiet-button { padding: 0 8px; }
   .foot { flex-direction: column; gap: 4px; }
@@ -282,7 +287,7 @@ button { cursor: pointer; }
 /* One quiet line at the foot, with ↶ */
 
 .word {
-  position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 4px;
+  position: fixed; left: calc(50% + var(--rail) / 2); bottom: calc(56px + var(--below)); transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 4px;
   max-width: calc(100vw - 32px); padding: 6px 6px 6px 16px; border-radius: 22px; background: var(--ink); color: var(--paper);
   font-size: 14px; box-shadow: var(--shadow);
 }
@@ -414,7 +419,7 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .band.ring .open { border: 0; background: none; padding: 0 2px; font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .band.ring button.mark.ring { width: 12px; height: 12px; margin: 0 2px; border-width: 1.6px; }
 .band.done .open { color: var(--ink-faint); text-decoration: line-through; }
-.tlScroll { flex: 1; overflow-y: auto; min-height: 0; max-height: calc(100vh - 230px); }
+.tlScroll { flex: 1; overflow-y: auto; min-height: 0; max-height: calc(100vh - 230px - var(--below)); }
 .tlHours { display: grid; position: relative; }
 .tlRuler { position: relative; }
 .tlRuler span { position: absolute; right: 6px; transform: translateY(-50%); font-size: 11px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
@@ -449,16 +454,15 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 @media (max-width: 860px) {
   .timeline { border-right: 0; }
   .tlScroll { max-height: 60vh; }
-  /* The views on a row of their own under the month, each an even share of it. */
-  .top { flex-wrap: wrap; }
-  .views { order: 3; width: 100%; }
-  .tab { flex: 1; padding: 0 4px; white-space: nowrap; }
+  /* 功課's two, each an even share of the row under the bar. */
+  .top > .views.sub { width: 100%; }
+  .top > .views.sub .tab { flex: 1; padding: 0 4px; white-space: nowrap; }
   .title small { white-space: nowrap; }
 }
 
 /* 蓮寶's page (chat.ts): one conversation, each day a page, as the app's 蓮寶 tab; the composer one box with one button. */
 
-#app:has(> .lotusPage) { height: 100vh; height: 100dvh; }
+#app:has(> .lotusPage) { height: calc(100vh - var(--below)); height: calc(100dvh - var(--below)); }
 .lotusPage { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 760px; margin: 0 auto; min-height: 0; }
 .talk { flex: 1; overflow-y: auto; padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; }
 
@@ -611,9 +615,6 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .turn .pill { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srcFoot { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
 
-@media (max-width: 860px) {
-  .views.sub { order: 4; width: 100%; justify-content: center; }
-}
 
 /* 聽: a wall of round paintings by kind, a series' record, the player, and the bar at the foot while something is on */
 
@@ -698,19 +699,13 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .choices .views { flex-wrap: wrap; justify-content: center; }
 
 .listenBar {
-  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px;
+  position: sticky; bottom: var(--below); z-index: 2; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px;
   background: var(--paper); border-top: 1px solid var(--hairline);
 }
 .listenBar .what { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; border: 0; background: none; padding: 4px; text-align: left; color: var(--ink); }
 .listenBar strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .listenBar small { font-size: 12px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-@media (max-width: 860px) {
-  .views:not(.sub):not(.small) .tab { padding: 0 9px; }
-}
-@media (max-width: 420px) {
-  .views:not(.sub):not(.small) .tab { padding: 0 7px; font-size: 13px; }
-}
 
 /* 經書: what the reader keeps — a 劃線 under the words, a note's words under its paragraph, a ribbon on a bookmark */
 
@@ -786,9 +781,9 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
   touch-action: manipulation; user-select: none; -webkit-user-select: none; color: var(--ink);
 }
 .tapArea canvas { display: block; width: 100%; }
-.tapArea.mala { width: max(240px, min(100%, 380px, calc((100dvh - 290px) * 340 / 464))); }
+.tapArea.mala { width: max(240px, min(100%, 380px, calc((100dvh - 290px - var(--below)) * 340 / 464))); }
 .tapArea.mala canvas { aspect-ratio: 340 / 464; }
-.tapArea.fish { width: max(240px, min(100%, 440px, calc((100dvh - 380px) * 410 / 318))); }
+.tapArea.fish { width: max(240px, min(100%, 440px, calc((100dvh - 380px - var(--below)) * 410 / 318))); }
 .tapArea.fish canvas { aspect-ratio: 410 / 318; }
 .tapArea .middle { display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
 .tapArea.mala .middle { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
@@ -843,7 +838,7 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
   color: var(--brush); font: inherit; font-size: 15px; font-family: "Kaiti TC", "STKaiti", "Songti TC", "Noto Serif TC", serif; width: min(88vw, 360px); text-align: center;
 }
 .vowBox:focus { outline: 1px dashed var(--ink-faint); outline-offset: 3px; }
-.ledgerStage { position: relative; width: max(260px, min(100%, 460px, calc((100dvh - 330px) * 340 / 360))); }
+.ledgerStage { position: relative; width: max(260px, min(100%, 460px, calc((100dvh - 330px - var(--below)) * 340 / 360))); }
 .ledgerStage canvas { display: block; width: 100%; aspect-ratio: 340 / 360; touch-action: none; cursor: pointer; }
 .ledgerStage .seed { position: absolute; border: 0; border-radius: 50%; background: none; cursor: pointer; padding: 0; }
 .ledgerStage .jarButton { border-radius: 30%; }
@@ -913,3 +908,162 @@ input.words:focus { outline: none; background-size: 100% 2px; }
 .arrange .answers { display: flex; gap: 8px; margin-top: 12px; }
 .arrange .answers .grow { flex: 1; }
 .dayPanel .rowButton { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+
+/* The frame (shell.ts): the five parts' marks, the app's own ink. On a phone they stand at the foot as the app's tabs,
+   icons alone; on a computer down the side with their names, 設定 at their foot. Chosen, ink comes up from a mark's foot
+   (the app's 160 ms) and the mala's beads swell one after another; it moves only because it was chosen. */
+
+.glyph { width: 24px; height: 24px; fill: currentColor; flex: none; display: block; }
+.icon.ink { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; border-radius: 24px; }
+.icon.ink.small .glyph { width: 20px; height: 20px; }
+
+.tabbar { position: fixed; z-index: 6; display: flex; background: var(--paper); }
+.tabbar .parts { display: flex; }
+.part {
+  display: flex; align-items: center; justify-content: center; border: 0; background: none; padding: 0; cursor: pointer;
+  color: var(--ink-faint); transition: color 160ms linear; -webkit-tap-highlight-color: transparent; font: inherit;
+}
+.part.on { color: var(--ink); }
+.part:hover { color: var(--ink-soft); }
+.part.on:hover { color: var(--ink); }
+.part:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; border-radius: 14px; }
+.tabMark { width: 24px; height: 24px; fill: currentColor; overflow: visible; transition: transform 100ms ease-out; }
+.part:active .tabMark { transform: scale(0.9); }
+.tabMark .ink { fill: var(--ink); opacity: 0; clip-path: inset(100% 0 0 0); transition: clip-path 100ms linear, opacity 0s linear 100ms; }
+.part.on .tabMark .ink { opacity: 1; clip-path: inset(0 0 0 0); transition: clip-path 160ms linear, opacity 0s; }
+.tabMark .bead { transform-box: fill-box; transform-origin: center; transition: transform 160ms cubic-bezier(0.3, 0.7, 0.4, 1.4); }
+.part.on .tabMark .bead { transform: scale(1.27); }
+.part.on .tabMark .bead.guru { transform: scale(1.28); }
+.tabMark .tabDay { font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+.tabMark .cut { opacity: 0; transition: opacity 0s linear 100ms; }
+.part.on .tabMark .cut { opacity: 1; transition: opacity 0s; }
+.tabbar .brand { border: 0; background: none; padding: 4px; border-radius: 50%; cursor: pointer; display: flex; }
+.tabbar .brand img { display: block; width: 36px; height: 36px; }
+
+@media (max-width: 859px) {
+  body.framed { --below: calc(56px + env(safe-area-inset-bottom, 0px)); padding-bottom: var(--below); }
+  .tabbar { left: 0; right: 0; bottom: 0; height: var(--below); padding: 0 32px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--hairline); }
+  .tabbar .brand, .tabbar .settings, .tabbar .label { display: none; }
+  .tabbar .parts { flex: 1; justify-content: space-around; align-items: stretch; }
+  .part { flex: 1; height: 56px; }
+}
+
+@media (min-width: 860px) {
+  body.framed { --rail: 84px; padding-left: var(--rail); }
+  .tabbar { left: 0; top: 0; bottom: 0; width: var(--rail); flex-direction: column; align-items: center; padding: 14px 0 12px; border-right: 1px solid var(--hairline); }
+  .tabbar .parts { flex-direction: column; gap: 6px; margin-top: 20px; flex: 1; }
+  .part { flex-direction: column; gap: 4px; width: 68px; min-height: 60px; border-radius: 14px; }
+  .part:hover { background: var(--quiet); }
+  .part .label { font-size: 12px; line-height: 1.2; }
+  .phoneOnly { display: none !important; }
+}
+
+/* The journal's views: side by side where there is room, and on a phone one mark at the top right with its menu. */
+.viewTabs { display: none; }
+@media (min-width: 860px) {
+  .viewTabs { display: flex; }
+  .viewMenu { display: none !important; }
+}
+@media (max-width: 859px) {
+  .top .when { gap: 0; }
+  .top .when .icon { width: 36px; }
+  .top .title { min-width: 0; }
+  .top .when .pill { min-height: 30px; padding: 0 10px; margin-left: 2px; }
+}
+
+/* The side panel: 蓮寶 first, and at its foot 設定; it slides in from the left over the page. */
+dialog.panel {
+  margin: 0; inset: 0 auto 0 0; width: min(320px, 86vw); height: 100vh; height: 100dvh; max-width: none; max-height: none;
+  border: 0; border-radius: 0 20px 20px 0; padding: 16px 10px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--paper); color: var(--ink);
+  flex-direction: column; animation: panelIn 200ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+dialog.panel[open] { display: flex; }
+dialog.panel::backdrop { background: rgba(0, 0, 0, 0.3); animation: fadeIn 200ms linear; }
+dialog.panel.closing { animation: panelOut 160ms cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards; }
+dialog.panel.closing::backdrop { animation: fadeOut 160ms linear forwards; }
+@keyframes panelIn { from { transform: translateX(-100%); } }
+@keyframes panelOut { to { transform: translateX(-100%); } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes fadeOut { to { opacity: 0; } }
+.panelTop { flex: 1; overflow-y: auto; }
+.panelFoot { border-top: 1px solid var(--hairline); padding-top: 8px; }
+.panelFootRow { display: flex; }
+.panelQuiet { margin: 4px 12px 6px; font-size: 12px; color: var(--ink-faint); overflow-wrap: anywhere; }
+.panelRow {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 14px;
+  background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.panelRow:hover { background: var(--quiet); }
+.panelRow.on { background: var(--soft); }
+.panelRow .face { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; background: #ffffff; box-shadow: 0 0 0 1px var(--hairline); }
+.panelRow .face.bare { background: none; box-shadow: none; color: var(--ink-soft); }
+.panelRow .face img { width: 32px; height: 32px; display: block; }
+.panelRow .name { font-size: 16px; }
+
+/* LotusMenu: one rounded card that grows out of what opened it in 150 ms and folds back in 120 ms. */
+.menu {
+  position: fixed; z-index: 30; min-width: 184px; padding: 6px; border-radius: 16px; background: var(--paper);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--hairline); animation: menuIn 150ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.menu.folding { animation: menuOut 120ms cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards; pointer-events: none; }
+@keyframes menuIn { from { transform: scale(0.55); opacity: 0; } }
+@keyframes menuOut { to { transform: scale(0.55); opacity: 0; } }
+.menuRow {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+.menuRow:hover, .menuRow:focus { background: var(--quiet); outline: none; }
+.menuRow .glyph { width: 22px; height: 22px; color: var(--ink-soft); }
+.menuRow .glyph.tick { color: var(--ink); }
+.menuLabel { flex: 1; }
+.markRoom { width: 22px; flex: none; }
+.menuRule { height: 1px; background: var(--hairline); margin: 4px 8px; }
+
+/* 設定 (settings.ts): a short list of rows, each saying where it stands, with a page behind each. */
+.settings { width: 100%; max-width: 600px; margin: 0 auto; padding: 8px 20px 40px; }
+.usage { background: var(--quiet); border-radius: 16px; padding: 16px; margin: 8px 0 12px; }
+.usage.waiting { min-height: 78px; }
+.usageHead { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; }
+.usageHead span { color: var(--ink-soft); font-size: 15px; }
+.usage p { margin: 6px 0 0; font-size: 13px; color: var(--ink-faint); }
+.settings .rows { margin: 4px 0 16px; }
+.settingRow {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 4px; border: 0;
+  border-bottom: 1px solid var(--hairline); background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.settings .rows > :last-child { border-bottom: 0; }
+.settingRow:hover { background: var(--quiet); }
+.settingRow .rowTitle { flex: 1; }
+.rowText { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rowText small { font-size: 13px; color: var(--ink-faint); }
+.rowValue { color: var(--ink-faint); font-size: 14px; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glyph.chev { width: 20px; height: 20px; color: var(--ink-faint); }
+.versionLine { text-align: center; font-size: 12px; color: var(--ink-faint); margin: 6px 0; }
+.settings h2 { font-size: 15px; font-weight: 600; margin: 24px 0 10px; }
+.settings > h2:first-child { margin-top: 12px; }
+.settings .hint { font-size: 13px; color: var(--ink-faint); margin: 8px 0; }
+.settingChoices { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.choiceTitle { margin: 14px 0 2px; font-size: 16px; }
+.switchRow {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; background: none;
+  color: var(--ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer;
+}
+.switch { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--soft); flex: none; transition: background 150ms linear; box-shadow: inset 0 0 0 1px var(--hairline); }
+.switch .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); transition: transform 150ms cubic-bezier(0.215, 0.61, 0.355, 1); }
+.switch.on { background: var(--ink); box-shadow: none; }
+.switch.on .knob { transform: translateX(18px); }
+.addRow { display: flex; gap: 8px; margin: 12px 0 4px; }
+.addRow .memAdd { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--quiet); }
+.addRow .memAdd:focus { outline: none; border-color: var(--ink-faint); }
+.memList { list-style: none; margin: 0; padding: 0; }
+.memLine { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--hairline); }
+.memText { flex: 1; min-height: 48px; padding: 10px 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.5; text-align: left; cursor: text; overflow-wrap: anywhere; }
+.memEdit { flex: 1; min-width: 0; min-height: 48px; padding: 10px 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.5; }
+.memEdit:focus { outline: none; }
+.memLine.editing { border-bottom-color: var(--ink-faint); }
+.settings .account { padding: 0; max-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .part, .tabMark, .tabMark .ink, .tabMark .bead, .switch, .switch .knob { transition: none !important; }
+  .menu, .menu.folding, dialog.panel, dialog.panel.closing, dialog.panel::backdrop { animation: none !important; }
+}

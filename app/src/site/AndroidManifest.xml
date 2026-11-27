@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What only the APK given out on lotus.foyue.org holds (docs/PLAY.md): Google Play's build updates through Play
+     and pays through Play, so it has neither its own installer nor the payment page's way back. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Updates from the project's site: the new APK is handed to Android's installer, which asks first. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <!-- lotus.foyue.org/paid's 回到蓮寶 after a pack is paid for on Waffo's page: back to 商店. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lotus" android:host="paid" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".update.InstallReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

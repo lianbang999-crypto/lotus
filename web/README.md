@@ -9,7 +9,7 @@ a password forgotten (the email's code and a new password; the vault, still seal
 recovery code and is sealed again with the new), and turning sync on for an account that has none: the plain words of
 docs/SYNC.md, then the recovery code shown once, and only once it is written down is the data key, sealed with the
 password and with the code, given to the service; if another device began sync meanwhile, its key is opened instead.
-An install token the service no longer knows is replaced once by itself. 帳號 holds a new password (the data key sealed
+An install token the service no longer knows is replaced once by itself. 帳號 (a page of 設定) holds a new password (the data key sealed
 again with it in the same step), a new recovery code (the password proving it), signing out, and at its foot deleting
 the vault's copy or the account, each asked once.
 
@@ -114,6 +114,9 @@ sealed outbox give what it was for, changes kept until sent, with nothing readab
   the phone's offset is in its own pixels) and the day it was opened `reading_day`. `test/marks.test.ts` holds them to
   the app's PassageTest.
 - `src/gate.ts` the way in; `src/account.ts` 帳號; `src/main.ts` the journal; `src/ui.ts` what every page is made with.
+- `src/shell.ts` the frame: the five tabs or the rail, each page's bar, the side panel and `openMenu`/`menuButton`;
+  `src/settings.ts` 設定 and its pages; `src/icons.ts` the app's own icon set, written by
+  `python3 -I tools/icons/tabler.py --web web/src/icons.ts` (never edited by hand; add a mark to `WEB` there and rerun).
 - `test/sync.test.ts` browsers of one account against the service's own Worker and Durable Objects, run in-process.
 - `dev/seed.ts` a throwaway account with a journal, on the service run on this machine only.
 
@@ -227,6 +230,31 @@ and its 甕架 the year's jars on planks, sealed once their month is gone. An ea
 holds it to the app's LedgerJarTest and LedgerShelfTest. Not here: the water, sounds, the jar taken up in the hand and
 poured by colour, the pour by standing the phone up, the old reflections' ten marks (their words are shown).
 
-**Next:** settings and 商店. Still missing from the journal: tags, moving a
+**As an app (11-22; the user: 「把我們的網站做成一個類app應用吧，包括菜單設置等等」):** the site wears the app's frame
+(`src/shell.ts`). On a phone's width (under 860px) the five tabs stand at the foot over the safe area, 蓮寶, 功課, 手帳,
+經書 and 聽, as the app's plain ink marks (`TAB_INK`, the app's `TabIcon` paths through the same pen, today's day on the
+leaf); chosen, ink comes up from the foot in 160 ms and the mala's beads pass one after another, only because it was
+chosen. A tab is taken as the pointer lands (a keyboard's click still goes through), and pressed again it goes back to
+its start: the shelf, the wall of 聽, or the calendar and then today. On a computer's width the same five stand down a
+rail at the left with their names, the mark at its head and 設定 at its foot. The tab bar lies outside `#app`, so a sync
+redrawing the page never replays a mark. Each page has one bar (`topBar`): ← on a page within a page, otherwise ≡ on a
+phone opening the side panel (蓮寶, then 設定 at its foot, the account and whether this computer keeps anything in quiet
+words; Esc or a click outside closes it), the title, and on the right what the page does: 手帳's 月 週 日 待辦 搜尋 as tabs
+on a computer and as one view menu on a phone, 功課's ＋ (安排); 念佛 and 功過格 stand under 功課's bar only once the
+功過格 is on. Every menu is `openMenu`, the app's `LotusMenu`: one rounded card that grows out of its button in 150 ms and
+folds back in 120 ms, a press opening it and a release on a row choosing it, a click for a second click, arrows and Esc
+from the keyboard, a tick on what is chosen. Icons are 48px, as the app asks.
+
+**設定 (11-22):** the credits as the app's 商店 shows them, one total and how many 蓮寶 questions it is (`/v1/quota`,
+`creditsOf`, asked at most once a minute), then 顯示 (經文繁簡, this browser's own; 手帳's 農曆與佛菩薩聖誕, 每天都標農曆 and
+齋日, the shared `journal.lunar`, `journal.lunarDaily` and `journal.fastDays`), 蓮寶助手 (說話方式, the shared
+`assistant.answerLength` and `assistant.answerPoints`), 關於我 (the `memory` rows, the user's own and 蓮寶's apart; one
+added, one rewritten in place, which makes it the user's own, or one deleted with ↶; 由蓮寶整理 is the shared
+`assistant.memoryAuto`, the organizing itself done by the phone), 帳號, and 意見回饋 and the Android app on the site. Its
+foot says which build this is (`LOTUS_BUILD`, the commit `build.mjs` was run on) and whether this computer keeps the
+data. Each setting written as a `setting` row, so the phone takes it up. `web/test/settings.test.ts`. Not here: sounds,
+reminders, 每日一覽, the look (素白 only), 商店, the counter's own settings.
+
+**Next:** 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
 own to lie on the disk).

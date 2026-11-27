@@ -667,10 +667,19 @@ class Settings(context: Context) {
 
     suspend fun setBriefingAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(BRIEFING) else it[BRIEFING] = minutes }
 
-    /** 齋日提醒: minutes past midnight the evening before a fast or holy day, or null while it is off (the default). */
-    val fastEveAt: Flow<Int?> = store.data.map { it[FAST_EVE] }.distinctUntilChanged()
+    /**
+     * 齋日提醒: minutes past midnight the evening before a fast or holy day, or null once the user turns it off.
+     * On at [FAST_EVE_DEFAULT] until then (the user, 11-26: 「這些節日默認桌面提醒用戶」); off is kept as
+     * [FAST_EVE_OFF], since no value at all means it was never chosen.
+     */
+    val fastEveAt: Flow<Int?> = store.data.map { fastEveOf(it[FAST_EVE]) }.distinctUntilChanged()
 
-    suspend fun setFastEveAt(minutes: Int?) = store.edit { if (minutes == null) it.remove(FAST_EVE) else it[FAST_EVE] = minutes }
+    suspend fun setFastEveAt(minutes: Int?) = store.edit { it[FAST_EVE] = minutes ?: FAST_EVE_OFF }
+
+    /** Whether Android 13's notification question was put once on its own, for the notes that are on unasked. */
+    val notifyAsked: Flow<Boolean> = store.data.map { it[NOTIFY_ASKED] ?: false }.distinctUntilChanged()
+
+    suspend fun setNotifyAsked() = store.edit { it[NOTIFY_ASKED] = true }
 
     /** Whether the calendar shows lunar dates and the buddhas' and bodhisattvas' days (on unless turned off). */
     val calendarLunar: Flow<Boolean> = store.data.map { it[LUNAR] ?: true }.distinctUntilChanged()
@@ -1036,5 +1045,19 @@ class Settings(context: Context) {
         val LISTEN = stringPreferencesKey("listen.memory")
         val APP_LOOK = stringPreferencesKey("app.look")
         val FAST_EVE = intPreferencesKey("journal.fastEveAt")
+        val NOTIFY_ASKED = booleanPreferencesKey("notify.asked")
     }
+}
+
+/** 20:00, when 齋日提醒 comes until the user chooses another time. */
+const val FAST_EVE_DEFAULT = 20 * 60
+
+/** What 齋日提醒 turned off is stored as. */
+const val FAST_EVE_OFF = -1
+
+/** 齋日提醒's time from what is stored: nothing is the default, [FAST_EVE_OFF] is off. */
+fun fastEveOf(stored: Int?): Int? = when (stored) {
+    null -> FAST_EVE_DEFAULT
+    FAST_EVE_OFF -> null
+    else -> stored
 }

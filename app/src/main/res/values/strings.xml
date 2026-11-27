@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Traditional Chinese is the only full language; values-en carries just the English name. -->
+<!-- Traditional Chinese, the default; values-b+zh+Hans is made from it and values-en is written from it by hand (docs/ENGLISH.md). -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- 蓮寶, in English Lotus (values-en). -->
     <string name="app_name">蓮寶</string>
     <!-- Which script this file is in; values-b+zh+Hans says Hans. Code-held words follow it. -->
     <string name="interface_script">Hant</string>
+    <!-- Which language this file is in; values-en says en, and 蓮寶 then answers in English. -->
+    <string name="interface_language">zh</string>
 
     <!-- Tabs -->
     <string name="tab_home">蓮寶</string>
@@ -284,7 +286,6 @@
     <!-- Journal: calendar -->
     <string name="journal_day_title">%1$d月%2$d日 %3$s</string>
     <string name="journal_date">%1$d月%2$d日</string>
-    <string name="journal_month_only">%1$d月</string>
     <string name="journal_year">%1$d年</string>
     <string name="journal_year_with_buddhist">%1$d · 佛曆%2$d</string>
     <string name="journal_previous_year">上一年</string>
@@ -449,6 +450,14 @@
     <string name="chat_message_delete">刪除這句</string>
     <string name="chat_message_delete_title">刪除這句話？</string>
     <string name="chat_message_delete_text">這句話會從這支手機上刪除，無法復原。</string>
+    <string name="chat_report">回報</string>
+    <string name="chat_report_title">回報這個回答</string>
+    <string name="chat_report_text">回答有錯，或有不妥當的話，可以告訴我們。會送出這個回答的文字、你在下面寫的一句，和 App 版本、Android 版本、手機型號；不會公開。</string>
+    <string name="chat_report_hint">哪裡不對（可以不寫）</string>
+    <string name="chat_report_send">送出</string>
+    <string name="chat_report_sending">正在送出…</string>
+    <string name="chat_report_sent">已經送出，我們會看。</string>
+    <string name="chat_report_failed">沒能送出，請稍後再試。</string>
     <string name="panel_open">打開蓮寶</string>
     <string name="panel_open_pending">打開蓮寶，%1$d 項等你確認</string>
     <string name="panel_pending">待確認</string>
@@ -498,7 +507,6 @@
     <string name="lotus_birth">蓮花開了，蓮寶從花中化生</string>
     <string name="lotus_page_open">看看蓮寶</string>
     <string name="lotus_talk">和蓮寶說話</string>
-    <string name="chat_month">%1$d月</string>
     <string name="chat_year_month">%1$d年%2$d月</string>
     <string name="lotus_birth_skip">跳過</string>
     <string name="lotus_action_next_bib">換一件肚兜</string>
@@ -654,7 +662,6 @@
     <string name="ledger_prev_month">上個月</string>
     <string name="ledger_next_month">下個月</string>
     <string name="ledger_month">%1$d年%2$d月</string>
-    <string name="ledger_month_short">%1$d月</string>
     <string name="ledger_year">%1$d年</string>
     <string name="ledger_prev_year">上一年</string>
     <string name="ledger_next_year">下一年</string>
@@ -707,6 +714,8 @@
     <string name="fast_eve_channel_hint">齋日和佛菩薩聖誕的前一晚提醒一次</string>
     <string name="fast_eve_title">明天</string>
     <string name="fast_eve_text">明天是%1$s</string>
+    <string name="fast_eve_keep">大安法師說：齋日要持齋，過午不食，多做善事。</string>
+    <string name="fast_eve_talk">開示</string>
     <string name="day_mark_fast">%1$s（%2$s）</string>
     <string name="day_mark_both">%1$s，也是%2$s</string>
     <string name="settings_briefing_on">每天 %1$s，告訴你今天的安排與定課；沒有事的日子不打擾。</string>
@@ -1003,6 +1012,11 @@
     <string name="shop_paid_waiting">正在等付款到帳…</string>
     <string name="shop_paid_came">已到帳 +%1$d</string>
     <string name="shop_paid_not_yet">還沒有到帳。付了款的話，稍後會到</string>
+    <string name="shop_paid_pending">付款還在處理，完成後會自動到帳</string>
+    <string name="shop_paid_later">已經付款，還沒連上蓮寶；下次打開商店會自動到帳</string>
+    <string name="shop_paid_failed">沒有完成付款。如果已經扣款，稍後會自動到帳</string>
+    <string name="shop_checkout_failed">付款頁沒能打開，請稍後再試</string>
+    <string name="shop_note_play">積分在全站通用；買的不會過期，每天送的午夜補足。付款經 Google Play 完成；蓮寶看不到你的付款資料。</string>
     <string name="shop_packs">積分包</string>
     <string name="shop_price">%1$d 積分</string>
     <string name="shop_owned">已有</string>
@@ -1313,4 +1327,48 @@
     <string name="backup_restore">恢復</string>
     <string name="backup_confirm_title">恢復 %s 的資料？</string>
     <string name="backup_confirm_text">現在手機上的資料會先存成一份快照，之後仍可恢復回來。恢復後蓮寶會重新開啟。</string>
+    <!-- 聽: each painting's own name, under its record. -->
+    <string name="listen_painting_pond">七寶池</string>
+    <string name="listen_painting_trees">七重行樹</string>
+    <string name="listen_painting_music">天樂</string>
+    <string name="listen_painting_flowers">天雨曼陀羅華</string>
+    <string name="listen_painting_bridge">福田橋</string>
+    <string name="listen_painting_tower">寶樓閣</string>
+    <string name="listen_painting_scrolls">經卷</string>
+    <string name="listen_painting_incense">香光莊嚴</string>
+    <string name="listen_painting_birds">眾鳥和鳴</string>
+    <string name="listen_painting_mala">念珠</string>
+    <string name="listen_painting_sunset">日想觀</string>
+    <string name="listen_painting_lamps">四十八願燈</string>
+    <string name="listen_painting_basket">衣裓盛華</string>
+    <string name="listen_painting_elephant">白象</string>
+    <string name="listen_painting_buds">三蓮</string>
+    <string name="listen_painting_seeds">蓮房</string>
+    <string name="listen_painting_boat">發願舟</string>
+    <string name="listen_painting_path">西歸路</string>
+    <string name="listen_painting_letter">一函</string>
+    <string name="listen_painting_lamp">一燈</string>
+    <string name="chat_day_with_year">%1$d年%2$d月%3$d日</string>
+    <!-- A month by itself: the journal's bar, a jar on the shelf, a folded month in a conversation. -->
+    <string-array name="month_names">
+        <item>1月</item>
+        <item>2月</item>
+        <item>3月</item>
+        <item>4月</item>
+        <item>5月</item>
+        <item>6月</item>
+        <item>7月</item>
+        <item>8月</item>
+        <item>9月</item>
+        <item>10月</item>
+        <item>11月</item>
+        <item>12月</item>
+    </string-array>
+    <string name="listen_kind_sutra">講經</string>
+    <string name="listen_kind_answers">問答</string>
+    <string name="listen_kind_verse">詩偈</string>
+    <string name="listen_kind_stories">故事</string>
+    <string name="listen_kind_lives">傳記</string>
+    <string name="listen_kind_books">有聲書</string>
+    <string name="listen_kind_chant">課誦</string>
 </resources>

@@ -48,9 +48,18 @@ const script = {
 };
 copyFileSync(join(scriptDir, "OpenCC-LICENSE.txt"), join(out, "script/OpenCC-LICENSE.txt"));
 
+// Which source it was built from, said quietly at the foot of 設定: the commit's own date and name, so that the same
+// commit still builds the same bytes.
+let build = "";
+try {
+  build = execFileSync("git", ["log", "-1", "--format=%cs %h"], { cwd: here, encoding: "utf8" }).trim();
+} catch {
+  // Built outside a checkout: nothing said.
+}
+
 const bundle = join(out, "app.js");
 execFileSync("npx", ["--yes", "esbuild@0.24.0", join(here, "src/main.ts"), "--bundle", "--format=esm", "--target=es2022", "--minify",
-  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--define:LOTUS_SCRIPT=${JSON.stringify(script)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
+  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--define:LOTUS_SCRIPT=${JSON.stringify(script)}`, `--define:LOTUS_BUILD=${JSON.stringify(build)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
 
 const named = (path, ext) => {
   const bytes = readFileSync(path);

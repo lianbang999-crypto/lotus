@@ -33,6 +33,10 @@ function keyOf(el: HTMLInputElement | HTMLTextAreaElement): string {
 
 /** Puts [nodes] in place of the page: another page, with nothing of the last one carried over. */
 export function show(...nodes: Node[]): void {
+  // The way in has no frame: the parts' marks and the side panel are the signed-in page's (shell.ts).
+  document.getElementById("frame-nav")?.remove();
+  document.body.classList.remove("framed");
+  document.querySelector("dialog.panel")?.remove();
   root().replaceChildren(...nodes);
 }
 

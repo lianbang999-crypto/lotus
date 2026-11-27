@@ -51,6 +51,7 @@ class CalendarTest {
         assertEquals("1080", compactCount(1080, "萬"))
         assertEquals("1萬", compactCount(10_000, "萬"))
         assertEquals("1.2萬", compactCount(12_345, "萬"))
+        assertEquals("12.3k", compactCount(12_345, "k", 1_000))
     }
 
     @Test

@@ -230,7 +230,7 @@ private fun ListenTab(onOpen: (Route) -> Unit) {
                         }
                     }
                     all.groupBy { it.cat }.forEach { (kind, members) ->
-                        item(key = "kind:$kind") { KindHeader(script(kind)) }
+                        item(key = "kind:$kind") { KindHeader(kindName(kind)?.let { stringResource(it) } ?: script(kind)) }
                         items(members.chunked(columns), key = { row -> "row:" + row.first().id }) { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = ALBUM_EDGE),
@@ -427,7 +427,7 @@ private fun SeriesPage(seriesId: String, onBack: () -> Unit) {
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            interfaceScript(paintingName(series.record().label)) + "　·　" + meta,
+                            stringResource(paintingName(series.record().label)) + "　·　" + meta,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = style.face),
                             color = style.ochre,
                         )

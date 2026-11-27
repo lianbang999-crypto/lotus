@@ -18,6 +18,7 @@ import {
   grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
 } from "./insight";
 import { briefOf, compose, ownBase, ownBody, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
+import { accessToken, buyerOf, consume, lookUp, playProducts, playVerdict, serviceAccountOf, sessionOfVoided, voidedSince } from "./play";
 
 export { Vault };
 
@@ -116,6 +117,14 @@ export interface Env {
   SHOP_ITEMS?: string;
   /** Where Stripe's page returns to when paying is done (its /paid page). */
   SITE?: string;
+  /**
+   * Google Play's billing, for Google Play's build of the app (docs/PLAY.md): the app's package, the packs Play sells
+   * ("credits_1500:1500", each the credits it adds) and the project's service account, its JSON key a secret
+   * (`wrangler secret put PLAY_SERVICE_ACCOUNT`). Unset, Play's shop says it is not open.
+   */
+  PLAY_PACKAGE?: string;
+  PLAY_PRODUCTS?: string;
+  PLAY_SERVICE_ACCOUNT?: string;
 }
 
 /** The project's model key, whichever name it was set under. */
@@ -530,6 +539,16 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("INSERT INTO refunds (id, intent, amount, at) VALUES (?, ?, ?, ?)", id, intent, amount, now);
     const total = this.one("SELECT COALESCE(SUM(amount), 0) AS n FROM refunds WHERE intent = ?", intent);
     return this.paidBack(intent, total, day, now, rules);
+  }
+
+  /**
+   * A purchase Google Play says was paid back or taken back, whole: its credits taken back once, from what is left,
+   * as a refund elsewhere is. Nothing for one never counted here, or one whose amount was nothing (a tester's).
+   */
+  voidedOnce(id: string, intent: string, day: string, now: number, rules: CreditRules): number {
+    const amount = this.one("SELECT COALESCE(MAX(amount), 0) AS n FROM purchases WHERE intent = ?", intent);
+    if (amount <= 0) return 0;
+    return this.refundOnce(id, intent, amount, day, now, rules);
   }
 
   /**
@@ -1688,13 +1707,84 @@ function shopOpen(env: Env): boolean {
 }
 
 /** What the shop sells, and whether it is open (until Waffo or Stripe is set up, it is not). */
-function shop(env: Env): Response {
+async function shop(request: Request, env: Env, owner: string): Promise<Response> {
+  if (new URL(request.url).searchParams.get("store") === "play") return playShop(env, owner);
   return json({
     open: shopOpen(env),
     products: products(env).map(({ id, credits, amount, currency, methods }) => ({ id, credits, amount, currency, ...(methods ? { methods } : {}) })),
     // What credits are exchanged for, once and for good; the app shows only those it knows how to draw.
     items: shopItems(env.SHOP_ITEMS).map((id) => ({ id, price: priceOf(env, id) })),
   });
+}
+
+/** Whether Google Play's payments can be checked here: the package and the service account are set. */
+function playReady(env: Env): boolean {
+  return Boolean(env.PLAY_PACKAGE && serviceAccountOf(env.PLAY_SERVICE_ACCOUNT));
+}
+
+/** What 1 元's worth of credits is in 分, for a Play pack's amount: the one rate, as Play's real price is in Play Console. */
+function nominalCents(env: Env, credits: number): number {
+  return Math.round((credits * 100) / Math.max(1, Number(env.CREDITS_PER_YUAN ?? "50")));
+}
+
+/**
+ * The shop as Google Play's build sees it: the packs Play sells, each by its product id (the price is Play's own, in
+ * the buyer's money), and [buyer], the word Play is given for whose credits these are. Nothing of Waffo's.
+ */
+async function playShop(env: Env, owner: string): Promise<Response> {
+  const products = playProducts(env.PLAY_PRODUCTS);
+  return json({
+    open: playReady(env) && products.length > 0,
+    products: products.map((p) => ({ id: `credits-${p.credits}`, credits: p.credits, amount: nominalCents(env, p.credits), currency: "cny", play: p.id })),
+    items: shopItems(env.SHOP_ITEMS).map((id) => ({ id, price: priceOf(env, id) })),
+    buyer: await buyerOf(env.DEVICE_SECRET, owner),
+  });
+}
+
+/**
+ * A payment made through Google Play, told by the app ({product, token}): Google is asked whether it was paid, for
+ * that product and by whom; the credits are added once, by Play's order, to whoever asks (a payment begun before
+ * signing in counts too); then Google is told it is used up. The answer says which, and whether that last step took,
+ * so the app tells Google itself where it did not.
+ */
+async function playPurchase(request: Request, env: Env, installed: string, owner: string): Promise<Response> {
+  const sa = serviceAccountOf(env.PLAY_SERVICE_ACCOUNT);
+  if (!env.PLAY_PACKAGE || !sa) return failure(503, "shop_closed", "商店還沒開。");
+  const body = await request.json<Record<string, unknown>>().catch(() => null);
+  const product = playProducts(env.PLAY_PRODUCTS).find((p) => p.id === body?.product);
+  const token = typeof body?.token === "string" && body.token.length > 0 && body.token.length <= 2000 ? body.token : null;
+  if (!product || !token) return failure(400, "bad_request", "沒有這一項。");
+  const now = Date.now();
+  const access = await accessToken(sa, now);
+  if (!access) return failure(502, "upstream", "暫時連不上 Google Play，付了的款會自動到帳。");
+  const looked = await lookUp(env.PLAY_PACKAGE, product.id, token, access);
+  if ("unreachable" in looked) return failure(502, "upstream", "暫時連不上 Google Play，付了的款會自動到帳。");
+  if ("unknown" in looked) return json({ state: "cancelled" }, 409);
+  const buyers = [...new Set([await buyerOf(env.DEVICE_SECRET, owner), await buyerOf(env.DEVICE_SECRET, installed)])];
+  const verdict = playVerdict(looked.purchase, product, buyers, await sha256(token));
+  if (!verdict.grant) return json({ state: verdict.state }, verdict.state === "pending" ? 200 : verdict.state === "not_yours" ? 403 : 409);
+  // A tester's purchase costs nothing: its credits come, as the tester asked, but it is no money and is never refunded.
+  const amount = verdict.test ? 0 : nominalCents(env, verdict.credits);
+  const granted = await quotaOf(env).purchase(owner, verdict.session, verdict.session, verdict.credits, amount, dayOf(now), now, creditRules(env));
+  const consumed = looked.purchase.consumptionState === 1 || (await consume(env.PLAY_PACKAGE, product.id, token, access));
+  return json({ state: granted ? "granted" : "counted", credits: granted ? verdict.credits : 0, consumed });
+}
+
+/**
+ * Once a day: what Google Play paid back or took back in the last 30 days takes back its credits, once each, from
+ * what is left, as Waffo's and Stripe's refunds do. A day Google cannot be asked takes nothing; the next covers it.
+ */
+async function playVoided(env: Env): Promise<void> {
+  const sa = serviceAccountOf(env.PLAY_SERVICE_ACCOUNT);
+  if (!env.PLAY_PACKAGE || !sa) return;
+  const now = Date.now();
+  const access = await accessToken(sa, now);
+  if (!access) return;
+  const voided = await voidedSince(env.PLAY_PACKAGE, now - 30 * 86400_000, access);
+  for (const v of voided ?? []) {
+    const session = await sessionOfVoided(v, sha256);
+    if (session) await quotaOf(env).voidedOnce(`void:${session}`, session, dayOf(now), now, creditRules(env));
+  }
 }
 
 /** A Stripe Checkout page for one pack, for [owner]; the app opens its url, and Stripe tells the webhook when it is paid. */
@@ -2495,6 +2585,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await quotaOf(env).prune(dayOf(Date.now() - 31 * 86400_000), Date.now() - 31 * 86400_000);
     await quotaOf(env).pruneUsage(dayOf(Date.now() - USAGE_KEEP_DAYS * 86400_000), Date.now() - USAGE_KEEP_DAYS * 86400_000);
+    await playVoided(env).catch(() => {});
   },
 } satisfies ExportedHandler<Env>;
 
@@ -2587,7 +2678,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     return vault(request, env, ctx, user, vaultPath[1] ?? vaultPath[2] ?? "", vaultPath[3]);
   }
 
-  if (pathname === "/v1/chat/completions" || pathname === "/v1/lotus/chat/completions" || pathname === "/v1/reach" || pathname === "/v1/usage" || pathname === "/v1/crash" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/history" ||
+  if (pathname === "/v1/chat/completions" || pathname === "/v1/lotus/chat/completions" || pathname === "/v1/reach" || pathname === "/v1/usage" || pathname === "/v1/crash" || pathname === "/v1/models" || pathname === "/v1/quota" || pathname === "/v1/redeem" || pathname === "/v1/unlock" || pathname === "/v1/pond" || pathname === "/v1/shop" || pathname === "/v1/shop/checkout" || pathname === "/v1/play/purchase" || pathname === "/v1/history" ||
     pathname === "/v1/web/search" || pathname === "/v1/web/read" || pathname === "/v1/audio/transcriptions") {
     const installed = await deviceOf(bearer(request), env.DEVICE_SECRET);
     if (!installed) return failure(401, "unauthorized", "裝置未登記");
@@ -2604,7 +2695,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (method === "POST" && pathname === "/v1/redeem") return redeem(request, env, device);
     if (method === "POST" && pathname === "/v1/unlock") return unlock(request, env, device);
     if (method === "POST" && pathname === "/v1/pond") return pond(request, env, device);
-    if (method === "GET" && pathname === "/v1/shop") return shop(env);
+    if (method === "GET" && pathname === "/v1/shop") return shop(request, env, device);
+    if (method === "POST" && pathname === "/v1/play/purchase") return playPurchase(request, env, installed, device);
     if (method === "POST" && pathname === "/v1/shop/checkout") return checkout(request, env, device);
     if (method === "GET" && pathname === "/v1/history") return json({ items: await quotaOf(env).history(device, 50) });
     if (method === "POST" && pathname === "/v1/web/search") return webSearch(request, env, device);

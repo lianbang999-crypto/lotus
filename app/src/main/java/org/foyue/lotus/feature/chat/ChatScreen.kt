@@ -106,6 +106,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -535,6 +536,7 @@ fun ChatScreen(
                                     speaking = speaking == m.id,
                                     onReadAloud = { vm.readAloud(m) },
                                     onSaveNote = { done -> vm.saveNote(m, done) },
+                                    onReport = { note -> vm.report(m, note) },
                                     latest = i == messages.lastIndex,
                                 )
                             } }
@@ -560,7 +562,7 @@ fun ChatScreen(
                                         is ChainRow.Month -> {
                                             val opened = r.month in openMonths
                                             item(key = "month-${r.month}") {
-                                                val name = if (r.month.year == day.year) stringResource(R.string.chat_month, r.month.monthValue)
+                                                val name = if (r.month.year == day.year) stringArrayResource(R.array.month_names)[r.month.monthValue - 1]
                                                 else stringResource(R.string.chat_year_month, r.month.year, r.month.monthValue)
                                                 // What the month began with, so that it is not only a name.
                                                 val first = r.days.firstNotNullOfOrNull { d -> dayWords(messages.part(d.from, d.until)).takeIf { it.isNotEmpty() } }.orEmpty()
@@ -1095,6 +1097,7 @@ private fun AnswerMessage(
     onSaveNote: (onSaved: () -> Unit) -> Unit,
     latest: Boolean,
     onDelete: (() -> Unit)?,
+    onReport: (suspend (note: String) -> Boolean)? = null,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -1129,6 +1132,8 @@ private fun AnswerMessage(
                     onReadAloud = onReadAloud.takeIf { !m.byPhone },
                     speaking = speaking,
                     onSaveNote = if (m.citations.isNotEmpty()) ({ onSaveNote {} }) else null,
+                    // What the AI wrote can be sent to us as wrong; fixed words held on the phone are not AI's.
+                    onReport = onReport.takeIf { !m.byPhone },
                 ) {
                     AnswerBubble { AnswerText(text, style, Lotus.colors.accent, onCite, citations = m.citations) }
                 }

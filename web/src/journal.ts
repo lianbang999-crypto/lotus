@@ -175,6 +175,11 @@ export class Journal {
     return this.settings.get("journal.lunar") !== false;
   }
 
+  /** 每天都標農曆 (`journal.lunarDaily`, shared): every day its lunar day, not only 初一 and 十五. */
+  get lunarEveryDay(): boolean {
+    return this.settings.get("journal.lunarDaily") === true;
+  }
+
   /** To-dos and events from [from] to [to], each on the days it occurs, a stretch on each of its days. */
   occurrences(from: Day, to: Day): Occurrence[] {
     const out: Occurrence[] = [];
@@ -265,8 +270,8 @@ export function isoDay(day: Day): string {
   return new Date(day * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** What a month cell shows by its number, as the app's `lunarLabel`, quiet months marking only what is looked for. */
-export function lunarLabel(day: Day, fast: FastDays): { text: string | null; holy: boolean; fast: boolean } | null {
+/** What a month cell shows by its number, as the app's `lunarLabel`: unless [everyDay], quiet months mark only what is looked for. */
+export function lunarLabel(day: Day, fast: FastDays, everyDay = false): { text: string | null; holy: boolean; fast: boolean } | null {
   const l = lunarOf(day);
   if (!l) return null;
   const isFast = isFastDay(day, fast);
@@ -275,7 +280,7 @@ export function lunarLabel(day: Day, fast: FastDays): { text: string | null; hol
   if (holy) return { text: holy.short, holy: true, fast: isFast };
   if (term) return { text: term, holy: false, fast: isFast };
   if (l.day === 1) return { text: lunarMonthName(l), holy: false, fast: isFast };
-  if (l.day === 15) return { text: lunarDayName(l), holy: false, fast: isFast };
+  if (everyDay || l.day === 15) return { text: lunarDayName(l), holy: false, fast: isFast };
   return isFast ? { text: null, holy: false, fast: true } : null;
 }
 

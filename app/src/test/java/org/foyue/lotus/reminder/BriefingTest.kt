@@ -1,6 +1,10 @@
 package org.foyue.lotus.reminder
 
 import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.core.HolyDays
+import org.foyue.lotus.data.FAST_EVE_DEFAULT
+import org.foyue.lotus.data.FAST_EVE_OFF
+import org.foyue.lotus.data.fastEveOf
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
@@ -105,5 +109,33 @@ class BriefingTest {
         // 十八 is one of the ten but not of the six.
         assertNull(dayMark(LocalDate.of(2026, 10, 27), FastDays.Six, words))
         assertEquals("觀世音菩薩出家日", dayMark(LocalDate.of(2026, 10, 28), FastDays.Ten, words))
+    }
+
+    @Test
+    fun theEveNoteIsOnUntilTurnedOffAndKeepsAChosenTime() {
+        assertEquals(FAST_EVE_DEFAULT, fastEveOf(null))
+        assertNull(fastEveOf(FAST_EVE_OFF))
+        assertEquals(21 * 60 + 30, fastEveOf(21 * 60 + 30))
+    }
+
+    @Test
+    fun eachMarkedDayOffersTheTalkThatSpeaksToIt() {
+        val from = LocalDate.of(2026, 1, 1)
+        val days = generateSequence(from) { it.plusDays(1) }.takeWhile { it.year < 2028 }.toList()
+        days.forEach { d ->
+            val holy = HolyDays.on(d)?.name.orEmpty()
+            val ten = eveTalk(d, FastDays.Ten)
+            when {
+                holy.startsWith("阿彌陀佛") -> assertEquals("$d", "da-qa-179", ten)
+                holy.startsWith("地藏") -> assertEquals("$d", "da-qa-220", ten)
+                HolyDays.isFastDay(d, FastDays.Ten) -> assertEquals("$d", "da-qa-552", ten)
+                else -> assertNull("$d", ten)
+            }
+            if (holy.isEmpty() && HolyDays.isFastDay(d, FastDays.Six)) assertEquals("$d", "da-qa-466", eveTalk(d, FastDays.Six))
+            if (holy.isEmpty()) assertNull("$d", eveTalk(d, FastDays.None))
+        }
+        // 2026 and 2027 hold three 十一月十七 (2025's falls on 2026-01-05) and two 地藏菩薩聖誕.
+        assertEquals(3, days.count { eveTalk(it, FastDays.None) == "da-qa-179" })
+        assertEquals(2, days.count { eveTalk(it, FastDays.None) == "da-qa-220" })
     }
 }

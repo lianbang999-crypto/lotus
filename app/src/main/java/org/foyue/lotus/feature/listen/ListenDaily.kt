@@ -140,7 +140,7 @@ internal fun DailyCard(schedule: LiveSchedule, state: ListenState, player: Liste
         MuralStrip(spot.watch, playing = on && state.playing, modifier = Modifier.fillMaxWidth().aspectRatio(MURAL_ASPECT))
         Column(Modifier.padding(start = 20.dp, end = 18.dp, top = 12.dp, bottom = 16.dp)) {
             Text(
-                words(paintingName(Label.Birds)) + "　" + tuneIn + "　" + stringResource(R.string.listen_live_hours),
+                stringResource(paintingName(Label.Birds)) + "　" + tuneIn + "　" + stringResource(R.string.listen_live_hours),
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = face, fontWeight = FontWeight.Medium),
                 color = Lotus.colors.inkSoft,
             )

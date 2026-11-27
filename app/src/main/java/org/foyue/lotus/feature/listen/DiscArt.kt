@@ -237,3 +237,16 @@ internal fun ListenSeries.record(): RecordDesign = recordDesign(id, cat, episode
 
 /** The record of the channel that is always on. */
 internal val LIVE_RECORD: RecordDesign = recordDesign(LIVE_DISC, "", 6)
+
+/** A kind the catalog names, in the interface's own words; a kind it adds later is shown as it is written. */
+@androidx.annotation.StringRes
+internal fun kindName(kind: String): Int? = when (kind) {
+    "讲经", "講經" -> org.foyue.lotus.R.string.listen_kind_sutra
+    "问答", "問答" -> org.foyue.lotus.R.string.listen_kind_answers
+    "诗偈", "詩偈" -> org.foyue.lotus.R.string.listen_kind_verse
+    "故事" -> org.foyue.lotus.R.string.listen_kind_stories
+    "传记", "傳記" -> org.foyue.lotus.R.string.listen_kind_lives
+    "有声书", "有聲書" -> org.foyue.lotus.R.string.listen_kind_books
+    "课诵", "課誦" -> org.foyue.lotus.R.string.listen_kind_chant
+    else -> null
+}

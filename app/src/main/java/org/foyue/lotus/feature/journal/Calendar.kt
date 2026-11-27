@@ -193,9 +193,10 @@ fun repeatText(repeat: Repeat, date: LocalDate?): String {
 }
 
 /** Compact counts for small spaces: 1080, 1.2萬. */
-fun compactCount(n: Int, tenThousand: String): String = when {
+/** A count too long for a day's cell, shortened by [step] (萬 is 10,000; English says k, 1,000) with [unit] after it. */
+fun compactCount(n: Int, unit: String, step: Int = 10_000): String = when {
     n < 10_000 -> n.toString()
-    else -> "%.1f".format(n / 10_000.0).removeSuffix(".0") + tenThousand
+    else -> "%.1f".format(n / step.toDouble()).removeSuffix(".0") + unit
 }
 
 fun clock(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)

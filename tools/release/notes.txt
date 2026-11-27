@@ -1,8 +1,7 @@
 # What the next version fixes and makes better: one short line each, in 繁體, said to the user
 # when it is ready to install (release.json's "notes"). Write them before tools/release/publish-app.sh;
 # lines starting with # are left out. Rewrite this file for every version.
-新版本會在 Wi-Fi 下先下載好，再問你要不要安裝
-嘉言錄〈釋普通疑惑〉分出二十二個小題，目錄裡點一下就到
-修正嘉言錄白話裡夾著的小題字樣
-書架先放白話精選、六百問、嘉言錄，繼續讀可接上最近三部書
-電腦上的蓮寶網頁版也能念佛計數，經文可選繁體或簡體
+放生池的魚會在池裡住下來，熟了會游到你身邊，跟著你的手指走
+齋日和佛菩薩聖誕的前一晚會提醒你，點開可看大安法師的開示；設定裡可以關
+長按蓮寶或經書的回答，可以「回報」哪裡不對
+手機語言是英文時，介面也是英文，蓮寶用英文回答，引用的經文照原書的中文

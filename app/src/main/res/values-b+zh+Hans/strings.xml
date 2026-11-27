@@ -5,6 +5,8 @@
     <string name="app_name">莲宝</string>
     <!-- Which script this file is in; values-b+zh+Hans says Hans. Code-held words follow it. -->
     <string name="interface_script">Hans</string>
+    <!-- Which language this file is in; values-en says en, and 莲宝 then answers in English. -->
+    <string name="interface_language">zh</string>
 
     <!-- Tabs -->
     <string name="tab_home">莲宝</string>
@@ -284,7 +286,6 @@
     <!-- Journal: calendar -->
     <string name="journal_day_title">%1$d月%2$d日 %3$s</string>
     <string name="journal_date">%1$d月%2$d日</string>
-    <string name="journal_month_only">%1$d月</string>
     <string name="journal_year">%1$d年</string>
     <string name="journal_year_with_buddhist">%1$d · 佛历%2$d</string>
     <string name="journal_previous_year">上一年</string>
@@ -449,6 +450,14 @@
     <string name="chat_message_delete">删除这句</string>
     <string name="chat_message_delete_title">删除这句话？</string>
     <string name="chat_message_delete_text">这句话会从这台手机上删除，无法复原。</string>
+    <string name="chat_report">回报</string>
+    <string name="chat_report_title">回报这个回答</string>
+    <string name="chat_report_text">回答有错，或有不妥当的话，可以告诉我们。会发送这个回答的文字、你在下面写的一句，和 App 版本、Android 版本、手机型号；不会公开。</string>
+    <string name="chat_report_hint">哪里不对（可以不写）</string>
+    <string name="chat_report_send">发送</string>
+    <string name="chat_report_sending">正在发送…</string>
+    <string name="chat_report_sent">已经发送，我们会看。</string>
+    <string name="chat_report_failed">没能发送，请稍后再试。</string>
     <string name="panel_open">打开莲宝</string>
     <string name="panel_open_pending">打开莲宝，%1$d 项等你确认</string>
     <string name="panel_pending">待确认</string>
@@ -498,7 +507,6 @@
     <string name="lotus_birth">莲花开了，莲宝从花中化生</string>
     <string name="lotus_page_open">看看莲宝</string>
     <string name="lotus_talk">和莲宝说话</string>
-    <string name="chat_month">%1$d月</string>
     <string name="chat_year_month">%1$d年%2$d月</string>
     <string name="lotus_birth_skip">跳过</string>
     <string name="lotus_action_next_bib">换一件肚兜</string>
@@ -654,7 +662,6 @@
     <string name="ledger_prev_month">上个月</string>
     <string name="ledger_next_month">下个月</string>
     <string name="ledger_month">%1$d年%2$d月</string>
-    <string name="ledger_month_short">%1$d月</string>
     <string name="ledger_year">%1$d年</string>
     <string name="ledger_prev_year">上一年</string>
     <string name="ledger_next_year">下一年</string>
@@ -707,6 +714,8 @@
     <string name="fast_eve_channel_hint">斋日和佛菩萨圣诞的前一晚提醒一次</string>
     <string name="fast_eve_title">明天</string>
     <string name="fast_eve_text">明天是%1$s</string>
+    <string name="fast_eve_keep">大安法师说：斋日要持斋，过午不食，多做善事。</string>
+    <string name="fast_eve_talk">开示</string>
     <string name="day_mark_fast">%1$s（%2$s）</string>
     <string name="day_mark_both">%1$s，也是%2$s</string>
     <string name="settings_briefing_on">每天 %1$s，告诉你今天的安排与定课；没有事的日子不打扰。</string>
@@ -1003,6 +1012,11 @@
     <string name="shop_paid_waiting">正在等付款到帐…</string>
     <string name="shop_paid_came">已到帐 +%1$d</string>
     <string name="shop_paid_not_yet">还没有到帐。付了款的话，稍后会到</string>
+    <string name="shop_paid_pending">付款还在处理，完成后会自动到帐</string>
+    <string name="shop_paid_later">已经付款，还没连上莲宝；下次打开商店会自动到帐</string>
+    <string name="shop_paid_failed">没有完成付款。如果已经扣款，稍后会自动到帐</string>
+    <string name="shop_checkout_failed">付款页没能打开，请稍后再试</string>
+    <string name="shop_note_play">积分在全站通用；买的不会过期，每天送的午夜补足。付款经 Google Play 完成；莲宝看不到你的付款数据。</string>
     <string name="shop_packs">积分包</string>
     <string name="shop_price">%1$d 积分</string>
     <string name="shop_owned">已有</string>
@@ -1313,4 +1327,48 @@
     <string name="backup_restore">恢复</string>
     <string name="backup_confirm_title">恢复 %s 的数据？</string>
     <string name="backup_confirm_text">现在手机上的数据会先存成一份快照，之后仍可恢复回来。恢复后莲宝会重新开启。</string>
+    <!-- 听: each painting's own name, under its record. -->
+    <string name="listen_painting_pond">七宝池</string>
+    <string name="listen_painting_trees">七重行树</string>
+    <string name="listen_painting_music">天乐</string>
+    <string name="listen_painting_flowers">天雨曼陀罗华</string>
+    <string name="listen_painting_bridge">福田桥</string>
+    <string name="listen_painting_tower">宝楼阁</string>
+    <string name="listen_painting_scrolls">经卷</string>
+    <string name="listen_painting_incense">香光庄严</string>
+    <string name="listen_painting_birds">众鸟和鸣</string>
+    <string name="listen_painting_mala">念珠</string>
+    <string name="listen_painting_sunset">日想观</string>
+    <string name="listen_painting_lamps">四十八愿灯</string>
+    <string name="listen_painting_basket">衣裓盛华</string>
+    <string name="listen_painting_elephant">白象</string>
+    <string name="listen_painting_buds">三莲</string>
+    <string name="listen_painting_seeds">莲房</string>
+    <string name="listen_painting_boat">发愿舟</string>
+    <string name="listen_painting_path">西归路</string>
+    <string name="listen_painting_letter">一函</string>
+    <string name="listen_painting_lamp">一灯</string>
+    <string name="chat_day_with_year">%1$d年%2$d月%3$d日</string>
+    <!-- A month by itself: the journal's bar, a jar on the shelf, a folded month in a conversation. -->
+    <string-array name="month_names">
+        <item>1月</item>
+        <item>2月</item>
+        <item>3月</item>
+        <item>4月</item>
+        <item>5月</item>
+        <item>6月</item>
+        <item>7月</item>
+        <item>8月</item>
+        <item>9月</item>
+        <item>10月</item>
+        <item>11月</item>
+        <item>12月</item>
+    </string-array>
+    <string name="listen_kind_sutra">讲经</string>
+    <string name="listen_kind_answers">问答</string>
+    <string name="listen_kind_verse">诗偈</string>
+    <string name="listen_kind_stories">故事</string>
+    <string name="listen_kind_lives">传记</string>
+    <string name="listen_kind_books">有声书</string>
+    <string name="listen_kind_chant">课诵</string>
 </resources>

@@ -20,15 +20,22 @@ Quiet, gentle words, nothing that pushes; it never means flattery, feigned feeli
 
 ```sh
 export JAVA_HOME=/Users/lianbang/Downloads/baolian-toolchain/amazon-corretto-21.jdk/Contents/Home
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-./gradlew :app:connectedDebugAndroidTest   # needs the emulator below
+./gradlew :app:assembleDebug :app:testSiteDebugUnitTest :app:lintSiteDebug :app:lintPlayDebug
+./gradlew :app:connectedSiteDebugAndroidTest   # needs the emulator below
 ```
+
+Two builds of one app (`docs/PLAY.md`), the `store` flavors: `site`, the APK on lotus.foyue.org, which updates itself
+(`update/Updates`, its installer and `REQUEST_INSTALL_PACKAGES` only in `app/src/site/`) and pays on Waffo's page; and
+`play`, Google Play's, which Play updates and which pays through Play's billing (`store/PlayBilling` in `app/src/play/`,
+`StoreBilling`, `AppContainer.billing`; the service checks each payment with Google, `/v1/play/purchase`, and takes a
+refund back once a day). Same application id, version codes and key, so a phone can move between them and keep
+everything. Anything one build must not hold goes in its own source set, never behind a runtime flag.
 
 Lint is a gate, not a list: the `lint { }` block in `app/build.gradle.kts` makes an error of anything that
 can crash the app, lose what the user wrote or leave a door open (`NewApi` among them, which is how an
 `Android 8 to 13` crash lived in the journal for weeks), and leaves matters of style as warnings. A finding
 kept on purpose is suppressed where it is written, with the reason beside it, never silenced in the block.
-`.github/workflows/build.yml` runs the three on every push and pull request; the emulator tests are not in
+`.github/workflows/build.yml` runs them on every push and pull request; the emulator tests are not in
 CI and are run by hand.
 
 - SDK: `/Users/lianbang/Downloads/baolian-toolchain/sdk` (set in untracked `local.properties`).
@@ -53,7 +60,9 @@ The APK given out on lotus.foyue.org is signed with the release key kept outside
 Raise `versionCode`/`versionName` in `app/build.gradle.kts`, then:
 
 ```sh
-sh tools/release/publish-app.sh   # builds, signs, uploads the APK, then release.json, to R2
+sh tools/release/publish-app.sh   # builds, signs, uploads the site's APK, then release.json, to R2
+sh tools/release/build-play.sh    # Google Play's bundle, build/release/lotus-<version>.aab, uploaded by hand
+python3 -I tools/release/play_listing.py   # the store listing's zh-HK and zh-CN from play/listing/zh-TW
 ```
 
 Toolchain: AGP 9.4 (built-in Kotlin), Kotlin 2.4, KSP 2.3, Compose BOM 2026.09, Room 2.8,
@@ -170,7 +179,7 @@ compileSdk 37 / targetSdk 36 / minSdk 26. Versions live in `gradle/libs.versions
   (`CorpusStore.passageText`, `Citation.passage`), since a search excerpt is forty characters with ellipses and checking
   against that alone left all but the shortest quotes unset; a passage quoted inside a sentence, 「so」, is set the same
   way and leads to its source, and anything unfound reads as plain words. A mark naming no source is not drawn at all,
-  in the words, the copy or the picture. That the answer is AI's is said once, under the newest answer, with copy, 朗讀 and 存成筆記 there only; any earlier answer has them in its long-press menu. 重試 is on the newest answer alone, as asking again takes the thread up where it stands. The user's own newest line can be put right (修改 in its long-press menu, `editableLine`): it goes back into the box with its passage and copies of what it brought, one line over the box says the answer will be written again, and sent it and everything after it go (`ChatDao.deleteFrom`); not while an answer is written or a lookup runs, and not once a card of that turn was kept, as the record would stand beside a new one. What is left unsent in a box stays on the phone (`ChatDrafts`, a conversation's line each, the latest 20, never in a backup). An answer being begun after a lookup says what it reads (段落, 網頁, 手帳; `MessageUi.after`); a web address written out in an answer opens the page; a line still at work turns an `InkRing`, one brush turn left open, not Material's spinner. The composer's end is one button, as Muse's: the microphone while there is nothing to send or while it listens, the ink arrow once there is, the stop square while an answer is written.
+  in the words, the copy or the picture. That the answer is AI's is said once, under the newest answer, with copy, 朗讀 and 存成筆記 there only; any earlier answer has them in its long-press menu, which also holds 回報 (Google Play asks it of AI's words): the answer's words and a line of the user's go to the project as a problem, said before it is sent, never shown in 蓮友園地. 重試 is on the newest answer alone, as asking again takes the thread up where it stands. The user's own newest line can be put right (修改 in its long-press menu, `editableLine`): it goes back into the box with its passage and copies of what it brought, one line over the box says the answer will be written again, and sent it and everything after it go (`ChatDao.deleteFrom`); not while an answer is written or a lookup runs, and not once a card of that turn was kept, as the record would stand beside a new one. What is left unsent in a box stays on the phone (`ChatDrafts`, a conversation's line each, the latest 20, never in a backup). An answer being begun after a lookup says what it reads (段落, 網頁, 手帳; `MessageUi.after`); a web address written out in an answer opens the page; a line still at work turns an `InkRing`, one brush turn left open, not Material's spinner. The composer's end is one button, as Muse's: the microphone while there is nothing to send or while it listens, the ink arrow once there is, the stop square while an answer is written.
   Answers are NotebookLM-like: the articles the answer itself points at fold under 「依 N 篇原文」 (one row to a passage,
   counted by article, never by what was merely looked up: that would say the answer rests on more than it does; shown
   under the answer that ends the turn, `turnEnds`, cards or no cards, never under a step along the way), and an
@@ -259,7 +268,12 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
   as CounterStage, `web/test/counterStage.test.ts`; change the app's painting, change this), and the 功過格 put on from 功課's
   安排 (`src/ledgerPage.ts`: the bowl, beans and jar painted as LedgerArt by `src/ledgerArt.ts` and `src/brush.ts`, lying as
   `BeanPile` has them, `src/beanPile.ts`, moving in `src/ledgerStage.ts`; records, the jar and the pour worked out as `LedgerJar`
-  in `src/ledger.ts`, held by `web/test/ledger.test.ts`; never readable by 蓮寶). Its brief
+  in `src/ledger.ts`, held by `web/test/ledger.test.ts`; never readable by 蓮寶). It wears the app's frame (`src/shell.ts`; the user,
+  11-22, 「做成一個類app應用」): the five tabs at the foot of a phone's width as the app's ink marks, or down a rail at the left on a
+  computer's, taken as the pointer lands; one bar a page (← or ≡ for the side panel, the title, the page's actions); every menu
+  the app's `LotusMenu` (`openMenu`, press and slide); its icons the app's own set, written by `tools/icons/tabler.py --web`
+  into `src/icons.ts`. 設定 (`src/settings.ts`) holds the credits, 顯示 (經文繁簡 per browser, the journal's shared lunar and
+  fast-day settings), 蓮寶助手's 說話方式, 關於我 (the `memory` rows) and 帳號, each shared setting written as a `setting` row. Its brief
   says `web: true`, so the service's words name only what the web has. The service lets only the install,
   account and vault doors, 蓮寶's question, the two books and the day's credits be called from it (`WEB_ORIGINS`, `WEB_DOORS`). It stands alone with an account: sign-up, reset, turning
   sync on (the recovery code shown first), a new code or password, deleting. Writes go as `SyncEngine`'s do: kept here
@@ -420,7 +434,7 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
   credits, payments, feedback and crashes; credits given or taken with a reason, `admin` in the record, shown as 蓮寶送的; sessions
   ended; an account stopped with a reason it is told at sign-in, `disabled`; deleted), 閃退 (grouped by where, `crashKey`), and
   全部回饋 filtered and searched, with a status shared with its post, a note, a reply mailed to the writer and deletion.
-- `update/Updates` the APK's own updates (no store in between): release.json from the service
+- `update/Updates` the site's APK's own updates (no store in between; Google Play's build never looks, `Flavor.UPDATES_ITSELF`, and its version line in 設定 only says the version): release.json from the service
   (`/v1/app/release.json`, the same file the site's download button reads) is read at most every six hours
   in release builds; a newer version is one quiet row in 設定, a dot on its button in the side panel, and one line
   on the 蓮寶 page (新版本 · 更新) until it is taken or put aside with ✕ (`Settings.updateSetAside`, that version never again), nothing more. The version stands quiet at the foot of 設定 (`VersionLine`); a tap looks now and says what it found (`Checked`). 更新 downloads it, checks size and SHA-256, and hands it to Android's installer
@@ -432,7 +446,12 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
 - `reminder/` journal reminders: one exact-if-allowed alarm per item, re-derived from the database
   on boot, app update, clock/zone change; a stale alarm never shows a reminder. `Briefing` is 每日一覽:
   an opt-in note at the user's time of what today holds, made on the phone (no model), silent on empty days;
-  it also keeps 齋日提醒, an opt-in note the evening before a fast or holy day (its own alarm and channel).
+  it also keeps 齋日提醒, a note the evening before a fast or holy day (its own alarm and channel), on at 20:00 until
+  turned off in 設定 (the user, 11-26: 「這些節日默認桌面提醒用戶」; off is stored as `FAST_EVE_OFF`, as no value means
+  never chosen; Android 13's notification question is put once on its own at a later start, `notifyAsked`). A fast
+  day's note says what 大安法師 says it is kept by (持齋，過午不食，多做善事, da-qa-552/466), a tap opens tomorrow in the
+  journal, and 開示 opens his answer that speaks to the day (`eveTalk`: 阿彌陀佛聖誕 da-qa-179, 地藏聖誕 da-qa-220,
+  else the ten or six fast days'; a holy day he says nothing of has none).
 - `core/Lunar` the lunar calendar 1900–2100 from the Hong Kong Observatory's month table (not ICU, which differs
   in 13 years; `LunarTableTest` checks the rest day by day); `core/HolyDays` the buddhas' and bodhisattvas' days and
   the six/ten fast days; `core/SolarTerms` the 二十四節氣 1900–2100 (jjonline's table, checked against the sun's
@@ -504,7 +523,7 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
   善友 (a friend who keeps the ten) in conduct only.
 - **Agents never impersonate a master.** They answer "according to the 文鈔 …", not as 印光大師.
   No karma diagnoses, fortune-telling, rankings or guilt mechanics (no streak penalties).
-- **What the app has today is free.** Only value-added services added later are bought with credits, each tried first and paid once (`/v1/unlock`, kept for then). Credits are bought in 商店 (`feature/shop/ShopScreen`, a section of its own, as Lifebear keeps its coins: what is held; 兌換, what credits are exchanged for once, each drawn as it is (today the 念佛蓮花; stickers and looks may come; a game's own things, as the 放生池's creatures, are bought in the game), from any credits, the day's first: credits are one kind everywhere, shown as one total with a copper coin, given or bought alike (the user, 11-13); the packs, one row each with its price on a button; a redeem code; 積分記錄, a day's questions as one line, `creditLines`), every pack at the one rate so none is marked better, paid on Waffo's page in the browser (Alipay, WeChat Pay; Stripe's while Waffo is not set) and added by its webhook once (the site's `paid.html`, in the reader's script, has 回到蓮寶, `lotus://paid`, which brings 商店 up; back there it asks for the credits for half a minute and says what came, `Arrival`) (`/v1/shop`, `/v1/shop/checkout`, `/v1/waffo/webhook`, `/v1/stripe/webhook`, which also take back what a refund paid for, once, from what is left); until either is set it says it cannot be bought yet. Everything that costs the project is priced in credits from one table on the service (`docs/PRICING.md`: 50 free a day, topped up; a 蓮寶 question 3, a question to a book 1, a search 4; packs of 6 (WeChat Pay alone, `wechatOnly`), 30, 100 and 300 元; no monthly or yearly plans). Reciting, reading, dedication, the 功過格 and backups are never sold; practice never earns anything.
+- **What the app has today is free.** Only value-added services added later are bought with credits, each tried first and paid once (`/v1/unlock`, kept for then). Credits are bought in 商店 (`feature/shop/ShopScreen`, a section of its own, as Lifebear keeps its coins: what is held; 兌換, what credits are exchanged for once, each drawn as it is (today the 念佛蓮花; stickers and looks may come; a game's own things, as the 放生池's creatures, are bought in the game), from any credits, the day's first: credits are one kind everywhere, shown as one total with a copper coin, given or bought alike (the user, 11-13); the packs, one row each with its price on a button; a redeem code; 積分記錄, a day's questions as one line, `creditLines`), every pack at the one rate so none is marked better, paid on Waffo's page in the browser (Alipay, WeChat Pay; Stripe's while Waffo is not set), or in Google Play's build through Play's own sheet at Play's price in the buyer's money, the service checking each payment with Google and counting it once by Play's order (`PlayBilling`, `/v1/play/purchase`, docs/PLAY.md) and added by its webhook once (the site's `paid.html`, in the reader's script, has 回到蓮寶, `lotus://paid`, which brings 商店 up; back there it asks for the credits for half a minute and says what came, `Arrival`) (`/v1/shop`, `/v1/shop/checkout`, `/v1/waffo/webhook`, `/v1/stripe/webhook`, which also take back what a refund paid for, once, from what is left); until either is set it says it cannot be bought yet. Everything that costs the project is priced in credits from one table on the service (`docs/PRICING.md`: 50 free a day, topped up; a 蓮寶 question 3, a question to a book 1, a search 4; packs of 6 (WeChat Pay alone, `wechatOnly`), 30, 100 and 300 元; no monthly or yearly plans). Reciting, reading, dedication, the 功過格 and backups are never sold; practice never earns anything.
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
 - UI copy is in `res/values/strings.xml` (Traditional Chinese default). The simplified interface,
   `values-b+zh+Hans` (mainland phones, or 系統設定 › 語言 for the app on Android 13+), is generated from it:
@@ -514,8 +533,12 @@ their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers.
   經文繁簡 (設定 › 顯示) is 照原書 (每本書用它出版時的字: the one mode that converts nothing, which is what a book of the
   user's own and an exact copy ask for), 繁體 or 簡體; the interface's own letters are the phone's word, and 介面語言 there
   only opens Android 13's per-app language page (`ACTION_APP_LOCALE_SETTINGS`), as below 13 there is nothing to change.
-  No other language is offered: the corpus, the masters' words and 蓮寶's answers are all Chinese, and a half-translated
-  app would make claims about the Dharma that nothing here could check.
+  English is the one other interface (the user, 11-27; `values-en`, written by hand from `values/` with the terms in
+  docs/ENGLISH.md, held by `EnglishStringsTest`; a phone in any other language gets the Traditional one): only the
+  interface, and 蓮寶 answers in English there (`interface_language`, `english` in the brief), quoting the books in their
+  own Chinese and saying in English what a quote means. The corpus, the masters' words, the lunar and holy-day names and
+  what is recited stay Chinese, as a translation of them would make claims about the Dharma that nothing here could check.
+  A string added to `values/` needs its English too; the Play listing has an `en-US` written by hand.
 - The audience is everyone of roughly 16–50 (so including some under 18), not seniors in particular. Design for
   everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. Wherever an icon can
   stand for words it does (as in Muse's icon-only bottom bar), wrapped in `Tip`/`TipIconButton` so it keeps a TalkBack

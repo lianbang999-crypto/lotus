@@ -31,6 +31,30 @@ class ShopTest {
     }
 }
 
+class PlayShopTest {
+    @Test
+    fun googlePlaysProductIdsAndTheBuyerAreReadAndAnythingMalformedLeftOut() {
+        val s = parseShop(
+            """{"open":true,"buyer":"0123abcd","products":[{"id":"credits-1500","credits":1500,"amount":3000,"currency":"cny","play":"credits_1500"},{"id":"credits-300","credits":300,"amount":600,"currency":"cny","play":"Bad Id"}]}""",
+        )
+        assertEquals(listOf("credits_1500", null), s.packs.map { it.play })
+        assertEquals("0123abcd", s.buyer)
+        assertEquals(null, parseShop("""{"open":true,"products":[]}""").buyer)
+    }
+
+    @Test
+    fun theServicesWordOnAPlayPaymentIsReadAsItSaysIt() {
+        assertEquals(PlayVerdict.Counted(1500, true), parsePlayVerdict("""{"state":"granted","credits":1500,"consumed":true}"""))
+        assertEquals(PlayVerdict.Counted(0, false), parsePlayVerdict("""{"state":"counted","credits":0,"consumed":false}"""))
+        assertEquals(PlayVerdict.Pending, parsePlayVerdict("""{"state":"pending"}"""))
+        assertEquals(PlayVerdict.Refused("not_yours"), parsePlayVerdict("""{"state":"not_yours"}"""))
+        assertEquals(PlayVerdict.Refused("cancelled"), parsePlayVerdict("""{"state":"cancelled"}"""))
+        // Anything else is no answer, so the payment is told again later rather than taken as settled.
+        assertEquals(null, parsePlayVerdict("""{"error":{"code":"upstream"}}"""))
+        assertEquals(null, parsePlayVerdict("not json"))
+    }
+}
+
 class CreditLinesTest {
     private val zone = java.time.ZoneId.of("Asia/Taipei")
     private fun at(day: Int, hour: Int) = java.time.ZonedDateTime.of(2026, 11, day, hour, 0, 0, 0, zone).toInstant().toEpochMilli()

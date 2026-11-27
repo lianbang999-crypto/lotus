@@ -15,8 +15,8 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.3.3"
+        versionCode = 18
+        versionName = "0.3.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"https://lotus-api.foyue.org/v1\"")
     }
@@ -33,6 +33,24 @@ android {
             storePassword = keystore.getProperty("storePassword")
             keyAlias = keystore.getProperty("keyAlias")
             keyPassword = keystore.getProperty("keyPassword")
+        }
+    }
+
+    // Two ways the same app is given out (docs/PLAY.md): the APK on lotus.foyue.org, which updates itself and is paid
+    // for on Waffo's page, and Google Play's, which Play updates and whose credits are bought through Play's billing.
+    // One application id, one run of version codes and one key, so a phone can move from one to the other and keep
+    // everything. What only one of them holds lives in src/site or src/play.
+    flavorDimensions += "store"
+    productFlavors {
+        create("site") {
+            dimension = "store"
+            // What Android Studio builds and runs unless told otherwise, as the site's APK is the one most phones have.
+            isDefault = true
+            buildConfigField("String", "STORE", "\"site\"")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"play\"")
         }
     }
 
@@ -125,6 +143,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    "playImplementation"(libs.play.billing)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -140,3 +140,13 @@ test("the times an app could not reach us are only recent counts, capped", () =>
   ]);
   assert.deepEqual(reachOf(null, now), []);
 });
+
+test("an English interface is answered in English, every quote still in the books' own Chinese", () => {
+  const en = compose(brief({ english: true }))!;
+  assert.ok(en.includes("用英文回答"));
+  assert.ok(en.includes("照原書的中文字引"));
+  assert.ok(!compose(brief())!.includes("用英文回答"));
+  // The rules before 此刻 are the same, so the cached beginning is shared.
+  assert.equal(en.slice(0, en.indexOf("此刻：")), compose(brief())!.slice(0, en.indexOf("此刻：")));
+  assert.equal(briefOf({ v: 2, english: "yes" })!.english, false);
+});

@@ -23,6 +23,7 @@ import org.foyue.lotus.core.Lunar
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.core.today
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.FAST_EVE_DEFAULT
 import org.foyue.lotus.data.Settings
 import org.foyue.lotus.feature.home.isPractice
 import org.foyue.lotus.feature.journal.Agenda
@@ -61,6 +62,28 @@ fun dayMark(day: LocalDate, fast: FastDays, format: (holy: String?, fast: FastDa
 }
 
 /**
+ * 大安法師's answer that speaks to [day] (the 600問, carried in the APK): the day's own where he
+ * speaks of it (阿彌陀佛聖誕 and why it is kept on 十一月十七, 地藏菩薩聖誕 and reciting on it),
+ * else the fast days' meaning, the ten's or the six's as [fast] marks them; null on a holy day he
+ * says nothing of, as nothing is offered that is not his.
+ */
+fun eveTalk(day: LocalDate, fast: FastDays): String? {
+    // HolyDays.on keeps no holy day in a leap month, and the 30th's on the 29th of a short month.
+    val holy = HolyDays.on(day)?.name.orEmpty()
+    val own = when {
+        holy.startsWith("阿彌陀佛") -> "da-qa-179"
+        holy.startsWith("地藏") -> "da-qa-220"
+        else -> null
+    }
+    if (own != null) return own
+    return when {
+        !HolyDays.isFastDay(day, fast) -> null
+        fast == FastDays.Six -> "da-qa-466"
+        else -> "da-qa-552"
+    }
+}
+
+/**
  * The next time the note is due after [now]: today at the clock time [minutes] past midnight if
  * still ahead, else tomorrow. It is the time on the clock that counts, also on a day the clocks
  * change: a time the change skips comes as much later as was skipped, a time that comes twice
@@ -78,7 +101,9 @@ fun nextBriefing(now: ZonedDateTime, minutes: Int): ZonedDateTime {
  * off until the user turns it on, and a day with nothing in it gets no note at all.
  *
  * It also keeps 齋日提醒, the evening before a fast or holy day, on an alarm and channel of its
- * own: off until the user turns it on, and silent on every other evening.
+ * own: on at 20:00 until the user turns it off (the user, 11-26), and silent on every other
+ * evening. Its note says what 大安法師 says a fast day is kept by, offers his answer that fits
+ * the day (開示, `eveTalk`), and a tap opens tomorrow in the journal.
  */
 class Briefing(
     private val context: Context,
@@ -126,8 +151,26 @@ class Briefing(
     /** 齋日提醒: tomorrow's fast or holy day, if it is one. */
     suspend fun fireEve() {
         if (settings.fastEveAt.first() == null) return
-        dayMark(time.today().plusDays(1), settings.fastDays.first(), ::words)?.let(letter()::invoke)?.let { mark ->
-            notify(EVE_CHANNEL, EVE_NOTIFICATION_ID, context.getString(R.string.fast_eve_title), context.getString(R.string.fast_eve_text, mark), null)
+        val day = time.today().plusDays(1)
+        val fast = settings.fastDays.first()
+        dayMark(day, fast, ::words)?.let(letter()::invoke)?.let { mark ->
+            val text = context.getString(R.string.fast_eve_text, mark)
+            // What a fast day is kept by, as 大安法師 answers it (da-qa-552, da-qa-466); a holy day alone gets no such line.
+            val long = if (HolyDays.isFastDay(day, fast)) text + "\n" + context.getString(R.string.fast_eve_keep) else null
+            val talk = eveTalk(day, fast)?.let { id ->
+                val read = Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_OPEN_ARTICLE, id)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                PendingIntent.getActivity(context, EVE_TALK_REQUEST, read, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            }
+            val open = Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_DAY, day.toString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            notify(
+                EVE_CHANNEL, EVE_NOTIFICATION_ID, context.getString(R.string.fast_eve_title), text, long,
+                open = PendingIntent.getActivity(context, EVE_OPEN_REQUEST, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+                action = talk?.let { context.getString(R.string.fast_eve_talk) to it },
+            )
         }
         reschedule()
     }
@@ -147,19 +190,27 @@ class Briefing(
         notify(CHANNEL, NOTIFICATION_ID, context.getString(R.string.briefing_title), parts.first(), parts.joinToString("\n"))
     }
 
-    private fun notify(channel: String, id: Int, title: String, text: String, long: String?) {
-        val open = PendingIntent.getActivity(
+    private fun notify(
+        channel: String,
+        id: Int,
+        title: String,
+        text: String,
+        long: String?,
+        open: PendingIntent = PendingIntent.getActivity(
             context,
             1,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ),
+        action: Pair<String, PendingIntent>? = null,
+    ) {
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_lotus)
             .setContentTitle(title)
             .setContentText(text)
             .apply { if (long != null) setStyle(NotificationCompat.BigTextStyle().bigText(long)) }
             .setContentIntent(open)
+            .apply { if (action != null) addAction(0, action.first, action.second) }
             .setAutoCancel(true)
             .build()
         try {
@@ -176,9 +227,11 @@ class Briefing(
         const val EVE_CHANNEL = "fast_eve"
         private const val EVE_NOTIFICATION_ID = 0x1ea6
         const val ACTION_EVE = "org.foyue.lotus.FAST_EVE"
+        private const val EVE_OPEN_REQUEST = 3
+        private const val EVE_TALK_REQUEST = 4
 
-        /** 20:00, the time offered when 齋日提醒 is first turned on. */
-        const val DEFAULT_EVE_AT = 20 * 60
+        /** 20:00, the time 齋日提醒 comes until another is chosen, and offered when it is turned on again. */
+        const val DEFAULT_EVE_AT = FAST_EVE_DEFAULT
 
         /** 07:00, the time offered when the note is first turned on. */
         const val DEFAULT_AT = 7 * 60

@@ -105,6 +105,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.integerResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1052,7 +1054,7 @@ private fun JournalBar(
         }
         // TalkBack hears the month and what a tap does.
         val year = if (buddhistYear) stringResource(R.string.journal_year_with_buddhist, anchor.year, HolyDays.buddhistYear(anchor.year)) else anchor.year.toString()
-        val month = stringResource(R.string.journal_month_only, anchor.monthValue)
+        val month = stringArrayResource(R.array.month_names)[anchor.monthValue - 1]
         val jumpLabel = stringResource(R.string.journal_jump_to_date)
         Column(
             Modifier
@@ -1222,7 +1224,7 @@ private fun MonthPicker(initial: YearMonth, today: LocalDate, onPick: (YearMonth
                         val ym = YearMonth.of(year, m)
                         val on = ym == initial
                         Text(
-                            stringResource(R.string.journal_month_only, m),
+                            stringArrayResource(R.array.month_names)[m - 1],
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
                             color = if (on) Lotus.colors.paper else Lotus.colors.ink,
                             textAlign = TextAlign.Center,
@@ -1546,7 +1548,7 @@ private fun DayCell(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (summary.recited > 0) {
                         Text(
-                            compactCount(summary.recited, stringResource(R.string.ten_thousand)),
+                            compactCount(summary.recited, stringResource(R.string.ten_thousand), integerResource(R.integer.compact_step)),
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
                             color = Lotus.colors.inkFaint,

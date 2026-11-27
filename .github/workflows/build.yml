@@ -29,8 +29,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Both builds (docs/PLAY.md): the site's APK and Google Play's. The JVM tests are shared, so they run once; lint
+      # reads each, as each holds code the other does not.
       - name: Build, test and lint
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testSiteDebugUnitTest :app:lintSiteDebug :app:lintPlayDebug
 
       # So a failure can be read without running it again.
       - name: Reports
@@ -40,7 +42,7 @@ jobs:
           name: reports
           path: |
             app/build/reports/tests/
-            app/build/reports/lint-results-debug.*
+            app/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
   # The web version (web/README.md): the sealing every device shares, the calendar held to the app's own tables and

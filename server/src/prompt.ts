@@ -27,6 +27,8 @@ export interface Brief {
   length: Length;
   points: boolean;
   simplified: boolean;
+  /** The interface is in English: answers in English, every quote still in the books' own Chinese. */
+  english: boolean;
   /** The question's last round, offered no tools. */
   closing: boolean;
   /**
@@ -89,6 +91,7 @@ export function briefOf(raw: unknown): Brief | null {
     length: LENGTHS.includes(o.length as Length) ? (o.length as Length) : "usual",
     points: o.points === true,
     simplified: o.simplified === true,
+    english: o.english === true,
     closing: o.closing === true,
     web: o.web === true,
   };

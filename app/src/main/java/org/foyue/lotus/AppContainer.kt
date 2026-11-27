@@ -61,7 +61,6 @@ import org.foyue.lotus.reminder.Reminders
 import org.foyue.lotus.update.Updates
 import org.foyue.lotus.feature.nianfo.SittingTimer
 import org.foyue.lotus.feature.nianfo.ringBell
-import org.foyue.lotus.update.installApk
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -282,18 +281,21 @@ class AppContainer(context: Context) {
         org.foyue.lotus.feature.pond.PondChant(appContext) { listenPlayer.state.value.playing }
     }
 
-    /** New versions from the project's site, in the release build only. */
+    /** New versions from the project's site, in the site's release build only: Google Play updates its own. */
     val updates: Updates by lazy {
         Updates(
             http,
             BuildConfig.VERSION_CODE,
-            enabled = !BuildConfig.DEBUG,
+            enabled = !BuildConfig.DEBUG && org.foyue.lotus.store.Flavor.UPDATES_ITSELF,
             dir = File(appContext.cacheDir, "updates"),
-            install = { installApk(appContext, it) },
+            install = { org.foyue.lotus.store.Flavor.install(appContext, it) },
             unmetered = { appContext.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false },
             setAside = { settings.updateSetAside.first() },
         )
     }
+
+    /** Google Play's billing, in Google Play's build; null in the site's, which pays on Waffo's page (docs/PLAY.md). */
+    val billing: org.foyue.lotus.store.StoreBilling? by lazy { org.foyue.lotus.store.Flavor.billing(this) }
 
     /** Every agent: the ones the app ships with, and those the book index lists. */
     val agents: AgentRegistry by lazy { AgentRegistry() }
@@ -463,6 +465,7 @@ class AppContainer(context: Context) {
                 Prompt.brief(
                     time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first(),
                     simplified = appContext.getString(R.string.interface_script) == "Hans",
+                    english = appContext.getString(R.string.interface_language) == "en",
                 )
             },
             scope = appScope,

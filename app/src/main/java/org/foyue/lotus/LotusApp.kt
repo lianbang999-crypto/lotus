@@ -48,10 +48,13 @@ class LotusApp : Application() {
                 container.sync.request(0)
             }
         })
-        // The account kept from last time, if any, so credits are spent as it; then sync, if it is on.
+        // The account kept from last time, if any, so credits are spent as it; then sync, if it is on. In Google Play's
+        // build, anything paid through Play and not yet counted is told then, once the account is known, so its credits
+        // go to whoever paid (docs/PLAY.md).
         container.appScope.launch {
             runCatching { container.accounts.restore() }
             container.sync.request(0)
+            container.billing?.settle()
         }
         // A change waiting to be sent goes a moment after it is written, a burst of them together.
         container.appScope.launch {

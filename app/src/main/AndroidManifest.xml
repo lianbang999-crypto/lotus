@@ -11,9 +11,6 @@
          only while the microphone button is on. Nothing is recorded or kept by the app. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
-    <!-- Updates from the project's site: the new APK is handed to Android's installer, which asks first. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
     <!-- 聽: playing on with the screen off, and saying before a recording is played over mobile data. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -74,13 +71,6 @@
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- lotus.foyue.org/paid's 回到蓮寶 after a pack is paid for on Waffo's page: back to 商店. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="lotus" android:host="paid" />
-            </intent-filter>
             <!-- Sharing a passage to 蓮寶 from anywhere. -->
             <intent-filter android:label="@string/ask_lotus">
                 <action android:name="android.intent.action.SEND" />
@@ -99,7 +89,8 @@
             </intent-filter>
         </service>
 
-        <!-- Counting with the volume keys while the screen is off, from the counter's page only, until unlocked. -->
+        <!-- A timed sitting the user began on the counter's page: its bell rings on time with the screen off. It counts
+             nothing, and ends with the bell, unlocking, the page coming back or 停止. -->
         <service
             android:name=".feature.nianfo.TimedSitting"
             android:exported="false"
@@ -108,10 +99,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a timed recitation sitting the user started on the counter page, so its end bell rings on time with the screen off." />
         </service>
-
-        <receiver
-            android:name=".update.InstallReceiver"
-            android:exported="false" />
 
         <receiver
             android:name=".reminder.ReminderReceiver"

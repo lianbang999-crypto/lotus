@@ -21,6 +21,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.Manifest
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
@@ -178,6 +182,8 @@ fun LotusRoot(
     onExit: () -> Unit,
     openDay: String? = null,
     onDayOpened: () -> Unit = {},
+    openArticle: String? = null,
+    onArticleOpened: () -> Unit = {},
     openThread: Pair<String, String>? = null,
     onThreadOpened: () -> Unit = {},
     askText: String? = null,
@@ -303,6 +309,24 @@ fun LotusRoot(
             open(Route.JournalDay(openDay))
             onDayOpened()
         }
+    }
+    // 齋日提醒's 開示: 大安法師's answer in the reader, on the 經書 tab so Back lands on the shelf.
+    LaunchedEffect(openArticle) {
+        if (openArticle != null) {
+            nav.openFresh(Route.Reader(openArticle))
+            onArticleOpened()
+        }
+    }
+    // 齋日提醒 is on unasked, so Android 13's notification question is put once on its own: at a start
+    // after the first (never over 蓮寶's birth), only while the note is on and the answer not yet given.
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        val s = container.settings
+        if (!s.born.first() || s.notifyAsked.first() || s.fastEveAt.first() == null) return@LaunchedEffect
+        if (container.reminders.notificationsAllowed) return@LaunchedEffect
+        s.setNotifyAsked()
+        askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     // The app icon's long press: the counter, on the 功課 page so Back lands there.
     LaunchedEffect(openCounter) {

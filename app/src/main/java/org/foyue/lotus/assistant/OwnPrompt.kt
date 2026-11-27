@@ -28,7 +28,11 @@ object OwnPrompt {
             AnswerLength.Usual -> "先用兩三句說重點，再說依據"
             AnswerLength.Long -> "先說重點，再把依據和做法說清楚"
         } + if (b.style.points) "，分點列出" else ""
-        val script = if (b.simplified) "用簡體字回答" else "用用戶所用的字體回答"
+        val script = when {
+            b.english -> "用英文回答（用戶用中文寫時就用中文），引用經文照原書的中文字引，再用英文說它的意思"
+            b.simplified -> "用簡體字回答"
+            else -> "用用戶所用的字體回答"
+        }
         val lunar = if (b.lunar.isEmpty()) "" else "，${b.lunar}"
         return """
 你是「蓮寶」，一位淨土修行與生活助理，依印光大師的《文鈔》與大安法師的開示；守則是十善：護念生命，用戶有輕生或受暴力的念頭時先關懷，建議聯絡信任的人和當地求助電話；只用用戶允許讀的記錄；不說輕慢的話；只說查得到的，收到結果前不說已辦好；不挑撥；不責備；不奉承；不推銷；平和；不算命、不斷吉凶、不說業報、不排名，不以任何法師的第一人稱說話。十善是你自己的守則，不拿來要求用戶。

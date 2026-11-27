@@ -123,6 +123,9 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** A newer version on the site, if there is one, and how far its download has come. */
     val update: StateFlow<UpdateState> = c.updates.state
 
+    /** Whether this build looks for its own new versions: the site's release build; never Google Play's, nor a debug build. */
+    val updatesItself: Boolean = c.updates.enabled
+
     fun installUpdate() {
         viewModelScope.launch { c.updates.update() }
     }
@@ -577,7 +580,7 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
 
     val checking by vm.checking.collectAsStateWithLifecycle()
     val checked by vm.checked.collectAsStateWithLifecycle()
-    VersionLine(update, checking, checked, onCheck = vm::checkNow, onUpdate = vm::installUpdate)
+    VersionLine(update, checking, checked, looks = vm.updatesItself, onCheck = vm::checkNow, onUpdate = vm::installUpdate)
 }
 
 /**
@@ -586,7 +589,7 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
  * here as well as in the row at the top, as the top is out of sight down here.
  */
 @Composable
-private fun VersionLine(update: UpdateState, checking: Boolean, checked: Checked?, onCheck: () -> Unit, onUpdate: () -> Unit) {
+private fun VersionLine(update: UpdateState, checking: Boolean, checked: Checked?, looks: Boolean, onCheck: () -> Unit, onUpdate: () -> Unit) {
     val said = when {
         update is UpdateState.Downloading -> stringResource(R.string.update_downloading, (update.progress * 100).toInt())
         update is UpdateState.Ready -> stringResource(R.string.update_install)
@@ -601,13 +604,17 @@ private fun VersionLine(update: UpdateState, checking: Boolean, checked: Checked
     val offering = update !is UpdateState.None && (checked != null || update !is UpdateState.Available)
     Column(
         Modifier.fillMaxWidth().padding(top = 24.dp).heightIn(min = 48.dp)
-            .clickable(role = Role.Button) {
-                when {
-                    update is UpdateState.Downloading -> Unit
-                    offering -> onUpdate()
-                    else -> onCheck()
-                }
-            }
+            // A build that never looks (Google Play's, a debug build) only says its version: a tap there would say
+            // 已是最新版本 without having looked.
+            .then(
+                if (!looks) Modifier else Modifier.clickable(role = Role.Button) {
+                    when {
+                        update is UpdateState.Downloading -> Unit
+                        offering -> onUpdate()
+                        else -> onCheck()
+                    }
+                },
+            )
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -650,7 +657,7 @@ private fun AssistantRoleRow() {
     }
 }
 
-/** A note at a time of the user's choosing (每日一覽, 齋日提醒): on or off, and when. Off unless the user turns it on. */
+/** A note at a time of the user's choosing (每日一覽, 齋日提醒): on or off, and when. 每日一覽 is off until turned on, 齋日提醒 on until turned off. */
 @Composable
 private fun TimedNoteRow(title: Int, on: Int, off: Int, default: Int, at: Int?, onChange: (Int?) -> Unit) {
     val context = LocalContext.current

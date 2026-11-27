@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.listen
 
+import org.foyue.lotus.R
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -91,27 +93,28 @@ internal fun OnWall(modifier: Modifier = Modifier, content: @Composable () -> Un
 }
 
 /** The painting's own name, for its caption: what each label shows, in our words. Not a cave's: these are our paintings. */
-internal fun paintingName(label: Label): String = when (label) {
-    Label.Pond -> "七寶池"
-    Label.Trees -> "七重行樹"
-    Label.Music -> "天樂"
-    Label.Flowers -> "天雨曼陀羅華"
-    Label.Bridge -> "福田橋"
-    Label.Tower -> "寶樓閣"
-    Label.Scrolls -> "經卷"
-    Label.Incense -> "香光莊嚴"
-    Label.Birds -> "眾鳥和鳴"
-    Label.Mala -> "念珠"
-    Label.Sunset -> "日想觀"
-    Label.Lamps -> "四十八願燈"
-    Label.Basket -> "衣裓盛華"
-    Label.Elephant -> "白象"
-    Label.Buds -> "三蓮"
-    Label.Seeds -> "蓮房"
-    Label.Boat -> "發願舟"
-    Label.Path -> "西歸路"
-    Label.Letter -> "一函"
-    Label.Lamp -> "一燈"
+@StringRes
+internal fun paintingName(label: Label): Int = when (label) {
+    Label.Pond -> R.string.listen_painting_pond
+    Label.Trees -> R.string.listen_painting_trees
+    Label.Music -> R.string.listen_painting_music
+    Label.Flowers -> R.string.listen_painting_flowers
+    Label.Bridge -> R.string.listen_painting_bridge
+    Label.Tower -> R.string.listen_painting_tower
+    Label.Scrolls -> R.string.listen_painting_scrolls
+    Label.Incense -> R.string.listen_painting_incense
+    Label.Birds -> R.string.listen_painting_birds
+    Label.Mala -> R.string.listen_painting_mala
+    Label.Sunset -> R.string.listen_painting_sunset
+    Label.Lamps -> R.string.listen_painting_lamps
+    Label.Basket -> R.string.listen_painting_basket
+    Label.Elephant -> R.string.listen_painting_elephant
+    Label.Buds -> R.string.listen_painting_buds
+    Label.Seeds -> R.string.listen_painting_seeds
+    Label.Boat -> R.string.listen_painting_boat
+    Label.Path -> R.string.listen_painting_path
+    Label.Letter -> R.string.listen_painting_letter
+    Label.Lamp -> R.string.listen_painting_lamp
 }
 
 internal val BEAD_RULE_HEIGHT = 12.dp

@@ -74,4 +74,13 @@ class PromptTest {
         // The same ten the app's KeyFinder tells apart.
         assertEquals(KeyFinder.ALL.map { it.baseUrl }.toSet(), OpenAiCompatModel.OWN_BASES)
     }
+
+    @Test
+    fun anEnglishInterfaceIsSaidOnlyWhenItIsEnglish() {
+        val at = java.time.ZonedDateTime.of(2026, 10, 28, 9, 0, 0, 0, java.time.ZoneId.of("Asia/Taipei"))
+        org.junit.Assert.assertFalse(Prompt.brief(at, emptyList()).toJson().containsKey("english"))
+        val en = Prompt.brief(at, emptyList(), english = true)
+        assertEquals("true", en.toJson()["english"].toString())
+        org.junit.Assert.assertTrue(OwnPrompt.system(en).contains("用英文回答"))
+    }
 }

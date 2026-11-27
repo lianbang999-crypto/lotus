@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The interface's two scripts, so Android 13 and later can set 蓮寶's language on its own
-     (系統設定 › 應用程式 › 蓮寶 › 語言). values/ is traditional, values-b+zh+Hans simplified. -->
+     (系統設定 › 應用程式 › 蓮寶 › 語言). values/ is traditional, values-b+zh+Hans simplified, values-en English. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="zh-Hant" />
     <locale android:name="zh-Hans" />
+    <locale android:name="en" />
 </locale-config>

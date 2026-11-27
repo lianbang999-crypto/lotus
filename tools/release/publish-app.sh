@@ -17,8 +17,10 @@ BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 W="npx -y wrangler@4.45.0"
 API=https://lotus-api.foyue.org/v1/app
 
-./gradlew -q :app:assembleRelease
-APK=app/build/outputs/apk/release/app-release.apk
+# The site's build (docs/PLAY.md): it updates itself from release.json and pays on Waffo's page. Google Play's is
+# tools/release/build-play.sh.
+./gradlew -q :app:assembleSiteRelease
+APK=app/build/outputs/apk/site/release/app-site-release.apk
 "$BT/apksigner" verify "$APK" >/dev/null || { echo "the APK is not signed with the release key" >&2; exit 1; }
 
 BADGING=$("$BT/aapt2" dump badging "$APK")

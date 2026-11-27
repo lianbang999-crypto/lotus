@@ -27,6 +27,8 @@ import { STICKERS, STICKER_PACKS, stickerUrl } from "./stickers.ts";
 import { Talk } from "./talk.ts";
 import { type NewNote, type Place, type ReaderHost, leave, readerPage } from "./reader.ts";
 import { BOOKMARKS, type Bookmark, encodeMark, positionRow, readBookmarks, readingDayRow, toggled } from "./marks.ts";
+import { SETTINGS_TITLES, type SettingsHost, type SettingsPage, creditsOf, settingsPage } from "./settings.ts";
+import { type FrameHost, type MenuRow, type Part, frame, inkButton, menuButton, openPanel, topBar } from "./shell.ts";
 import { timeline } from "./timeline.ts";
 import { ask, h, redraw, say, words } from "./ui.ts";
 import { Stop, Vault } from "./vault.ts";
@@ -83,7 +85,7 @@ const way: Way = {
 
 // The journal
 
-type View = "lotus" | "practice" | "month" | "week" | "day" | "todos" | "search" | "read" | "listen" | "account";
+type View = "lotus" | "practice" | "month" | "week" | "day" | "todos" | "search" | "read" | "listen" | "settings";
 const CALENDARS: View[] = ["month", "week", "day"];
 /** The views a reload comes back to. */
 const KEPT_VIEWS: View[] = ["lotus", "practice", "read", "listen", ...CALENDARS];
@@ -107,6 +109,8 @@ const state = {
   place: { book: null, article: null, at: null } as Place,
   /** Where 聽 stands: the wall, a series, or the player. */
   where: { at: "wall", series: null } as Where,
+  /** Which page of 設定 is open: its list (null) or one behind it. */
+  settings: null as SettingsPage | null,
 };
 
 const library = new Library();
@@ -343,15 +347,15 @@ function render(): void {
   // Leaving 經書 keeps where the article was left, as turning the page away does on the phone.
   if (drawnView === "read" && state.view !== "read") leave(readerHost);
   drawnView = state.view;
-  const header = h("header", { class: "top" },
-    h("div", { class: "brand" }, "蓮寶"),
-    titleOf(),
-    h("nav", { class: "views", "aria-label": "蓮寶、功課、手帳、經書、聽、帳號" },
-      section("蓮寶", "lotus"), section("功課", "practice"), section("手帳", "journal"), section("經書", "read"), section("聽", "listen"), section("帳號", "account")),
-    JOURNAL.includes(state.view) ? h("nav", { class: "views sub", "aria-label": "手帳的看法" },
-      tab("月", "month"), tab("週", "week"), tab("日", "day"), tab("待辦", "todos"), tab("搜尋", "search")) : null,
-    state.view === "practice" ? practiceNav(j) : null,
-  );
+  frame(frameHost, partOf(state.view), state.view === "settings");
+  const journal = JOURNAL.includes(state.view);
+  const header = topBar({
+    title: journal ? titleOf() : state.view === "settings" ? (state.settings ? SETTINGS_TITLES[state.settings] : "設定") : nameOf(state.view),
+    back: state.view === "settings" && state.settings ? () => openSettings(null) : undefined,
+    panel: openSidePanel,
+    right: journal ? [viewTabs(), viewMenu()] : state.view === "practice" ? [inkButton("Plus", "安排", () => arrange())] : [],
+    below: state.view === "practice" ? practiceNav(j) : null,
+  });
   let body: HTMLElement;
   switch (state.view) {
     case "lotus": body = chatPage(chat!); break;
@@ -363,15 +367,111 @@ function render(): void {
     case "day": body = h("div", { class: "split" }, hoursOf(j, [state.selected]), dayPanel(j, state.selected)); break;
     case "todos": body = todosPage(j); break;
     case "search": body = searchPage(j); break;
-    default: body = accountView(way, state.login, signOut);
+    default: body = settingsPage(settingsHost, state.settings);
   }
   const foot = h("footer", { class: "foot" },
     state.trouble ? h("span", { class: "trouble" }, state.trouble + (state.waiting ? "　寫下的留在這裡，連上就送。" : "")) : null,
-    keep.lasting ? null : h("span", {}, "這台電腦不留下任何東西，關掉分頁就沒了。"),
+    keep.lasting || state.view === "settings" ? null : h("span", {}, "這台電腦不留下任何東西，關掉分頁就沒了。"),
   );
   const bar = state.view === "listen" && state.where.at === "player" ? null : listenBar(listenHost);
   redraw(header, body, ...(bar ? [bar] : []), foot);
   if (state.view === "lotus") afterChatDraw();
+}
+
+/** The part of the app a view belongs to, whose mark is shown chosen; 設定 is none of them. */
+function partOf(v: View): Part | null {
+  if (JOURNAL.includes(v)) return "journal";
+  return v === "settings" ? null : v as Part;
+}
+
+function nameOf(v: View): string {
+  return v === "lotus" ? "蓮寶" : v === "practice" ? "功課" : v === "read" ? "經書" : v === "listen" ? "聽" : "設定";
+}
+
+/**
+ * One of the five parts chosen, as the app's tabs: at once; chosen again, its first page and then its start (the
+ * shelf, the wall, today in the calendar, today's bowl).
+ */
+function goPart(p: Part): void {
+  const on = partOf(state.view) === p;
+  if (p === "journal") {
+    if (on) {
+      if (state.view === "todos" || state.view === "search") state.view = rememberedCalendar();
+      else return backToToday();
+    } else state.view = rememberedCalendar();
+  } else {
+    if (on && p === "read") state.place = { book: null, article: null, at: null };
+    if (on && p === "listen") state.where = { at: "wall", series: null };
+    if (p === "practice") ledgerToday();
+    state.view = p;
+  }
+  state.hours = null;
+  rememberView(state.view);
+  render();
+  window.scrollTo(0, 0);
+}
+
+const frameHost: FrameHost = {
+  go: goPart,
+  settings: () => openSettings(null),
+  home: () => goPart("lotus"),
+};
+
+/** 設定, at its list or one of the pages behind it; it opens from the side panel (on a computer, the rail's foot). */
+function openSettings(page: SettingsPage | null): void {
+  state.view = "settings";
+  state.settings = page;
+  render();
+  window.scrollTo(0, 0);
+}
+
+/** The side panel, as the app's: 蓮寶 first, and at its foot 設定; who is signed in said quietly over it. */
+function openSidePanel(): void {
+  openPanel(
+    [{ mark: "Chat", image: "favicon.svg", label: "蓮寶", on: state.view === "lotus", act: () => goPart("lotus") }],
+    [{ mark: "Settings", label: "設定", on: state.view === "settings", act: () => openSettings(null) }],
+    [state.login, keep.lasting ? "" : "這台電腦不留下任何東西，關掉分頁就沒了。"].filter((q) => q));
+}
+
+const settingsHost: SettingsHost = {
+  journal: () => state.journal!,
+  talk: () => state.talk!,
+  write: (changes) => quiet(changes),
+  credits: async () => creditsOf(await new Service(LOTUS_SERVICE).call("GET", "/quota", await vault.session())),
+  account: () => accountView(way, state.login, signOut),
+  login: () => state.login,
+  lasting: () => keep.lasting,
+  open: (page) => openSettings(page),
+  redraw: () => render(),
+};
+
+/** The journal's views side by side, where a computer has the room for them. */
+function viewTabs(): HTMLElement {
+  return h("nav", { class: "views sub viewTabs", "aria-label": "手帳的看法" },
+    tab("月", "month"), tab("週", "week"), tab("日", "day"), tab("待辦", "todos"), tab("搜尋", "search"));
+}
+
+const VIEW_MARKS: [View, string, string][] = [["month", "月", "ViewMonth"], ["week", "週", "ViewWeek"], ["day", "日", "ViewDay"], ["todos", "待辦", "ClipboardList"], ["search", "搜尋", "Search"]];
+
+/** On a phone, as the app's: one mark at the top right, the view in use, opening the menu of them. */
+function viewMenu(): HTMLElement {
+  const now = VIEW_MARKS.find(([v]) => v === state.view) ?? VIEW_MARKS[0];
+  const b = menuButton(now[2], "看法", () => {
+    const rows: MenuRow[] = VIEW_MARKS.slice(0, 3).map(([v, label, m]) => ({ label, mark: m, checked: state.view === v, act: () => chooseView(v) }));
+    rows.push("rule", ...VIEW_MARKS.slice(3).map(([v, label, m]) => ({ label, mark: m, checked: state.view === v, act: () => chooseView(v) })));
+    return rows;
+  });
+  b.classList.add("viewMenu");
+  return b;
+}
+
+function chooseView(view: View): void {
+  if (state.view === view && CALENDARS.includes(view)) return backToToday();
+  state.view = view;
+  state.hours = null;
+  rememberView(view);
+  render();
+  if (view === "search") (document.querySelector('input[data-keep="search"]') as HTMLInputElement | null)?.focus();
 }
 
 function titleOf(): HTMLElement {
@@ -396,7 +496,7 @@ function titleOf(): HTMLElement {
     }
     default:
       return h("div", { class: "when" }, h("div", { class: "title" }, h("strong", {},
-        state.view === "lotus" ? "蓮寶" : state.view === "practice" ? "功課" : state.view === "read" ? "經書" : state.view === "listen" ? "聽" : state.view === "account" ? "帳號" : state.view === "search" ? "搜尋" : state.showDone ? "已完成" : "待辦")));
+        state.view === "search" ? "搜尋" : state.view === "todos" ? (state.showDone ? "已完成" : "待辦") : nameOf(state.view))));
   }
 }
 
@@ -511,16 +611,14 @@ const counterHost = {
 };
 
 /** 功課's parts: 念佛 always, the 功過格 once put on the page, and 安排 to put it on or away, as on the phone. */
-function practiceNav(j: Journal): HTMLElement {
-  const on = ledgerOn(j.settings);
+/** 念佛 and the 功過格, while the 功過格 stands on the 功課 page; 安排 is the ＋ in the bar. */
+function practiceNav(j: Journal): HTMLElement | null {
+  if (!ledgerOn(j.settings)) return null;
   const part = (label: string, m: Module) => {
-    const chosen = (practiceModule === m && (m === "counter" || on)) || (m === "counter" && !on);
+    const chosen = practiceModule === m;
     return h("button", { class: chosen ? "tab on" : "tab", "aria-pressed": chosen ? "true" : "false", onclick: () => openModule(m) }, label);
   };
-  return h("nav", { class: "views sub", "aria-label": "功課" },
-    part("念佛", "counter"),
-    on ? part("功過格", "ledger") : null,
-    h("button", { class: "tab add", "aria-label": "安排", title: "安排", onclick: () => arrange() }, "＋"));
+  return h("nav", { class: "views sub modules", "aria-label": "功課" }, part("念佛", "counter"), part("功過格", "ledger"));
 }
 
 /** 安排: the 功過格 put on the 功課 page or away; what it kept stays, and only the phone deletes it. */
@@ -581,35 +679,9 @@ const practiceHost: PracticeHost = {
 };
 
 /** One of the parts of the page; 手帳 opens on the calendar last used, and a second tap on 經書 or 聽 is its start. */
-function section(label: string, which: "lotus" | "practice" | "journal" | "read" | "listen" | "account"): HTMLElement {
-  const on = which === "journal" ? JOURNAL.includes(state.view) : state.view === which;
-  return h("button", { class: on ? "tab on" : "tab", "aria-pressed": on ? "true" : "false", onclick: () => {
-    if (which === "journal") {
-      if (on) return;
-      state.view = rememberedCalendar();
-    } else {
-      if (on && which === "read") state.place = { book: null, article: null, at: null };
-      if (on && which === "listen") state.where = { at: "wall", series: null };
-      if (which === "practice") ledgerToday();
-      state.view = which;
-    }
-    state.hours = null;
-    rememberView(state.view);
-    render();
-  } }, label);
-}
-
 function tab(label: string, view: View): HTMLElement {
   const on = state.view === view;
-  return h("button", { class: on ? "tab on" : "tab", "aria-pressed": on ? "true" : "false", onclick: () => {
-    // A second tap on a calendar's tab is today, as on the phone.
-    if (on && CALENDARS.includes(view)) return backToToday();
-    state.view = view;
-    state.hours = null;
-    rememberView(view);
-    render();
-    if (view === "search") (document.querySelector('input[data-keep="search"]') as HTMLInputElement | null)?.focus();
-  } }, label);
+  return h("button", { class: on ? "tab on" : "tab", "aria-pressed": on ? "true" : "false", onclick: () => chooseView(view) }, label);
 }
 
 /** The week [d] stands in, Sunday first, as the month shows it. */
@@ -702,7 +774,7 @@ function monthGrid(j: Journal): HTMLElement {
     const cells: HTMLElement[] = [];
     for (let d = w; d < w + 7; d++) {
       const inMonth = ymd(d).m === m;
-      const label = j.lunarShown ? lunarLabel(d, j.fastDays) : null;
+      const label = j.lunarShown ? lunarLabel(d, j.fastDays, j.lunarEveryDay) : null;
       const items = byDay.get(d) ?? [];
       const wd = weekday(d);
       cells.push(h("button", {

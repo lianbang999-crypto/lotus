@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English shortens by thousands: 12.3k. -->
+    <integer name="compact_step">1000</integer>
+</resources>

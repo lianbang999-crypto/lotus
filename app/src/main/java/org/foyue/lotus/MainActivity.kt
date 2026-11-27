@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
     /** A journal day to open, from a tapped reminder; cleared once shown. */
     private val openDay = mutableStateOf<String?>(null)
 
+    /** An article to read, from 齋日提醒's 開示; cleared once shown. */
+    private val openArticle = mutableStateOf<String?>(null)
+
     /** A conversation whose answer note was tapped: thread id and agent id; cleared once shown. */
     private val openThread = mutableStateOf<Pair<String, String>?>(null)
 
@@ -62,6 +65,7 @@ class MainActivity : ComponentActivity() {
         holdLaunchScreen()
         if (savedInstanceState == null) {
             openDay.value = intent.getStringExtra(EXTRA_OPEN_DAY)
+            openArticle.value = intent.getStringExtra(EXTRA_OPEN_ARTICLE)
             openThread.value = threadOf(intent)
             askText.value = askTextOf(intent)
             openCounter.value = intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)
@@ -82,6 +86,8 @@ class MainActivity : ComponentActivity() {
                         onExit = ::finish,
                         openDay = openDay.value,
                         onDayOpened = { openDay.value = null },
+                        openArticle = openArticle.value,
+                        onArticleOpened = { openArticle.value = null },
                         openThread = openThread.value,
                         onThreadOpened = { openThread.value = null },
                         askText = askText.value,
@@ -123,6 +129,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_DAY)?.let { openDay.value = it }
+        intent.getStringExtra(EXTRA_OPEN_ARTICLE)?.let { openArticle.value = it }
         threadOf(intent)?.let { openThread.value = it }
         askTextOf(intent)?.let { askText.value = it }
         if (intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)) openCounter.value = true
@@ -168,6 +175,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_DAY = "org.foyue.lotus.OPEN_DAY"
+        const val EXTRA_OPEN_ARTICLE = "org.foyue.lotus.OPEN_ARTICLE"
         const val EXTRA_OPEN_THREAD = "org.foyue.lotus.OPEN_THREAD"
         const val EXTRA_OPEN_AGENT = "org.foyue.lotus.OPEN_AGENT"
         const val EXTRA_OPEN_COUNTER = "org.foyue.lotus.OPEN_COUNTER"

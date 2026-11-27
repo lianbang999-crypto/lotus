@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,9 +80,16 @@ fun MessageActions(
     onSaveNote: (() -> Unit)? = null,
     /** The user's own newest line, taken up again into the box to be put right and asked again. */
     onEdit: (() -> Unit)? = null,
+    /**
+     * An answer's own: sends it to the project as wrong or not fit to say, with a line of the user's if they write one;
+     * true once the service has it. Asked of any app whose words AI writes, and useful whatever store it came from.
+     */
+    onReport: (suspend (note: String) -> Boolean)? = null,
     content: @Composable () -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    val reportLabel = stringResource(R.string.chat_report)
     val deleteLabel = stringResource(R.string.chat_message_delete)
     var menu by remember { mutableStateOf(false) }
     var at by remember { mutableStateOf(DpOffset.Zero) }
@@ -139,6 +147,7 @@ fun MessageActions(
                         ) + listOfNotNull(
                             picture?.let { p -> CustomAccessibilityAction(pictureLabel) { p(); true } },
                             onSaveNote?.let { n -> CustomAccessibilityAction(noteLabel) { n(); true } },
+                            onReport?.let { CustomAccessibilityAction(reportLabel) { reporting = true; true } },
                             onDelete?.let { CustomAccessibilityAction(deleteLabel) { confirm = true; true } },
                         )
                     },
@@ -154,10 +163,12 @@ fun MessageActions(
             Action(shareLabel, LotusIcons.Share) { menu = false; share() }
             picture?.let { p -> Action(pictureLabel, LotusIcons.Photo) { menu = false; p() } }
             onSaveNote?.let { n -> Action(noteLabel, LotusIcons.Bookmark) { menu = false; n() } }
+            if (onReport != null) Action(reportLabel, LotusIcons.Alert) { menu = false; reporting = true }
             if (onDelete != null) Action(deleteLabel, LotusIcons.Trash) { menu = false; confirm = true }
         }
     }
     if (selecting) SelectSheet(plain(), onDismiss = { selecting = false })
+    if (reporting && onReport != null) ReportDialog(onReport, onDismiss = { reporting = false })
     if (confirm && onDelete != null) {
         // What was said is the user's own: it goes when they say so, and twice, as it cannot come back.
         AlertDialog(
@@ -169,6 +180,62 @@ fun MessageActions(
         )
     }
 }
+
+/**
+ * 回報: what goes is said before anything is sent (the answer's words, the line written here, and the app's version,
+ * Android's and the phone's model), it is never shown in 蓮友園地, and the line is the user's to leave empty.
+ */
+@Composable
+private fun ReportDialog(send: suspend (String) -> Boolean, onDismiss: () -> Unit) {
+    var note by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf(ReportState.Writing) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (state != ReportState.Sending) onDismiss() },
+        title = { Text(stringResource(R.string.chat_report_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state == ReportState.Sent) {
+                    Text(stringResource(R.string.chat_report_sent))
+                } else {
+                    Text(stringResource(R.string.chat_report_text))
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it.take(REPORT_NOTE_MAX) },
+                        placeholder = { Text(stringResource(R.string.chat_report_hint)) },
+                        enabled = state != ReportState.Sending,
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (state == ReportState.Failed) {
+                        Text(stringResource(R.string.chat_report_failed), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (state == ReportState.Sent) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            } else {
+                TextButton(
+                    enabled = state != ReportState.Sending,
+                    onClick = {
+                        state = ReportState.Sending
+                        scope.launch { state = if (send(note)) ReportState.Sent else ReportState.Failed }
+                    },
+                ) { Text(stringResource(if (state == ReportState.Sending) R.string.chat_report_sending else R.string.chat_report_send)) }
+            }
+        },
+        dismissButton = {
+            if (state != ReportState.Sent) TextButton(onClick = onDismiss, enabled = state != ReportState.Sending) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+private enum class ReportState { Writing, Sending, Sent, Failed }
+
+/** How long the user's line beside a reported answer may be. */
+private const val REPORT_NOTE_MAX = 500
 
 @Composable
 private fun Action(label: String, icon: ImageVector, onClick: () -> Unit) {

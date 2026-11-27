@@ -556,6 +556,28 @@ class ChatViewModel(
     fun stopReading() = c.speaker.stop()
 
     /**
+     * 回報: one answer sent to the project as a problem (never shown in 蓮友園地), its words and the user's line, with the
+     * version, Android's and the phone's model, as the dialog says; nothing else of the conversation goes. True once
+     * the service has it.
+     */
+    suspend fun report(m: MessageUi, note: String): Boolean {
+        val words = AnswerFormat.plain(m.text, m.citations).trim()
+        if (words.isEmpty()) return false
+        val about = org.foyue.lotus.assistant.FeedbackAbout(
+            org.foyue.lotus.BuildConfig.VERSION_NAME, "Android ${android.os.Build.VERSION.RELEASE}",
+            "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(),
+        )
+        // For the project's own reading on admin.html: which agent wrote it, then the user's line; the answer as its log.
+        val text = "【回報回答 · ${agent.value.id}】" + note.trim().takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+        return try {
+            c.service.feedback("bug", text, "", log = words.take(REPORT_WORDS_MAX), about = about, open = false)
+            true
+        } catch (e: org.foyue.lotus.ask.AskFailure) {
+            false
+        }
+    }
+
+    /**
      * Keeps an answer as a reading note, linked to the first passage it quoted
      * exactly, so the note opens there; the answer's own words stay as they were.
      */
@@ -628,3 +650,6 @@ class ChatViewModel(
         const val EXCERPT_CHARS = 500
     }
 }
+
+/** How much of a reported answer goes with it: within what the service keeps of a message's log (16,000). */
+private const val REPORT_WORDS_MAX = 15_000

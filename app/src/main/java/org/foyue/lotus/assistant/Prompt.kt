@@ -32,6 +32,8 @@ data class PromptBrief(
     val scripture: List<Pair<String, String>> = emptyList(),
     val style: SpeakingStyle = SpeakingStyle(),
     val simplified: Boolean = false,
+    /** The phone shows the interface in English: answers in English, quotes kept in the books' own Chinese. */
+    val english: Boolean = false,
     /** The question's last round, offered no tools. */
     val closing: Boolean = false,
 ) {
@@ -54,6 +56,7 @@ data class PromptBrief(
         put("length", when (style.length) { AnswerLength.Short -> "short"; AnswerLength.Usual -> "usual"; AnswerLength.Long -> "long" })
         put("points", style.points)
         put("simplified", simplified)
+        if (english) put("english", true)
         put("closing", closing)
     }
 }
@@ -76,6 +79,8 @@ object Prompt {
         style: SpeakingStyle = SpeakingStyle(),
         /** The phone shows the interface in simplified characters. */
         simplified: Boolean = false,
+        /** The phone shows the interface in English. */
+        english: Boolean = false,
     ): PromptBrief {
         val date = now.toLocalDate()
         val lunar = Lunar.of(date)?.let { l ->
@@ -93,6 +98,7 @@ object Prompt {
             scripture = scripture.map { it.agent.id to it.source },
             style = style,
             simplified = simplified,
+            english = english,
         )
     }
 }
