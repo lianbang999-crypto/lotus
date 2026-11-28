@@ -50,6 +50,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.foyue.lotus.R
+import org.foyue.lotus.core.Clip
+import org.foyue.lotus.share.POSTER_ANSWER
+import org.foyue.lotus.share.Poster
+import org.foyue.lotus.share.PosterBody
+import org.foyue.lotus.share.PosterSheet
+import org.foyue.lotus.share.Shared
 import org.foyue.lotus.ui.theme.Lotus
 
 /** How a replied-to message starts the input: its opening words, quoted, then a new line. */
@@ -115,7 +121,15 @@ fun MessageActions(
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shared())
         context.startActivity(Intent.createChooser(send, null))
     }
-    val picture = pictured?.let { words -> { scope.launch { words().let { (body, foot) -> AnswerPicture.share(context, body, foot) } }; Unit } }
+    // As a picture: the answer on a poster, its QR code leading to 蓮寶 itself, as a conversation is no one else's to open.
+    var poster by remember { mutableStateOf<Poster?>(null) }
+    val picture = pictured?.let { words ->
+        {
+            val (body, foot) = words()
+            val cut = if (Clip.over(body, POSTER_ANSWER)) Clip.to(body, POSTER_ANSWER).trimEnd() + "…" else body
+            poster = Poster(PosterBody.Answer(cut, foot), Shared.App, text = shared())
+        }
+    }
 
     val press = rememberMenuPress()
     Box(
@@ -168,6 +182,7 @@ fun MessageActions(
         }
     }
     if (selecting) SelectSheet(plain(), onDismiss = { selecting = false })
+    poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
     if (reporting && onReport != null) ReportDialog(onReport, onDismiss = { reporting = false })
     if (confirm && onDelete != null) {
         // What was said is the user's own: it goes when they say so, and twice, as it cannot come back.

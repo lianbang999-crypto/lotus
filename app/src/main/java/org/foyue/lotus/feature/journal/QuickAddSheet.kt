@@ -110,6 +110,7 @@ import org.foyue.lotus.core.QuickParse
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.core.caretAfter
@@ -179,6 +180,7 @@ fun QuickAddSheet(
     var category by remember { mutableStateOf<String?>(null) }
     var remindSet by remember { mutableStateOf<Int?>(null) }
     var remindTouched by remember { mutableStateOf(false) }
+    var repeatSet by remember { mutableStateOf<Repeat?>(null) }
     var clipped by remember { mutableStateOf(false) }
     val kind = kindSet ?: guess.kind
     val diary = kind == RecordType.Diary
@@ -202,7 +204,10 @@ fun QuickAddSheet(
         // Unsaid, the same reminder 蓮寶 would set; the grey line and its bell say so before it is kept.
         else -> guess.remind ?: defaultRemind(kind, time)
     }
+    // A repeat said in words, or chosen on its chip; a to-do for no day and a stretch of days have none.
+    val repeat = (repeatSet ?: guess.repeat).takeIf { !diary && !undated && endDate == null } ?: Repeat.None
     var pickRemind by remember { mutableStateOf(false) }
+    var repeats by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
@@ -249,6 +254,7 @@ fun QuickAddSheet(
         endTouched = false
         remindSet = null
         remindTouched = false
+        repeatSet = null
         adjusting = false
         clipped = false
     }
@@ -262,7 +268,7 @@ fun QuickAddSheet(
             when {
                 diary -> r.copy(body = title)
                 undated -> r.copy(title = title, undated = true, category = category)
-                else -> r.copy(title = title, time = time, endTime = endTime, endDate = endDate?.toString(), category = category, remindBefore = remind.takeIf { time != null })
+                else -> r.copy(title = title, time = time, endTime = endTime, endDate = endDate?.toString(), repeat = repeat, category = category, remindBefore = remind.takeIf { time != null })
             }
         }
         val day = date
@@ -322,7 +328,7 @@ fun QuickAddSheet(
             Route.JournalItem(
                 null,
                 date.toString(),
-                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, endTime = endTime, endDate = endDate?.toString(), remindBefore = remind.takeIf { time != null }, category = category, undated = undated),
+                preset = Preview(Preview.Action.Create, type = kind.id, title = guess.title, date = date.toString(), time = time, endTime = endTime, endDate = endDate?.toString(), repeat = repeat, remindBefore = remind.takeIf { time != null }, category = category, undated = undated),
             ),
         )
     }
@@ -502,7 +508,7 @@ fun QuickAddSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        listOfNotNull(stringResource(kindName(kind)), dayWord, endDate?.let { stringResource(R.string.item_until, shortDate(it)) }, time?.takeUnless { diary }?.let { t -> clock(t) + (endTime?.let { "–" + clock(it) } ?: "") }, remindWord, chosen).joinToString(" · "),
+                        listOfNotNull(stringResource(kindName(kind)), dayWord, endDate?.let { stringResource(R.string.item_until, shortDate(it)) }, repeat.takeIf { it != Repeat.None }?.let { repeatText(it, date) }, time?.takeUnless { diary }?.let { t -> clock(t) + (endTime?.let { "–" + clock(it) } ?: "") }, remindWord, chosen).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Lotus.colors.inkSoft,
                         modifier = Modifier.weight(1f),
@@ -545,6 +551,22 @@ fun QuickAddSheet(
                     // An event with an hour may have an end, as in the editor.
                     if (kind == RecordType.Event && time != null) {
                         Chip(null, endTime?.let { stringResource(R.string.item_until, clock(it)) } ?: stringResource(R.string.item_add_end), label = stringResource(R.string.item_add_end_time)) { pickEnd = true }
+                    }
+                    // A repeat said in words, in plain sight and changed in place; one never said is chosen in the editor.
+                    if (repeat != Repeat.None) Box {
+                        Chip(LotusIcons.Repeat, repeatText(repeat, date), label = stringResource(R.string.item_repeat), trailing = true) { repeats = true }
+                        LotusMenu(expanded = repeats, onDismissRequest = { repeats = false }) {
+                            Repeat.entries.forEach { r ->
+                                LotusMenuItem(
+                                    text = { Text(repeatText(r, date), fontWeight = if (r == repeat) FontWeight.Bold else FontWeight.Normal) },
+                                    onClick = {
+                                        repeats = false
+                                        repeatSet = r
+                                        adjusting = true
+                                    },
+                                )
+                            }
+                        }
                     }
                     // Asked for in words: in plain sight, so what it will do is not a guess. It needs an hour first.
                     if (remind != null) {

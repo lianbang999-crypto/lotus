@@ -46,3 +46,6 @@ __pycache__/
 
 # The web version is built (node web/build.mjs), never committed
 web/dist/
+
+# What a poster leads to on the site (site/texts.mjs builds it from the corpus)
+site/texts/

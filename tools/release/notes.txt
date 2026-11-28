@@ -1,7 +1,10 @@
 # What the next version fixes and makes better: one short line each, in 繁體, said to the user
 # when it is ready to install (release.json's "notes"). Write them before tools/release/publish-app.sh;
 # lines starting with # are left out. Rewrite this file for every version.
-放生池的魚會在池裡住下來，熟了會游到你身邊，跟著你的手指走
-齋日和佛菩薩聖誕的前一晚會提醒你，點開可看大安法師的開示；設定裡可以關
-長按蓮寶或經書的回答，可以「回報」哪裡不對
-手機語言是英文時，介面也是英文，蓮寶用英文回答，引用的經文照原書的中文
+功課頁上方有打卡：每天念佛、做定課或讀經，就開一朵蓮花，只記總天數
+經文、今日一則、經書、聽的節目和蓮寶的回答，都可以做成帶二維碼的海報分享
+桌面可以放「今天」小工具，看當天的待辦和安排，直接打勾
+提醒多了「完成」和「10 分鐘後」兩個按鈕，不必打開蓮寶
+齋日前一晚的提醒，會讀一句印光大師或大安法師的話
+聽過的節目會暫存在手機裡，倒回去或再聽不用再下載
+放生池的攤子和路牌分開了，魚也更容易吃到食物，還可以在手心餵牠們

@@ -95,6 +95,12 @@ class LunarTest {
         assertEquals(listOf(1, 8, 14, 15, 18, 23, 24, 28, 29, 30), (1..30).filter { ten(it) })
         assertEquals(listOf(1, 8, 14, 15, 18, 23, 24, 27, 28, 29), (1..29).filter { ten(it, 29) })
         assertFalse(HolyDays.isFastDay(LunarDate(2026, 3, 15), 30, FastDays.None))
+        // Which it is: the six stay the six within the ten, and the ten add 初一、十八、廿四 and the third from last.
+        fun kind(day: Int, set: FastDays) = HolyDays.fastKind(LunarDate(2026, 3, day), 30, set)
+        assertEquals(listOf(1, 18, 24, 28), (1..30).filter { kind(it, FastDays.Ten) == FastDays.Ten })
+        assertEquals((1..30).filter { six(it) }, (1..30).filter { kind(it, FastDays.Ten) == FastDays.Six })
+        assertEquals((1..30).filter { six(it) }, (1..30).filter { kind(it, FastDays.Six) == FastDays.Six })
+        assertNull(kind(15, FastDays.None))
     }
 
     @Test

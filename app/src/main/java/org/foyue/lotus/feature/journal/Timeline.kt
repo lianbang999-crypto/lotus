@@ -46,7 +46,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -75,6 +79,9 @@ import org.foyue.lotus.core.lastDay
 import org.foyue.lotus.R
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.ui.components.Hairline
+import org.foyue.lotus.ui.components.rememberWholeCut
+import org.foyue.lotus.ui.components.wholeCut
+import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.onShade
 import org.foyue.lotus.ui.theme.outline
@@ -182,10 +189,32 @@ internal fun Timeline(
         val week = remember(rows, page, single) { if (single) listOf(rows.dayAt(page)) else rows.week(page) }
         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column(Modifier.fillMaxSize()) {
+            val letter = LocalInterfaceScript.current
             Row(Modifier.fillMaxWidth()) {
                 Box(Modifier.width(RULER))
                 week.forEach { d ->
-                    DateHead(d, d == look.today, !single && d == selected, onClick = { onDay(d) }, onLongClick = { look.addOn(d) }, modifier = Modifier.weight(1f))
+                    // Under the date, its lunar day as the month shows it (a week's heads keep a line for it, so that
+                    // the hours do not jump as weeks turn); a day's own head says the lunar date whole.
+                    val fast = look.fastDays
+                    val head = remember(d, fast, look.lunarEveryDay, letter) {
+                        fast?.let { headLunar(d, it, look.lunarEveryDay) }?.let { l -> l.copy(text = l.text?.let(letter::invoke)) }
+                    }
+                    // A week's head says 六齋 or 十齋 in the lunar words' place, in the lotus's colour.
+                    val mark = head?.fast?.let { stringResource(it.short()) }
+                    val lotus = Lotus.colors.lotus
+                    val under = if (single) {
+                        fast?.let { dayLunarLine(d, it) }
+                    } else {
+                        mark?.let { buildAnnotatedString { withStyle(SpanStyle(color = lotus, fontWeight = FontWeight.Medium)) { append(it) } } }
+                            ?: head?.text?.let { AnnotatedString(it) }
+                    }
+                    DateHead(
+                        d, d == look.today, !single && d == selected,
+                        under = under,
+                        keepLine = !single && fast != null,
+                        large = single,
+                        onClick = { onDay(d) }, onLongClick = { look.addOn(d) }, modifier = Modifier.weight(1f),
+                    )
                 }
             }
             Hairline()
@@ -203,7 +232,6 @@ internal fun Timeline(
                 Box(Modifier.width(RULER).padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     Text(stringResource(R.string.journal_all_day), fontSize = 10.sp, lineHeight = 12.sp, color = Lotus.colors.inkFaint)
                 }
-                val letter = org.foyue.lotus.core.LocalInterfaceScript.current
                 week.forEach { d ->
                     val holy = remember(d, look.fastDays, letter) {
                         look.fastDays?.let { lunarLabel(d, it, false) }?.takeIf { it.holy }?.text?.let(letter::invoke)
@@ -218,20 +246,36 @@ internal fun Timeline(
             Hairline()
             Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
                 HourLines(week.size, Modifier.fillMaxWidth().height(HOUR * 24))
+                // Now runs under what is on, so it never strikes a title through; its dot stays over them at the column's edge.
+                NowLine(week.indexOf(look.today), week.size, now, Modifier.fillMaxWidth().height(HOUR * 24), dot = false)
                 Row(Modifier.fillMaxWidth().height(HOUR * 24).padding(start = RULER)) {
                     week.forEach { d ->
                         DayColumn(d, look, large = single, adding = adding?.takeIf { it.first == d }?.second, onHour = onHour, onItem = onItem, onDone = onDone, modifier = Modifier.weight(1f).fillMaxHeight())
                     }
                 }
-                NowLine(week.indexOf(look.today), week.size, now, Modifier.fillMaxWidth().height(HOUR * 24))
+                NowLine(week.indexOf(look.today), week.size, now, Modifier.fillMaxWidth().height(HOUR * 24), dot = true)
             }
         }
     }
 }
 
-/** A date over its column: its weekday, its number (today's in an ink block), and the frame when it is the open day. */
+/**
+ * A date over its column: its weekday, its number (today's in an ink block), the lunar words [under] it (a fast
+ * day's 六齋 or 十齋 in the lotus's colour), and the frame when it is the open day. With [keepLine] the line under stands even
+ * when empty, so that every week's heads are one height.
+ */
 @Composable
-private fun DateHead(day: LocalDate, isToday: Boolean, isSelected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
+private fun DateHead(
+    day: LocalDate,
+    isToday: Boolean,
+    isSelected: Boolean,
+    under: AnnotatedString?,
+    keepLine: Boolean,
+    large: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier,
+) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val addLabel = stringResource(R.string.journal_add_on_day)
     val fill = Lotus.colors.ink.copy(alpha = 0.11f)
@@ -263,19 +307,37 @@ private fun DateHead(day: LocalDate, isToday: Boolean, isSelected: Boolean, onCl
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(weekdayNarrow(day.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = tint, textAlign = TextAlign.Center)
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (isToday) Lotus.colors.accent else Color.Transparent)
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isToday) Lotus.colors.accent else Color.Transparent)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    day.dayOfMonth.toString(),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isToday) Lotus.colors.paper else if (tint == Lotus.colors.inkFaint) Lotus.colors.ink else tint,
+                )
+            }
+        }
+        if (large) {
+            if (under != null) Text(under, style = MaterialTheme.typography.labelSmall, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
+        } else if (under != null || keepLine) {
+            val cut = rememberWholeCut()
             Text(
-                day.dayOfMonth.toString(),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                color = if (isToday) Lotus.colors.paper else if (tint == Lotus.colors.inkFaint) Lotus.colors.ink else tint,
+                under ?: AnnotatedString(""),
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                color = Lotus.colors.inkFaint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                onTextLayout = cut::measure,
+                modifier = Modifier.wholeCut(cut),
             )
         }
     }
@@ -298,7 +360,8 @@ private fun BandDay(day: LocalDate, holy: String?, look: CellLook, firstColumn: 
                 if (o == null) Spacer(Modifier.height(look.line)) else CellLine(o, categoryColor(o.item, look.categories), look.line, gap = 1.dp, firstColumn = firstColumn)
             }
             if (holy != null) {
-                Text(holy, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = Lotus.colors.lotus, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+                val cut = rememberWholeCut()
+                Text(holy, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = Lotus.colors.lotus, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = cut::measure, modifier = Modifier.wholeCut(cut))
             }
             shown.drop(stretches).forEach { o ->
                 if (o != null) CellLine(o, categoryColor(o.item, look.categories), look.line)
@@ -364,9 +427,12 @@ private fun rememberMinuteOfDay(): State<Int> {
     }
 }
 
-/** Where now is in today's column, one line of ink with a dot on it; nothing on another day's page. Only drawing reads the minute. */
+/**
+ * Where now is in today's column: one line of ink under what is on ([dot] false), or its dot at the column's
+ * edge over them ([dot] true); nothing on another day's page. Only drawing reads the minute.
+ */
 @Composable
-private fun NowLine(column: Int, columns: Int, now: State<Int>, modifier: Modifier) {
+private fun NowLine(column: Int, columns: Int, now: State<Int>, modifier: Modifier, dot: Boolean) {
     if (column < 0) return
     val ink = Lotus.colors.accent
     Spacer(
@@ -375,8 +441,7 @@ private fun NowLine(column: Int, columns: Int, now: State<Int>, modifier: Modifi
             val left = RULER.toPx()
             val w = (size.width - left) / columns
             val x = left + column * w
-            drawLine(ink, Offset(x, y), Offset(x + w, y), 1.5.dp.toPx())
-            drawCircle(ink, 3.5.dp.toPx(), Offset(x, y))
+            if (dot) drawCircle(ink, 3.5.dp.toPx(), Offset(x, y)) else drawLine(ink, Offset(x, y), Offset(x + w, y), 1.5.dp.toPx())
         },
     )
 }
@@ -468,15 +533,20 @@ private fun DayColumn(
 internal fun halfHourAt(y: Float, hourPx: Float): Int =
     ((y / hourPx * 2).toInt() * 30).coerceIn(0, 24 * 60 - 30)
 
-/** An event as a solid block in its colour; a to-do as its ring and title on a pale one, struck through once done. */
+/**
+ * An event as a solid block in its colour; one that comes back every day (a 早課) in a wash of it with its edge
+ * drawn, so a week of the same practice does not outweigh what happens once; a to-do as its ring and title on
+ * a pale one, struck through once done.
+ */
 @Composable
 private fun Block(o: Occurrence, color: Color, large: Boolean, onDone: (Occurrence, Boolean) -> Unit, onClick: () -> Unit) {
     val event = o.item.kind == RecordType.Event
+    val routine = o.item.routine
     Row(
         Modifier
             .padding(horizontal = 1.dp, vertical = 1.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(if (event) color else color.copy(alpha = 0.16f))
+            .then(if (routine) Modifier.routineWash(color) else Modifier.background(if (event) color else color.copy(alpha = 0.16f)))
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 2.dp),
     ) {
@@ -492,13 +562,13 @@ private fun Block(o: Occurrence, color: Color, large: Boolean, onDone: (Occurren
                     .border(1.4.dp, outline(color), CircleShape),
             )
         }
-        val ink = if (event) onShade(color) else if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink
-        Column {
+        val ink = if (event && !routine) onShade(color) else if (o.done) Lotus.colors.inkFaint else Lotus.colors.ink
+        Column(if (routine) Modifier.padding(start = 2.dp) else Modifier) {
             Text(
                 o.item.title,
                 fontSize = if (large) 14.sp else 11.sp,
                 lineHeight = if (large) 18.sp else 13.sp,
-                fontWeight = if (event) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (event && !routine) FontWeight.Bold else FontWeight.Medium,
                 color = ink,
                 textDecoration = if (o.done) TextDecoration.LineThrough else null,
                 overflow = TextOverflow.Clip,

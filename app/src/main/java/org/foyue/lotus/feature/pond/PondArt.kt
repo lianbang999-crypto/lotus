@@ -126,9 +126,12 @@ internal class PondArt(
         sprite(Rect(-st.rx - 12f, -st.ry - 12f, st.rx + 14f, st.ry + 16f)) { paintStone(tones, st.rx, st.ry) }
     }
     val jar: Sprite = sprite(JAR_BOX) { paintJar(tones) }
-    /** The signpost with its upper board; the market's board is its own, so that it can swing on its nail. */
-    val sign: Sprite = sprite(SIGN_BOX) { paintSignpost(tones, market = false) }
-    val signMarket: Sprite by lazy { sprite(MARKET_BOARD_BOX) { translate(0f, -MARKET_NAIL) { paintMarketBoard(tones) } } }
+    /** The signpost to the other waters, its foot at the origin. */
+    val sign: Sprite = sprite(SIGN_BOX) { scale(SIGN_SCALE, SIGN_SCALE, Offset.Zero) { paintSignpost(tones) } }
+
+    /** The market's stall on the bank, its feet at the origin: the same little stall the map has; at night its lantern lit. */
+    val stall: Sprite by lazy { sprite(STALL_BOX) { paintBankStall(tones, night = false) } }
+    val stallNight: Sprite by lazy { sprite(STALL_BOX) { paintBankStall(tones, night = true) } }
     val petal: Sprite = sprite(Rect(-8f, -8f, 8f, 8f)) { paintPetal(tones, 6f) }
     val fallenLeaf: Sprite = sprite(Rect(-12f, -12f, 12f, 12f)) { paintFallenLeaf(tones) }
 
@@ -151,11 +154,13 @@ internal class PondArt(
         val PAIL_BOX = Rect(-R - 10f, -R - 10f, R + 10f, R * 1.42f + 10f)
         private const val J = PondStage.JAR_RADIUS
         val JAR_BOX = Rect(-J - 8f, -J - 8f, J + 8f, J + 12f)
-        val SIGN_BOX = Rect(-30f, -68f, 30f, 8f)
+        /** The signpost drawn larger than it was, its one board a finger's size (11-27). */
+        const val SIGN_SCALE = 1.3f
+        val SIGN_BOX = Rect(-30f, -90f, 42f, 10f)
 
-        /** The market's board hangs from a nail in the post this far above its foot, the sprite's origin. */
-        const val MARKET_NAIL = -33f
-        val MARKET_BOARD_BOX = Rect(-28f, -10f, 18f, 10f)
+        /** The stall: [pictureMarket]'s 48 box drawn this much larger, its feet (y 43 there) at the origin. */
+        const val STALL_SCALE = 1.35f
+        val STALL_BOX = Rect(-36f, -64f, 36f, 10f)
         private const val REED_BOX_W = 52f
         private const val REED_BOX_H = 150f
 
@@ -223,8 +228,9 @@ private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float, place
     }
     pebble(w * 0.11f, foot + 36f, 13f, 8f, 1f)
     pebble(w * 0.18f, foot + 52f, 7f, 5f, 2f)
-    pebble(w * 0.87f, foot + 42f, 11f, 7f, 3f)
-    pebble(w * 0.92f, foot + 24f, 6f, 4f, 4f)
+    // On the right, clear of the market's stall and the signpost.
+    pebble(w * 0.97f, foot + 104f, 9f, 6f, 3f)
+    pebble(w * 0.6f, foot + 128f, 5f, 3.5f, 4f)
     // By running water the bank is gravel.
     if (place == Place.Stream || place == Place.River) {
         val r = kotlin.random.Random(11)
@@ -233,6 +239,7 @@ private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float, place
             val y = foot + 18f + r.nextFloat() * (h - foot - 30f)
             if (kotlin.math.abs(x - w / 2f) < PondStage.PAIL_RADIUS + 14f && y < foot + PondStage.PAIL_DROP + 60f) return@repeat
             if (kotlin.math.abs(x - w * 0.17f) < 34f && y < foot + PondStage.PAIL_DROP + 40f) return@repeat
+            if (x > w * 0.725f - 40f && y < foot + PondStage.PAIL_DROP + 40f) return@repeat
             pebble(x, y, 3f + r.nextFloat() * 6f, 2.5f + r.nextFloat() * 4f, i.toFloat())
         }
     }
@@ -244,6 +251,7 @@ private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float, place
             val y = foot + 22f + r.nextFloat() * (h - foot - 40f)
             if (kotlin.math.abs(x - w / 2f) < PondStage.PAIL_RADIUS + 16f && y < foot + PondStage.PAIL_DROP + 60f) return@repeat
             if (kotlin.math.abs(x - w * 0.17f) < 36f && y < foot + PondStage.PAIL_DROP + 40f) return@repeat
+            if (x > w * 0.725f - 40f && y < foot + PondStage.PAIL_DROP + 40f) return@repeat
             val s = 4f + r.nextFloat() * 4f
             val a = r.nextFloat() * TAU
             // A cockle: a fan of ribs from its hinge.
@@ -696,4 +704,15 @@ private fun DrawScope.paintStone(t: Tones, rx: Float, ry: Float) {
     brush(rock, 1.9f, t.line, closed = true, phase = 4f, breath = 6f)
     // Where the water laps at it.
     brush(oval(0f, 0f, rx + 3.5f, ry + 3f, 0.3f, 2.9f, 24), 1.3f, t.shine, alpha = 0.75f, taper = 5f)
+}
+
+/**
+ * The market's stall standing on the bank, its feet at the origin: [pictureMarket], the stall the map shows by the
+ * first water, drawn larger, with its shadow under it.
+ */
+private fun DrawScope.paintBankStall(t: Tones, night: Boolean) {
+    wash(oval(2f, 1f, 30f, 4.5f, n = 30), t.shadow, 0.2f)
+    scale(PondArt.STALL_SCALE, PondArt.STALL_SCALE, Offset.Zero) {
+        translate(-24f, -43f) { pictureMarket(t, true, night = night) }
+    }
 }

@@ -105,14 +105,28 @@ class CalendarTest {
         assertEquals("十五", quiet(24))
         // 九月初八 is one of the six fast days, marked only when they are chosen, and by its mark alone.
         assertNull(lunarLabel(LocalDate.of(2026, 10, 17), FastDays.None, everyDay = false))
-        assertEquals(LunarLabel(null, holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Six, everyDay = false))
-        assertEquals(LunarLabel("初八", holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Six))
+        assertEquals(LunarLabel(null, holy = false, fast = FastDays.Six, plain = true), lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Six, everyDay = false))
+        assertEquals(LunarLabel("初八", holy = false, fast = FastDays.Six, plain = true), lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Six))
+        // Within the ten it is still one of the six, and says so; 九月十八 is one the ten add.
+        assertEquals(FastDays.Six, lunarLabel(LocalDate.of(2026, 10, 17), FastDays.Ten)?.fast)
+        assertEquals(FastDays.Ten, lunarLabel(LocalDate.of(2026, 10, 27), FastDays.Ten)?.fast)
+        assertNull(lunarLabel(LocalDate.of(2026, 10, 27), FastDays.Six)?.fast)
+    }
+
+    @Test
+    fun aWeekHeadLeavesTheHolyDayToTheBand() {
+        // 2 Oct 2026 is 燃燈佛誕 on 八月廿二: the band names it, so the head says only the lunar day, if every day is asked for.
+        assertEquals(LunarLabel(null, holy = false, plain = true), headLunar(LocalDate.of(2026, 10, 2), FastDays.None, everyDay = false))
+        assertEquals("廿二", headLunar(LocalDate.of(2026, 10, 2), FastDays.None, everyDay = true)?.text)
+        // Any other day is as its month cell says it.
+        assertEquals(lunarLabel(LocalDate.of(2026, 10, 23), FastDays.Ten, false), headLunar(LocalDate.of(2026, 10, 23), FastDays.Ten, false))
     }
 
     @Test
     fun theSolarTermsTakeTheLunarDaysPlaceButNotAHolyDays() {
-        // 霜降 falls on 23 Oct 2026, 九月十四, a fast day of the ten: the term shows, the fast mark stays.
-        assertEquals(LunarLabel("霜降", holy = false, fast = true), lunarLabel(LocalDate.of(2026, 10, 23), FastDays.Ten, everyDay = false))
+        // 霜降 falls on 23 Oct 2026, 九月十四, one of the six fast days: the term shows, not as the plain lunar day, so
+        // the cell moves it under the date and the fast mark stands beside it.
+        assertEquals(LunarLabel("霜降", holy = false, fast = FastDays.Six), lunarLabel(LocalDate.of(2026, 10, 23), FastDays.Ten, everyDay = false))
         assertEquals("寒露", lunarLabel(LocalDate.of(2026, 10, 8), FastDays.None, everyDay = false)?.text)
     }
 

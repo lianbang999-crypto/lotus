@@ -67,6 +67,10 @@ class ReadAloud(
         combine(_session, speaker.speaking, _paused) { s, speaking, held -> s?.takeIf { speaking == ID || held } }
             .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Whether a voice is reading the session now (not paused): while it is, the phone keeps the app running and holds the sound. */
+    val reading: StateFlow<Boolean> =
+        combine(session, _paused) { s, held -> s != null && !held }.stateIn(scope, SharingStarted.Eagerly, false)
+
     /** The sentence being read now, or the one a paused reading will take up again. */
     val sentence: StateFlow<Sentence?> =
         combine(session, speaker.part, _from) { s, i, from -> s?.sentences?.getOrNull(from + i) }

@@ -105,9 +105,21 @@ interface ChatDao {
     @Query("DELETE FROM chat_message WHERE threadId = :threadId AND createdAt >= :from")
     suspend fun deleteFrom(threadId: String, from: Long)
 
-    /** Every message that asked for a tool or answers one: what is needed to tell which cards still wait for a yes. */
-    @Query("SELECT * FROM chat_message WHERE toolCalls IS NOT NULL OR toolCallId IS NOT NULL")
-    fun cardMessages(): Flow<List<ChatMessage>>
+    /**
+     * Every message that asked for a tool, and the answers to them since [since]: what 蓮寶's page needs to say what
+     * it did this week. An answer older than that is not read, as most are scripture or pages read for a question,
+     * long, and growing with every month of use.
+     */
+    @Query("SELECT * FROM chat_message WHERE toolCalls IS NOT NULL OR (toolCallId IS NOT NULL AND createdAt >= :since)")
+    fun cardMessagesSince(since: Long): Flow<List<ChatMessage>>
+
+    /** Every message that asked for a tool: with [answeredCalls], which cards still wait for a yes. */
+    @Query("SELECT * FROM chat_message WHERE toolCalls IS NOT NULL")
+    fun callMessages(): Flow<List<ChatMessage>>
+
+    /** The calls that have an answer, by id alone, so no answer's words are read to tell it. */
+    @Query("SELECT toolCallId FROM chat_message WHERE toolCallId IS NOT NULL")
+    fun answeredCalls(): Flow<List<String>>
 
     @Upsert
     suspend fun save(message: ChatMessage)

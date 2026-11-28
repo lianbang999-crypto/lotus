@@ -60,8 +60,19 @@ data class ListenState(
     val hasPrevious: Boolean get() = series != null && live == null && index > 0
 }
 
-/** About to play over mobile data: asked once a run, with how much the recording is. */
-data class MeteredAsk(val series: ListenSeries, val index: Int, val startAtMs: Long, val size: Long, val live: LiveSchedule? = null)
+/**
+ * About to play over mobile data: asked once a run, with how much of the recording is still to come over it
+ * ([size], what [ListenCache] does not hold), or that it is all on the phone already ([kept]) and only what
+ * follows it would come over mobile data.
+ */
+data class MeteredAsk(
+    val series: ListenSeries,
+    val index: Int,
+    val startAtMs: Long,
+    val size: Long,
+    val live: LiveSchedule? = null,
+    val kept: Boolean = false,
+)
 
 /** The speeds offered. */
 val LISTEN_SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -157,6 +168,7 @@ class ListenPlayer(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) onPlaying() else keepPlace()
+            tick(isPlaying)
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -199,7 +211,7 @@ class ListenPlayer(
         val episode = series.episodes.getOrNull(index) ?: return
         stopWaiting()
         if (!meteredAllowed && onMobileData()) {
-            _metered.value = MeteredAsk(series, index, startAtMs, episode.size)
+            _metered.value = askFor(series, index, startAtMs, episode)
             return
         }
         scope.launch { start(series, index, startAtMs) }
@@ -217,7 +229,7 @@ class ListenPlayer(
         val spot = schedule.at(System.currentTimeMillis()) ?: return
         stopWaiting()
         if (!meteredAllowed && onMobileData()) {
-            _metered.value = MeteredAsk(spot.series, spot.index, spot.offsetMs, spot.episode.size, schedule)
+            _metered.value = askFor(spot.series, spot.index, spot.offsetMs, spot.episode, schedule)
             return
         }
         scope.launch { tune(schedule) }
@@ -281,8 +293,20 @@ class ListenPlayer(
         resumeAsked = null
     }
 
-    private fun onMobileData(): Boolean =
-        context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+    /** The question about mobile data for [episode], saying only what would really come over it. */
+    private fun askFor(series: ListenSeries, index: Int, startAtMs: Long, episode: ListenEpisode, live: LiveSchedule? = null): MeteredAsk {
+        val toCome = runCatching { ListenCache.toCome(context, audioUrl(series.bucket, episode.key), episode.size) }.getOrDefault(episode.size)
+        return MeteredAsk(series, index, startAtMs, toCome, live, kept = episode.size > 0 && toCome == 0L)
+    }
+
+    /**
+     * On a metered network now. With no network at all Android calls it metered, but nothing would come over
+     * mobile data then, and what [ListenCache] holds plays as it is, so there is nothing to ask.
+     */
+    private fun onMobileData(): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return connectivity.activeNetwork != null && connectivity.isActiveNetworkMetered
+    }
 
     private suspend fun start(series: ListenSeries, index: Int, startAtMs: Long) {
         val c = connect()
@@ -349,7 +373,18 @@ class ListenPlayer(
         c.addListener(listener)
         watchNetwork()
         controller = c
+        tick(c.isPlaying)
+        return c
+    }
+
+    /**
+     * The once-a-second look at where the recording has got to, only while it plays: paused or stopped,
+     * the player's own events say all there is, and the phone is not woken each second for nothing.
+     */
+    private fun tick(playing: Boolean) {
         ticking?.cancel()
+        ticking = null
+        if (!playing) return
         ticking = scope.launch {
             var ticks = 0
             while (true) {
@@ -360,7 +395,6 @@ class ListenPlayer(
                 if (++ticks % KEEP_EVERY_TICKS == 0 && now.isPlaying) keepPlace()
             }
         }
-        return c
     }
 
     private fun sync(c: Player) {

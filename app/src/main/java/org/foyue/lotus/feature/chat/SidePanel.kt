@@ -164,7 +164,8 @@ class SidePanelViewModel(private val c: AppContainer) : ViewModel() {
     private val lines = c.database.chat().lastWords().map { list -> list.associate { it.threadId to it.text } }
 
     /** Cards still waiting for a yes, by conversation: the user's own unfinished changes, said on the row where they are. */
-    val waiting: StateFlow<Map<String, Int>> = c.database.chat().cardMessages().map(::waitingCards)
+    val waiting: StateFlow<Map<String, Int>> = c.database.chat().callMessages()
+        .combine(c.database.chat().answeredCalls()) { calls, answered -> waitingCards(calls, answered.toSet()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val mainThread: StateFlow<String> = c.settings.mainThread.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")

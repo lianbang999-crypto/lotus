@@ -300,3 +300,55 @@ footer .items img { width: 30px; height: 30px; }
 .check input { width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--ink); flex: none; }
 .check small { display: block; color: var(--ink-3); font-size: 13px; }
 #community .posts-preview { margin-top: 8px; }
+
+/* s.html: what a poster's QR code opens. A page to read on a phone, the books in the phone's own serif. */
+body.shared { padding-bottom: 150px; }
+.brand.plain { font-family: var(--serif); }
+.brand img { width: 24px; height: 24px; }
+.share { max-width: 720px; padding-top: 18px; padding-bottom: 32px; }
+.share-wait { color: var(--ink-3); padding: 48px 0; text-align: center; }
+.share-where { display: inline-block; font-size: 13px; letter-spacing: .12em; color: var(--ink-3); text-decoration: none; margin-bottom: 6px; }
+a.share-where:hover { color: var(--ink-2); }
+.share-title { font-size: clamp(24px, 6vw, 32px); line-height: 1.45; margin: 0 0 14px; }
+.share-subtitle { color: var(--ink-2); margin: -6px 0 6px; }
+.share-count { font-size: 13px; color: var(--ink-3); margin-bottom: 20px; }
+.share-modes { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin: 0 0 22px; }
+.share-modes button { min-height: 36px; min-width: 64px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: 14px var(--sans); letter-spacing: .1em; cursor: pointer; }
+.share-modes button[aria-pressed="true"] { background: var(--paper-2); color: var(--ink); }
+.share-text { font-family: var(--serif); font-size: 18px; line-height: 2; text-align: justify; line-break: strict; }
+.share-text .para { margin: 0 -12px; padding: 4px 12px; border-radius: 10px; scroll-margin-top: 12px; }
+.share-text .para + .para { margin-top: 10px; }
+.share-text .para.lit { background: color-mix(in srgb, var(--tuhuang) 16%, transparent); }
+.share-text .p-heading { font-size: 19px; margin: 18px 0 4px; text-align: left; }
+.share-text .p-question { font-weight: 600; }
+.share-text .p-verse { text-align: center; }
+.share-text .p-source { font-size: 14px; color: var(--ink-3); text-align: right; }
+.share-text .trans { font-family: var(--sans); font-size: 15px; line-height: 1.9; color: var(--ink-2); margin-top: 6px; }
+.share-sub { font-size: 20px; margin: 28px 0 10px; }
+.share-turn { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
+.share-turn a { color: var(--ink-2); text-decoration: none; max-width: 48%; }
+.share-turn a[rel="next"] { text-align: right; margin-left: auto; }
+.share-contents, .share-episodes { list-style: none; margin: 0; padding: 0; }
+.share-contents li { border-bottom: 1px solid var(--line); }
+.share-contents li.part { font-family: var(--serif); font-weight: 600; font-size: 15px; color: var(--ink-2); padding: 22px 0 6px; border-bottom: 0; }
+.share-contents a { display: block; padding: 12px 0; text-decoration: none; font-family: var(--serif); }
+.share-player { position: sticky; top: 60px; z-index: 2; background: var(--paper); padding: 8px 0 12px; }
+.share-now { font-family: var(--serif); color: var(--ink-2); margin-bottom: 6px; }
+.share-audio { width: 100%; }
+.share-episodes li { border-bottom: 1px solid var(--line); }
+.share-episodes button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 12px; border: 0; background: transparent;
+  color: var(--ink); font: 16px var(--serif); text-align: left; cursor: pointer; border-radius: 10px; }
+.share-episodes li.lit button { background: color-mix(in srgb, var(--tuhuang) 16%, transparent); }
+.share-episodes .len { color: var(--ink-3); font: 13px var(--sans); }
+.share-none { text-align: center; padding: 56px 0; }
+.share-none h1 { font-size: 26px; margin-bottom: 14px; }
+.share-none p { color: var(--ink-2); max-width: 26em; margin: 0 auto; }
+.share-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--paper) 94%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); }
+.share-inapp, .share-ios { font-size: 14px; color: var(--ink); margin-bottom: 10px; text-align: center; }
+.share-inapp { background: var(--paper-2); border-radius: 12px; padding: 10px 14px; }
+.share-actions { display: flex; gap: 10px; justify-content: center; }
+.share-actions .button { flex: 1; max-width: 240px; }
+/* Inside WeChat and the like, and on iPhone, the bar says how; the home page's own download is only on a phone it fits. */
+.download-inapp { font-size: 14px; color: var(--ink); background: var(--paper-2); border-radius: 12px; padding: 10px 14px; margin: 16px auto 0; max-width: 30em; }

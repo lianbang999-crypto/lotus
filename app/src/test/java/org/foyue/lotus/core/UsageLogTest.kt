@@ -30,6 +30,17 @@ class UsageLogTest {
     }
 
     @Test
+    fun anOpeningIsCountedWithTheHourItCameAt() {
+        var hour = 7
+        val log = UsageLog(dir.newFile("h.json"), { "2026-11-20" }, hour = { hour })
+        log.opened()
+        log.opened()
+        hour = 21
+        log.opened()
+        assertEquals(mapOf("app.open" to 3, "hour:07" to 2, "hour:21" to 1), log.snapshot()["2026-11-20"])
+    }
+
+    @Test
     fun timeInSightIsCountedPerTabAndNotWhileAway() {
         var now = 0L
         val log = UsageLog(dir.newFile("u.json"), { "2026-11-20" }, { now })

@@ -15,8 +15,8 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.3.5"
+        versionCode = 19
+        versionName = "0.3.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"https://lotus-api.foyue.org/v1\"")
     }
@@ -143,6 +143,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    implementation(libs.media3.datasource)
+    implementation(libs.media3.database)
     "playImplementation"(libs.play.billing)
 
     testImplementation(libs.junit)

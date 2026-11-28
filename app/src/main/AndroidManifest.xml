@@ -77,6 +77,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+
+            <!-- A poster's QR code or a shared link (docs/SHARE.md): lotus.foyue.org/s opens the same passage, book or
+                 series here, once the site's assetlinks.json names this app; until then it opens on the site. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="lotus.foyue.org" />
+                <data android:path="/s" />
+            </intent-filter>
+
+            <!-- The site's 在蓮寶裡打開 on that page: the same thing, handed over as lotus://s?…. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lotus" android:host="s" />
+            </intent-filter>
         </activity>
 
         <!-- Exported for the system's media controls and earphone buttons, as a media session must be. -->
@@ -88,6 +107,12 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- 朗讀 of an article the user began in the reader: the app reads on into the next with the screen off. -->
+        <service
+            android:name=".feature.reader.ReadAloudService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- A timed sitting the user began on the counter's page: its bell rings on time with the screen off. It counts
              nothing, and ends with the bell, unlocking, the page coming back or 停止. -->
@@ -106,6 +131,23 @@
 
         <receiver
             android:name=".reminder.BriefingReceiver"
+            android:exported="false" />
+
+        <!-- 今天 on the home screen: the launcher must reach the provider; the widget's own taps go to Actions, which nothing else can. -->
+        <receiver
+            android:name=".widget.TodayWidget"
+            android:exported="true"
+            android:label="@string/widget_today_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodayWidget$Actions"
             android:exported="false" />
 
         <!-- Only the system sends these broadcasts. -->

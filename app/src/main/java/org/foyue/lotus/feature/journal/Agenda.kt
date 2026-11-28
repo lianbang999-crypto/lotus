@@ -442,13 +442,13 @@ class Agenda(
     }
 
     /** Records whose title, body or tags contain any of [terms] (the query in each script), newest first. */
-    suspend fun search(terms: List<String>, limit: Int = 100): List<Record> {
+    suspend fun search(terms: List<String>, limit: Int = 100, type: RecordType? = null, category: String? = null): List<Record> {
         val patterns = terms.filter { it.isNotBlank() }.distinct().take(3).map { t ->
             "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         }
         if (patterns.isEmpty()) return emptyList()
         val (a, b, c) = (patterns + patterns.last() + patterns.last()).take(3)
-        return dao.search(a, b, c, limit)
+        return dao.search(a, b, c, limit, type?.id, category)
     }
 
     // Stickers: marks on a day, kept where the user put them.

@@ -57,7 +57,14 @@
     <string name="practice_add">Add a daily practice</string>
     <string name="practice_nianfo">Today %1$s %2$s</string>
     <string name="practice_nianfo_goal">Today %1$s / %2$s %3$s</string>
-    <string name="practice_records">Practice record</string>
+    <string name="checkin_title">Check-in</string>
+    <string name="checkin_days">Days of practice: %1$s</string>
+    <string name="checkin_first">Recite, keep a daily practice or read a passage, and the day opens a lotus</string>
+    <string name="checkin_strip">Check-in: practised on %1$d of the last seven days, %2$s days in all</string>
+    <string name="checkin_open">Open check-in</string>
+    <string name="checkin_month">Days of practice this month: %1$d</string>
+    <string name="checkin_day_done">%1$s, practised</string>
+    <string name="records_read">Read: %1$d</string>
     <string name="records_month_total">This month</string>
     <string name="records_empty">No practice recorded this month yet</string>
     <string name="records_month">%2$d/%1$d</string>
@@ -544,6 +551,10 @@
     <string name="fast_none">Don\'t mark</string>
     <string name="fast_six">Six fast days</string>
     <string name="fast_ten">Ten fast days</string>
+    <string name="fast_six_day">Fast day (six)</string>
+    <string name="fast_ten_day">Fast day (ten)</string>
+    <string name="fast_six_short">6 fast</string>
+    <string name="fast_ten_short">10 fast</string>
     <string name="journal_lunar">Show the lunar calendar and holy days</string>
     <string name="journal_lunar_every_day">Lunar date on every day</string>
     <string name="journal_lunar_every_day_hint">When off, only the 1st, the 15th, fast days and holy days are marked</string>
@@ -678,7 +689,6 @@
     <string name="fast_eve_channel_hint">One reminder the evening before a fast day or holy day</string>
     <string name="fast_eve_title">Tomorrow</string>
     <string name="fast_eve_text">Tomorrow is %1$s</string>
-    <string name="fast_eve_keep">Venerable Da\'an says: on a fast day, keep the vegetarian fast, eat nothing after noon, and do more good.</string>
     <string name="fast_eve_talk">Teachings</string>
     <string name="day_mark_fast">%1$s (%2$s)</string>
     <string name="day_mark_both">%1$s, and also %2$s</string>
@@ -688,6 +698,16 @@
     <string name="reminder_today">Today %1$s</string>
     <string name="reminder_tomorrow">Tomorrow %1$s</string>
     <string name="reminder_on">%1$d/%2$d %3$s</string>
+    <string name="reminder_done">Done</string>
+    <string name="reminder_later">In %1$d min</string>
+    <!-- 今天 on the home screen (widget/TodayWidget). -->
+    <string name="widget_today_label">Today</string>
+    <string name="widget_today_description">Today\'s to-dos and events; tick a to-do right on the home screen</string>
+    <string name="widget_more">%1$d more</string>
+    <!-- Only in the launcher's preview of 今天, before it is placed: a day as it might be. -->
+    <string name="widget_sample_1">Morning practice</string>
+    <string name="widget_sample_2">Pay the electricity bill</string>
+    <string name="widget_sample_3">Group practice</string>
     <string name="agent_lotus">Lotus</string>
     <string name="agent_lotus_hint">A helper for life and practice: notes things down, looks in your journal, asks the books</string>
     <string name="chat_thinking_lotus">Lotus is thinking…</string>
@@ -755,8 +775,12 @@
     <string name="listen_now_on">Now on</string>
     <string name="listen_heard">Heard</string>
     <string name="listen_channel">Now playing</string>
+    <string name="read_aloud_channel">Reading aloud</string>
+    <string name="read_aloud_note">Reading the text aloud</string>
+    <string name="read_aloud_stop">Stop</string>
     <string name="listen_metered_title">Using mobile data</string>
     <string name="listen_metered_body">This part is about %1$d MB.</string>
+    <string name="listen_metered_kept">This part is already on the phone and uses no mobile data; the parts after it would.</string>
     <string name="listen_metered_go">Continue</string>
     <string name="chat_suggest_holy">Today is %1$s. What might I do?</string>
     <string name="chat_suggest_fast">Today is a fast day. What should I keep in mind?</string>
@@ -1320,4 +1344,29 @@
     <string name="listen_kind_lives">Lives</string>
     <string name="listen_kind_books">Audiobooks</string>
     <string name="listen_kind_chant">Chanting</string>
+
+    <!-- Posters (share/). -->
+    <string name="share_app">Share Lotus</string>
+    <string name="poster_preview">The poster to share</string>
+    <string name="poster_share">Share picture</string>
+    <string name="poster_save">Save to photos</string>
+    <string name="poster_share_words">Share as text</string>
+    <string name="poster_copy_link">Copy link</string>
+    <string name="poster_saved">Saved to your photos</string>
+    <string name="poster_not_saved">Not saved. You can try again.</string>
+    <string name="poster_link_copied">Link copied</string>
+    <string name="poster_scan_read">Scan to read it all</string>
+    <string name="poster_scan_book">Scan to read the book</string>
+    <string name="poster_scan_listen">Scan to listen</string>
+    <string name="poster_scan_app">Scan to meet Lotus</string>
+    <string name="poster_foot_line">Recite · Read · Listen · Journal</string>
+    <string name="poster_site_line">Android 8.0 and later</string>
+    <string name="poster_app_line">Recite, read and listen, with your days kept in one place.</string>
+    <string name="poster_app_lotus">Say it once; Lotus writes it down for you to check</string>
+    <string name="poster_app_practice">Each recitation counted as it is, on a mala or a wooden fish</string>
+    <string name="poster_app_journal">Events, to-dos and a diary, with lunar and fast days</string>
+    <string name="poster_app_read">The Collected Letters, the Pure Land sutras, Venerable Da\'an</string>
+    <string name="poster_app_listen">Sutra lectures one after another, and the Six Watches channel</string>
+    <string name="poster_articles">%1$d pieces</string>
+    <string name="poster_recordings">%1$d parts</string>
 </resources>

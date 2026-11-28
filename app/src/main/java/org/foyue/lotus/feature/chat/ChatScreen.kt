@@ -846,13 +846,16 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
  * practice, one for the books, fitting the time of day. Never a question to examine oneself by,
  * nor a push to do more; a tap only puts the words in the box.
  */
-internal fun lotusSuggestions(hour: Int, day: Long = 0): List<Int> {
-    val pool = when (hour) {
+internal fun lotusSuggestions(hour: Int, day: Long = 0, today: TodaySuggestion? = null): List<Int> {
+    val all = when (hour) {
         in 5..10 -> listOf(R.string.chat_suggest_morning_1, R.string.chat_suggest_morning_2, R.string.chat_suggest_morning_3, R.string.chat_suggest_morning_4, R.string.chat_suggest_morning_5)
         in 11..17 -> listOf(R.string.chat_suggest_day_1, R.string.chat_suggest_day_2, R.string.chat_suggest_day_3, R.string.chat_suggest_day_4, R.string.chat_suggest_day_5)
         in 18..22 -> listOf(R.string.chat_suggest_evening_1, R.string.chat_suggest_evening_2, R.string.chat_suggest_evening_3, R.string.chat_suggest_evening_4, R.string.chat_suggest_evening_5)
         else -> listOf(R.string.chat_suggest_night_1, R.string.chat_suggest_night_2, R.string.chat_suggest_night_3, R.string.chat_suggest_night_4)
     }
+    // When today's own question already asks what the day holds, the hour's way of asking it is left out,
+    // so that 「今天還有什麼事？」 never stands over 「今天有什麼安排？」.
+    val pool = if (today == TodaySuggestion.Open || today == TodaySuggestion.Events) all - R.string.chat_suggest_morning_1 else all
     // A different three each day, in turn, so that the same page does not offer the same words for a month.
     val from = Math.floorMod(day, pool.size.toLong()).toInt()
     return List(3) { pool[(from + it) % pool.size] }
@@ -923,7 +926,7 @@ private fun lotusSaid(hour: Int): List<String> {
         TodaySuggestion.Events -> stringResource(R.string.chat_suggest_morning_1)
         null -> null
     }
-    return (listOfNotNull(first) + lotusSuggestions(hour, day.toEpochDay()).map { stringResource(it) }).distinct().take(3)
+    return (listOfNotNull(first) + lotusSuggestions(hour, day.toEpochDay(), today).map { stringResource(it) }).distinct().take(3)
 }
 
 /** A few questions to start with, each put into the input with a tap. */

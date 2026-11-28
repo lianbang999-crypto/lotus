@@ -158,6 +158,8 @@ import org.foyue.lotus.ui.components.StickerArt
 import org.foyue.lotus.ui.components.Tip
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.lotusViewModel
+import org.foyue.lotus.ui.components.rememberWholeCut
+import org.foyue.lotus.ui.components.wholeCut
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -182,6 +184,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.buildAnnotatedString
 import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.LocalInterfaceScript
@@ -1447,9 +1450,13 @@ private fun DayCell(
     val occ = remember(summary) { summary?.occurrences.orEmpty().sortedWith(compareBy({ it.item.kind != RecordType.Event }, { it.item.time ?: -1 })) }
     // A cell too short for any line (the drawer is open) shows a dot per item instead.
     val dots = capacity == 0
-    // A holy day takes a line of its own under the date.
+    // A holy day takes a line of its own under the date. A fast day's mark (六齋 or 十齋) stands beside the date,
+    // in the lunar day's place; a 節氣 or 初一's month that it moves takes the line under the date instead.
     val holyLine = lunar?.holy == true && !dots
-    val room = if (holyLine) capacity - 1 else capacity
+    val fastMark = lunar?.fast?.let { stringResource(it.short()) }
+    val moved = lunar?.text?.takeIf { fastMark != null && !lunar.plain && !lunar.holy && !dots }
+    val aside = lunar?.text?.takeIf { holyLine || moved != null }
+    val room = if (aside != null) capacity - 1 else capacity
     // As in Lifebear, every line holds an item; the rest are counted in the corner over the last one.
     val lines = remember(occ, lanes) { cellLines(occ, lanes) }
     val shown = if (dots) emptyList() else lines.take(room.coerceAtLeast(0))
@@ -1499,18 +1506,20 @@ private fun DayCell(
                     },
                 )
             }
-            // A fast day is a small pale lotus dot by the date, there for whoever looks and quiet beside the day's own things.
-            if (lunar?.fast == true) Box(Modifier.padding(start = 2.dp).size(3.dp).background(Lotus.colors.lotus.copy(alpha = .45f), CircleShape))
-            if (lunar?.text != null && !holyLine) {
+            val beside = fastMark ?: lunar?.text?.takeIf { aside == null }
+            if (beside != null) {
+                val cut = rememberWholeCut()
                 Text(
-                    lunar.text,
+                    beside,
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
-                    color = if (lunar.holy) Lotus.colors.lotus else Lotus.colors.inkFaint,
+                    fontWeight = if (fastMark != null) FontWeight.Medium else null,
+                    color = if (fastMark != null || lunar?.holy == true) Lotus.colors.lotus else Lotus.colors.inkFaint,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
-                    modifier = Modifier.padding(start = 2.dp),
+                    onTextLayout = cut::measure,
+                    modifier = Modifier.padding(start = 2.dp).wholeCut(cut),
                 )
             }
             }
@@ -1519,17 +1528,19 @@ private fun DayCell(
             shown.take(stretches).forEach { o ->
                 if (o == null) Spacer(Modifier.height(line)) else CellLine(o, categoryColor(o.item, categories), line, gap = 2.dp, firstColumn = firstColumn)
             }
-            if (holyLine && lunar?.text != null) {
+            if (aside != null) {
+                val cut = rememberWholeCut()
                 Text(
-                    lunar.text,
+                    aside,
                     fontSize = 10.sp,
                     lineHeight = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Lotus.colors.lotus,
+                    fontWeight = if (holyLine) FontWeight.Medium else null,
+                    color = if (holyLine) Lotus.colors.lotus else Lotus.colors.inkFaint,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
-                    modifier = Modifier.padding(start = 3.dp),
+                    onTextLayout = cut::measure,
+                    modifier = Modifier.padding(start = 3.dp).wholeCut(cut),
                 )
             }
             shown.drop(stretches).forEach { o ->
@@ -1639,22 +1650,27 @@ internal fun MoreCorner(hidden: Int, modifier: Modifier) {
 /**
  * One item in a month cell: an event as a solid bar, a to-do as a ring and its title, filled and struck
  * through once done. A bar of several days runs on through the [gap] to the next day's, its title on its
- * first day and at the start of each week ([firstColumn]).
+ * first day and at the start of each week ([firstColumn]). A title too long stops at its last whole character.
+ * What comes back every day ([routine]) is the same bar in a wash of its colour with its edge drawn, so that a
+ * day's practice that is always there keeps quiet beside what happens once.
  */
 @Composable
 internal fun CellLine(o: Occurrence, color: Color, line: Dp, gap: Dp = 0.dp, firstColumn: Boolean = false) {
+    val cut = rememberWholeCut()
     if (o.item.kind == RecordType.Event) {
         val opens = o.item.endDate == null || o.item.date == o.day.toString()
         val closes = o.item.endDate == null || o.item.endDate == o.day.toString()
+        val routine = o.item.routine
         Text(
             if (opens || firstColumn) o.item.title else "",
             fontSize = 11.sp,
             lineHeight = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = onShade(color),
+            fontWeight = if (routine) FontWeight.Medium else FontWeight.Bold,
+            color = if (routine) Lotus.colors.ink else onShade(color),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
+            onTextLayout = cut::measure,
             modifier = Modifier
                 .layout { m, c ->
                     val left = if (opens) 0 else gap.roundToPx()
@@ -1664,9 +1680,10 @@ internal fun CellLine(o: Occurrence, color: Color, line: Dp, gap: Dp = 0.dp, fir
                 }
                 .height(line)
                 .clip(RoundedCornerShape(topStart = if (opens) 2.dp else 0.dp, bottomStart = if (opens) 2.dp else 0.dp, topEnd = if (closes) 2.dp else 0.dp, bottomEnd = if (closes) 2.dp else 0.dp))
-                .background(color)
+                .then(if (routine) Modifier.routineWash(color) else Modifier.background(color))
                 .padding(horizontal = 3.dp)
-                .wrapContentHeight(Alignment.CenterVertically),
+                .wrapContentHeight(Alignment.CenterVertically)
+                .wholeCut(cut),
         )
     } else {
         Row(Modifier.fillMaxWidth().height(line).padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1687,11 +1704,24 @@ internal fun CellLine(o: Occurrence, color: Color, line: Dp, gap: Dp = 0.dp, fir
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip,
-                modifier = Modifier.padding(start = 2.dp),
+                onTextLayout = cut::measure,
+                modifier = Modifier.padding(start = 2.dp).wholeCut(cut),
             )
         }
     }
 }
+
+/** An event that comes back every day: the practice that is always there, not something that happens. */
+internal val org.foyue.lotus.data.Record.routine: Boolean get() = kind == RecordType.Event && repeat == Repeat.Daily
+
+/** A routine's ground: a wash of its colour, and its colour as a thin edge at its start. */
+internal fun Modifier.routineWash(color: Color): Modifier = drawBehind {
+    drawRect(color.copy(alpha = ROUTINE_WASH))
+    drawRect(color, size = Size(2.5.dp.toPx(), size.height))
+}
+
+/** How much of its colour a routine's ground holds. */
+private const val ROUTINE_WASH = 0.2f
 
 /**
  * The selected day's drawer, rising from the bottom. Drawn up by its head or its list it covers the
@@ -1820,7 +1850,12 @@ private fun DaySheet(
                         FlowRow(Modifier.weight(1f), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
                             Text(dayTitle(shown), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(end = 8.dp))
                             val lunar = fastDays?.let { lunarLine(shown, it) }
-                            val aside = listOfNotNull(stringResource(R.string.journal_today).takeIf { shown == today }, lunar).joinToString(" · ")
+                            val todayWord = stringResource(R.string.journal_today).takeIf { shown == today }
+                            val aside = buildAnnotatedString {
+                                todayWord?.let { append(it) }
+                                if (todayWord != null && lunar != null) append(" · ")
+                                lunar?.let { append(it) }
+                            }
                             if (aside.isNotEmpty()) Text(aside, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
                         }
                         TipIconButton(LotusIcons.MoodSmile, stringResource(R.string.stickers), onStickers)
@@ -1854,7 +1889,7 @@ private fun cellDescription(res: Resources, letter: org.foyue.lotus.core.ScriptD
             val said = mutableListOf(l.name)
             SolarTerms.on(day)?.let { said += it }
             HolyDays.on(l, Lunar.monthLength(day) ?: 30)?.let { said += it.name }
-            if (lunar.fast) said += res.getString(R.string.fast_day)
+            lunar.fast?.let { said += res.getString(it.dayLabel()) }
             parts += letter(said.joinToString(" · "))
         }
     }

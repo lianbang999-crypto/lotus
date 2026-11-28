@@ -79,6 +79,22 @@ object HolyDays {
         }
     }
 
+    /**
+     * Which fast day [d] is, as marked by [kind]: [FastDays.Six] on one of the six, which are among the ten as well,
+     * [FastDays.Ten] on one of the four the ten add (初一、十八、廿四 and the third from last), null otherwise. So the
+     * journal says 六齋 or 十齋 rather than only 齋, and a six kept within the ten is still read as one of the six.
+     */
+    fun fastKind(d: LunarDate, length: Int, kind: FastDays): FastDays? = when {
+        kind == FastDays.None -> null
+        isFastDay(d, length, FastDays.Six) -> FastDays.Six
+        kind == FastDays.Ten && isFastDay(d, length, FastDays.Ten) -> FastDays.Ten
+        else -> null
+    }
+
+    /** [fastKind] for [day]. */
+    fun fastKind(day: LocalDate, kind: FastDays): FastDays? =
+        Lunar.of(day)?.let { fastKind(it, Lunar.monthLength(day) ?: 30, kind) }
+
     /** Whether [day] is a fast day of [kind]. */
     fun isFastDay(day: LocalDate, kind: FastDays): Boolean =
         kind != FastDays.None && Lunar.of(day)?.let { isFastDay(it, Lunar.monthLength(day) ?: 30, kind) } == true

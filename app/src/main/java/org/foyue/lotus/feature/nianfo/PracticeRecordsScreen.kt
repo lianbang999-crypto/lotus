@@ -39,6 +39,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.R
 import org.foyue.lotus.data.CounterSettings
+import org.foyue.lotus.data.DayCount
 import org.foyue.lotus.data.PracticeDayTotal
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.feature.home.isPractice
@@ -46,7 +47,6 @@ import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.dayTitle
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
-import org.foyue.lotus.ui.components.Message
 import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
@@ -57,8 +57,8 @@ import org.foyue.lotus.ui.theme.Lotus
 /** One 功課's count, in its own unit, under the name it is shown by. */
 data class PracticeCount(val name: String, val count: Long, val unit: PracticeUnit, val word: String? = null)
 
-/** A day of the record: what was counted, and the 定課 done. */
-data class RecordDay(val day: LocalDate, val counts: List<PracticeCount>, val routines: List<String>)
+/** A day of the record: what was counted, the 定課 done, and how many articles were read. */
+data class RecordDay(val day: LocalDate, val counts: List<PracticeCount>, val routines: List<String>, val read: Int = 0)
 
 /** A month of the record: each 功課's total, then the days that hold anything, newest first. */
 data class RecordMonth(val totals: List<PracticeCount>, val days: List<RecordDay>)
@@ -67,17 +67,19 @@ data class RecordMonth(val totals: List<PracticeCount>, val days: List<RecordDay
  * Puts a month together from the counts and the 定課 done. Each 功課 keeps its own unit; counts
  * of different units are never added together. Nothing here is a score or a run of days.
  */
-fun recordMonth(rows: List<PracticeDayTotal>, done: List<Occurrence>, settings: CounterSettings): RecordMonth {
+fun recordMonth(rows: List<PracticeDayTotal>, done: List<Occurrence>, settings: CounterSettings, read: List<DayCount> = emptyList()): RecordMonth {
     val totals = rows.groupBy { it.practice }
         .map { (p, l) -> PracticeCount(settings.nameOf(p), l.sumOf { it.total.toLong() }, settings.unitOf(p), settings.unitWordOf(p)) }
         .sortedByDescending { it.count }
     val counts = rows.groupBy { LocalDate.parse(it.day) }
     val routines = done.filter { it.done && isPractice(it.item) }.groupBy { it.day }
-    val days = (counts.keys + routines.keys).sortedDescending().map { d ->
+    val reads = read.filter { it.n > 0 }.associate { LocalDate.parse(it.day) to it.n }
+    val days = (counts.keys + routines.keys + reads.keys).sortedDescending().map { d ->
         RecordDay(
             d,
             counts[d].orEmpty().map { PracticeCount(settings.nameOf(it.practice), it.total.toLong(), settings.unitOf(it.practice), settings.unitWordOf(it.practice)) }.sortedByDescending { it.count },
             routines[d].orEmpty().map { it.item.title },
+            reads[d] ?: 0,
         )
     }
     return RecordMonth(totals, days)
@@ -95,8 +97,12 @@ class PracticeRecordsViewModel(private val c: AppContainer) : ViewModel() {
             c.database.recitation().practiceTotalsBetween(from.toString(), to.toString()),
             c.agenda.occurrences(from, minOf(to, c.time.now().toLocalDate())),
             c.settings.counter,
-        ) { rows, occ, settings -> recordMonth(rows, occ, settings) }
+            c.database.reading().readCounts(from.toString(), to.toString()),
+        ) { rows, occ, settings, read -> recordMonth(rows, occ, settings, read) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 打卡's days, for the month at the head of the page. */
+    val checkIns: StateFlow<CheckIns?> = c.checkIns().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun step(by: Long) {
         month.value = month.value.plusMonths(by).coerceAtMost(thisMonth)
@@ -104,14 +110,16 @@ class PracticeRecordsViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * 功課記錄: a month at a time, each 功課's total in its own unit, then each day that holds
- * anything. A day opens in the journal. No chart, no run of days, nothing to compare.
+ * 打卡: a month at a time, its days with a lotus on each practised and how many there were, then each 功課's total
+ * in its own unit, then each day that holds anything. A day opens in the journal. No chart, no run of days, nothing
+ * to compare.
  */
 @Composable
 fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val vm = lotusViewModel { PracticeRecordsViewModel(it) }
     val month by vm.month.collectAsStateWithLifecycle()
     val record by vm.record.collectAsStateWithLifecycle()
+    val checkIns by vm.checkIns.collectAsStateWithLifecycle()
     val number = NumberFormat.getIntegerInstance()
 
     @Composable
@@ -119,7 +127,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         counts.map { it.name + " " + number.format(it.count) + " " + labelOf(it.unit, it.word) }.joinToString(" · ")
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(stringResource(R.string.practice_records), onBack = onBack)
+        TopBar(stringResource(R.string.checkin_title), onBack = onBack)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.records_prev), onClick = { vm.step(-1) })
             Text(
@@ -137,11 +145,24 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
             )
         }
         val r = record ?: return@Column
-        if (r.days.isEmpty()) {
-            Message(stringResource(R.string.records_empty))
-            return@Column
-        }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            checkIns?.let { s ->
+                item(key = "month") {
+                    CheckInMonth(month, s, onDay = { onOpen(Route.JournalDay(it.toString())) })
+                    Hairline(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                }
+            }
+            if (r.days.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        stringResource(R.string.records_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Lotus.colors.inkFaint,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    )
+                }
+            }
             if (r.totals.isNotEmpty()) {
                 item {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,6 +190,9 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                     if (d.counts.isNotEmpty()) Text(line(d.counts), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
                     if (d.routines.isNotEmpty()) {
                         Text(stringResource(R.string.records_routines_done, d.routines.joinToString("、")), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
+                    }
+                    if (d.read > 0) {
+                        Text(stringResource(R.string.records_read, d.read), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint)
                     }
                 }
             }

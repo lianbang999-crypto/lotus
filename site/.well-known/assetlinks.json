@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "org.foyue.lotus",
+      "sha256_cert_fingerprints": ["D2:29:9B:1D:8A:35:95:6A:63:0C:8E:07:11:7D:35:16:4B:A6:4C:9D:54:F2:E8:DC:E3:2C:44:4E:08:E0:5A:86"]
+    }
+  }
+]

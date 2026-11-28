@@ -4,7 +4,10 @@ Static pages (no build): `index.html` for the APK download, with 常見問題; `
 service's `/v1/feedback`; `pricing.html` (what is free, the daily credits, what each thing costs and the packs, as in `docs/PRICING.md`; Waffo asks that prices be shown before sign-up; change both together); `privacy.html` and `terms.html` (Stripe asks for both, and for the refund terms in the latter);
 `paid.html`, where the payment page returns; `community.html`, 蓮友園地 (what writers chose to show, once read, with our answers,
 and the form; `community.js` also fills the home page's few wishes); `admin.html`, the project's page for reading, showing and
-answering them (noindex; the ADMIN_SECRET stays in that browser). `feedback.html` only leads to the form. Pictures and favicons are in `assets/`
+answering them (noindex; the ADMIN_SECRET stays in that browser); `s.html` (with `s.js`), what a poster's QR code opens
+(docs/SHARE.md): an article, a book's contents or a series' recordings, with 在蓮寶裡打開 and 下載, its words from `texts/`,
+which `node --experimental-sqlite site/texts.mjs` writes from the corpus before every deploy (never in the repository);
+`.well-known/assetlinks.json` lets Android open those links in 蓮寶. `feedback.html` only leads to the form. Pictures and favicons are in `assets/`
 (see its README). The film on the home page (720×1280) is made from `tools/promo`'s film by
 `swift tools/promo/web.swift <film.mp4> <dir>`, which writes it and its poster: the poster goes to `assets/film/`, the film
 to R2 (`lotus-v2-books/film/`, `npx wrangler@4.45.0 r2 object put ... --remote`), served by the API at `/v1/film/` in parts,

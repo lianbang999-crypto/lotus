@@ -32,6 +32,14 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
     val part: StateFlow<Int> = _part.asStateFlow()
     @Volatile private var lastPart = 0
 
+    /**
+     * What is being read, all of it, and how many of its parts the engine has been given. A whole
+     * article is hundreds of sentences, each a call across to the engine's process; handing them all
+     * over at once held the main thread, and again at every 繼續 or change of pace. So the engine is
+     * given [AHEAD] parts beyond the one it is saying, and the next as each begins ([topUp]).
+     */
+    private val queue = SpeakQueue(AHEAD)
+
     /** The id of a reading that ran to its end (not stopped, not failed). */
     private val _completed = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val completed: SharedFlow<String> = _completed.asSharedFlow()
@@ -103,17 +111,23 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
             pending = pending?.takeIf { it.first == id }?.let { id to it.second + parts } ?: (id to parts)
             return
         }
-        parts.forEach { part ->
-            val i = lastPart + 1
-            lastPart = i
-            tts.speak(part, TextToSpeech.QUEUE_ADD, Bundle(), "$id#$i")
-        }
+        lastPart = queue.add(id, parts) ?: return
+        topUp(tts, id, _part.value)
     }
 
     fun stop() {
         pending = null
+        queue.clear()
         _speaking.value = null
         engine?.stop()
+    }
+
+    /** Gives the engine the parts of [id] up to [AHEAD] beyond [at], the one it is saying, that it does not have yet. */
+    private fun topUp(tts: TextToSpeech, id: String, at: Int) {
+        while (true) {
+            val (i, words) = queue.next(id, at) ?: return
+            tts.speak(words, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle(), "$id#$i")
+        }
     }
 
     private fun onReady(status: Int) {
@@ -137,6 +151,7 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
             override fun onStart(utteranceId: String) {
                 val (id, i) = split(utteranceId) ?: return
                 if (_speaking.value == id) _part.value = i
+                topUp(tts, id, i)
             }
             override fun onDone(utteranceId: String) = finished(utteranceId)
             @Deprecated("Deprecated in Java")
@@ -173,11 +188,9 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
             _speaking.value = null
             return
         }
+        queue.start(id, parts)
         lastPart = parts.lastIndex
-        parts.forEachIndexed { i, part ->
-            val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            tts.speak(part, mode, Bundle(), "$id#$i")
-        }
+        topUp(tts, id, 0)
     }
 
     companion object {
@@ -185,6 +198,9 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
 
         /** A little under the engine's own pace: read scripture is followed, not hurried. */
         private const val DEFAULT_RATE = 0.95f
+
+        /** How many parts the engine holds beyond the one it is saying: enough that no gap is heard between them. */
+        private const val AHEAD = 4
         private val SENTENCE_END = charArrayOf('。', '！', '？', '；', '!', '?', '\n')
 
         /**
@@ -217,5 +233,42 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
             if (rest.isNotEmpty()) out += rest
             return out.filter { it.isNotBlank() }
         }
+    }
+}
+
+/**
+ * What is being read and how much of it the engine has been given: the parts of one reading, handed over [ahead] beyond
+ * the one being said and no further. Called from the main thread and the engine's own, so every step holds the lock.
+ */
+internal class SpeakQueue(private val ahead: Int) {
+    private var id: String? = null
+    private val parts = ArrayList<String>()
+    private var handed = 0
+
+    @Synchronized fun start(id: String, parts: List<String>) {
+        this.id = id
+        this.parts.clear()
+        this.parts.addAll(parts)
+        handed = 0
+    }
+
+    /** Adds [more] to the reading [id]; the index of its last part now, or null when [id] is not what is read. */
+    @Synchronized fun add(id: String, more: List<String>): Int? {
+        if (this.id != id) return null
+        parts.addAll(more)
+        return parts.lastIndex
+    }
+
+    /** The next part to give the engine while it says part [at] of [id], with its index; null when it has enough. */
+    @Synchronized fun next(id: String, at: Int): Pair<Int, String>? {
+        if (this.id != id || handed >= parts.size || handed > at + ahead) return null
+        val i = handed++
+        return i to parts[i]
+    }
+
+    @Synchronized fun clear() {
+        id = null
+        parts.clear()
+        handed = 0
     }
 }

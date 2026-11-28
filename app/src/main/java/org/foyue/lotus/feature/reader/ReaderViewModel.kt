@@ -49,6 +49,9 @@ sealed interface ReaderState {
     ) : ReaderState
 }
 
+/** How long an article stays open before it counts as read that day: past a mistaken tap, short of a short passage. */
+internal const val READ_AFTER_MS = 15_000L
+
 class ReaderViewModel(
     private val c: AppContainer,
     private val articleId: String,
@@ -120,8 +123,13 @@ class ReaderViewModel(
                 return@launch
             }
             c.appScope.launch { _contents.value = runCatching { c.corpus.contents(article.book.id) }.getOrDefault(emptyList()) }
+            // Read, not merely opened: the day's reading in the journal, and 打卡, hold an article once it has stayed open
+            // a little while, so that one opened by mistake and left at once is not said to have been read.
             val now = c.time.now()
-            c.appScope.launch { c.database.reading().logRead(now.toLocalDate().toString(), articleId, now.toInstant().toEpochMilli()) }
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(READ_AFTER_MS)
+                c.appScope.launch { c.database.reading().logRead(now.toLocalDate().toString(), articleId, now.toInstant().toEpochMilli()) }
+            }
             val last = article.paragraphs.lastIndex.coerceAtLeast(0)
             _state.value = if (jumpTo != null) {
                 ReaderState.Ready(article, jumpTo.coerceIn(0, last), 0, jumpTo)

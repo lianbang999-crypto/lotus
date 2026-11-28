@@ -38,6 +38,24 @@
   .chart svg { display: block; width: 100%; height: 150px; overflow: visible; }
   .chart .bar { fill: var(--shiqing); }
   .chart .hit:hover + .bar, .chart .bar.on { opacity: .75; }
+  .chart .bar.now { opacity: .45; }
+  .stats .block { display: grid; gap: 18px; }
+  .stats .block h2 { font: 600 21px var(--serif); margin: 8px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--ink); }
+  .stats details.block summary { cursor: pointer; font: 600 17px var(--serif); color: var(--ink-2); padding-top: 18px; border-top: 1px solid var(--line); }
+  .hbars { display: grid; gap: 6px; align-content: start; }
+  .hbars h3 { margin-bottom: 2px; }
+  .hbar { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+  .hbar .hl { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar .track { height: 10px; border-radius: 5px; background: var(--paper-2); overflow: hidden; }
+  .hbar .fill { display: block; height: 100%; border-radius: 5px; background: var(--shiqing); }
+  .hbar .hn { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cohort td.heat { position: relative; background: color-mix(in srgb, var(--shiqing) calc(var(--p, 0) * 45%), transparent); }
+  .cohort td.heat.now { outline: 1px dashed var(--ink-3); outline-offset: -3px; }
+  .cohort th, .cohort td { white-space: nowrap; }
+  .want-row { display: grid; grid-template-columns: 48px 1fr; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .want-row b { font: 600 20px var(--serif); color: var(--shiqing); grid-row: span 2; font-variant-numeric: tabular-nums; }
+  .want-row span { overflow-wrap: anywhere; }
+  .want-row small { color: var(--ink-3); font-size: 12px; }
   .chart .axis { stroke: var(--line); stroke-width: 1; }
   .chart .tick { fill: var(--ink-3); font: 11px var(--sans); }
   .chart .tip { position: absolute; pointer-events: none; background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
@@ -406,6 +424,9 @@
   };
   function num(n) { return Number(n || 0).toLocaleString('zh-TW'); }
   function minutes(secs) { var m = Math.round(Number(secs || 0) / 60); return m >= 120 ? (m / 60).toFixed(1) + ' 小時' : m + ' 分鐘'; }
+  /** A count small enough to stand over a bar: 4.2萬, 1.3億. */
+  function short(n) { n = Number(n || 0); return n >= 1e8 ? +(n / 1e8).toFixed(1) + '億' : n >= 1e4 ? +(n / 1e4).toFixed(1) + '萬' : num(n); }
+  function pctOf(n, of) { return of ? Math.round(100 * n / of) + '%' : '—'; }
   function dayOf(ms) { return new Date(ms + 8 * 3600000).toISOString().slice(0, 10); }
   // The names the app counts things under (docs/INSIGHT.md), in words.
   var PAGE = {
@@ -420,8 +441,33 @@
   var PROP = {
     version: '版本', android: 'Android API', brand: '品牌', model: '機型', locale: '語言地區', interface: '介面字', fontScale: '系統字號',
     screenDp: '螢幕（dp）', dark: '深色', look: '主題', script: '經文繁簡', journalView: '手帳視圖', practiceModules: '功課頁模組',
+    store: '哪個版本', installer: '從哪個 App 安裝',
     'reader.font': '讀經字體', 'reader.paper': '讀經底色', 'reader.mode': '讀經模式', 'reader.size': '讀經字號', signedIn: '已登入', ownKey: '自己的密鑰',
   };
+  // Who they are first, then how they read; the rest after.
+  var PROP_ORDER = ['store', 'installer', 'locale', 'interface', 'brand', 'android', 'fontScale', 'dark', 'signedIn', 'look', 'script', 'practiceModules', 'journalView',
+    'reader.mode', 'reader.font', 'reader.paper', 'reader.size', 'ownKey', 'screenDp', 'model'];
+  // Channels in words: where a download came from, and the app that installed the APK.
+  var SOURCE = {
+    direct: '直接打開網址', unknown: '沒帶來源（舊連結或別處）', other: '其他', wechat: '微信裡打開', qq: 'QQ 裡打開', weibo: '微博裡打開',
+    douyin: '抖音裡打開', xiaohongshu: '小紅書裡打開', line: 'LINE 裡打開', facebook: 'Facebook 裡打開', instagram: 'Instagram 裡打開',
+    'google.com': 'Google 搜尋', 'baidu.com': '百度', 'bing.com': 'Bing', 'foyue.org': '佛悅（foyue.org）', 'app.foyue.org': '網頁版',
+  };
+  var INSTALLER = {
+    'com.android.vending': 'Google Play', 'com.tencent.mm': '微信', 'com.tencent.mobileqq': 'QQ', 'com.android.chrome': 'Chrome',
+    'com.tencent.mtt': 'QQ 瀏覽器', 'com.UCMobile': 'UC 瀏覽器', 'com.android.browser': '系統瀏覽器', 'com.huawei.browser': '華為瀏覽器',
+    'com.heytap.browser': 'OPPO 瀏覽器', 'com.vivo.browser': 'vivo 瀏覽器', 'com.mi.globalbrowser': '小米瀏覽器', 'com.sec.android.app.sbrowser': '三星瀏覽器',
+    'com.huawei.appmarket': '華為應用市場', 'com.xiaomi.market': '小米應用商店', 'com.heytap.market': 'OPPO 軟件商店', 'com.oppo.market': 'OPPO 軟件商店',
+    'com.bbk.appstore': 'vivo 應用商店', 'com.google.android.packageinstaller': '系統安裝程式', 'com.android.packageinstaller': '系統安裝程式',
+    'com.google.android.documentsui': '檔案管理', 'com.android.fileexplorer': '檔案管理', 'com.mi.android.globalFileexplorer': '檔案管理',
+    'com.android.shell': 'adb（開發用）',
+  };
+  var STORE = { site: '官網 APK', play: 'Google Play 版' };
+  function valueName(k, v) {
+    if (k === 'store') return STORE[v] || v;
+    if (k === 'installer') return INSTALLER[v] ? INSTALLER[v] + '（' + v + '）' : v;
+    return v;
+  }
   function featureName(k) {
     var i = k.indexOf(':'), kind = i < 0 ? k : k.slice(0, i), id = i < 0 ? '' : k.slice(i + 1);
     if (k === 'app.open') return '打開 App';
@@ -429,6 +475,7 @@
     if (kind === 'secs') return '停留 · ' + (TAB[id] || id);
     if (kind === 'made') return '新增 · ' + (MADE[id] || id);
     if (kind === 'asked') return '提問 · ' + ({ baolian: '蓮寶', wenchao: '文鈔', daan: '大安' }[id] || id);
+    if (id === '*') return { book: '讀了任何一部書', article: '讀了任何一篇文章', series: '聽了任何一個系列', agent: '打開任何一個對話' }[kind] || k;
     if (kind === 'book') return '書 · ' + id;
     if (kind === 'article') return '文章 · ' + id;
     if (kind === 'series') return '聽的系列 · ' + id;
@@ -450,44 +497,103 @@
     var t = el('div', 'tile'); t.appendChild(el('b', null, value)); t.appendChild(el('span', null, label));
     if (small) t.appendChild(el('small', null, small)); box.appendChild(t);
   }
-  /** One measure by day: thin bars on a baseline, a hover tip on each, the total over the days under the title. */
-  function chart(box, title, series, fmt, detail) {
-    fmt = fmt || num;
+  function section(box, title, note) {
+    var s = el('section', 'block'); s.appendChild(el('h2', null, title));
+    if (note) s.appendChild(el('p', 'note', note));
+    box.appendChild(s); return s;
+  }
+
+  // How a period is named: under the bars, and in full in a tip.
+  var UNIT = 'day';
+  try { UNIT = localStorage.getItem('lotus.admin.unit') || 'day'; } catch (e) {}
+  var RANGE = '30';
+  try { RANGE = localStorage.getItem('lotus.admin.range') || '30'; } catch (e) {}
+  var RANGE_WORD = { 7: '近 7 天', 30: '近 30 天', 90: '近 90 天', 365: '近 1 年' };
+  var UNIT_WORD = { day: '日', week: '週', month: '月', year: '年' };
+  var NOW_WORD = { day: '今天', week: '本週', month: '本月', year: '今年' };
+  var LAST_WORD = { day: '昨天', week: '上週', month: '上月', year: '去年' };
+  var WEEKDAY = '日一二三四五六';
+  function tick(p, unit) {
+    if (unit === 'hour') return p + '點';
+    if (unit === 'day' || unit === 'week') return p.slice(5);
+    if (unit === 'month') return Number(p.slice(5)) + '月';
+    return p;
+  }
+  function full(p, unit) {
+    if (unit === 'hour') return p + ' 點到 ' + (Number(p) + 1) + ' 點';
+    if (unit === 'day') return p + '（週' + WEEKDAY[new Date(p + 'T00:00:00Z').getUTCDay()] + '）';
+    if (unit === 'week') return p + ' 起那週';
+    if (unit === 'month') return p.slice(0, 4) + '年' + Number(p.slice(5)) + '月';
+    return p + '年';
+  }
+
+  /**
+   * One measure over time: bars on a baseline, a tip on each, the total under the title. [series] is [{day, v}],
+   * `day` being a day or a period of [unit]. The last bar is lighter while its period is still going.
+   */
+  function chart(box, title, series, fmt, detail, unit, partial) {
+    fmt = fmt || num; unit = unit || 'day';
     var c = el('div', 'chart');
     c.appendChild(el('h3', null, title));
     var total = series.reduce(function (s, x) { return s + x.v; }, 0);
-    c.appendChild(el('p', 'sum', '這段時間共 ' + fmt(total)));
-    var NS = 'http://www.w3.org/2000/svg', W = 600, H = 150, B = 20, max = Math.max(1, Math.max.apply(null, series.map(function (x) { return x.v; })));
+    c.appendChild(el('p', 'sum', detail === 'phones' ? '人數不能逐段相加，每段各自算' : '這段時間共 ' + fmt(total)));
+    var NS = 'http://www.w3.org/2000/svg', W = 600, H = 150, B = 20, T = series.length <= 12 ? 16 : 4;
+    var max = Math.max(1, Math.max.apply(null, series.map(function (x) { return x.v; })));
     var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('preserveAspectRatio', 'none');
     svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', title + '，共 ' + fmt(total));
-    var slot = W / series.length, bw = Math.max(2, slot - 2);
+    var slot = W / series.length, bw = Math.min(56, Math.max(2, slot - 2));
     var tip = el('div', 'tip'); tip.hidden = true;
     series.forEach(function (x, i) {
-      var h = x.v ? Math.max(2, (H - B - 4) * x.v / max) : 0;
+      var h = x.v ? Math.max(2, (H - B - T) * x.v / max) : 0;
       var hit = document.createElementNS(NS, 'rect');
       hit.setAttribute('x', i * slot); hit.setAttribute('y', 0); hit.setAttribute('width', slot); hit.setAttribute('height', H - B);
       hit.setAttribute('fill', 'transparent'); hit.setAttribute('class', 'hit');
       var bar = document.createElementNS(NS, 'path');
-      var x0 = i * slot + 1, y0 = H - B, r = Math.min(4, bw / 2, h);
+      var x0 = i * slot + (slot - bw) / 2, y0 = H - B, r = Math.min(4, bw / 2, h);
       bar.setAttribute('d', h ? 'M' + x0 + ',' + y0 + 'V' + (y0 - h + r) + 'Q' + x0 + ',' + (y0 - h) + ' ' + (x0 + r) + ',' + (y0 - h) +
         'H' + (x0 + bw - r) + 'Q' + (x0 + bw) + ',' + (y0 - h) + ' ' + (x0 + bw) + ',' + (y0 - h + r) + 'V' + y0 + 'Z' : '');
-      bar.setAttribute('class', 'bar');
+      bar.setAttribute('class', 'bar' + (partial && i === series.length - 1 ? ' now' : ''));
       hit.addEventListener('mouseenter', function () {
-        tip.textContent = x.day.slice(5) + '　' + fmt(x.v) + (detail ? detail(x.day) : '');
+        var extra = typeof detail === 'function' ? detail(x.day, i) : '';
+        tip.textContent = full(x.day, unit) + (partial && i === series.length - 1 ? '（還沒過完）' : '') + '\n' + fmt(x.v) + (extra || '');
         tip.style.left = ((i + .5) / series.length * 100) + '%'; tip.style.top = (y0 - h) / H * 150 + 'px'; tip.hidden = false;
       });
       hit.addEventListener('mouseleave', function () { tip.hidden = true; });
       svg.appendChild(hit); svg.appendChild(bar);
+      if (series.length <= 12 && x.v) {
+        var label = document.createElementNS(NS, 'text'); label.setAttribute('x', i * slot + slot / 2); label.setAttribute('y', y0 - h - 4);
+        label.setAttribute('text-anchor', 'middle'); label.setAttribute('class', 'tick'); label.textContent = fmt === num ? short(x.v) : fmt(x.v); svg.appendChild(label);
+      }
     });
     var axis = document.createElementNS(NS, 'line');
     axis.setAttribute('x1', 0); axis.setAttribute('x2', W); axis.setAttribute('y1', H - B + .5); axis.setAttribute('y2', H - B + .5); axis.setAttribute('class', 'axis');
     svg.appendChild(axis);
-    [0, Math.floor(series.length / 2), series.length - 1].forEach(function (i) {
-      var t = document.createElementNS(NS, 'text'); t.setAttribute('x', (i + .5) * slot); t.setAttribute('y', H - 4);
-      t.setAttribute('text-anchor', i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'); t.setAttribute('class', 'tick');
-      t.textContent = series[i].day.slice(5); svg.appendChild(t);
+    var ticks = series.length <= 12 ? series.map(function (_, i) { return i; }) : [0, Math.floor(series.length / 2), series.length - 1];
+    ticks.forEach(function (i) {
+      var t = document.createElementNS(NS, 'text'), many = series.length > 12;
+      t.setAttribute('x', many ? (i + .5) * slot : i * slot + slot / 2); t.setAttribute('y', H - 4);
+      t.setAttribute('text-anchor', !many ? 'middle' : i === 0 ? 'start' : i === series.length - 1 ? 'end' : 'middle'); t.setAttribute('class', 'tick');
+      t.textContent = tick(series[i].day, unit); svg.appendChild(t);
     });
     c.appendChild(svg); c.appendChild(tip); box.appendChild(c);
+  }
+  /** Shares as horizontal bars, the largest first: [{label, n}] of [of], the rest gathered as 其他. */
+  function bars(box, title, items, of, note, keep) {
+    var w = el('div', 'hbars'); w.appendChild(el('h3', null, title));
+    if (note) w.appendChild(el('p', 'note', note));
+    if (!items.length || !of) { w.appendChild(el('p', 'note', '還沒有。')); box.appendChild(w); return; }
+    keep = keep || 6;
+    var shown = items.slice(0, keep), rest = items.slice(keep).reduce(function (a, x) { return a + x.n; }, 0);
+    if (rest) shown = shown.concat([{ label: '其他', n: rest }]);
+    shown.forEach(function (x) {
+      var row = el('div', 'hbar');
+      row.appendChild(el('span', 'hl', x.label));
+      var track = el('span', 'track'); var fill = el('span', 'fill'); fill.style.width = Math.min(100, 100 * x.n / of) + '%'; track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(el('span', 'hn', pctOf(x.n, of) + (x.sub ? '　' + x.sub : '　' + num(x.n))));
+      w.appendChild(row);
+    });
+    box.appendChild(w);
   }
   function table(box, title, head, rows) {
     var w = el('div'); w.appendChild(el('h3', null, title));
@@ -497,74 +603,257 @@
     rows.forEach(function (r) { var row = el('tr'); r.forEach(function (v, i) { row.appendChild(el('td', i ? 'n' : null, v)); }); t.appendChild(row); });
     w.appendChild(t); box.appendChild(w);
   }
+
   function showStats(s) {
-    var all = days(s.from, s.today), box = el('div', 'stats');
+    var box = el('div', 'stats');
+    var se = s.series || { unit: 'day', periods: [], sums: {}, phones: {} };
+    var unit = se.unit, ps = se.periods;
     var sum = function (rows, f) { return (rows || []).reduce(function (a, r) { return a + Number(f(r) || 0); }, 0); };
+    var ins = s.insight || {};
+
+    // The switch: every chart below it follows it; the tables under 其他 stay the last 30 days.
+    var bar = el('div', 'filters');
+    var group = el('span', 'chip-group');
+    ['day', 'week', 'month', 'year'].forEach(function (u) {
+      var b = el('button', 'chip', { day: '按日', week: '按週', month: '按月', year: '按年' }[u]); b.type = 'button';
+      b.setAttribute('aria-pressed', u === unit ? 'true' : 'false');
+      b.addEventListener('click', function () { UNIT = u; try { localStorage.setItem('lotus.admin.unit', u); } catch (e) {} load(); });
+      group.appendChild(b);
+    });
+    bar.appendChild(group);
+    var ranges = el('span', 'chip-group');
+    [7, 30, 90, 365].forEach(function (r) {
+      var b = el('button', 'chip', { 7: '7 天', 30: '30 天', 90: '90 天', 365: '1 年' }[r]); b.type = 'button';
+      b.setAttribute('aria-pressed', r === Number(s.range || 30) ? 'true' : 'false');
+      b.addEventListener('click', function () { RANGE = String(r); try { localStorage.setItem('lotus.admin.range', RANGE); } catch (e) {} load(); });
+      ranges.appendChild(b);
+    });
+    bar.appendChild(ranges);
+    bar.appendChild(el('span', 'note', RANGE_WORD[s.range || 30] + '，' + { day: '每天', week: '每週（週一起）', month: '每月', year: '每年' }[unit] + '一根，以中國時間算一天'));
+    box.appendChild(bar);
+
+    var of = function (name) { return se.sums[name] || ps.map(function () { return 0; }); };
+    var plus = function () {
+      var names = [].slice.call(arguments);
+      return ps.map(function (_, i) { return names.reduce(function (a, n) { return a + (of(n)[i] || 0); }, 0); });
+    };
+    var prefixed = function (prefix) { return plus.apply(null, Object.keys(se.sums).filter(function (k) { return k.indexOf(prefix) === 0; })); };
+    var reporting = se.phones.reporting || ps.map(function () { return 0; });
+    var seen = se.phones.seen || ps.map(function () { return 0; });
+    var asked = prefixed('q:'), revenue = of('pay:amount'), fb = prefixed('fb:');
+    var series = function (xs) { return ps.map(function (p, i) { return { day: p, v: xs[i] || 0 }; }); };
+
+    // 概覽: this period against the one before.
     var tiles = el('div', 'tiles');
-    tile(tiles, num(s.active7), '近 7 天在用的手機', '近 ' + s.days + ' 天 ' + num(s.active30));
-    tile(tiles, num(sum(s.installs, function (r) { return r.n; })), '近 ' + s.days + ' 天新裝', '曾連上服務的手機 ' + num(s.phones));
-    tile(tiles, num(sum(s.downloads, function (r) { return r.n; })), '近 ' + s.days + ' 天下載', '上線後累計 ' + num(s.downloadsTotal));
-    tile(tiles, num(sum(s.questions, function (r) { return r.n; })), '近 ' + s.days + ' 天提問', '不含用自己密鑰的');
-    tile(tiles, yuan(sum(s.purchases, function (r) { return r.amount; })), '近 ' + s.days + ' 天收入', '累計 ' + yuan(s.paidTotal) + ' · ' + num(s.buyers) + ' 人買過');
-    tile(tiles, num(s.accountsTotal), '帳號', '近 ' + s.days + ' 天新增 ' + num(sum(s.accounts, function (r) { return r.n; })));
+    var cmp = function (xs, label, fmt) {
+      fmt = fmt || num;
+      var a = xs[xs.length - 1] || 0, b = xs[xs.length - 2] || 0;
+      var change = b ? (a >= b ? '↑' : '↓') + Math.abs(Math.round(100 * (a - b) / b)) + '%' : '';
+      tile(tiles, fmt(a), NOW_WORD[unit] + label, LAST_WORD[unit] + ' ' + fmt(b) + (change ? ' · ' + change : ''));
+    };
+    cmp(reporting, '在用的手機');
+    cmp(of('new'), '新來的手機');
+    cmp(of('downloads'), '下載');
+    cmp(asked, '提問');
+    cmp(revenue, '收入', yuan);
+    cmp(of('accounts'), '新帳號');
+    tile(tiles, num(s.accountsTotal), '帳號（全部）', '付過錢的 ' + num(s.buyers) + ' 人 · 累計 ' + yuan(s.paidTotal));
     tile(tiles, num(s.postsWaiting), '園地待審', '回饋未處理 ' + num(s.feedbackOpen));
     box.appendChild(tiles);
-    box.appendChild(el('p', 'note', '「在用」是這天連上過服務的手機（打開聊天、商店、放生池等），只在本機用的功能（念佛、手帳、讀經）不會連上，所以看不到。數字只是總數；手機的隨機編號留 31 天。版本從 0.2.5 起才記。'));
+    box.appendChild(el('p', 'note', NOW_WORD[unit] + '還沒過完，跟' + LAST_WORD[unit] + '整段比只是個大概。「在用」以手機送來使用記錄算（0.3.2 起，念佛、手帳、讀經這些只在本機的也算在內）。'));
 
-    var charts = el('div', 'charts');
-    var qBy = {}; (s.questions || []).forEach(function (r) { (qBy[r.day] = qBy[r.day] || []).push(QUESTION[r.kind] + ' ' + num(r.n)); });
-    chart(charts, '每天在用的手機', byDay(all, s.active, function (r) { return r.n; }));
-    chart(charts, '每天新裝', byDay(all, s.installs, function (r) { return r.n; }));
-    chart(charts, '每天下載', byDay(all, s.downloads, function (r) { return r.n; }));
-    chart(charts, '每天提問', byDay(all, s.questions, function (r) { return r.n; }), num, function (d) { return qBy[d] ? '\n' + qBy[d].join('\n') : ''; });
-    chart(charts, '每天收入', byDay(all, s.purchases, function (r) { return r.amount; }), yuan);
-    chart(charts, '每天放生池（動作次數）', byDay(all, s.pond, function (r) { return r.n; }));
-    box.appendChild(charts);
+    var growth = section(box, '來了多少人', '按' + UNIT_WORD[unit] + '。週、月、年的人數從這一版起才開始記下來，記錄還在的那段會補上：使用記錄留 180 天，其他 31 天。');
+    var g = el('div', 'charts');
+    chart(g, '在用的手機', series(reporting), num, 'phones', unit, true);
+    chart(g, '新來的手機（第一次送使用記錄）', series(of('new')), num, null, unit, true);
+    chart(g, '連上服務的手機（問、商店、放生池）', series(seen), num, 'phones', unit, true);
+    chart(g, '下載 APK', series(of('downloads')), num, null, unit, true);
+    chart(g, '新裝（第一次向服務要通行證）', series(of('installs')), num, null, unit, true);
+    chart(g, '新帳號', series(of('accounts')), num, null, unit, true);
+    growth.appendChild(g);
+    // 下載渠道: the downloads of the whole range shown, by where they came from.
+    var sources = Object.keys(se.sums).filter(function (k) { return k.indexOf('dlfrom:') === 0; }).map(function (k) {
+      var id = k.slice(7);
+      return { label: SOURCE[id] || id, n: of(k).reduce(function (a, b) { return a + b; }, 0) };
+    }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; });
+    var gw = el('div', 'charts');
+    bars(gw, '下載從哪裡來（這段時間）', sources, sources.reduce(function (a, x) { return a + x.n; }, 0),
+      '從這一版起記。分享時在連結後加 ?from=名字（英文字母、數字或 -，如 lotus.foyue.org/?from=qun1），就能在這裡分開看。', 10);
+    growth.appendChild(gw);
 
+    var use = section(box, '用了什麼');
+    var u = el('div', 'charts');
+    var qDetail = function (_, i) {
+      return Object.keys(QUESTION).map(function (k) { var n = of('q:' + k)[i]; return n ? '\n' + QUESTION[k] + ' ' + num(n) : ''; }).join('');
+    };
+    chart(u, '提問（不含自己密鑰的）', series(asked), num, qDetail, unit, true);
+    chart(u, '念佛（全部手機合計，聲）', series(of('use:recited')), num, function (_, i) {
+      var n = of('use:recitedPhones')[i]; return n ? '\n' + (unit === 'day' ? num(n) + ' 支手機念了' : '念了的手機逐日加起來 ' + num(n)) : '';
+    }, unit, true);
+    chart(u, '放生池（動作次數）', series(of('pond:ops')), num, null, unit, true);
+    chart(u, '收入', series(revenue), yuan, function (_, i) { var n = of('pay:n')[i]; return n ? '\n' + num(n) + ' 筆' : ''; }, unit, true);
+    chart(u, '模型花費', series(prefixed('cost:')), function (m) { return '¥' + (m / 1e6).toFixed(2); }, null, unit, true);
+    chart(u, '閃退', series(of('crashes')), num, null, unit, true);
+    chart(u, '收到的回饋', series(fb), num, function (_, i) {
+      return Object.keys(KIND).map(function (k) { var n = of('fb:' + k)[i]; return n ? '\n' + KIND[k] + ' ' + num(n) : ''; }).join('');
+    }, unit, true);
+    use.appendChild(u);
+
+    showWho(box, ins);
+    showOften(box, s, ins);
+    showStay(box, ins);
+    showNeeds(box, s, ins);
+    showRest(box, s, ins);
+    list.appendChild(box);
+  }
+
+  /** 誰在用: how the phones that reported in the last 7 days are set, each its latest. */
+  function showWho(box, ins) {
+    var props = ins.props || {};
+    var sec = section(box, '誰在用', '近 7 天送過使用記錄的手機，各取最新一次。語言地區和介面字大概說得出是哪裡的人；系統字號大的多半是長輩或眼睛累的人。');
+    var wrap = el('div', 'charts');
+    var keys = PROP_ORDER.filter(function (k) { return props[k]; }).concat(Object.keys(props).filter(function (k) { return PROP_ORDER.indexOf(k) < 0 && k !== 'version'; }));
+    keys.forEach(function (k) {
+      var vals = props[k], of = vals.reduce(function (a, v) { return a + v.n; }, 0);
+      bars(wrap, PROP[k] || k, vals.map(function (v) { return { label: valueName(k, String(v.value)), n: v.n }; }), of, null, k === 'model' || k === 'installer' ? 8 : 6);
+    });
+    sec.appendChild(wrap);
+  }
+
+  /** 多常用: days used in the last 30, the share of a month's phones on an ordinary day, and the hours they open it. */
+  function showOften(box, s, ins) {
+    var span = Number(s.usedDays || s.days);
+    var sec = section(box, '多常用', '近 ' + span + ' 天' + (Number(s.range) > span ? '（使用記錄只留 ' + span + ' 天，最多看到這裡）' : '') + '。');
+    var tiles = el('div', 'tiles');
+    var reporters = Number(ins.reporters || 0);
+    var daily = (ins.reporting || []).map(function (x) { return Number(x.n); });
+    var avg = daily.length ? daily.reduce(function (a, b) { return a + b; }, 0) / span : 0;
+    var used = (ins.frequency || []).reduce(function (a, f) { return a + f.n; }, 0);
+    tile(tiles, reporters ? Math.round(100 * avg / reporters) + '%' : '—', '黏著度（平均每天在用 ÷ 這段時間在用）', '平均每天 ' + avg.toFixed(1) + ' 支 / 共 ' + num(reporters) + ' 支');
+    var perPhone = reporters ? daily.reduce(function (a, b) { return a + b; }, 0) / reporters : 0;
+    tile(tiles, reporters ? perPhone.toFixed(1) + ' 天' : '—', '每支手機用了幾天', '近 ' + span + ' 天裡');
+    tile(tiles, reporters ? (perPhone / Math.max(1, span / 7)).toFixed(1) + ' 天' : '—', '平均每週用幾天', '每支手機');
+    sec.appendChild(tiles);
+    var wrap = el('div', 'charts');
+    bars(wrap, '近 ' + span + ' 天用了幾天', (ins.frequency || []).filter(function (f) { return f.from <= span; }).map(function (f) {
+      return { label: f.from === f.to ? f.from + ' 天' : f.from + '–' + f.to + ' 天', n: f.n };
+    }), used, null, 10);
+    var hours = {}, total = 0;
+    (ins.hours || []).forEach(function (h) { var k = Number(h.key.slice(5)); hours[k] = (hours[k] || 0) + Number(h.n); total += Number(h.n); });
+    if (total) {
+      var hs = []; for (var i = 0; i < 24; i++) hs.push({ day: String(i), v: hours[i] || 0 });
+      chart(wrap, '幾點打開（手機自己的時間）', hs, num, null, 'hour');
+    } else wrap.appendChild(el('p', 'note', '幾點打開 App：0.3.6 起的版本才送。'));
+    sec.appendChild(wrap);
+  }
+
+  /** 留不留得住: who comes back after a day, a week, a month, by the week they came. */
+  function showStay(box, ins) {
+    var sec = section(box, '留不留得住', '「還在用」：第一次送記錄滿 N 天的手機裡，第 N 天或之後又送過的比例。表格是每週新來的手機，之後每一週還有幾成在用。');
+    var r = {}; (ins.retention || []).forEach(function (x) { r[x.days] = x; });
+    var tiles = el('div', 'tiles');
+    tile(tiles, pctOf(r[1] && r[1].back, r[1] && r[1].of), '隔天還在用', r[1] ? num(r[1].back) + ' / ' + num(r[1].of) : '');
+    tile(tiles, pctOf(r[7] && r[7].back, r[7] && r[7].of), '7 天後還在用', r[7] ? num(r[7].back) + ' / ' + num(r[7].of) : '');
+    tile(tiles, pctOf(r[30] && r[30].back, r[30] && r[30].of), '30 天後還在用', r[30] ? num(r[30].back) + ' / ' + num(r[30].of) : '');
+    var gone = ins.gone || {};
+    tile(tiles, pctOf(gone.gone, gone.of), '兩週沒來了', gone.of ? num(gone.gone) + ' / ' + num(gone.of) + '（來了兩週以上的）' : '');
+    sec.appendChild(tiles);
+    var cs = (ins.cohorts || []).filter(function (c) { return c.size; });
+    if (!cs.length) { sec.appendChild(el('p', 'note', '還沒有。')); return; }
+    var weeks = Math.max.apply(null, cs.map(function (c) { return c.back.length; }));
+    var w = el('div', 'scroll-x'), t = el('table', 'cohort'), tr = el('tr');
+    ['來的那週', '手機'].concat(Array.from({ length: weeks }, function (_, k) { return k ? '第 ' + k + ' 週' : '當週'; }))
+      .forEach(function (h, i) { tr.appendChild(el('th', i ? 'n' : null, h)); });
+    t.appendChild(tr);
+    cs.forEach(function (c) {
+      var row = el('tr');
+      row.appendChild(el('td', null, c.week.slice(5) + ' 起'));
+      row.appendChild(el('td', 'n', num(c.size)));
+      for (var k = 0; k < weeks; k++) {
+        var td = el('td', 'n heat');
+        if (k < c.back.length) {
+          var p = c.back[k] / c.size;
+          td.textContent = Math.round(100 * p) + '%';
+          td.title = num(c.back[k]) + ' / ' + num(c.size);
+          td.style.setProperty('--p', p.toFixed(2));
+          if (k === c.back.length - 1 && k) td.classList.add('now');
+        }
+        row.appendChild(td);
+      }
+      t.appendChild(row);
+    });
+    w.appendChild(t); sec.appendChild(w);
+    sec.appendChild(el('p', 'note', '每一行最右一格的那週還沒過完。'));
+  }
+
+  /** 需要什麼: what the phones use, what those who stayed used in their first week, and what people ask for. */
+  function showNeeds(box, s, ins) {
+    var span = Number(s.usedDays || s.days);
+    var sec = section(box, '需要什麼');
+    var wrap = el('div', 'charts');
+    var reporters = Number(ins.reporters || 0), features = ins.features || [];
+    var find = function (k) { return features.filter(function (f) { return f.key === k; })[0]; };
+    var tabs = Object.keys(TAB).map(function (k) { var f = find('secs:' + k); return f ? { label: TAB[k], n: f.phones, sub: minutes(f.n) } : null; })
+      .filter(Boolean).sort(function (a, b) { return b.n - a.n; });
+    bars(wrap, '用過各分頁的手機（近 ' + span + ' 天）', tabs, reporters, '佔這段時間在用的手機；右邊是合計停留。', 10);
+    var pages = features.filter(function (f) { return f.key.indexOf('open:') === 0 || f.key.indexOf('made:') === 0 || f.key.indexOf('asked:') === 0; })
+      .map(function (f) { return { label: featureName(f.key).replace(/^打開 · /, ''), n: f.phones }; });
+    bars(wrap, '用過的功能（近 ' + span + ' 天）', pages, reporters, '用過一次就算。', 14);
+    sec.appendChild(wrap);
+
+    var st = ins.stayed || { stayed: 0, left: 0, items: [] };
+    sec.appendChild(el('h3', null, '留下來的人，第一週做了什麼'));
+    sec.appendChild(el('p', 'note', '來了兩週以上的手機分成兩群：第 8 天以後還來的（' + num(st.stayed) + ' 支）和沒再來的（' + num(st.left) +
+      ' 支），各有幾成在頭 7 天用過這件事。差得多的在前：可能是讓人留下的，也可能只是本來就會留下的人愛用的，要再看。'));
+    if (!st.items.length || !st.stayed || !st.left) sec.appendChild(el('p', 'note', '兩群都要有手機才比得出來，還不夠。'));
+    else {
+      var t = el('table'), tr = el('tr');
+      ['項目', '留下的', '沒留下的', '差'].forEach(function (h, i) { tr.appendChild(el('th', i ? 'n' : null, h)); });
+      t.appendChild(tr);
+      st.items.slice(0, 20).forEach(function (x) {
+        var a = x.stayed / st.stayed, b = x.left / st.left, row = el('tr');
+        [featureName(x.key), Math.round(100 * a) + '%', Math.round(100 * b) + '%', (Math.round(100 * (a - b)) > 0 ? '+' : '') + Math.round(100 * (a - b))].forEach(function (v, i) {
+          row.appendChild(el('td', i ? 'n' : null, v));
+        });
+        t.appendChild(row);
+      });
+      var sw = el('div', 'scroll-x'); sw.appendChild(t); sec.appendChild(sw);
+    }
+
+    var STAT = { heard: '收到了', doing: '在做', done: '做好了', later: '暫時不做' };
+    var wants = ins.wants || [];
+    sec.appendChild(el('h3', null, '大家最想要的（蓮友園地，按「我也想要」）'));
+    if (!wants.length) sec.appendChild(el('p', 'note', '還沒有人按「我也想要」。'));
+    wants.forEach(function (p) {
+      var c = el('div', 'want-row');
+      c.appendChild(el('b', null, num(p.wants)));
+      c.appendChild(el('span', null, (p.text || '').slice(0, 90) + ((p.text || '').length > 90 ? '…' : '')));
+      c.appendChild(el('small', null, (KIND[p.kind] || p.kind) + (p.status ? ' · ' + (STAT[p.status] || p.status) : '') + (p.state === 'pending' ? ' · 待審' : '')));
+      sec.appendChild(c);
+    });
+  }
+
+  /** The tables kept from before: the last 30 days. */
+  function showRest(box, s, ins) {
+    var d = el('details', 'block'); d.appendChild(el('summary', null, '其他（近 ' + s.days + ' 天的明細）'));
+    var inner = el('div', 'stats'); d.appendChild(inner);
     var versions = (s.versions || []).map(function (r) { return [r.version || '0.2.4 或更早', num(r.n)]; });
-    table(box, '近 7 天在用的版本', ['版本', '手機'], versions);
+    table(inner, '近 7 天連上服務的版本', ['版本', '手機'], versions);
     var NET = { wifi: 'Wi-Fi', mobile: '行動網路', other: '其他' };
     var unreached = {};
     (s.unreached || []).forEach(function (r) { unreached[r.net] = (unreached[r.net] || 0) + Number(r.n); });
-    table(box, '連不上服務的次數（近 ' + s.days + ' 天，0.3.0 起，連上後才報）', ['網路', '次數'],
+    table(inner, '連不上服務的次數（0.3.0 起，連上後才報）', ['網路', '次數'],
       Object.keys(unreached).map(function (k) { return [NET[k] || k, num(unreached[k])]; }));
     var credits = {};
     (s.credits || []).forEach(function (r) { var k = r.kind; credits[k] = credits[k] || { n: 0, c: 0 }; credits[k].n += Number(r.n); credits[k].c += Number(r.credits); });
-    table(box, '積分進出（近 ' + s.days + ' 天，不含每天送的）', ['項目', '次數', '積分'],
+    table(inner, '積分進出（不含每天送的）', ['項目', '次數', '積分'],
       Object.keys(credits).sort(function (a, b) { return Math.abs(credits[b].c) - Math.abs(credits[a].c); })
         .map(function (k) { return [CREDIT[k] || k, num(credits[k].n), (credits[k].c > 0 ? '+' : '') + num(credits[k].c)]; }));
     var cost = {};
     (s.usage || []).forEach(function (r) { var k = r.kind; cost[k] = cost[k] || { n: 0, m: 0 }; cost[k].n += Number(r.n); cost[k].m += Number(r.costMicro); });
     var USAGE = { question: '蓮寶回答', chat: '寒暄（小模型）', memory: '關於我整理', search: '網上搜尋' };
-    table(box, '模型花費（近 ' + s.days + ' 天）', ['用途', '次數', '花費'],
+    table(inner, '模型花費', ['用途', '次數', '花費'],
       Object.keys(cost).map(function (k) { return [USAGE[k] || k, num(cost[k].n), '¥' + (cost[k].m / 1e6).toFixed(2)]; }));
-    var fb = {}; (s.feedback || []).forEach(function (r) { fb[r.kind] = (fb[r.kind] || 0) + Number(r.n); });
-    table(box, '收到的回饋（近 ' + s.days + ' 天）', ['種類', '條數'], Object.keys(fb).map(function (k) { return [KIND[k] || k, num(fb[k])]; }));
-    showInsight(box, s, all);
-    list.appendChild(box);
-  }
-
-  /** What the phones report of how they are used (0.3.2 on, while 幫助改進蓮寶 is on). */
-  function showInsight(box, s, all) {
-    var ins = s.insight; if (!ins) return;
-    box.appendChild(el('h3', null, '使用情況（0.3.2 起，手機每幾小時送一次）'));
-    var r = {}; (ins.retention || []).forEach(function (x) { r[x.days] = x; });
-    var pct = function (x) { return x && x.of ? Math.round(100 * x.back / x.of) + '%' : '—'; };
-    var tiles = el('div', 'tiles');
-    var reportingToday = (ins.reporting || []).filter(function (x) { return x.day === s.today; })[0];
-    tile(tiles, num(reportingToday ? reportingToday.n : 0), '今天送來記錄的手機');
-    tile(tiles, pct(r[1]), '隔天還在用', r[1] ? num(r[1].back) + ' / ' + num(r[1].of) : '');
-    tile(tiles, pct(r[7]), '7 天後還在用', r[7] ? num(r[7].back) + ' / ' + num(r[7].of) : '');
-    tile(tiles, pct(r[30]), '30 天後還在用', r[30] ? num(r[30].back) + ' / ' + num(r[30].of) : '');
-    box.appendChild(tiles);
-    box.appendChild(el('p', 'note', '「還在用」：第一次送記錄滿 N 天的手機裡，第 N 天或之後又送過記錄的比例。記錄留 180 天。'));
-    var charts = el('div', 'charts');
-    chart(charts, '每天送來記錄的手機', byDay(all, ins.reporting, function (x) { return x.n; }));
-    chart(charts, '每天念佛（全部手機合計）', byDay(all, ins.recited, function (x) { return x.n; }), num, function (d) {
-      var row = (ins.recited || []).filter(function (x) { return x.day === d; })[0]; return row ? '\n' + num(row.phones) + ' 支手機念了' : '';
-    });
-    chart(charts, '每天閃退', byDay(all, ins.crashes, function (x) { return x.n; }));
-    box.appendChild(charts);
     var groups = [
       ['頁面打開', function (k) { return k.indexOf('open:') === 0 || k === 'app.open'; }, num],
       ['各分頁停留時間', function (k) { return k.indexOf('secs:') === 0; }, minutes],
@@ -574,14 +863,9 @@
     groups.forEach(function (g) {
       var rows = (ins.features || []).filter(function (f) { return g[1](f.key); }).slice(0, 40)
         .map(function (f) { return [featureName(f.key), num(f.phones), g[2](f.n)]; });
-      table(box, g[0] + '（近 ' + s.days + ' 天）', ['項目', '手機', '合計'], rows);
+      table(inner, g[0], ['項目', '手機', '合計'], rows);
     });
-    var props = ins.props || {};
-    var wrap = el('div', 'charts');
-    Object.keys(props).filter(function (k) { return k !== 'version'; }).forEach(function (k) {
-      table(wrap, (PROP[k] || k) + '（近 7 天各手機最新的）', ['值', '手機'], props[k].map(function (v) { return [v.value, num(v.n)]; }));
-    });
-    box.appendChild(wrap);
+    box.appendChild(d);
   }
 
   function load() {
@@ -589,7 +873,7 @@
     if (!key()) { said.textContent = '先填管理密鑰。'; return; }
     said.textContent = '讀取中…';
     if (view === 'stats') {
-      api('/v1/admin/stats?days=30').then(function (s) { said.textContent = ''; showStats(s); }).catch(function (e) { said.textContent = e.message; });
+      api('/v1/admin/stats?range=' + RANGE + '&unit=' + UNIT).then(function (s) { said.textContent = ''; showStats(s); }).catch(function (e) { said.textContent = e.message; });
       return;
     }
     if (view === 'feedback') { feedbackView(); return; }

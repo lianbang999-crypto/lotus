@@ -7,7 +7,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -91,8 +91,15 @@ for (const f of readdirSync(drawables)) {
   if (f.startsWith("record_label_") && f.endsWith(".jpg")) copyFileSync(join(drawables, f), join(out, "labels", f.slice("record_label_".length)));
 }
 
-// The books, from the app's corpus (web/books.mjs), and the drawn covers they stand in.
-execFileSync(process.execPath, ["--experimental-sqlite", "--no-warnings", join(here, "books.mjs"), out], { stdio: "inherit" });
+// The books, from the app's corpus (web/books.mjs), and the drawn covers they stand in. The corpus is generated and never
+// in the repository, so where it was not built (CI, a fresh clone) the site is built without its books, said once: that
+// build checks the code and is never the one put up.
+const corpus = [join(here, "../build/corpus/corpus.db"), join(here, "../app/src/main/assets/corpus/corpus.db")];
+if (corpus.some((f) => existsSync(f))) {
+  execFileSync(process.execPath, ["--experimental-sqlite", "--no-warnings", join(here, "books.mjs"), out], { stdio: "inherit" });
+} else {
+  console.warn("No corpus here (tools/corpus builds it): the site is built without its books.");
+}
 mkdirSync(join(out, "covers"));
 for (const f of readdirSync(drawables)) {
   if (f.startsWith("book_") && f.endsWith(".png")) copyFileSync(join(drawables, f), join(out, "covers", f.slice("book_".length)));

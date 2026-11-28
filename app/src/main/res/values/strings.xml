@@ -68,7 +68,14 @@
     <string name="practice_add">新增定課</string>
     <string name="practice_nianfo">今天 %1$s %2$s</string>
     <string name="practice_nianfo_goal">今天 %1$s / %2$s %3$s</string>
-    <string name="practice_records">功課記錄</string>
+    <string name="checkin_title">打卡</string>
+    <string name="checkin_days">已修行 %1$s 天</string>
+    <string name="checkin_first">念佛、做定課或讀一篇，這一天就開一朵蓮花</string>
+    <string name="checkin_strip">打卡：最近七天修行了 %1$d 天，已修行 %2$s 天</string>
+    <string name="checkin_open">打開打卡</string>
+    <string name="checkin_month">這個月修行 %1$d 天</string>
+    <string name="checkin_day_done">%1$s，修行了</string>
+    <string name="records_read">讀了 %1$d 篇</string>
     <string name="records_month_total">本月</string>
     <string name="records_empty">這個月還沒有功課記錄</string>
     <string name="records_month">%1$d年%2$d月</string>
@@ -571,6 +578,10 @@
     <string name="fast_none">不標示</string>
     <string name="fast_six">六齋日</string>
     <string name="fast_ten">十齋日</string>
+    <string name="fast_six_day">六齋日</string>
+    <string name="fast_ten_day">十齋日</string>
+    <string name="fast_six_short">六齋</string>
+    <string name="fast_ten_short">十齋</string>
     <string name="journal_lunar">顯示農曆與佛菩薩聖誕</string>
     <string name="journal_lunar_every_day">每天都標農曆</string>
     <string name="journal_lunar_every_day_hint">關著時只標初一、十五、齋日與聖誕</string>
@@ -714,7 +725,6 @@
     <string name="fast_eve_channel_hint">齋日和佛菩薩聖誕的前一晚提醒一次</string>
     <string name="fast_eve_title">明天</string>
     <string name="fast_eve_text">明天是%1$s</string>
-    <string name="fast_eve_keep">大安法師說：齋日要持齋，過午不食，多做善事。</string>
     <string name="fast_eve_talk">開示</string>
     <string name="day_mark_fast">%1$s（%2$s）</string>
     <string name="day_mark_both">%1$s，也是%2$s</string>
@@ -724,6 +734,16 @@
     <string name="reminder_today">今天 %1$s</string>
     <string name="reminder_tomorrow">明天 %1$s</string>
     <string name="reminder_on">%1$d月%2$d日 %3$s</string>
+    <string name="reminder_done">完成</string>
+    <string name="reminder_later">%1$d 分鐘後</string>
+    <!-- 今天 on the home screen (widget/TodayWidget). -->
+    <string name="widget_today_label">今天</string>
+    <string name="widget_today_description">今天的待辦和日程，待辦在桌面上就能打勾</string>
+    <string name="widget_more">還有 %1$d 件</string>
+    <!-- Only in the launcher's preview of 今天, before it is placed: a day as it might be. -->
+    <string name="widget_sample_1">早課</string>
+    <string name="widget_sample_2">繳電費</string>
+    <string name="widget_sample_3">共修</string>
 
     <!-- Chat -->
     <string name="agent_lotus">蓮寶</string>
@@ -794,8 +814,12 @@
     <string name="listen_now_on">正在播</string>
     <string name="listen_heard">聽完了</string>
     <string name="listen_channel">正在播放</string>
+    <string name="read_aloud_channel">朗讀</string>
+    <string name="read_aloud_note">正在朗讀經文</string>
+    <string name="read_aloud_stop">停止</string>
     <string name="listen_metered_title">正在用流動數據</string>
     <string name="listen_metered_body">這一集大約 %1$d MB。</string>
+    <string name="listen_metered_kept">這一集已在手機上，不用流動數據；播到下一集才會用。</string>
     <string name="listen_metered_go">繼續</string>
     <string name="chat_suggest_holy">今天是%1$s，可以做些什麼？</string>
     <string name="chat_suggest_fast">今天是齋日，要留意什麼？</string>
@@ -1371,4 +1395,29 @@
     <string name="listen_kind_lives">傳記</string>
     <string name="listen_kind_books">有聲書</string>
     <string name="listen_kind_chant">課誦</string>
+
+    <!-- Posters (share/): what was chosen, where it is from, 蓮寶's mark and a QR code to the same thing. -->
+    <string name="share_app">分享蓮寶</string>
+    <string name="poster_preview">要分享的海報</string>
+    <string name="poster_share">分享圖片</string>
+    <string name="poster_save">存到相簿</string>
+    <string name="poster_share_words">分享文字</string>
+    <string name="poster_copy_link">複製連結</string>
+    <string name="poster_saved">已存到相簿</string>
+    <string name="poster_not_saved">沒有存成，可以再試一次</string>
+    <string name="poster_link_copied">連結已複製</string>
+    <string name="poster_scan_read">掃碼讀全文</string>
+    <string name="poster_scan_book">掃碼讀這部書</string>
+    <string name="poster_scan_listen">掃碼收聽</string>
+    <string name="poster_scan_app">掃碼認識蓮寶</string>
+    <string name="poster_foot_line">念佛 · 讀經 · 聽經 · 手帳</string>
+    <string name="poster_site_line">Android 8.0 以上</string>
+    <string name="poster_app_line">念佛、讀經、聽經，日子也記在一處。</string>
+    <string name="poster_app_lotus">說一句話，蓮寶先替你記好，看過再確認</string>
+    <string name="poster_app_practice">念佛一聲一聲照實記，數在念珠或木魚上</string>
+    <string name="poster_app_journal">日程、待辦、日記，標著農曆和齋日</string>
+    <string name="poster_app_read">讀文鈔、淨土五經、大安法師文庫</string>
+    <string name="poster_app_listen">講經一集接一集，還有晝夜六時的頻道</string>
+    <string name="poster_articles">共 %1$d 篇</string>
+    <string name="poster_recordings">%1$d 集</string>
 </resources>

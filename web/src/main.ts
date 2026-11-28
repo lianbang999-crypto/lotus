@@ -885,6 +885,7 @@ function quickAdd(d: Day, undated = false): HTMLElement {
     endDate: g.endDate,
     undated: g.undated,
     remind: g.remind ?? defaultRemind(g.kind, g.time),
+    repeat: g.endDate === null && !g.undated ? g.repeat : "None",
   });
   const hear = () => {
     const g = guess();
@@ -897,6 +898,7 @@ function quickAdd(d: Day, undated = false): HTMLElement {
         const day = g.date ?? d;
         parts.push(g.endDate !== null ? `${ymd(day).m}/${ymd(day).d}–${ymd(g.endDate).m}/${ymd(g.endDate).d}` : `${ymd(day).m}月${ymd(day).d}日`);
       }
+      if (g.repeat !== "None" && !g.undated) parts.push(REPEATS.find(([v]) => v === g.repeat)?.[1] ?? "");
       if (g.time !== null) parts.push(g.endTime !== null ? `${clock(g.time)}–${clock(g.endTime)}` : clock(g.time));
       const remind = g.remind ?? defaultRemind(g.kind, g.time);
       if (remind !== null && g.time !== null) parts.push(remindLabel(remind));
@@ -925,7 +927,7 @@ function quickAdd(d: Day, undated = false): HTMLElement {
     const now = Date.now();
     const row = recordRow({
       id, type: p.kind!, title: p.title!, date: isoDay(g.undated ? today() : p.date!), undated: g.undated ? 1 : 0,
-      time: p.time ?? null, endTime: p.endTime ?? null, endDate: p.endDate !== null && p.endDate !== undefined ? isoDay(p.endDate) : null,
+      time: p.time ?? null, repeat: p.repeat ?? "None", endTime: p.endTime ?? null, endDate: p.endDate !== null && p.endDate !== undefined ? isoDay(p.endDate) : null,
       remindBefore: p.time !== null && p.time !== undefined ? p.remind ?? null : null, aiReadable: 1, createdAt: now, updatedAt: now,
     });
     await change(() => ({ changes: [{ table: "record", key: id, row }], said: "記下了", before: [], back: takeBack(id) }));

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -522,6 +523,10 @@ class Settings(context: Context) {
     val pondHoldShown: Flow<Boolean> = store.data.map { it[POND_HOLD_SHOWN] ?: false }.distinctUntilChanged()
     suspend fun setPondHoldShown() = store.edit { it[POND_HOLD_SHOWN] = true }
 
+    /** Whether the pond has once shown, with no words, a fingertip on the water that the fish come to and follow. */
+    val pondGuideShown: Flow<Boolean> = store.data.map { it[POND_GUIDE_SHOWN] ?: false }.distinctUntilChanged()
+    suspend fun setPondGuideShown() = store.edit { it[POND_GUIDE_SHOWN] = true }
+
     /** A set's one free pail given. */
     /** An op that will not be sent after all: a purchase that could not reach the service is not made later behind the user's back. */
     suspend fun dropPondOp(id: String) = store.edit {
@@ -639,6 +644,14 @@ class Settings(context: Context) {
 
     suspend fun setLedgerSeen(day: String) = store.edit { it[LEDGER_SEEN] = day }
 
+    /**
+     * The last day whose 打卡 lotus was seen opening on the 功課 page, as yyyy-MM-dd ("" until the first), so that it
+     * opens once a day and is simply open after. This phone's own: another phone opens its own.
+     */
+    val checkInOpened: Flow<String> = store.data.map { it[CHECKIN_OPENED].orEmpty() }.distinctUntilChanged()
+
+    suspend fun setCheckInOpened(day: String) = store.edit { it[CHECKIN_OPENED] = day }
+
     /** The 功過格's one line of the user's own vow. Theirs alone: shown on that page and sent nowhere; 蓮寶 never reads it. */
     val ledgerVow: Flow<String> = store.data.map { it[LEDGER_VOW].orEmpty() }.distinctUntilChanged()
 
@@ -680,6 +693,11 @@ class Settings(context: Context) {
     val notifyAsked: Flow<Boolean> = store.data.map { it[NOTIFY_ASKED] ?: false }.distinctUntilChanged()
 
     suspend fun setNotifyAsked() = store.edit { it[NOTIFY_ASKED] = true }
+
+    /** 齋日提醒's lines of one kind (齋, 觀世音, …) read in this cycle, so each comes once before any comes again. */
+    suspend fun eveRead(kind: String): Set<String> = store.data.first()[stringSetPreferencesKey("eve.read.$kind")].orEmpty()
+
+    suspend fun setEveRead(kind: String, read: Set<String>) = store.edit { it[stringSetPreferencesKey("eve.read.$kind")] = read }
 
     /** Whether the calendar shows lunar dates and the buddhas' and bodhisattvas' days (on unless turned off). */
     val calendarLunar: Flow<Boolean> = store.data.map { it[LUNAR] ?: true }.distinctUntilChanged()
@@ -983,6 +1001,7 @@ class Settings(context: Context) {
         val POND_SHOWN = booleanPreferencesKey("pond.shown")
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         val POND_HOLD_SHOWN = booleanPreferencesKey("pond.hold_shown")
+        val POND_GUIDE_SHOWN = booleanPreferencesKey("pond.guide_shown")
 
         /** "epochDay:place,place": the waters in which one stayed that day. */
         val POND_STAYED = stringPreferencesKey("pond.stayed")
@@ -1035,6 +1054,7 @@ class Settings(context: Context) {
         val LOTUS_BIB = stringPreferencesKey("lotus.bib")
         val LEDGER_POURED = longPreferencesKey("practice.ledger.pouredAt")
         val LEDGER_SEEN = stringPreferencesKey("practice.ledger.seen")
+        val CHECKIN_OPENED = stringPreferencesKey("practice.checkin.opened")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")

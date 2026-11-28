@@ -108,8 +108,8 @@ internal fun PondCanvas(
     onEmptyPail: () -> Unit = {},
     onFeed: () -> Boolean = { true },
     onSign: () -> Unit = {},
-    /** The signpost's lower board: the market, at any time, walked to. */
-    onSignMarket: () -> Unit = {},
+    /** The market's stall on the bank: the market, at any time, walked to. */
+    onStall: () -> Unit = {},
     marketLabel: String = "",
 ) {
     val dark = Lotus.colors.paper.luminance() < 0.5f
@@ -122,7 +122,7 @@ internal fun PondCanvas(
     val emptyPailNow by rememberUpdatedState(onEmptyPail)
     val feedNow by rememberUpdatedState(onFeed)
     val signNow by rememberUpdatedState(onSign)
-    val marketNow by rememberUpdatedState(onSignMarket)
+    val marketNow by rememberUpdatedState(onStall)
     // Today's pails all used, an emptied pail is set down to rest.
     androidx.compose.runtime.SideEffect { stage.daysPailsUsed = pailsLeft == 0 }
     val pailDots by rememberUpdatedState(pailsLeft)
@@ -228,6 +228,7 @@ internal fun PondCanvas(
                     val slop = SLOP * density
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        stage.touched()
                         val start = down.position / density
                         if (stage.onPail(start.x, start.y)) {
                             // From the pail: a tap lets one go, a finger drawn away carries one, a finger held says the words.
@@ -269,27 +270,73 @@ internal fun PondCanvas(
                             answer()
                             return@awaitEachGesture
                         }
-                        if (stage.onSign(start.x, start.y)) {
-                            // The signpost: a tap opens the map of places.
+                        val toMarket = stage.onStall(start.x, start.y)
+                        if (toMarket || stage.onSign(start.x, start.y)) {
+                            // The stall walks to the market, the signpost opens the map of places: each gives a little
+                            // under the finger, as a button does, and opens as it is let go.
+                            stage.pressing = if (toMarket) OnBank.Stall else OnBank.Sign
+                            if (!animate) frame++
                             var moved = false
                             val ended = follow(down.id) { at -> if ((at - down.position).getDistance() > slop) moved = true }
+                            stage.pressing = null
+                            if (!animate) frame++
                             if (ended && !moved) {
                                 if (feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                if (stage.onSignToMarket(start.x, start.y)) marketNow() else signNow()
+                                if (toMarket) marketNow() else signNow()
                             }
                             return@awaitEachGesture
                         }
                         if (stage.onJar(start.x, start.y)) {
-                            // From the jar: a tap throws a pinch; drawn away, the pinch goes where the finger lifts.
+                            // From the jar: a tap throws a pinch; drawn away, the pinch goes where the finger lifts;
+                            // held still over the water a moment, it stays on the fingertip, and those bold enough come
+                            // to eat from the hand (11-27). What is left in it is let go there as the finger lifts.
                             var moved = false
-                            val ended = follow(down.id) { at ->
-                                if ((at - down.position).getDistance() > slop) moved = true
-                                if (moved) pinch = at / density - Offset(0f, CARRY_ABOVE * 0.6f)
+                            var inHand = false
+                            var refused = false
+                            var rest = down.position
+                            var restSince = down.uptimeMillis
+                            var ended: Boolean
+                            while (true) {
+                                val event = withTimeoutOrNull(HAND_REST_MS) { awaitPointerEvent() }
+                                val change = event?.changes?.firstOrNull { it.id == down.id }
+                                if (event != null && change == null) {
+                                    ended = false
+                                    break
+                                }
+                                if (change != null && !change.pressed) {
+                                    ended = true
+                                    break
+                                }
+                                var now = restSince + HAND_REST_MS
+                                if (change != null) {
+                                    val at = change.position
+                                    now = change.uptimeMillis
+                                    if ((at - down.position).getDistance() > slop) moved = true
+                                    if ((at - rest).getDistance() > slop) {
+                                        rest = at
+                                        restSince = now
+                                    }
+                                    val p = at / density - Offset(0f, CARRY_ABOVE * 0.6f)
+                                    if (inHand) stage.handTo(p.x, p.y) else if (moved && !refused) pinch = p
+                                    change.consume()
+                                }
+                                val over = pinch
+                                if (!inHand && !refused && animate && over != null && now - restSince >= HAND_REST_MS && over.y < stage.waterFoot - 8f) {
+                                    if (feedNow() && stage.handOpen(over.x, over.y)) {
+                                        inHand = true
+                                        if (feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    } else {
+                                        refused = true
+                                    }
+                                    pinch = null
+                                }
                                 if (!animate) frame++
                             }
                             val at = pinch
                             pinch = null
                             when {
+                                inHand -> stage.handEnd()
+                                refused -> Unit
                                 at != null -> if (at.y < stage.waterFoot - 8f && feedNow()) stage.feed(at.x, at.y)
                                 ended && !moved -> if (feedNow()) stage.toss()
                             }
@@ -505,6 +552,9 @@ private const val SLOP = 10f
 private const val HOLD_MS = 320L
 private const val PAIL_HOLD_MS = 520L
 private const val CARRY_ABOVE = 46f
+
+/** How long a pinch carried from the jar is held still over the water before it stays on the fingertip. */
+private const val HAND_REST_MS = 450L
 private const val TAU = (2 * PI).toFloat()
 
 /**
@@ -537,6 +587,9 @@ private fun shapeAt(shapes: ArrayList<FishShape>, i: Int): FishShape {
 }
 
 private val FOOD = Color(GRAIN)
+
+/** How much the stall or the signpost gives under a finger. */
+private const val PRESS_GIVE = 0.94f
 private val FOOD_LIGHT = Color(GRAIN_LIGHT)
 
 private fun DrawScope.drawPond(
@@ -578,6 +631,12 @@ private fun DrawScope.drawPond(
             if ((f.where != Where.Water && f.where != Where.Leaving) || f.kind == Kind.Snail) continue
             if ((f.depth >= DEEP_FIRST) != (pass == 0)) continue
             drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0.34f)
+        }
+        // Once ever, the fingertip showing what a finger can do on the water: a soft pale round, resting, then drawn.
+        if (stage.guideShown > 0f) {
+            val g = Offset(stage.guideX, stage.guideY)
+            drawCircle(art.tones.shine, 12f, g, alpha = 0.5f * stage.guideShown)
+            drawCircle(art.tones.line, 12f, g, alpha = 0.22f * stage.guideShown, style = Stroke(1f))
         }
         // Food floating, soaking away at the last.
         for (p in stage.pellets) {
@@ -661,19 +720,15 @@ private fun DrawScope.drawPond(
     if (stage.place == Place.Jewel) drawGlints(stage, art, unit)
 
     if (stage.bank <= 0f) return
-    // The signpost, rocking a moment on its foot on the first opening of all; its market board swinging on its nail
-    // once as today's given pails are done.
+    // The market's stall, swaying a moment on its feet on the first opening of all and once as today's given pails
+    // are done; and the signpost to the other waters, rocking a moment on its foot on the first opening of all. Each
+    // gives a little under a finger.
+    val stallTurn = if (stage.stallNudge > 0f) sin(stage.time * 7.5f) * 4f * stage.stallNudge * stage.stallNudge else 0f
+    val stallGive = if (stage.pressing == OnBank.Stall) PRESS_GIVE else 1f
+    piece(if (stage.night) art.stallNight else art.stall, unit, stage.stallX, stage.stallY, turn = stallTurn, wide = stallGive, tall = stallGive)
     val signTurn = if (stage.signNudge > 0f) sin(stage.time * 12f) * 5f * stage.signNudge else 0f
-    piece(art.sign, unit, stage.signX, stage.signY, turn = signTurn)
-    val swing = if (stage.awningNudge > 0f) sin(stage.time * 7.5f) * 16f * stage.awningNudge * stage.awningNudge else 0f
-    if (signTurn != 0f) {
-        // Rocking with the post: the nail is carried round its foot.
-        val a = Math.toRadians(signTurn.toDouble())
-        val ny = PondArt.MARKET_NAIL
-        piece(art.signMarket, unit, stage.signX - (ny * sin(a)).toFloat(), stage.signY + (ny * cos(a)).toFloat(), turn = signTurn + swing)
-    } else {
-        piece(art.signMarket, unit, stage.signX, stage.signY + PondArt.MARKET_NAIL, turn = swing)
-    }
+    val signGive = if (stage.pressing == OnBank.Sign) PRESS_GIVE else 1f
+    piece(art.sign, unit, stage.signX, stage.signY, turn = signTurn, wide = signGive, tall = signGive)
     // Set down at rest once today's given pails are used and it is empty: turned over on the bank, as a pail is left
     // when the day's work is done, lifted a little and flipped as it goes; turned back up as the next comes.
     val lean = stage.pailLean
@@ -759,6 +814,14 @@ private fun DrawScope.drawPond(
                     drawCreature(f, shape, t, f.length * 0.82f, f.x, f.y, 1f, 0f, deep = false)
                 }
                 else -> Unit
+            }
+        }
+        // Food held on the fingertip over the water, a pellet fewer each time one is taken from it.
+        if (stage.handLeft > 0) {
+            for (k in 0 until stage.handLeft) {
+                val a = TAU * k / stage.handLeft + 0.4f
+                val r = if (stage.handLeft == 1) 0f else 3.6f
+                paintGrain(art.tones, stage.handX + cos(a) * r, stage.handY + sin(a) * r, 2.4f)
             }
         }
         // A pinch of food between the fingers, on its way to the water.

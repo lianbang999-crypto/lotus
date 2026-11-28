@@ -37,6 +37,19 @@ class LotusSuggestionsTest {
     }
 
     @Test
+    fun todaysOwnQuestionIsNotAskedTwice() {
+        // 「今天還有什麼事？」 already asks what 「今天有什麼安排？」 asks: the morning's leaves it out on such a day.
+        for (day in 20_000L until 20_005L) {
+            for (today in listOf(TodaySuggestion.Open, TodaySuggestion.Events)) {
+                val said = lotusSuggestions(8, day, today)
+                assertEquals(3, said.toSet().size)
+                assert(R.string.chat_suggest_morning_1 !in said) { "day $day $today: $said" }
+            }
+        }
+        assert(lotusSuggestions(7, 0, TodaySuggestion.Fast).first() == R.string.chat_suggest_morning_1)
+    }
+
+    @Test
     fun todayComesFirstInThisOrder() {
         assertEquals(TodaySuggestion.Holy("阿彌陀佛聖誕"), todaySuggestion("阿彌陀佛聖誕", fastDay = true, openTodos = 2, events = 1))
         assertEquals(TodaySuggestion.Fast, todaySuggestion(null, fastDay = true, openTodos = 2, events = 1))

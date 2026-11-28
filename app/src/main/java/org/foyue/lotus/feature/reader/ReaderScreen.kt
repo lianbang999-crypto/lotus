@@ -1,7 +1,6 @@
 package org.foyue.lotus.feature.reader
 
 import android.content.ClipData
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -99,7 +98,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -127,6 +125,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.share.Poster
+import org.foyue.lotus.share.PosterSheet
+import org.foyue.lotus.share.passagePoster
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AgentInfo
 import org.foyue.lotus.ask.Quote
@@ -540,10 +541,10 @@ private fun ArticleBody(
     }
 
     var selected by remember { mutableStateOf<Paragraph?>(null) }
+    var poster by remember { mutableStateOf<Poster?>(null) }
     /** What is being annotated, and the note being edited (null for a new one). */
     var writing by remember { mutableStateOf<Pair<NoteTarget, Record?>?>(null) }
     var removing by remember { mutableStateOf<Record?>(null) }
-    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val container = LocalAppContainer.current
@@ -755,9 +756,9 @@ private fun ArticleBody(
                 }
                 selector.clear()
             })
+            // A poster of the sentence, its QR code leading back to this paragraph; its words are offered there too.
             add(SelectionAction(LotusIcons.Share, stringResource(R.string.share)) {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${script(quote)}\n$citation")
-                context.startActivity(Intent.createChooser(send, null))
+                poster = passagePoster(article.id, source.from.paragraph, article.book.collectionId, script(quote), script(article.book.title), script(article.title))
                 selector.clear()
             })
         }
@@ -824,9 +825,14 @@ private fun ArticleBody(
                 selected = null
                 removing = note
             },
+            onShare = { words ->
+                selected = null
+                poster = passagePoster(article.id, p.index, article.book.collectionId, script(words), script(article.book.title), script(article.title))
+            },
             onDismiss = { selected = null },
         )
     }
+    poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
 
     writing?.let { (target, existing) ->
         NoteDialog(
@@ -1259,9 +1265,10 @@ private fun ParagraphSheet(
     onAsk: () -> Unit,
     onWrite: (Record?) -> Unit,
     onRemove: (Record) -> Unit,
+    /** The paragraph's words, as they stand, for a poster. */
+    onShare: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val script = LocalScript.current
@@ -1302,11 +1309,7 @@ private fun ParagraphSheet(
                 SheetAction(LotusIcons.Share, stringResource(R.string.share)) {
                     // A few passages are in the 白話 column alone; sharing must send the words that
                     // are there, not an empty line with a citation under it.
-                    val words = p.orig.ifBlank { p.trans.orEmpty() }
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "${script(words)}\n$citation")
-                    context.startActivity(Intent.createChooser(send, null))
-                    onDismiss()
+                    onShare(p.orig.ifBlank { p.trans.orEmpty() })
                 }
             }
             if (asker != null) {

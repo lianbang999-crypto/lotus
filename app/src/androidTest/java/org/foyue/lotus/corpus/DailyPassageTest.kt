@@ -21,6 +21,13 @@ class DailyPassageTest {
     private val corpus = (ApplicationProvider.getApplicationContext<Context>() as LotusApp).container.corpus
 
     @Test
+    fun everyEveLineIsWordForWordInTheBookTheApkCarries() = runTest {
+        val list = corpus.eveList()
+        assertTrue(list.isNotEmpty())
+        for (ref in list) assertTrue("${ref.kind}|${ref.articleId}|${ref.paragraph} holds its words", corpus.holds(ref.articleId, ref.paragraph, ref.words))
+    }
+
+    @Test
     fun everyLineOfTheListIsExactlyInItsArticle() = runTest {
         val list = corpus.dailyList()
         assertTrue("the list should hold months of days", list.size >= 100)

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { DatabaseSync } from "node:sqlite";
-import { crashKey, crashOf, featureTotals, feedbackQueryOf, grantOf, propShares, replyMail, retention, usageReportOf, USAGE_KEYS } from "../src/insight.ts";
+import {
+  cohorts, crashKey, crashOf, featureTotals, feedbackQueryOf, frequency, grantOf, periodOf, periodsTo, phonesBy, propShares, replyMail, retention,
+  periodsWithin, rangeOf, sourceOf, stayedFeatures, sumBy, unitOf, usageReportOf, USAGE_KEYS,
+} from "../src/insight.ts";
 
 register("./durable-object-loader.mjs", import.meta.url);
 const { Quota } = await import("../src/index.ts");
@@ -164,4 +167,113 @@ test("crashes are grouped by where they happened, and one phone cannot fill the 
   assert.equal(groups.length, 1);
   assert.equal(groups[0].n, 21);
   assert.equal(groups[0].phones, 2);
+});
+
+test("days are gathered into weeks from Monday, months and years, and phones are counted once a period", () => {
+  assert.equal(periodOf("2026-11-27", "week"), "2026-11-23");
+  assert.equal(periodOf("2026-11-23", "week"), "2026-11-23");
+  assert.equal(periodOf("2026-11-22", "week"), "2026-11-16");
+  assert.equal(periodOf("2026-11-27", "month"), "2026-11");
+  assert.equal(periodOf("2026-11-27", "year"), "2026");
+  assert.deepEqual(periodsTo("2026-02-10", "month", 3), ["2025-12", "2026-01", "2026-02"]);
+  assert.deepEqual(periodsTo("2026-11-27", "week", 2), ["2026-11-16", "2026-11-23"]);
+  assert.deepEqual(periodsTo("2026-11-27", "year", 2), ["2025", "2026"]);
+  assert.equal(unitOf("month"), "month");
+  assert.equal(unitOf("decade"), "day");
+  assert.deepEqual(sumBy([{ day: "2026-11-24", n: 2 }, { day: "2026-11-27", n: 3 }, { day: "2026-11-20", n: 5 }, { day: "2025-01-01", n: 9 }], "week", ["2026-11-16", "2026-11-23"]), [5, 5]);
+  const p = phonesBy([{ device: "a", day: "2026-11-24" }, { device: "a", day: "2026-11-25" }, { device: "b", day: "2026-11-25" }, { device: "a", day: "2026-11-17" }], "week");
+  assert.equal(p.get("2026-11-23"), 2);
+  assert.equal(p.get("2026-11-16"), 1);
+});
+
+test("how often phones are used, which week they came and who stayed are worked out from the days", () => {
+  const rows = [
+    { device: "a", day: "2026-11-02" }, { device: "a", day: "2026-11-03" }, { device: "a", day: "2026-11-10" }, { device: "a", day: "2026-11-24" },
+    { device: "b", day: "2026-11-03" },
+    { device: "c", day: "2026-11-25" },
+  ];
+  const f = frequency(rows, "2026-10-29", "2026-11-27");
+  assert.deepEqual(f.map((x) => x.n), [2, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+  const c = cohorts(rows, "2026-11-27", 4);
+  assert.deepEqual(c.map((x) => x.week), ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
+  assert.deepEqual(c[0], { week: "2026-11-02", size: 2, back: [2, 1, 0, 1] });
+  assert.deepEqual(c[3], { week: "2026-11-23", size: 1, back: [1] });
+  assert.deepEqual(c[1], { week: "2026-11-09", size: 0, back: [0, 0, 0] });
+  const s = stayedFeatures([
+    { device: "a", day: "2026-11-02", counts: '{"open:journal":1,"book:wenchao":2}' },
+    { device: "a", day: "2026-11-10", counts: '{"open:journal":1}' },
+    { device: "b", day: "2026-11-03", counts: '{"open:shop":1,"book:daan":1}' },
+    { device: "c", day: "2026-11-25", counts: '{"open:journal":1}' },
+  ], "2026-11-27", 1);
+  assert.equal(s.stayed, 1);
+  assert.equal(s.left, 1);
+  assert.deepEqual(s.items[0], { key: "open:journal", stayed: 1, left: 0 });
+  assert.ok(s.items.some((i) => i.key === "book:*" && i.stayed === 1 && i.left === 1));
+  assert.equal(s.items.at(-1)!.key, "open:shop");
+});
+
+test("each day's sums outlive the rows they came from, and a period's phones are never fewer once noted", () => {
+  const { db, quota } = fixture();
+  const dayOf = (ms: number) => new Date(ms + 8 * 3600_000).toISOString().slice(0, 10);
+  const today = dayOf(now);
+  const ago = (n: number) => dayOf(now - n * 86400_000);
+  for (const [device, day] of [["a", today], ["b", today], ["a", ago(8)], ["c", ago(40)]]) {
+    quota.usage(device.repeat(32), "", "0.3.6", { days: [{ day, counts: { "app.open": 1 }, recited: 100 }], props: {} }, now);
+  }
+  db.prepare("INSERT INTO installs (ip, day, n) VALUES ('x', ?, 3)").run(ago(40));
+  db.prepare("INSERT INTO installs (ip, day, n) VALUES ('x', ?, 2)").run(today);
+  // Twenty days ago the install of forty days ago was still among the rows; then the rows of a month back go.
+  quota.rollup(now - 20 * 86400_000);
+  quota.prune(ago(31), now - 31 * 86400_000);
+  quota.rollup(now);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM installs").get()!.n, 1);
+  const month = quota.series("month", today);
+  assert.equal(month.periods.length, 12);
+  assert.equal(month.periods.at(-1), today.slice(0, 7));
+  const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  assert.equal(total(month.sums.installs), 5);
+  assert.equal(total(month.sums["use:recited"]), 400);
+  assert.equal(total(month.sums.new), 3);
+  assert.equal(month.phones.reporting.at(-1), 2);
+  const day = quota.series("day", today);
+  assert.equal(day.periods.length, 30);
+  assert.equal(day.phones.reporting.at(-1), 2);
+  assert.equal(total(day.sums.new), 2);
+  const year = quota.series("year", today);
+  assert.deepEqual(year.periods, [today.slice(0, 4)]);
+  assert.equal(year.phones.reporting[0], 3);
+  // A phone's reports deleted leave the period as it was noted.
+  quota.forgetUsage("b".repeat(32));
+  quota.rollup(now);
+  assert.equal(quota.series("year", today).phones.reporting[0], 3);
+});
+
+test("a download's source is kept to a plain name and counted by the day, the sums following it", () => {
+  assert.equal(sourceOf("www.Google.com"), "google.com");
+  assert.equal(sourceOf("qun1"), "qun1");
+  assert.equal(sourceOf("line群"), "other");
+  assert.equal(sourceOf(null), "unknown");
+  const { quota } = fixture();
+  const day = new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+  quota.downloaded(day, "lotus-0.3.5.apk", "wechat");
+  quota.downloaded(day, "lotus-0.3.5.apk", "wechat");
+  quota.downloaded(day, "lotus-0.3.5.apk");
+  quota.rollup(now);
+  const s = quota.series("month", day);
+  assert.equal(s.sums["dlfrom:wechat"].at(-1), 2);
+  assert.equal(s.sums["dlfrom:unknown"].at(-1), 1);
+  assert.equal(s.sums.downloads.at(-1), 3);
+});
+
+test("the page looks back 7, 30, 90 or 365 days, in whichever unit is chosen", () => {
+  assert.equal(rangeOf("90"), 90);
+  assert.equal(rangeOf("45"), 30);
+  assert.equal(rangeOf(null), 30);
+  assert.equal(periodsWithin("2026-11-27", "day", 7).length, 7);
+  assert.equal(periodsWithin("2026-11-27", "day", 365).length, 365);
+  assert.deepEqual(periodsWithin("2026-11-27", "week", 7), ["2026-11-16", "2026-11-23"]);
+  assert.deepEqual(periodsWithin("2026-11-27", "month", 90), ["2026-08", "2026-09", "2026-10", "2026-11"]);
+  assert.deepEqual(periodsWithin("2026-11-27", "year", 365), ["2025", "2026"]);
+  const { quota } = fixture();
+  assert.equal(quota.series("week", "2026-11-20", 90).periods.length, 14);
 });

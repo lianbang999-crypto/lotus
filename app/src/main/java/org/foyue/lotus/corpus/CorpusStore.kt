@@ -317,6 +317,16 @@ class CorpusStore(
         ).map { Passage(it.str(0), it.getInt(1), it.str(2), it.str(3), it.str(4), it.str(5), it.str(6), it.strOrNull(7)) }.firstOrNull()
     }
 
+    /** The hand-chosen lines of 齋日提醒 (`daily/eve.txt`). */
+    suspend fun eveList(): List<org.foyue.lotus.reminder.EveRef> = withContext(io) {
+        runCatching { context.assets.open(EVE_LIST).bufferedReader().use { org.foyue.lotus.reminder.parseEveList(it.readText()) } }
+            .getOrDefault(emptyList())
+    }
+
+    /** Whether [words] stand, exactly, in [paragraph] of [articleId] as the book on the phone has it. */
+    suspend fun holds(articleId: String, paragraph: Int, words: String): Boolean =
+        passageText(articleId, paragraph)?.first?.contains(words) == true
+
     /** The hand-chosen list of 今日一則. */
     suspend fun dailyList(): List<DailyRef> = withContext(io) {
         runCatching { context.assets.open(DAILY_LIST).bufferedReader().use { parseDailyList(it.readText()) } }.getOrDefault(emptyList())
@@ -447,6 +457,7 @@ class CorpusStore(
 
         const val ASSET = "corpus/corpus.db"
         const val DAILY_LIST = "daily/passages.txt"
+        const val EVE_LIST = "daily/eve.txt"
 
         /** Beside the corpus: the packs, and the stamp without which it is built again and they are all merged in. */
         const val BOOKS = "books"

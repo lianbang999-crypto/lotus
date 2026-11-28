@@ -154,6 +154,9 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
     private var fetching = false
 
     init {
+        // Once ever, a fingertip on the water shows what a finger does with the fish; kept as shown as it begins.
+        stage.onGuide = { viewModelScope.launch { c.settings.setPondGuideShown() } }
+        viewModelScope.launch { stage.guideWanted = !c.settings.pondGuideShown.first() }
         viewModelScope.launch {
             val kept = c.settings.pond.first()
             _day.value = kept.day.on(today)
@@ -178,7 +181,8 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             val was = c.settings.pondOpenedNow(nowMillis)
             seenAt = nowMillis
             val wasDay = java.time.Instant.ofEpochMilli(was).atZone(_now.value.zone).toLocalDate()
-            if (was > 0L && (wasDay != _now.value.toLocalDate() || nowMillis - was >= AWAY_MS)) welcomeSoon()
+            // (And one come down from the water above, not yet met here, comes to meet the user whenever.)
+            if ((was > 0L && (wasDay != _now.value.toLocalDate() || nowMillis - was >= AWAY_MS)) || stage.meets) welcomeSoon()
             when {
                 // By the 七寶池 the pail stands empty on the steps; what was in it waits, kept, for other water.
                 !place.keepsCreatures -> Unit
@@ -257,9 +261,9 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         if (!place.keepsCreatures) return
         // Room in the pail: what was bought at the market goes in at once.
         if (stage.inPail < PondStage.PAIL_HOLDS && _day.value.waiting.isNotEmpty()) bringWaiting()
-        // The last of today's let go: the pail is turned over on the bank to rest and the market's board on the
-        // signpost swings once. The picture says it; no line tells today's are done (the user, 11-21).
-        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) stage.nudgeAwning()
+        // The last of today's let go: the pail is turned over on the bank to rest and the market's stall sways once.
+        // The picture says it; no line tells today's are done (the user, 11-21).
+        if (let > 0 && stage.inPail == 0 && _day.value.pailsLeft == 0 && _day.value.waiting.isEmpty()) stage.nudgeStall()
         // The first pail of all emptied: the pail nods once, that a finger can be held on it (what is said over the fish).
         if (let > 0 && stage.inPail == 0) nodPailOnce()
         // The pail emptied: the next comes by itself after a moment, while today has one.
@@ -372,8 +376,8 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /**
-     * The first opening of all: one fish goes over the rim by itself, the jar rocks, then the signpost, so that each is
-     * seen to be touched.
+     * The first opening of all: one fish goes over the rim by itself, the jar rocks, then the market's stall, then the
+     * signpost, so that each is seen to be touched.
      */
     private fun showOnce() {
         viewModelScope.launch {
@@ -381,6 +385,8 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             stage.release()
             delay(1600)
             stage.nudgeJar()
+            delay(1400)
+            stage.nudgeStall()
             delay(1400)
             stage.nudgeSign()
             c.settings.setPondShown()
@@ -423,8 +429,9 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             c.appScope.launch {
                 c.settings.movePondFish { now -> if (now[place.key].orEmpty().isNotBlank()) now else movedOne(now, first.first, first.second, place) }
             }
-            welcomeSoon()
         }
+        // Met here by the one from above, or by one come down from it since the user was last here.
+        if (first != null || stage.meets) welcomeSoon()
         // To the 七寶池 the pail is set down, what it holds kept; back from it, the pail is taken up again as it was.
         if (!place.keepsCreatures) return
         if (!from.keepsCreatures) stage.restorePail(s.pail)
@@ -527,13 +534,13 @@ fun PondScreen(
                 modifier = Modifier.fillMaxSize(),
                 mapLabel = stringResource(R.string.pond_map),
                 onSign = {
-                    // The map unfolds out of the signpost, and folds back into it.
-                    SceneOrigin.map = vm.stage.originOf(vm.stage.signX + 4f, vm.stage.mapBoardY)
+                    // The map unfolds out of the signpost's board, and folds back into it.
+                    SceneOrigin.map = vm.stage.originOf(vm.stage.boardX, vm.stage.boardY)
                     onMap()
                 },
-                // The lower board: the market, at any time, opening out of the board.
-                onSignMarket = {
-                    SceneOrigin.market = vm.stage.originOf(vm.stage.signX - 4f, vm.stage.marketBoardY)
+                // The stall: the market, at any time, opening out of it.
+                onStall = {
+                    SceneOrigin.market = vm.stage.originOf(vm.stage.stallX, vm.stage.stallMiddleY)
                     onMarket()
                 },
                 marketLabel = stringResource(R.string.pond_market),

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.foyue.lotus.AppContainer
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.core.today
+import java.time.LocalDate
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import org.foyue.lotus.R
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.ui.components.LotusIcons
@@ -99,8 +105,18 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
                     held.values.sortedBy { it.first }.forEach { (at, o) -> live.add(at.coerceAtMost(live.size), o) }
                     live
                 }
+                val today = LocalAppContainer.current.time.today()
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(rows, key = { it.item.id }) { o ->
+                    // What is coming, what is for no day and what is earlier stand apart, so that a row with no date
+                    // between dated ones never reads as one whose date is missing. Only the middle group is named.
+                    val opened = HashSet<Int>()
+                    rows.forEachIndexed { i, o ->
+                        val group = if (showDone) TodoGroup.Coming else todoGroup(o, today)
+                        val previous = if (i == 0 || showDone) null else todoGroup(rows[i - 1], today)
+                        if (previous != null && previous != group && opened.add(group.ordinal)) {
+                            item(key = "group-" + group.name) { GroupHead(group) }
+                        }
+                        item(key = o.item.id) {
                         ItemRow(
                             o,
                             categoryColor(o.item, categories),
@@ -127,6 +143,7 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
                             modifier = Modifier.animateItem(),
                             label = if (o.item.undated) "" else "${o.day.monthValue}/${o.day.dayOfMonth}",
                         ) { onOpen(Route.JournalItem(o.item.id, o.day.toString())) }
+                        }
                     }
                 }
             }
@@ -144,3 +161,27 @@ fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit =
 
 /** How long a ticked to-do stays in the list, ticked, before it goes. */
 private const val TICK_SEEN_MS = 600L
+
+/** Where a not-done to-do stands in the list: still to come (today on), for no day, or earlier. */
+internal enum class TodoGroup { Coming, NoDay, Earlier }
+
+internal fun todoGroup(o: Occurrence, today: LocalDate): TodoGroup = when {
+    o.item.undated -> TodoGroup.NoDay
+    o.day >= today -> TodoGroup.Coming
+    else -> TodoGroup.Earlier
+}
+
+/** The space before a group: 不定日子 named, as its rows have no date; the earlier ones only set apart, their dates saying it. */
+@Composable
+private fun GroupHead(group: TodoGroup) {
+    if (group == TodoGroup.NoDay) {
+        Text(
+            stringResource(R.string.item_no_date),
+            style = MaterialTheme.typography.labelLarge,
+            color = Lotus.colors.inkFaint,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
+        )
+    } else {
+        Spacer(Modifier.height(20.dp))
+    }
+}

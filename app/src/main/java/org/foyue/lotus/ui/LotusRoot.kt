@@ -91,6 +91,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import org.foyue.lotus.ask.Agent
+import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
 import android.widget.Toast
 import org.foyue.lotus.feature.journal.QuickAddSheet
@@ -182,7 +183,7 @@ fun LotusRoot(
     onExit: () -> Unit,
     openDay: String? = null,
     onDayOpened: () -> Unit = {},
-    openArticle: String? = null,
+    openArticle: org.foyue.lotus.ArticleLink? = null,
     onArticleOpened: () -> Unit = {},
     openThread: Pair<String, String>? = null,
     onThreadOpened: () -> Unit = {},
@@ -194,6 +195,8 @@ fun LotusRoot(
     onListenOpened: () -> Unit = {},
     openShop: Boolean = false,
     onShopOpened: () -> Unit = {},
+    openShared: org.foyue.lotus.share.Shared? = null,
+    onSharedOpened: () -> Unit = {},
 ) {
     val nav: Navigator = viewModel()
     val saveable = rememberSaveableStateHolder()
@@ -244,7 +247,7 @@ fun LotusRoot(
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_START -> {
                     container.usage.back()
-                    container.usage.count("app.open")
+                    container.usage.opened()
                     container.reportUsage()
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
@@ -310,12 +313,31 @@ fun LotusRoot(
             onDayOpened()
         }
     }
-    // 齋日提醒's 開示: 大安法師's answer in the reader, on the 經書 tab so Back lands on the shelf.
+    // 齋日提醒's 開示: the article its line stands in, at that paragraph, on the 經書 tab so Back lands on the shelf.
+    // Its 問蓮寶: the line taken to 蓮寶 as a quote, as 今日一則's 問 takes its passage.
     LaunchedEffect(openArticle) {
         if (openArticle != null) {
-            nav.openFresh(Route.Reader(openArticle))
+            val ask = openArticle.ask
+            val article = if (ask != null) container.corpus.article(openArticle.articleId) else null
+            if (ask != null && article != null) {
+                val quote = Quote(article.id, article.sourceRef, openArticle.paragraph ?: 0, article.title, ask)
+                nav.openFresh(Route.Chat(null, Agent.Lotus, quote))
+            } else nav.openFresh(Route.Reader(openArticle.articleId, openArticle.paragraph))
             onArticleOpened()
         }
+    }
+    // A poster's QR code or a shared link: the passage, the book or the series it names, on its own tab. One from a
+    // book not on this phone opens 下載經書, where it is taken; 蓮寶 itself is simply the app opening.
+    LaunchedEffect(openShared) {
+        when (val s = openShared ?: return@LaunchedEffect) {
+            is org.foyue.lotus.share.Shared.Passage ->
+                nav.openFresh(if (container.corpus.article(s.articleId) != null) Route.Reader(s.articleId, s.paragraph) else Route.Library)
+            is org.foyue.lotus.share.Shared.Book ->
+                nav.openFresh(if (container.corpus.book(s.bookId) != null) Route.Book(s.bookId) else Route.Library)
+            is org.foyue.lotus.share.Shared.Series -> nav.openFresh(Route.ListenSeries(s.seriesId))
+            org.foyue.lotus.share.Shared.App -> Unit
+        }
+        onSharedOpened()
     }
     // 齋日提醒 is on unasked, so Android 13's notification question is put once on its own: at a start
     // after the first (never over 蓮寶's birth), only while the note is on and the answer not yet given.

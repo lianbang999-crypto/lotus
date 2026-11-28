@@ -215,14 +215,16 @@ interface RecordDao {
     /**
      * The user's own search over every record they wrote (private ones too: it is
      * their phone), by title, body or tag. [a], [b] and [c] are LIKE patterns for
-     * the query in each script; repeat one when there are fewer spellings.
+     * the query in each script; repeat one when there are fewer spellings. [type] and [category], when
+     * given, keep only records of that kind or in that category.
      */
     @Query(
-        "SELECT * FROM record WHERE title LIKE :a ESCAPE '\\' OR body LIKE :a ESCAPE '\\' OR title LIKE :b ESCAPE '\\' OR body LIKE :b ESCAPE '\\' OR title LIKE :c ESCAPE '\\' OR body LIKE :c ESCAPE '\\' " +
-            "OR id IN (SELECT recordId FROM record_tag WHERE tag LIKE :a ESCAPE '\\' OR tag LIKE :b ESCAPE '\\' OR tag LIKE :c ESCAPE '\\') " +
+        "SELECT * FROM record WHERE (title LIKE :a ESCAPE '\\' OR body LIKE :a ESCAPE '\\' OR title LIKE :b ESCAPE '\\' OR body LIKE :b ESCAPE '\\' OR title LIKE :c ESCAPE '\\' OR body LIKE :c ESCAPE '\\' " +
+            "OR id IN (SELECT recordId FROM record_tag WHERE tag LIKE :a ESCAPE '\\' OR tag LIKE :b ESCAPE '\\' OR tag LIKE :c ESCAPE '\\')) " +
+            "AND (:type IS NULL OR type = :type) AND (:category IS NULL OR category = :category) " +
             "ORDER BY date DESC, createdAt DESC LIMIT :limit",
     )
-    suspend fun search(a: String, b: String, c: String, limit: Int): List<Record>
+    suspend fun search(a: String, b: String, c: String, limit: Int, type: String? = null, category: String? = null): List<Record>
 
     /** One-off to-dos not yet done, whatever their day or none. A repeating one has no one day to be left undone. */
     @Query(
@@ -259,6 +261,13 @@ interface RecordDao {
 
     @Query("SELECT * FROM record_done WHERE day BETWEEN :from AND :to")
     fun doneInRange(from: String, to: String): Flow<List<RecordDone>>
+
+    /** Every day a 定課 was done on (a daily to-do under [category], as `isPractice` has it), for 打卡. */
+    @Query(
+        "SELECT DISTINCT record_done.day FROM record_done JOIN record ON record.id = record_done.recordId " +
+            "WHERE record.type = 'todo' AND record.repeat = 'Daily' AND record.category = :category",
+    )
+    fun practiceDoneDays(category: String): Flow<List<String>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markDone(done: RecordDone)

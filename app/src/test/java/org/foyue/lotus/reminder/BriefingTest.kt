@@ -103,7 +103,9 @@ class BriefingTest {
     fun aDayIsMarkedByItsHolyDayAndItsFastDay() {
         // 2026-10-17 is 九月初八; 2026-10-25 九月十六; 2026-10-27 九月十八; 2026-10-28 九月十九 (觀世音菩薩出家日).
         assertNull(dayMark(LocalDate.of(2026, 10, 25), FastDays.Ten, words))
-        assertEquals("Ten 初八", dayMark(LocalDate.of(2026, 10, 17), FastDays.Ten, words))
+        // Within the ten, 初八 is still said to be one of the six; 十八 is one the ten add.
+        assertEquals("Six 初八", dayMark(LocalDate.of(2026, 10, 17), FastDays.Ten, words))
+        assertEquals("Ten 十八", dayMark(LocalDate.of(2026, 10, 27), FastDays.Ten, words))
         assertEquals("Six 初八", dayMark(LocalDate.of(2026, 10, 17), FastDays.Six, words))
         assertNull(dayMark(LocalDate.of(2026, 10, 17), FastDays.None, words))
         // 十八 is one of the ten but not of the six.

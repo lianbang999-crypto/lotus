@@ -150,6 +150,22 @@ class RecordToolsTest {
     }
 
     @Test
+    fun journalSearchNarrowsToAKindOrACategory() = runTest {
+        val (_, agenda) = setup()
+        val day = java.time.LocalDate.of(2026, 11, 27)
+        val family = agenda.addCategory("家人", "c19")
+        agenda.save(agenda.create(RecordType.Event, day).copy(title = "陪媽媽念佛", category = family.id))
+        agenda.save(agenda.create(RecordType.Todo, day).copy(title = "買念佛機"))
+        agenda.save(agenda.create(RecordType.Diary, day).copy(body = "今天念佛很安靜"))
+        assertEquals(3, agenda.search(listOf("念佛")).size)
+        assertEquals(listOf("買念佛機"), agenda.search(listOf("念佛"), type = RecordType.Todo).map { it.title })
+        assertEquals(listOf("陪媽媽念佛"), agenda.search(listOf("念佛"), category = family.id).map { it.title })
+        // Both at once keep only what is both; the words still have to match as before.
+        assertTrue(agenda.search(listOf("念佛"), type = RecordType.Todo, category = family.id).isEmpty())
+        assertTrue(agenda.search(listOf("早課"), type = RecordType.Diary).isEmpty())
+    }
+
+    @Test
     fun rememberingSomethingAboutTheUserWaitsForTheirYes() = runTest {
         val (tools, _) = setup()
         assertTrue(tools.needsConfirmation(RecordTools.REMEMBER))

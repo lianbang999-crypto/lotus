@@ -480,8 +480,10 @@ internal class FakeChatDao : ChatDao {
     override suspend fun deleteFrom(threadId: String, from: Long) {
         state.value = state.value.filterNot { it.threadId == threadId && it.createdAt >= from }
     }
-    override fun cardMessages(): kotlinx.coroutines.flow.Flow<List<ChatMessage>> =
-        state.map { list -> list.filter { it.toolCalls != null || it.toolCallId != null } }
+    override fun cardMessagesSince(since: Long): kotlinx.coroutines.flow.Flow<List<ChatMessage>> =
+        state.map { list -> list.filter { it.toolCalls != null || (it.toolCallId != null && it.createdAt >= since) } }
+    override fun callMessages(): kotlinx.coroutines.flow.Flow<List<ChatMessage>> = state.map { list -> list.filter { it.toolCalls != null } }
+    override fun answeredCalls(): kotlinx.coroutines.flow.Flow<List<String>> = state.map { list -> list.mapNotNull { it.toolCallId } }
 
     override suspend fun save(message: ChatMessage) {
         state.value = state.value.filterNot { it.id == message.id } + message

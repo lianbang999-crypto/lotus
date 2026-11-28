@@ -14,7 +14,12 @@ import java.io.File
  * series they show, and numbers; never what anyone wrote, said or kept. [AppContainer.reportUsage] sends the kept
  * days, which the service takes as each day's totals, so sending twice never counts twice.
  */
-class UsageLog(private val file: File, private val today: () -> String, private val clock: () -> Long = System::currentTimeMillis) {
+class UsageLog(
+    private val file: File,
+    private val today: () -> String,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val hour: () -> Int = { java.time.LocalTime.now().hour },
+) {
     private val days = sortedMapOf<String, MutableMap<String, Int>>()
     private var loaded = false
     private var dirty = false
@@ -31,6 +36,13 @@ class UsageLog(private val file: File, private val today: () -> String, private 
         day[key] = minOf((day[key] ?: 0) + n, MAX_COUNT)
         trim()
         dirty = true
+    }
+
+    /** The app has come onto the screen: once more today, and at this hour of the phone's own clock (`hour:07`). */
+    fun opened() {
+        count("app.open")
+        // Digits as ASCII whatever the phone's language, or the key would not be one.
+        count(String.format(java.util.Locale.ROOT, "hour:%02d", hour().coerceIn(0, 23)))
     }
 
     /** [tab] is in sight from now: the time the last one was in sight is added to it. */

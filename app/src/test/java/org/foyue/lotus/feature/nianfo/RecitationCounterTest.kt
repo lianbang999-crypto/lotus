@@ -386,6 +386,8 @@ private class FakeRecitationDao : RecitationDao {
 
     override fun dayTotal(day: String): Flow<Int> = state.map { l -> l.filter { it.day == day }.sumOf { it.count } }
     override fun lifetimeTotal(): Flow<Long> = state.map { l -> l.sumOf { it.count.toLong() } }
+    override fun countedDays(): Flow<List<String>> =
+        state.map { l -> l.groupBy { it.day }.filterValues { s -> s.sumOf { it.count } > 0 }.keys.toList() }
     override suspend fun practiceTotals(from: String, to: String): List<PracticeDayTotal> = emptyList()
     override fun dayByPractice(day: String): Flow<List<PracticeTotal>> =
         state.map { l -> l.filter { it.day == day }.groupBy { it.practice }.map { (p, s) -> PracticeTotal(p, s.sumOf { it.count.toLong() }) }.filter { it.total > 0 } }

@@ -49,6 +49,7 @@
         <a class="button ghost" href="#film">看影片</a>
       </div>
       <p class="meta download-meta">Android 8.0 以上</p>
+      <p class="download-inapp" hidden></p>
     </div>
     <div class="halo hero-halo" aria-hidden="true">
       <img class="ring" src="assets/art/zaojing.png" alt="">
@@ -281,6 +282,7 @@
       </a>
     </div>
     <p class="meta download-meta">Android 8.0 以上</p>
+    <p class="download-inapp" hidden></p>
     <div class="platforms" style="max-width:520px;margin:36px auto 0;grid-template-columns:1fr 1fr">
       <div class="platform"><b>Android</b><span>8.0 以上 · 本站下載</span></div>
       <div class="platform later"><b>iOS</b><span>之後</span></div>
@@ -319,6 +321,37 @@ const onScroll = () => bar.classList.toggle('scrolled', scrollY > 8);
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 
+// Where this visit came from, said with the download so the project knows its channels (docs/INSIGHT.md 下載渠道): a
+// word put in a shared link (?from=…), an app's own browser, the site that linked here, or direct. Nothing of the person.
+const from = (() => {
+  const q = new URLSearchParams(location.search);
+  let s = q.get('from') || q.get('utm_source') || '';
+  try { if (s) sessionStorage.setItem('lotus.from', s); else s = sessionStorage.getItem('lotus.from') || ''; } catch (e) {}
+  if (s) return s;
+  const ua = navigator.userAgent;
+  const inApp = [[/MicroMessenger/i, 'wechat'], [/\bQQ\//i, 'qq'], [/Weibo/i, 'weibo'], [/aweme|Douyin/i, 'douyin'],
+    [/xhsdiscover|XiaoHongShu/i, 'xiaohongshu'], [/Line\//i, 'line'], [/FBAN|FBAV/i, 'facebook'], [/Instagram/i, 'instagram']]
+    .find(([re]) => re.test(ua));
+  if (inApp) return inApp[1];
+  try {
+    const host = document.referrer && new URL(document.referrer).hostname;
+    if (host && host !== location.hostname) return host;
+  } catch (e) {}
+  return 'direct';
+})();
+const withFrom = (url) => { try { const u = new URL(url, location.href); u.searchParams.set('from', from.slice(0, 40)); return u.href; } catch (e) { return url; } };
+
+// An app's own browser (WeChat, QQ …) downloads no APK: said where the button is, with the way out of it.
+(() => {
+  const app = [[/MicroMessenger/i, '微信'], [/\bQQ\//i, 'QQ'], [/Weibo/i, '微博'], [/aweme|Douyin/i, '抖音'], [/xhsdiscover|XiaoHongShu/i, '小紅書']]
+    .find(([re]) => re.test(navigator.userAgent));
+  if (!app) return;
+  document.querySelectorAll('.download-inapp').forEach((p) => {
+    p.textContent = `在${app[1]}裡下載不了：點右上角的「···」，選「在瀏覽器打開」，再按下載。`;
+    p.hidden = false;
+  });
+})();
+
 // The download is whatever the service's release.json names (the app's updater reads the same
 // file); until it names a file, the buttons wait.
 document.querySelectorAll('.download-link').forEach(a => a.addEventListener('click', e => {
@@ -330,7 +363,7 @@ fetch('https://lotus-api.foyue.org/v1/app/release.json', { cache: 'no-cache' }).
   if (r.version) bits.push('版本 ' + r.version);
   if (r.size) bits.push((r.size / 1048576).toFixed(1) + ' MB');
   bits.push('Android 8.0 以上');
-  document.querySelectorAll('.download-link').forEach(a => { a.href = r.url; a.removeAttribute('aria-disabled'); });
+  document.querySelectorAll('.download-link').forEach(a => { a.href = withFrom(r.url); a.removeAttribute('aria-disabled'); });
   document.querySelectorAll('.download-label').forEach(s => s.textContent = '下載 Android 版');
   document.querySelectorAll('.download-meta').forEach(m => m.textContent = bits.join(' · '));
   if (r.sha256) {

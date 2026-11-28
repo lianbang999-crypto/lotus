@@ -49,6 +49,8 @@ import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.BookPacks
 import org.foyue.lotus.corpus.CorpusStore
+import org.foyue.lotus.core.today
+import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.data.AboutMe
 import org.foyue.lotus.data.Backups
 import org.foyue.lotus.data.LotusDatabase
@@ -66,6 +68,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Manual dependency graph. One instance per process, owned by [LotusApp]. */
+/** How long a fetch may stay quiet between two reads before it is given up. */
+private const val FETCH_QUIET_SECONDS = 20
+
+/** How many of the latest articles read 齋日提醒 looks at. */
+private const val EVE_RECENT_READS = 5
+
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val time: TimeSource = TimeSource.System
@@ -97,7 +105,25 @@ class AppContainer(context: Context) {
 
     val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
-    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time, ::interfaceScript) }
+    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time, ::interfaceScript, corpus, scripture = { script.display(settings.script.first()) }, kept = ::keptForEve) }
+    /**
+     * What 齋日提醒 may meet on the phone, in 簡體 so the lines' words are found in it: the user's own 功課,
+     * today's 定課 that 蓮寶 may read, 關於我, the titles of what was read lately, and 放生 once the pond has
+     * had a day. Read on the phone for choosing a line; nothing of it is sent. Never the 功過格 or a diary.
+     */
+    private suspend fun keptForEve(): String {
+        val counter = settings.counter.first()
+        val today = time.today()
+        val routines = agenda.occurrences(today, today).first()
+            .filter { org.foyue.lotus.feature.home.isPractice(it.item) && it.item.aiReadable }.map { it.item.title }
+        val memories = database.memories().allNow().map { it.text }
+        val read = database.reading().recent(EVE_RECENT_READS).first().map { it.articleId }
+            .let { ids -> corpus.titles(ids).values.flatMap { (title, book) -> listOf(title, book) } }
+        val pond = if (settings.pond.first().day.days > 0) listOf("放生") else emptyList()
+        val words = (counter.own.map(counter::nameOf) + counter.name + routines + memories + read + pond).joinToString("\n")
+        return script.display(ScriptMode.Simplified)(words)
+    }
+
     val aboutMe: AboutMe by lazy { AboutMe(database.memories(), time) }
     /** The words left unsent in a conversation's box, on the phone only. */
     val chatDrafts: org.foyue.lotus.feature.chat.ChatDrafts by lazy {
@@ -202,8 +228,22 @@ class AppContainer(context: Context) {
             put("reader.size", reader.fontSize.toString())
             put("signedIn", accounts.signedIn.toString())
             put("ownKey", (secrets.get(SecretStore.MODEL_KEY)?.isNotBlank() == true).toString())
+            // Where this copy came from: the site's APK or Google Play's, and the app that installed it (a browser,
+            // WeChat, a store), the channel the project wants to know; a package's name, nothing of the person.
+            put("store", BuildConfig.STORE)
+            installerOf()?.let { put("installer", it.take(80)) }
         }
     }
+
+    private fun installerOf(): String? = runCatching {
+        val pm = appContext.packageManager
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            pm.getInstallSourceInfo(appContext.packageName).let { it.initiatingPackageName ?: it.installingPackageName }
+        } else {
+            @Suppress("DEPRECATION") // The only way to ask before Android 11.
+            pm.getInstallerPackageName(appContext.packageName)
+        }
+    }.getOrNull()
 
     val backups: Backups by lazy { Backups(appContext, { database }, { time.now().toInstant().toEpochMilli() }) }
 
@@ -261,6 +301,14 @@ class AppContainer(context: Context) {
                 }
                 if (!r.url.encodedPath.endsWith("/reach")) tellReach()
                 response
+            }
+            // What is fetched (credits, the 聽 catalog, a new version, a pull of sync) is answered at once or not at all, so
+            // twenty quiet seconds end it rather than a minute of 載入中. The wait is between two reads, never the whole,
+            // so a download as long as an APK is not cut while it comes. Questions are sent, never fetched, and keep
+            // their minute, as a model may think a while before its first word.
+            .addInterceptor { chain ->
+                val r = chain.request()
+                if (r.method == "GET") chain.withReadTimeout(FETCH_QUIET_SECONDS, TimeUnit.SECONDS).proceed(r) else chain.proceed(r)
             }
             .connectTimeout(15, TimeUnit.SECONDS)
             // Answers stream; a quiet minute means the service has stalled.
@@ -336,7 +384,9 @@ class AppContainer(context: Context) {
     }
 
     /** Reading a whole article aloud in the reader, carried on into the next one. */
-    val readAloud: ReadAloud by lazy { ReadAloud(speaker, appScope) { corpus.article(it) } }
+    val readAloud: ReadAloud by lazy {
+        ReadAloud(speaker, appScope) { corpus.article(it) }.also { org.foyue.lotus.feature.reader.ReadAloudService.follow(appContext, it, appScope) }
+    }
 
     /** An optional account on the project's service, so credits follow the person, not the phone. */
     val accounts: Accounts by lazy {

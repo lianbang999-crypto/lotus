@@ -5,11 +5,13 @@
 //   "下週五", "下個月5號", "11月3日", "15號") gives its date, as do lunar days ("初一", "十五", "農曆九月十九").
 // - A stretch of hours gives the event its end; a stretch of days makes it an event of those whole days.
 // - Several lines, a long passage, or a short line saying how the day felt is a diary entry, kept word for word.
-// - What repeats names no one day: its words stay as written ([unsure]), for the editor or 蓮寶.
+// - What repeats in one plain way is heard ("每天", "每晚", "每週三", "每月15號", "每月初一", "每逢十五", "每年三月八日",
+//   "每年農曆九月十九"): [repeat] and its first day from today. Anything more ("每週一三五", "隔週", "每月底",
+//   "初一十五") keeps its words as written ([unsure]), for the editor or 蓮寶.
 // - "提醒我" asks for a reminder at the time, "提前一小時提醒我" for one that long before.
 // - A to-do said to have no day ("哪天要買香", "有空打給媽媽") is on none.
 
-import { type Day, dayFrom, lunarOf, lunarToDay, monthLength, weekday, ymd } from "./days.ts";
+import { type Day, type Repeat, dayFrom, lunarOf, lunarToDay, monthLength, weekday, ymd } from "./days.ts";
 
 export type Kind = "todo" | "event" | "diary";
 
@@ -25,6 +27,8 @@ export type Guess = {
   undated: boolean;
   /** The words say when in a way the page did not take (a repeat, a second day, 隔週, 月底…). */
   unsure: boolean;
+  /** How it repeats, when said plainly; [date] is then its first day. */
+  repeat: Repeat;
 };
 
 export const DIARY_LENGTH = 40;
@@ -58,6 +62,18 @@ const TITLE_EDGES = " 　，,。.、:：；;";
 const EVERY = /每(?:天|日|週|周|星期|禮拜|礼拜|個月|个月|月|年)/;
 const DIARY_WORDS = /心情|覺得|觉得|感到|開心(?!果)|开心(?!果)|難過|难过|夢見|梦见|夢到|梦到|感恩(?![節节])|慚愧|惭愧|懺悔|忏悔/;
 const EVENT_WORDS = /會議|会议|開會|开会|聚會|聚会|聚餐|共修|法會|法会|佛七|講座|讲座|生日|約了|约了|看醫生|看医生|門診|门诊|面試|面试|航班|婚禮|婚礼|活動|活动/;
+
+// Repeats. A count after them ("每週兩次") or a second day ("每週一三五") is not one plain repeat.
+const NOT_AFTER = "(?!\\s*(?:[\\d一二兩两三四五六七八九十幾几]+\\s*[次回趟遍]))";
+const WEEK_WORD = "(?:週|周|星期|禮拜|礼拜)";
+const YEARLY_LUNAR = new RegExp(`(?:(?:農曆|农历)\\s*)?每年\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?(${LUNAR_MONTH})月\\s*(${LUNAR_DAY})(?![號号日\\d一二三四五六七八九十])`);
+const YEARLY = new RegExp(`每年\\s*(?:的)?\\s*(${NUM})\\s*月\\s*(${NUM})\\s*[日號号]?(?![\\d一二三四五六七八九十])`);
+const MONTHLY_LUNAR = new RegExp(`(?:(?:農曆|农历)\\s*)?(?:每(?:個|个)?月|每逢)\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?(${LUNAR_DAY})(?![號号日\\d一二三四五六七八九十])`);
+const MONTHLY = new RegExp(`每(?:個|个)?月\\s*(?:的)?\\s*(${NUM})\\s*[號号日]`);
+const MONTHLY_BARE = new RegExp(`每(?:個|个)?月(?![初底中末尾\\d一二三四五六七八九十廿農农的\\s])${NOT_AFTER}`);
+const WEEKLY = new RegExp(`每(?:個|个)?${WEEK_WORD}\\s*([一二三四五六日天])(?![一二三四五六日天、和及跟與与,，到至~～\\-])`);
+const WEEKLY_BARE = new RegExp(`每(?:個|个)?${WEEK_WORD}(?![一二三四五六日天末\\s])${NOT_AFTER}`);
+const DAILY = new RegExp(`(?:每(?:天|日)|天天|每(早|晨|晚))${NOT_AFTER}`);
 
 const WEEKDAYS: { [c: string]: number } = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7, 天: 7 };
 
@@ -127,6 +143,18 @@ function dateOf(y: number, m: number, d: number): Day | null {
   return m >= 1 && m <= 12 && d >= 1 && d <= monthLength(y, m) ? dayFrom(y, m, d) : null;
 }
 
+/** Day [day] of this month if it is not past, else of the first month after that has it. */
+function onOrAfterInMonth(today: Day, day: number): Day | null {
+  if (day < 1 || day > 31) return null;
+  let { y, m } = ymd(today);
+  for (let i = 0; i < 3; i++) {
+    if (day <= monthLength(y, m) && dayFrom(y, m, day) >= today) return dayFrom(y, m, day);
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  return null;
+}
+
 /** "16日" after [first]: in its month, or the next if that day has passed or is not in it. */
 function sameMonthOrNext(first: Day, day: number): Day | null {
   if (day < 1 || day > 31) return null;
@@ -172,6 +200,11 @@ function plusMonths(day: Day, n: number): { y: number; m: number } {
 }
 
 export function parse(text: string, today: Day): Guess {
+  return parseLine(text, today, true);
+}
+
+/** With [hearRepeat] off, a repeat is left in the words as before it was heard: for a line it was not sure of. */
+function parseLine(text: string, today: Day, hearRepeat: boolean): Guess {
   let rest = text.trim();
   let date: Day | null = null;
   let period: string | null = null;
@@ -196,6 +229,58 @@ export function parse(text: string, today: Day): Guess {
   const everyWords = EVERY.test(rest);
   const wd = weekday(today);
 
+  // A repeat said plainly: its first day from today. Taken before any day word, which it would otherwise lend one.
+  let repeat: Repeat = "None";
+  if (hearRepeat) {
+    take(YEARLY_LUNAR, (m) => {
+      const lunarWords = /[農农]/.test(m[0]) || "初廿".includes(g(m, 2)[0]) || ["正", "冬", "臘", "腊"].includes(g(m, 1));
+      if (!lunarWords) return false;
+      const first = nextLunar(today, lunarMonthOf(g(m, 1)), number(g(m, 2).replace(/^初/, "")));
+      if (first === null) return false;
+      date = first;
+      repeat = "LunarYearly";
+      return true;
+    });
+    if (repeat === "None") take(YEARLY, (m) => {
+      const month = number(g(m, 1));
+      const day = number(g(m, 2));
+      const y = ymd(today).y;
+      const first = [y, y + 1].map((yy) => dateOf(yy, month, day)).find((d) => d !== null && d >= today) ?? null;
+      if (first === null) return false;
+      date = first;
+      repeat = "Yearly";
+      return true;
+    });
+    if (repeat === "None") take(MONTHLY_LUNAR, (m) => {
+      const first = nextLunar(today, null, number(g(m, 1).replace(/^初/, "")));
+      if (first === null) return false;
+      date = first;
+      repeat = "LunarMonthly";
+      return true;
+    });
+    if (repeat === "None") take(MONTHLY, (m) => {
+      const first = onOrAfterInMonth(today, number(g(m, 1)));
+      if (first === null) return false;
+      date = first;
+      repeat = "Monthly";
+      return true;
+    });
+    if (repeat === "None") take(MONTHLY_BARE, () => { date = today; repeat = "Monthly"; return true; });
+    if (repeat === "None") take(WEEKLY, (m) => {
+      date = today + ((WEEKDAYS[g(m, 1)] - wd + 7) % 7);
+      repeat = "Weekly";
+      return true;
+    });
+    if (repeat === "None") take(WEEKLY_BARE, () => { date = today; repeat = "Weekly"; return true; });
+    if (repeat === "None") take(DAILY, (m) => {
+      date = today;
+      repeat = "Daily";
+      if (m[1] === "早" || m[1] === "晨") period = "早上";
+      else if (m[1] === "晚") period = "晚上";
+      return true;
+    });
+  }
+
   let endDate: Day | null = null;
   if (!everyWords) take(DAY_RANGE, (m) => {
     const first = parse(g(m, 1), today).date;
@@ -213,7 +298,7 @@ export function parse(text: string, today: Day): Guess {
     return true;
   });
 
-  take(/(今|明)(早|晚)/, (m) => {
+  if (repeat === "None") take(/(今|明)(早|晚)/, (m) => {
     date = today + (m[1] === "明" ? 1 : 0);
     period = m[2] === "早" ? "早上" : "晚上";
     return true;
@@ -330,10 +415,12 @@ export function parse(text: string, today: Day): Guess {
         : DIARY_WORDS.test(whole) ? "diary"
           : EVENT_WORDS.test(title) ? "event"
             : "todo";
-  const unsure = everyWords || LEFT_OVER.test(title);
-  const none = { remind: null, endTime: null, endDate: null, undated: false, unsure: false };
+  const unsure = (everyWords && repeat === "None") || LEFT_OVER.test(title);
+  // A repeat heard in a line that says more than the page took is not trusted either: the words stay whole.
+  if (repeat !== "None" && unsure) return parseLine(text, today, false);
+  const none = { remind: null, endTime: null, endDate: null, undated: false, unsure: false, repeat: "None" as Repeat };
   if (kind === "diary") return { ...none, kind, date, time, title: whole };
   if (endDate !== null) return { ...none, kind, date, time: null, title, endDate, unsure };
   if (noDay && kind === "todo") return { ...none, kind, date: null, time: null, title, undated: true, unsure };
-  return { kind, date, time, title, remind, endTime, endDate: null, undated: false, unsure };
+  return { kind, date, time, title, remind, endTime, endDate: null, undated: false, unsure, repeat };
 }

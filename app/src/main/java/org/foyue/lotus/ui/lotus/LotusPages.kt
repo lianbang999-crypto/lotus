@@ -409,6 +409,27 @@ internal fun LotusPalms(modifier: Modifier = Modifier) {
 }
 
 /**
+ * 蓮寶 on a poster: awake in the open flower whatever the hour, as a picture passed on is looked at in someone else's
+ * day, wearing what it wears; with [palms] its palms are together, as it greets. Still: it only blinks.
+ */
+@Composable
+internal fun LotusOnPoster(palms: Boolean, modifier: Modifier = Modifier) {
+    val vm = lotusViewModel(key = "lotus_look") { LotusLookModel(it) }
+    val stage = remember(palms) {
+        LotusStage(frugal = true).also {
+            if (palms) it.joinPalms(HOURS)
+            it.arriveAt(POSTER_MINUTE)
+        }
+    }
+    val saved by vm.saved.collectAsState()
+    LaunchedEffect(stage, saved) { saved?.let { stage.wear(it, null) } }
+    LotusCanvas(stage, modifier)
+}
+
+/** A morning hour, the flower open. */
+private const val POSTER_MINUTE = 9 * 60 + 30
+
+/**
  * 蓮寶 whole on its flower, small and at rest, for a page with nothing on it yet: the one child, as it is at this hour
  * (asleep in the half-shut flower at night), wearing what it wears. With [still] its legs are crossed, as on the 功課 page.
  * It only blinks, and asks for no frame between.

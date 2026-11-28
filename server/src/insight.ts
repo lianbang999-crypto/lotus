@@ -200,3 +200,171 @@ export function replyMail(id: number, said: string, reply: string): { subject: s
     text: [reply.trim(), "", "——", `你在 #${id} 寫的：`, said.trim().slice(0, 1000) || "（只附了記錄）", "", "蓮寶 · lotus.foyue.org"].join("\n"),
   };
 }
+
+// The admin page's numbers by day, week, month or year (docs/INSIGHT.md 數據).
+
+export type Unit = "day" | "week" | "month" | "year";
+export const UNITS: readonly Unit[] = ["day", "week", "month", "year"];
+/** How many of each are shown: a month of days, half a year of weeks, a year of months, and years. */
+export const SPAN: Record<Unit, number> = { day: 30, week: 26, month: 12, year: 5 };
+
+const DAY_MS = 86400_000;
+const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
+const dayOfUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const addDays = (day: string, n: number) => dayOfUtc(utc(day) + n * DAY_MS);
+
+/** How far back the admin page looks: a week, a month, a quarter or a year of days. */
+export const RANGES = [7, 30, 90, 365] as const;
+export function rangeOf(v: string | null): number {
+  const n = Number(v);
+  return (RANGES as readonly number[]).includes(n) ? n : 30;
+}
+
+/** The periods of [unit] from the one holding the first of the last [days] days up to [today]'s, oldest first. */
+export function periodsWithin(today: string, unit: Unit, days: number): string[] {
+  const first = periodOf(addDays(today, -(days - 1)), unit);
+  return periodsTo(today, unit, days).filter((p) => p >= first);
+}
+
+export function unitOf(v: string | null): Unit {
+  return (UNITS as readonly string[]).includes(v ?? "") ? (v as Unit) : "day";
+}
+
+/** The period [day] lies in: the day itself, its week's Monday, `YYYY-MM` or `YYYY`. */
+export function periodOf(day: string, unit: Unit): string {
+  if (unit === "day") return day;
+  if (unit === "month") return day.slice(0, 7);
+  if (unit === "year") return day.slice(0, 4);
+  const monday = (new Date(utc(day)).getUTCDay() + 6) % 7;
+  return addDays(day, -monday);
+}
+
+/** The first day of [period]. */
+export function startOf(period: string, unit: Unit): string {
+  return unit === "month" ? `${period}-01` : unit === "year" ? `${period}-01-01` : period;
+}
+
+function before(period: string, unit: Unit): string {
+  if (unit === "day") return addDays(period, -1);
+  if (unit === "week") return addDays(period, -7);
+  if (unit === "year") return String(Number(period) - 1);
+  const [y, m] = period.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/** The [n] periods that end with the one [today] lies in, oldest first. */
+export function periodsTo(today: string, unit: Unit, n: number): string[] {
+  const out: string[] = [];
+  for (let p = periodOf(today, unit); out.length < n; p = before(p, unit)) out.unshift(p);
+  return out;
+}
+
+/** Each period's sum of [rows]' n, in the order of [periods]. */
+export function sumBy(rows: { day: string; n: number }[], unit: Unit, periods: string[]): number[] {
+  const at = new Map(periods.map((p, i) => [p, i]));
+  const out = periods.map(() => 0);
+  for (const r of rows) {
+    const i = at.get(periodOf(r.day, unit));
+    if (i !== undefined) out[i] += Number(r.n) || 0;
+  }
+  return out;
+}
+
+/** Each period's count of phones seen in it at least once: never a sum of days, as one phone on three days is one. */
+export function phonesBy(rows: { device: string; day: string }[], unit: Unit): Map<string, number> {
+  const sets = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const p = periodOf(r.day, unit);
+    (sets.get(p) ?? sets.set(p, new Set()).get(p)!).add(r.device);
+  }
+  return new Map([...sets].map(([p, s]) => [p, s.size]));
+}
+
+/** How many days in [from, to] each phone seen there was used on, gathered into a few steps. */
+export const FREQUENCY_STEPS: [number, number][] = [[1, 1], [2, 3], [4, 7], [8, 14], [15, 21], [22, 31], [32, 62], [63, 93], [94, 183], [184, 366]];
+export function frequency(rows: { device: string; day: string }[], from: string, to: string): { from: number; to: number; n: number }[] {
+  const days = new Map<string, Set<string>>();
+  for (const r of rows) if (r.day >= from && r.day <= to) (days.get(r.device) ?? days.set(r.device, new Set()).get(r.device)!).add(r.day);
+  return FREQUENCY_STEPS.map(([a, b]) => ({ from: a, to: b, n: [...days.values()].filter((s) => s.size >= a && s.size <= b).length }));
+}
+
+/**
+ * Phones by the week they first reported (a Monday), and how many of each were seen again in each week after:
+ * [back][0] is the first week itself, so all of them; a week not yet begun is left off.
+ */
+export function cohorts(rows: { device: string; day: string }[], today: string, weeks = 12): { week: string; size: number; back: number[] }[] {
+  const byDevice = new Map<string, Set<string>>();
+  for (const r of rows) (byDevice.get(r.device) ?? byDevice.set(r.device, new Set()).get(r.device)!).add(periodOf(r.day, "week"));
+  const starts = periodsTo(today, "week", weeks);
+  const out = starts.map((week) => ({ week, size: 0, back: [] as number[] }));
+  const at = new Map(starts.map((w, i) => [w, i]));
+  for (const ws of byDevice.values()) {
+    const first = [...ws].sort()[0];
+    const i = at.get(first);
+    if (i === undefined) continue;
+    const c = out[i];
+    c.size++;
+    for (let k = 0; i + k < starts.length; k++) {
+      c.back[k] = (c.back[k] ?? 0) + (ws.has(starts[i + k]) ? 1 : 0);
+    }
+  }
+  for (const [i, c] of out.entries()) c.back = Array.from({ length: starts.length - i }, (_, k) => c.back[k] ?? 0);
+  return out;
+}
+
+/** Keys that name one thing among many (a book, an article, a series) are gathered by their kind. */
+function featureKind(key: string): string {
+  const i = key.indexOf(":");
+  const kind = i < 0 ? key : key.slice(0, i);
+  return ["book", "article", "series", "agent"].includes(kind) ? `${kind}:*` : key;
+}
+
+/**
+ * What the phones that stayed did in their first week, against those that did not: of the phones first seen at
+ * least 14 days before [today], those seen again from their 8th day on, and the share of each group that used a
+ * thing in days 1 to 7. Only things at least [least] phones used; the widest gap first.
+ */
+export function stayedFeatures(rows: { device: string; day: string; counts: string }[], today: string, least = 3):
+  { stayed: number; left: number; items: { key: string; stayed: number; left: number }[] } {
+  const byDevice = new Map<string, { day: string; counts: string }[]>();
+  for (const r of rows) (byDevice.get(r.device) ?? byDevice.set(r.device, []).get(r.device)!).push(r);
+  const last = addDays(today, -14);
+  const used = new Map<string, { stayed: number; left: number }>();
+  let stayed = 0, left = 0;
+  for (const days of byDevice.values()) {
+    days.sort((a, b) => a.day.localeCompare(b.day));
+    const first = days[0].day;
+    if (first > last) continue;
+    const kept = days.some((d) => d.day >= addDays(first, 7));
+    kept ? stayed++ : left++;
+    const keys = new Set<string>();
+    for (const d of days) {
+      if (d.day > addDays(first, 6)) break;
+      let counts: Record<string, number>;
+      try { counts = JSON.parse(d.counts); } catch { continue; }
+      // Opening the app and the hour say nothing of what was used.
+      for (const [k, v] of Object.entries(counts)) if (typeof v === "number" && v > 0 && k !== "app.open" && !k.startsWith("hour:")) keys.add(featureKind(k));
+    }
+    for (const k of keys) {
+      const u = used.get(k) ?? used.set(k, { stayed: 0, left: 0 }).get(k)!;
+      kept ? u.stayed++ : u.left++;
+    }
+  }
+  const share = (n: number, of: number) => (of ? n / of : 0);
+  const items = [...used.entries()].filter(([, u]) => u.stayed + u.left >= least)
+    .map(([key, u]) => ({ key, stayed: u.stayed, left: u.left }))
+    .sort((a, b) => (share(b.stayed, stayed) - share(b.left, left)) - (share(a.stayed, stayed) - share(a.left, left)) || b.stayed - a.stayed)
+    .slice(0, 40);
+  return { stayed, left, items };
+}
+
+/**
+ * Where an APK download came from, as the site's button says (`?from=`): a word the project put in a link it shared,
+ * a referring site's host, an app's own browser (wechat) or `direct`. Kept to a plain name; anything else is `other`.
+ */
+export const SOURCES_MAX = 200;
+export function sourceOf(v: string | null): string {
+  const s = (v ?? "").trim().toLowerCase().replace(/^(www|m)\./, "");
+  if (!s) return "unknown";
+  return /^[a-z0-9][a-z0-9._-]{0,39}$/.test(s) ? s : "other";
+}

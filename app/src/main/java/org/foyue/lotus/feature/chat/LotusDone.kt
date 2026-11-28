@@ -78,7 +78,8 @@ class LotusDoneModel(private val c: AppContainer) : ViewModel() {
     val memories: StateFlow<List<Memory>> = c.aboutMe.all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val recent: StateFlow<List<DoneRow>> = combine(
-        c.database.chat().cardMessages(),
+        // A week back from when the page opened, a little more than [AboutMe.RECENT_MS] reaches back while it stays open.
+        c.database.chat().cardMessagesSince(c.time.now().toInstant().toEpochMilli() - AboutMe.RECENT_MS),
         c.aboutMe.recentByAssistant(SHOWN),
         c.aboutMe.all(),
         looked,

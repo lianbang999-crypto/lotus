@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 今天 on the home screen (widget/TodayWidget): the app's white, its ink and its quiet grey. -->
+    <color name="widget_paper">#FFFFFF</color>
+    <color name="widget_ink">#1A1A1A</color>
+    <color name="widget_faint">#8C8C8C</color>
+</resources>

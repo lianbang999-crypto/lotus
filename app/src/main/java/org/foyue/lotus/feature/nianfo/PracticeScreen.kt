@@ -1,6 +1,5 @@
 package org.foyue.lotus.feature.nianfo
 
-import org.foyue.lotus.ui.components.TipIconButton
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -137,6 +136,14 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
 
+    /** 打卡: the days practised on, and the last day whose lotus was seen opening here (null until read). */
+    val checkIns: StateFlow<CheckIns?> = c.checkIns().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val checkInOpened: StateFlow<String?> = c.settings.checkInOpened.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun checkInOpened(day: java.time.LocalDate) {
+        c.appScope.launch { c.settings.setCheckInOpened(day.toString()) }
+    }
+
     /** A tap on a 定課's ring; the write outlives the screen. */
     fun toggle(o: Occurrence) = c.agenda.setDone(o, !o.done)
 
@@ -182,9 +189,9 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
 
 /**
  * The 功課 tab: a window onto what is being counted and, once it is turned on in 設定, onto the 功過格;
- * under them any other 功課 in use, then 定課, each with a ring to mark today done. Nothing counts days
- * in a row, scores or compares, and nothing sets the user to examine themselves: the ten
- * wholesome deeds are 蓮寶's own rules.
+ * under them any other 功課 in use, then 定課, each with a ring to mark today done; above them 打卡, the last
+ * seven days. Nothing counts days in a row, scores or compares, and nothing sets the user to examine
+ * themselves: the ten wholesome deeds are 蓮寶's own rules.
  */
 @Composable
 fun PracticeScreen(onOpen: (Route) -> Unit) {
@@ -200,6 +207,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     val pondWindow by vm.pond.collectAsStateWithLifecycle()
     val modules by vm.modules.collectAsStateWithLifecycle()
     val anyLedger by vm.anyLedger.collectAsStateWithLifecycle()
+    val checkIns by vm.checkIns.collectAsStateWithLifecycle()
+    val checkInOpened by vm.checkInOpened.collectAsStateWithLifecycle()
 
     val addPractice = {
         onOpen(
@@ -225,6 +234,11 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
             OnTabReselected(Tab.Nianfo) { list.glideToTop() }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                 item { PageTitle(stringResource(R.string.tab_practice)) }
+
+                // 打卡: the last seven days, a lotus on each practised, marked by what was done with nothing more to tap.
+                item(key = "check-in") {
+                    CheckInStrip(checkIns, checkInOpened, onOpened = vm::checkInOpened, onOpen = { onOpen(Route.PracticeRecords) })
+                }
 
                 // One painted area for the practices that are touched (the user, 11-13), each its own and never mixed:
                 // the 念佛 counter as it was left, the 放生池, the 功過格, and any game that joins later; which are in
@@ -279,10 +293,8 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     )
                 }
                 item {
-                    // The bar's ＋ is the one way to add a 定課; the record of what has been done is kept beside it.
-                    GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft) {
-                        TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords) }, tint = Lotus.colors.inkFaint)
-                    }
+                    // The bar's ＋ is the one way to add a 定課; the record of what has been done opens from 打卡 at the top.
+                    GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft)
                 }
                 if (practices.isEmpty()) {
                     item {

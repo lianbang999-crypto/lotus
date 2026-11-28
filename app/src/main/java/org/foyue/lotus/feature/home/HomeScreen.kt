@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
@@ -82,6 +83,9 @@ import org.foyue.lotus.R
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.share.Poster
+import org.foyue.lotus.share.PosterSheet
+import org.foyue.lotus.share.passagePoster
 import org.foyue.lotus.core.dates
 import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.data.RecordType
@@ -98,6 +102,8 @@ import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import org.foyue.lotus.feature.nianfo.label
 import org.foyue.lotus.feature.nianfo.unitLabel
 
@@ -218,6 +224,9 @@ fun HomeScreen(
     val lunarOn by LocalAppContainer.current.settings.calendarLunar.collectAsStateWithLifecycle(initialValue = true)
     val lotusName = stringResource(R.string.agent_lotus)
     if (opening == Opening.Birth) LotusBirth { opening = Opening.None }
+    // 今日一則 as a poster, once its share mark is tapped.
+    var poster by remember { mutableStateOf<Poster?>(null) }
+    poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
     ChatScreen(
         threadId = null,
         agent = Agent.Lotus,
@@ -254,7 +263,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(16.dp))
                     }
                     // The greeting and, as a Buddhist almanac shows it, today by the lunar calendar and its holy day: one line.
-                    val lunar = if (lunarOn) lunarLine(LocalDate.parse(vm.todayKey), false) else null
+                    val lunar = if (lunarOn) lunarLine(LocalDate.parse(vm.todayKey), null) else null
                     val faint = Lotus.colors.inkFaint
                     val small = MaterialTheme.typography.bodySmall.fontSize
                     val greeting = stringResource(vm.greeting())
@@ -275,11 +284,17 @@ fun HomeScreen(
             item(key = "daily") {
                 passage?.let { p ->
                     val asker = agents.forCollection(p.collectionId)
+                    val script = LocalScript.current
+                    val day = LocalDate.parse(vm.todayKey)
+                    val dayLine = dailyDayLine(day)
                     DailyPassage(
                         p,
                         onOpen = { onOpen(Route.Reader(p.articleId, p.paragraph, tab = Tab.Home)) },
                         // The question carries the source text, as the reader's 問這一段 does, so the answer's quotes stay checkable.
                         onAsk = asker?.let { a -> { onOpen(Route.Chat(null, a.agent, Quote(p.articleId, p.sourceRef, p.paragraph, p.articleTitle, p.text))) } },
+                        onShare = {
+                            poster = passagePoster(p.articleId, p.paragraph, p.collectionId, script(p.shown().first), script(p.bookTitle), script(p.articleTitle), day to dayLine)
+                        },
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
@@ -548,7 +563,7 @@ private fun TodayRow(
  * place and a way to ask about it. No card behind it, only a thin rule at its side.
  */
 @Composable
-private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, onShare: () -> Unit, modifier: Modifier = Modifier) {
     val script = LocalScript.current
     Column(modifier.fillMaxWidth()) {
         // Under 敦煌 the passage stands under the month's flower, as a card's words under its painting.
@@ -595,12 +610,23 @@ private fun DailyPassage(p: Passage, onOpen: () -> Unit, onAsk: (() -> Unit)?, m
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // As a poster, its QR code leading to the passage; only ever when tapped.
+                TipIconButton(LotusIcons.Share, stringResource(R.string.share), onShare, tint = Lotus.colors.inkSoft)
                 if (onAsk != null) {
                     TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.reader_ask), onAsk, tint = Lotus.colors.inkSoft)
                 }
             }
         }
     }
+}
+
+/** The day as a poster of 今日一則 says it: the date, then the lunar day, its 節氣 and its holy day, as the page has them. */
+@Composable
+private fun dailyDayLine(day: LocalDate): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val date = remember(day, locale) { day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)) }
+    val lunar = lunarLine(day, null)?.text
+    return listOfNotNull(date, lunar).joinToString("　")
 }
 
 /** From this font scale on, 今日一則 shows its opening lines only. */

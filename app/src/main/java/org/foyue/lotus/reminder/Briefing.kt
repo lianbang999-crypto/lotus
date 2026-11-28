@@ -17,6 +17,7 @@ import org.foyue.lotus.LotusApp
 import org.foyue.lotus.MainActivity
 import org.foyue.lotus.R
 import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.core.HolyDays
 import org.foyue.lotus.core.Lunar
@@ -28,7 +29,7 @@ import org.foyue.lotus.data.Settings
 import org.foyue.lotus.feature.home.isPractice
 import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.journal.Occurrence
-import org.foyue.lotus.feature.journal.label
+import org.foyue.lotus.feature.journal.dayLabel
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -56,7 +57,7 @@ fun dayNote(items: List<Occurrence>, holyDay: String? = null): DayNote? {
 fun dayMark(day: LocalDate, fast: FastDays, format: (holy: String?, fast: FastDays?, lunarDay: String) -> String): String? {
     val lunar = Lunar.of(day) ?: return null
     val holy = HolyDays.on(day)?.name
-    val kind = fast.takeIf { HolyDays.isFastDay(day, it) }
+    val kind = HolyDays.fastKind(day, fast)
     if (holy == null && kind == null) return null
     return format(holy, kind, lunar.dayName)
 }
@@ -102,8 +103,9 @@ fun nextBriefing(now: ZonedDateTime, minutes: Int): ZonedDateTime {
  *
  * It also keeps 齋日提醒, the evening before a fast or holy day, on an alarm and channel of its
  * own: on at 20:00 until the user turns it off (the user, 11-26), and silent on every other
- * evening. Its note says what 大安法師 says a fast day is kept by, offers his answer that fits
- * the day (開示, `eveTalk`), and a tap opens tomorrow in the journal.
+ * evening. Its note reads one line of 印光大師's or 大安法師's own for the day, a different one each
+ * time (`daily/eve.txt`, `eveLine`), offers the whole of where it stands (開示), and a tap opens
+ * tomorrow in the journal.
  */
 class Briefing(
     private val context: Context,
@@ -112,6 +114,15 @@ class Briefing(
     private val time: TimeSource,
     /** Holy-day and lunar names, lettered as the interface is. */
     private val letter: suspend () -> ScriptDisplay = { ScriptDisplay.Source },
+    /** 齋日提醒's line of the books, with where it stands: null where there is no corpus (tests). */
+    private val corpus: CorpusStore? = null,
+    /** The books' words, lettered as the user reads them (經文繁簡). */
+    private val scripture: suspend () -> ScriptDisplay = { ScriptDisplay.Source },
+    /**
+     * What the user keeps on the phone that a line may speak to, in 簡體 (their 功課 and 定課, 關於我,
+     * what they read lately, the 放生池 in use; never the 功過格 or a diary): read here only, never sent.
+     */
+    private val kept: suspend () -> String = { "" },
 ) {
     private val alarms: AlarmManager = context.getSystemService(AlarmManager::class.java)
 
@@ -155,13 +166,29 @@ class Briefing(
         val fast = settings.fastDays.first()
         dayMark(day, fast, ::words)?.let(letter()::invoke)?.let { mark ->
             val text = context.getString(R.string.fast_eve_text, mark)
-            // What a fast day is kept by, as 大安法師 answers it (da-qa-552, da-qa-466); a holy day alone gets no such line.
-            val long = if (HolyDays.isFastDay(day, fast)) text + "\n" + context.getString(R.string.fast_eve_keep) else null
-            val talk = eveTalk(day, fast)?.let { id ->
+            // One line of 印光大師's or 大安法師's own on the day, a different one each time (`eveLine`);
+            // where none can be read, his answer that fits the day as before, with no line.
+            val line = eveLine(day, fast)
+            val long = line?.let { (ref, book) ->
+                val shown = scripture()
+                text + "\n" + shown(ref.words) + "\n——" + shown(book)
+            }
+            val talkAt = line?.let { it.first.articleId to it.first.paragraph } ?: eveTalk(day, fast)?.let { it to null }
+            val talk = talkAt?.let { (id, paragraph) ->
                 val read = Intent(context, MainActivity::class.java)
                     .putExtra(MainActivity.EXTRA_OPEN_ARTICLE, id)
+                    .apply { if (paragraph != null) putExtra(MainActivity.EXTRA_OPEN_PARAGRAPH, paragraph) }
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 PendingIntent.getActivity(context, EVE_TALK_REQUEST, read, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            }
+            // 問蓮寶: the line taken into 蓮寶's conversation, for it to speak of only once the user asks.
+            val ask = line?.let { (ref, _) ->
+                val asking = Intent(context, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_OPEN_ARTICLE, ref.articleId)
+                    .putExtra(MainActivity.EXTRA_OPEN_PARAGRAPH, ref.paragraph)
+                    .putExtra(MainActivity.EXTRA_ASK_WORDS, ref.words)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                PendingIntent.getActivity(context, EVE_ASK_REQUEST, asking, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
             val open = Intent(context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_OPEN_DAY, day.toString())
@@ -169,14 +196,38 @@ class Briefing(
             notify(
                 EVE_CHANNEL, EVE_NOTIFICATION_ID, context.getString(R.string.fast_eve_title), text, long,
                 open = PendingIntent.getActivity(context, EVE_OPEN_REQUEST, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
-                action = talk?.let { context.getString(R.string.fast_eve_talk) to it },
+                actions = listOfNotNull(
+                    talk?.let { context.getString(R.string.fast_eve_talk) to it },
+                    ask?.let { context.getString(R.string.ask_lotus) to it },
+                ),
             )
         }
         reschedule()
     }
 
+    /**
+     * Tonight's line from `daily/eve.txt` for [day], found word for word in its book on the phone, with
+     * the book's title: one not yet read in its kind's cycle, and of those first one that speaks to
+     * what the user keeps ([kept]), so the next such evening reads another.
+     */
+    private suspend fun eveLine(day: LocalDate, fast: FastDays): Pair<EveRef, String>? {
+        val corpus = corpus ?: return null
+        val refs = corpus.eveList()
+        val found = mutableMapOf<EveRef, Boolean>()
+        for (ref in refs) found[ref] = corpus.holds(ref.articleId, ref.paragraph, ref.words)
+        val kinds = eveKinds(day, fast, refs.map { it.kind }.toSet())
+        if (kinds.isEmpty()) return null
+        val read = kinds.associateWith { settings.eveRead(it) }
+        val mine = kept()
+        val pick = pickEve(refs, kinds, { read[it].orEmpty() }, { found[it] == true }, { speaksTo(it, mine) }) ?: return null
+        settings.setEveRead(pick.kind, pick.read)
+        val ref = pick.ref
+        val book = corpus.titles(listOf(ref.articleId))[ref.articleId]?.second.orEmpty()
+        return ref to book
+    }
+
     private fun words(holy: String?, fast: FastDays?, lunarDay: String): String {
-        val kept = fast?.let { context.getString(R.string.day_mark_fast, context.getString(it.label()), lunarDay) }
+        val kept = fast?.let { context.getString(R.string.day_mark_fast, context.getString(it.dayLabel()), lunarDay) }
         return if (holy != null && kept != null) context.getString(R.string.day_mark_both, holy, kept) else holy ?: kept!!
     }
 
@@ -202,7 +253,7 @@ class Briefing(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ),
-        action: Pair<String, PendingIntent>? = null,
+        actions: List<Pair<String, PendingIntent>> = emptyList(),
     ) {
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_lotus)
@@ -210,7 +261,7 @@ class Briefing(
             .setContentText(text)
             .apply { if (long != null) setStyle(NotificationCompat.BigTextStyle().bigText(long)) }
             .setContentIntent(open)
-            .apply { if (action != null) addAction(0, action.first, action.second) }
+            .apply { actions.forEach { (label, intent) -> addAction(0, label, intent) } }
             .setAutoCancel(true)
             .build()
         try {
@@ -229,6 +280,7 @@ class Briefing(
         const val ACTION_EVE = "org.foyue.lotus.FAST_EVE"
         private const val EVE_OPEN_REQUEST = 3
         private const val EVE_TALK_REQUEST = 4
+        private const val EVE_ASK_REQUEST = 5
 
         /** 20:00, the time 齋日提醒 comes until another is chosen, and offered when it is turned on again. */
         const val DEFAULT_EVE_AT = FAST_EVE_DEFAULT

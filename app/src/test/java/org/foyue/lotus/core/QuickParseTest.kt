@@ -1,6 +1,7 @@
 package org.foyue.lotus.core
 
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -133,16 +134,69 @@ class QuickParseTest {
         assertNull(p("十五個人吃飯").date)
     }
 
+    /** The first day on or after today that is lunar [day] (of [month], when given). */
+    private fun nextLunar(day: Int, month: Int? = null): LocalDate =
+        generateSequence(today) { it.plusDays(1) }.first { d -> Lunar.of(d)!!.let { !it.leap && it.day == day && (month == null || it.month == month) } }
+
     @Test
-    fun whatRepeatsKeepsItsWords() {
-        // It used to lose its 週三 and stand on one Wednesday as 每共修.
-        val g = p("每週三共修")
-        assertEquals("每週三共修", g.title)
-        assertNull(g.date)
-        assertEquals("每月15號繳房租", p("每月15號繳房租").title)
-        assertEquals("每月初一拜佛", p("每月初一拜佛").title)
+    fun whatRepeatsPlainlyIsHeard() {
+        val weekly = p("每週三共修")
+        assertEquals(Repeat.Weekly, weekly.repeat)
+        assertEquals(LocalDate.of(2026, 11, 4), weekly.date)
+        assertEquals("共修", weekly.title)
+        assertEquals(RecordType.Event, weekly.kind)
+        assertEquals(today, p("每星期五 買香").date)
+        assertEquals(LocalDate.of(2026, 11, 1), p("每個禮拜天去寺院").date)
+
+        val daily = p("每天早上6點念佛")
+        assertEquals(Repeat.Daily, daily.repeat)
+        assertEquals(today, daily.date)
+        assertEquals(6 * 60, daily.time)
+        assertEquals("念佛", daily.title)
+        assertEquals(20 * 60, p("每晚八點晚課").time)
+        assertEquals(Repeat.Daily, p("天天拜佛").repeat)
+
+        val rent = p("每月15號繳房租")
+        assertEquals(Repeat.Monthly, rent.repeat)
+        assertEquals(LocalDate.of(2026, 11, 15), rent.date)
+        assertEquals("繳房租", rent.title)
+        assertEquals(LocalDate.of(2026, 10, 30), p("每個月30日 繳電費").date)
+        assertEquals(LocalDate.of(2026, 10, 31), p("每月31號對帳").date)
+
+        val bow = p("每月初一拜佛")
+        assertEquals(Repeat.LunarMonthly, bow.repeat)
+        assertEquals(nextLunar(1), bow.date)
+        assertEquals("拜佛", bow.title)
+        assertEquals(nextLunar(15), p("每逢十五放生").date)
+        assertEquals(Repeat.LunarMonthly, p("農曆每月廿三 誦經").repeat)
+
+        val birthday = p("每年三月八日 媽媽生日")
+        assertEquals(Repeat.Yearly, birthday.repeat)
+        assertEquals(LocalDate.of(2027, 3, 8), birthday.date)
+        assertEquals("媽媽生日", birthday.title)
+        val guanyin = p("每年農曆九月十九 觀音聖誕")
+        assertEquals(Repeat.LunarYearly, guanyin.repeat)
+        assertEquals(nextLunar(19, 9), guanyin.date)
+        assertEquals("觀音聖誕", guanyin.title)
+
+        // Said with a reminder, an end or a word about the week, it is still one plain repeat.
+        assertEquals(19 * 60 to 21 * 60, p("每週三晚上七點到九點共修").let { it.time to it.endTime })
+        assertEquals(0, p("每天9點吃藥 提醒我").remind)
+        assertEquals(Repeat.Weekly, p("每週打掃佛堂").repeat)
+        assertEquals(today, p("每週打掃佛堂").date)
+    }
+
+    @Test
+    fun aRepeatThePhoneCannotPlaceKeepsItsWords() {
+        for (line in listOf("每週一三五運動", "每週一到週五早課", "每逢初一十五吃素", "每兩週回診", "每月底繳房租", "每週末去放生", "每天三次吃藥", "每年九月", "每月初 對帳")) {
+            val g = p(line)
+            assertEquals(line, Repeat.None, g.repeat)
+            assertTrue(line, g.unsure)
+        }
+        assertEquals("每週一三五運動", p("每週一三五運動").title)
         // An hour is still an hour.
-        assertEquals(6 * 60, p("每天早上6點念佛").time)
+        assertEquals(7 * 60, p("每週一三五早上7點運動").time)
+        assertNull(p("每週一三五運動").date)
     }
 
     @Test
@@ -207,7 +261,8 @@ class QuickParseTest {
 
     @Test
     fun whatThePhoneCannotPlaceIsSaid() {
-        assertTrue(p("每週三共修").unsure)
+        assertFalse(p("每週三共修").unsure)
+        assertTrue(p("每週一三五共修").unsure)
         assertTrue(p("初一十五吃素").unsure)
         assertTrue(p("隔週六去放生").unsure)
         assertTrue(p("月底繳房租").unsure)

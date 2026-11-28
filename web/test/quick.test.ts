@@ -112,13 +112,70 @@ test("lunar days are the next such day", () => {
   assert.equal(p("十五個人吃飯").date, null);
 });
 
-test("what repeats keeps its words", () => {
-  const g = p("每週三共修");
-  assert.equal(g.title, "每週三共修");
-  assert.equal(g.date, null);
-  assert.equal(p("每月15號繳房租").title, "每月15號繳房租");
-  assert.equal(p("每月初一拜佛").title, "每月初一拜佛");
-  assert.equal(p("每天早上6點念佛").time, 6 * 60);
+/** The first day on or after today that is lunar [day] (of [month], when given). */
+function nextLunar(day: number, month: number | null = null): number {
+  for (let x = today; ; x++) {
+    const l = lunarOf(x)!;
+    if (!l.leap && l.day === day && (month === null || l.month === month)) return x;
+  }
+}
+
+test("what repeats plainly is heard", () => {
+  const weekly = p("每週三共修");
+  assert.equal(weekly.repeat, "Weekly");
+  assert.equal(weekly.date, d("2026-11-04"));
+  assert.equal(weekly.title, "共修");
+  assert.equal(weekly.kind, "event");
+  assert.equal(p("每星期五 買香").date, today);
+  assert.equal(p("每個禮拜天去寺院").date, d("2026-11-01"));
+
+  const daily = p("每天早上6點念佛");
+  assert.equal(daily.repeat, "Daily");
+  assert.equal(daily.date, today);
+  assert.equal(daily.time, 6 * 60);
+  assert.equal(daily.title, "念佛");
+  assert.equal(p("每晚八點晚課").time, 20 * 60);
+  assert.equal(p("天天拜佛").repeat, "Daily");
+
+  const rent = p("每月15號繳房租");
+  assert.equal(rent.repeat, "Monthly");
+  assert.equal(rent.date, d("2026-11-15"));
+  assert.equal(rent.title, "繳房租");
+  assert.equal(p("每個月30日 繳電費").date, d("2026-10-30"));
+  assert.equal(p("每月31號對帳").date, d("2026-10-31"));
+
+  const bow = p("每月初一拜佛");
+  assert.equal(bow.repeat, "LunarMonthly");
+  assert.equal(bow.date, nextLunar(1));
+  assert.equal(bow.title, "拜佛");
+  assert.equal(p("每逢十五放生").date, nextLunar(15));
+  assert.equal(p("農曆每月廿三 誦經").repeat, "LunarMonthly");
+
+  const birthday = p("每年三月八日 媽媽生日");
+  assert.equal(birthday.repeat, "Yearly");
+  assert.equal(birthday.date, d("2027-03-08"));
+  assert.equal(birthday.title, "媽媽生日");
+  const guanyin = p("每年農曆九月十九 觀音聖誕");
+  assert.equal(guanyin.repeat, "LunarYearly");
+  assert.equal(guanyin.date, nextLunar(19, 9));
+  assert.equal(guanyin.title, "觀音聖誕");
+
+  const evening = p("每週三晚上七點到九點共修");
+  assert.deepEqual([evening.time, evening.endTime], [19 * 60, 21 * 60]);
+  assert.equal(p("每天9點吃藥 提醒我").remind, 0);
+  assert.equal(p("每週打掃佛堂").repeat, "Weekly");
+  assert.equal(p("每週打掃佛堂").date, today);
+});
+
+test("a repeat the page cannot place keeps its words", () => {
+  for (const line of ["每週一三五運動", "每週一到週五早課", "每逢初一十五吃素", "每兩週回診", "每月底繳房租", "每週末去放生", "每天三次吃藥", "每年九月", "每月初 對帳"]) {
+    const g = p(line);
+    assert.equal(g.repeat, "None", line);
+    assert.equal(g.unsure, true, line);
+  }
+  assert.equal(p("每週一三五運動").title, "每週一三五運動");
+  assert.equal(p("每週一三五早上7點運動").time, 7 * 60);
+  assert.equal(p("每週一三五運動").date, null);
 });
 
 test("how a day felt is a diary", () => {
@@ -173,7 +230,8 @@ test("a to-do for no day is on none", () => {
 });
 
 test("what the page cannot place is said", () => {
-  assert.equal(p("每週三共修").unsure, true);
+  assert.equal(p("每週三共修").unsure, false);
+  assert.equal(p("每週一三五共修").unsure, true);
   assert.equal(p("初一十五吃素").unsure, true);
   assert.equal(p("隔週六去放生").unsure, true);
   assert.equal(p("月底繳房租").unsure, true);

@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -108,9 +110,12 @@ private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), s
 }
 
 /** How many cards wait for a yes in each conversation: a change shown on a card that nothing has answered yet. */
-internal fun waitingCards(list: List<ChatMessage>): Map<String, Int> {
-    val answered = list.mapNotNull { it.toolCallId }.toSet()
-    return list.filter { it.toolCallId == null }
+internal fun waitingCards(list: List<ChatMessage>): Map<String, Int> =
+    waitingCards(list.filter { it.toolCallId == null }, list.mapNotNull { it.toolCallId }.toSet())
+
+/** The same from the messages that asked for tools ([calls]) and the ids of the calls that have an answer. */
+internal fun waitingCards(calls: List<ChatMessage>, answered: Set<String>): Map<String, Int> {
+    return calls.filter { it.toolCallId == null }
         .flatMap { m -> m.calls().filter { it.preview != null && it.call.id !in answered }.map { m.threadId } }
         .groupingBy { it }.eachCount()
 }
@@ -322,6 +327,11 @@ class ChatViewModel(
         }
         .onEach { list -> lookUp(recentCitations(list)) }
         .combine(passages) { list, texts -> list.map { m -> m.withPassages(texts) } }
+        // Off the main thread: while an answer streams this runs for every few words it brings, and over the whole
+        // conversation, which 蓮寶's main one only ever grows. Working on its own thread, words that come quicker than
+        // it can follow are taken together (each source being a state that keeps only its latest), so a long
+        // history slows the words a little rather than holding the page.
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private fun MessageUi.withPassages(texts: Map<String, Found>): MessageUi {

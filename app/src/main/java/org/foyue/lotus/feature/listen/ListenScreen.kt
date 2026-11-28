@@ -93,7 +93,12 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.share.Poster
+import org.foyue.lotus.share.PosterBody
+import org.foyue.lotus.share.PosterSheet
+import org.foyue.lotus.share.Shared
 import org.foyue.lotus.core.LocalScript
+import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.core.LocalInterfaceScript
 import org.foyue.lotus.data.ListenMemory
 import org.foyue.lotus.ui.components.Hairline
@@ -399,9 +404,13 @@ private fun SeriesPage(seriesId: String, onBack: () -> Unit) {
     val series = all?.firstOrNull { it.id == seriesId }
     val style = LocalListenStyle.current
     val interfaceScript = LocalInterfaceScript.current
+    var poster by remember { mutableStateOf<Poster?>(null) }
+    poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
     Column(Modifier.fillMaxSize()) {
         // Under 敦煌 the series' name stands under its record, as a painting's caption does; the bar only goes back.
-        TopBar(series?.takeUnless { style.wall }?.let { script(it.title) }.orEmpty(), onBack = onBack)
+        TopBar(series?.takeUnless { style.wall }?.let { script(it.title) }.orEmpty(), onBack = onBack, actions = {
+            if (series != null) TipIconButton(LotusIcons.Share, stringResource(R.string.share), { poster = seriesPoster(series, null, script) })
+        })
         if (series == null) {
             if (failed) Offline(onRetry = vm::load)
             return@Column
@@ -555,9 +564,18 @@ private fun PlayerPage(onBack: () -> Unit, onOpen: (Route) -> Unit) {
     val quiet = Lotus.colors.quiet
     val wall = LocalListenStyle.current.wall
     Column(Modifier.fillMaxSize().then(if (wall) Modifier else Modifier.background(quiet)).navigationBarsPadding()) {
+        val script = LocalScript.current
+        var poster by remember { mutableStateOf<Poster?>(null) }
+        poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
         TopBar("", onBack = onBack, actions = {
             // The text the lecture explains, and its lectures written out, beside what is on (the channel's too).
             if (series != null) ReadAlong(series, state.index, onOpen)
+            // What is on as a poster: the series at this recording, or the channel, which has no place to keep.
+            if (series != null) {
+                TipIconButton(LotusIcons.Share, stringResource(R.string.share), {
+                    poster = seriesPoster(series, state.index.takeIf { state.live == null }, script)
+                })
+            }
         })
         if (series == null || episode == null) return@Column
         Spacer(Modifier.weight(1f))
@@ -1122,8 +1140,25 @@ fun ListenMeteredDialog() {
     AlertDialog(
         onDismissRequest = player::meteredNo,
         title = { Text(stringResource(R.string.listen_metered_title)) },
-        text = { Text(stringResource(R.string.listen_metered_body, ceil(now.size / 1_048_576.0).toInt().coerceAtLeast(1))) },
+        text = {
+            Text(
+                if (now.kept) stringResource(R.string.listen_metered_kept)
+                else stringResource(R.string.listen_metered_body, ceil(now.size / 1_048_576.0).toInt().coerceAtLeast(1)),
+            )
+        },
         confirmButton = { TextButton(onClick = player::meteredYes) { Text(stringResource(R.string.listen_metered_go)) } },
         dismissButton = { TextButton(onClick = player::meteredNo) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** A series as a poster: its record's painting, its name and how many recordings, and, from the player, the one on. */
+private fun seriesPoster(series: ListenSeries, recording: Int?, script: ScriptDisplay): Poster = Poster(
+    PosterBody.Series(
+        seriesId = series.id,
+        cat = script(series.cat),
+        title = script(series.title),
+        recordings = series.episodes.size,
+        recording = recording?.let { series.episodes.getOrNull(it) }?.let { script(it.title) },
+    ),
+    Shared.Series(series.id, recording),
+)

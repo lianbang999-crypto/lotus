@@ -13,9 +13,11 @@ import {
 } from "./accounts";
 import { fileBytesOf, KEY_ID, MAX_FILE_BYTES, MAX_PULL_LIMIT, packOf, PULL_LIMIT, type VaultKeys, wrapOf } from "./vault";
 import { Vault } from "./vault-store";
+import { SITE_ORIGINS, webCors } from "./origins";
 import {
   crashOf, CRASHES_PER_DAY, type Crash, FEEDBACK_STATUS, type FeedbackQuery, feedbackQueryOf, type FeedbackStatus, feedbackWhere, featureTotals,
   grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
+  cohorts, frequency, periodsTo, periodsWithin, rangeOf, sourceOf, SOURCES_MAX, phonesBy, SPAN, startOf, stayedFeatures, sumBy, type Unit, unitOf,
 } from "./insight";
 import { briefOf, compose, ownBase, ownBody, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
 import { accessToken, buyerOf, consume, lookUp, playProducts, playVerdict, serviceAccountOf, sessionOfVoided, voidedSince } from "./play";
@@ -291,6 +293,13 @@ export class Quota extends DurableObject<Env> {
       );
       CREATE INDEX IF NOT EXISTS crashes_signature ON crashes (signature, at);
       CREATE INDEX IF NOT EXISTS crashes_at ON crashes (at);
+      -- The admin page's numbers by week, month and year (docs/INSIGHT.md): each day's sums, kept after the rows they
+      -- came from are pruned (no id in them), and how many phones a week, month or year saw, noted while its rows
+      -- are all there, as a count of phones is not a sum of days.
+      CREATE TABLE IF NOT EXISTS daily (day TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, name));
+      -- APK downloads begun by where they came from (docs/INSIGHT.md 下載渠道): a source's name and a count, no one's id.
+      CREATE TABLE IF NOT EXISTS downloads_from (day TEXT NOT NULL, source TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, source));
+      CREATE TABLE IF NOT EXISTS period_phones (unit TEXT NOT NULL, period TEXT NOT NULL, name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (unit, period, name));
     `);
   }
 
@@ -337,8 +346,14 @@ export class Quota extends DurableObject<Env> {
   }
 
   /** One APK download begun. */
-  downloaded(day: string, file: string): void {
+  downloaded(day: string, file: string, source = "unknown"): void {
     this.ctx.storage.sql.exec("INSERT INTO downloads (day, file, n) VALUES (?, ?, 1) ON CONFLICT (day, file) DO UPDATE SET n = n + 1", day, file);
+    // A name nobody shared is not let fill the table: past so many, new ones are counted as other.
+    const known = this.one("SELECT COUNT(*) AS n FROM downloads_from WHERE source = ?", source) > 0 ||
+      this.one("SELECT COUNT(DISTINCT source) AS n FROM downloads_from") < SOURCES_MAX;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO downloads_from (day, source, n) VALUES (?, ?, 1) ON CONFLICT (day, source) DO UPDATE SET n = n + 1", day, known ? source : "other",
+    );
     this.tally("downloads");
   }
 
@@ -717,9 +732,26 @@ export class Quota extends DurableObject<Env> {
       "SELECT device, props FROM usage_days u WHERE day >= ? AND day = (SELECT MAX(day) FROM usage_days WHERE device = u.device)", week,
     );
     const back = rows<{ device: string; day: string }>("SELECT device, day FROM usage_days");
+    const all = featureTotals(days);
+    // Who has stopped coming: of the phones first seen two weeks ago or more, those not seen in the last two weeks.
+    const firstLast = new Map<string, [string, string]>();
+    for (const r of back) {
+      const fl = firstLast.get(r.device);
+      firstLast.set(r.device, fl ? [r.day < fl[0] ? r.day : fl[0], r.day > fl[1] ? r.day : fl[1]] : [r.day, r.day]);
+    }
+    const twoWeeks = dayOf(Date.parse(`${today}T12:00:00+08:00`) - 14 * 86400_000);
+    const older = [...firstLast.values()].filter(([f]) => f <= twoWeeks);
     return {
       reporting: rows("SELECT day, COUNT(*) AS n FROM usage_days WHERE day >= ? GROUP BY day ORDER BY day", from),
-      features: featureTotals(days).slice(0, 200),
+      reporters: this.one("SELECT COUNT(DISTINCT device) AS n FROM usage_days WHERE day >= ?", from),
+      features: all.filter((f) => !f.key.startsWith("hour:")).slice(0, 200),
+      hours: all.filter((f) => f.key.startsWith("hour:")),
+      frequency: frequency(back, from, today),
+      cohorts: cohorts(back, today, 12),
+      stayed: stayedFeatures(rows<{ device: string; day: string; counts: string }>("SELECT device, day, counts FROM usage_days"), today),
+      gone: { of: older.length, gone: older.filter(([, l]) => l < twoWeeks).length },
+      // What people ask for most, in their own words as 蓮友園地 shows them; the hidden left out.
+      wants: rows("SELECT id, kind, text, wants, status, state FROM posts WHERE state != 'hidden' AND wants > 0 ORDER BY wants DESC, id DESC LIMIT 12"),
       props: propShares(latest),
       retention: retention(back, today),
       recited: rows("SELECT day, SUM(recited) AS n, SUM(recited > 0) AS phones FROM usage_days WHERE day >= ? GROUP BY day ORDER BY day", from),
@@ -1192,6 +1224,103 @@ export class Quota extends DurableObject<Env> {
     this.ctx.storage.sql.exec("DELETE FROM pond_ops WHERE at < ?", before);
   }
 
+  /**
+   * Each day's sums written to `daily` from the rows still kept, so that a week, a month or a year can be shown after
+   * the rows themselves are pruned (31 days for the counts, 180 for usage). A day is written again while all its rows
+   * are there and left as it was once they go; how many phones a period saw only ever grows, as its rows only go.
+   */
+  rollup(now: number): void {
+    const sql = this.ctx.storage.sql;
+    const dayAt = (column: string) => `strftime('%Y-%m-%d', (${column} + 28800000) / 1000, 'unixepoch')`;
+    const since = (days: number) => dayOf(now - days * 86400_000);
+    const msOf = (day: string) => Date.parse(`${day}T00:00:00+08:00`);
+    const put = (from: string, prefix: string, ...queries: [string, ...unknown[]][]) => {
+      sql.exec("DELETE FROM daily WHERE day >= ? AND (name = ? OR name LIKE ?)", from, prefix, `${prefix}:%`);
+      for (const [query, ...args] of queries) {
+        sql.exec(`INSERT INTO daily (day, name, n) ${query} ON CONFLICT (day, name) DO UPDATE SET n = excluded.n`, ...args);
+      }
+    };
+    const short = since(30), long = since(179), all = "0000-00-00";
+    put(short, "installs", ["SELECT day, 'installs', SUM(n) FROM installs WHERE day >= ? GROUP BY day", short]);
+    put(short, "seen", ["SELECT day, 'seen', COUNT(*) FROM seen WHERE day >= ? GROUP BY day", short]);
+    put(short, "q", [
+      "SELECT day, 'q:' || CASE WHEN turn LIKE 's:%' THEN 'scripture' WHEN turn LIKE 'w:%' THEN 'search' ELSE 'question' END, COUNT(*) " +
+        "FROM charges WHERE day >= ? AND refunded = 0 GROUP BY 1, 2", short,
+    ]);
+    put(short, "cost", ["SELECT day, 'cost:' || kind, SUM(costMicro) FROM usage WHERE day >= ? GROUP BY 1, 2", short]);
+    put(short, "unreached", ["SELECT day, 'unreached', SUM(n) FROM reach WHERE day >= ? GROUP BY day", short]);
+    put(short, "pond", [
+      `SELECT ${dayAt("at")}, 'pond:ops', COUNT(*) FROM pond_ops WHERE at >= ? GROUP BY 1`, msOf(short),
+    ], [
+      `SELECT ${dayAt("at")}, 'pond:players', COUNT(DISTINCT owner) FROM pond_ops WHERE at >= ? GROUP BY 1`, msOf(short),
+    ]);
+    put(long, "use", [
+      "SELECT day, 'use:reporting', COUNT(*) FROM usage_days WHERE day >= ? GROUP BY day", long,
+    ], [
+      "SELECT day, 'use:recited', SUM(recited) FROM usage_days WHERE day >= ? GROUP BY day", long,
+    ], [
+      "SELECT day, 'use:recitedPhones', SUM(recited > 0) FROM usage_days WHERE day >= ? GROUP BY day", long,
+    ]);
+    // A phone's first day is only its first while none of its days has been pruned, so it is written well inside.
+    const fresh = since(170);
+    put(fresh, "new", ["SELECT first, 'new', COUNT(*) FROM (SELECT MIN(day) AS first FROM usage_days GROUP BY device) WHERE first >= ? GROUP BY first", fresh]);
+    put(long, "crashes", [`SELECT ${dayAt("at")}, 'crashes', COUNT(*) FROM crashes WHERE at >= ? GROUP BY 1`, msOf(long)]);
+    // Kept for good where they are, so written whole.
+    put(all, "downloads", ["SELECT day, 'downloads', SUM(n) FROM downloads WHERE day >= ? GROUP BY day", all]);
+    put(all, "dlfrom", ["SELECT day, 'dlfrom:' || source, SUM(n) FROM downloads_from WHERE day >= ? GROUP BY 1, 2", all]);
+    put(all, "accounts", [`SELECT ${dayAt("createdAt")}, 'accounts', COUNT(*) FROM users WHERE createdAt >= ? GROUP BY 1`, 0]);
+    put(all, "pay", [
+      `SELECT ${dayAt("at")}, 'pay:amount', SUM(amount) FROM purchases WHERE at >= ? GROUP BY 1`, 0,
+    ], [
+      `SELECT ${dayAt("at")}, 'pay:n', COUNT(*) FROM purchases WHERE at >= ? GROUP BY 1`, 0,
+    ], [
+      `SELECT ${dayAt("at")}, 'pay:buyers', COUNT(DISTINCT owner) FROM purchases WHERE at >= ? GROUP BY 1`, 0,
+    ]);
+    put(all, "fb", [`SELECT ${dayAt("at")}, 'fb:' || kind, COUNT(*) FROM feedback WHERE at >= ? GROUP BY 1, 2`, 0]);
+
+    const phones = (name: string, list: { device: string; day: string }[]) => {
+      for (const unit of ["week", "month", "year"] as const) {
+        for (const [period, n] of phonesBy(list, unit)) {
+          sql.exec(
+            "INSERT INTO period_phones (unit, period, name, n) VALUES (?, ?, ?, ?) ON CONFLICT (unit, period, name) DO UPDATE SET n = MAX(n, excluded.n)",
+            unit, period, name, n,
+          );
+        }
+      }
+    };
+    phones("reporting", sql.exec<{ device: string; day: string }>("SELECT device, day FROM usage_days").toArray());
+    phones("seen", sql.exec<{ device: string; day: string }>("SELECT device, day FROM seen").toArray());
+  }
+
+  /** The `daily` sums and the phones of each of the [unit]s up to [today]'s, oldest first. */
+  series(unit: Unit, today: string, range?: number): { unit: Unit; periods: string[]; sums: Record<string, number[]>; phones: Record<string, number[]> } {
+    let n = SPAN[unit];
+    if (range) n = periodsWithin(today, unit, range).length;
+    else if (unit === "year") {
+      const first = this.ctx.storage.sql.exec<{ d: string | null }>("SELECT MIN(day) AS d FROM daily").toArray()[0]?.d;
+      n = Math.min(SPAN.year, Math.max(1, Number(today.slice(0, 4)) - Number((first ?? today).slice(0, 4)) + 1));
+    }
+    const periods = periodsTo(today, unit, n);
+    const rows = this.ctx.storage.sql.exec<{ day: string; name: string; n: number }>(
+      "SELECT day, name, n FROM daily WHERE day >= ? AND day <= ?", startOf(periods[0], unit), today,
+    ).toArray();
+    const byName = new Map<string, { day: string; n: number }[]>();
+    for (const r of rows) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)!).push(r);
+    const sums = Object.fromEntries([...byName].map(([name, list]) => [name, sumBy(list, unit, periods)]));
+    let phones: Record<string, number[]>;
+    if (unit === "day") phones = { reporting: sums["use:reporting"] ?? periods.map(() => 0), seen: sums["seen"] ?? periods.map(() => 0) };
+    else {
+      const kept = this.ctx.storage.sql.exec<{ period: string; name: string; n: number }>(
+        "SELECT period, name, n FROM period_phones WHERE unit = ? AND period >= ?", unit, periods[0],
+      ).toArray();
+      phones = Object.fromEntries(["reporting", "seen"].map((name) => {
+        const m = new Map(kept.filter((k) => k.name === name).map((k) => [k.period, Number(k.n)]));
+        return [name, periods.map((p) => m.get(p) ?? 0)];
+      }));
+    }
+    return { unit, periods, sums, phones };
+  }
+
   /** How the app is used is kept longer than the counts that limit a day, long enough to see who comes back. */
   pruneUsage(cutoff: string, before: number): void {
     this.ctx.storage.sql.exec("DELETE FROM usage_days WHERE day < ?", cutoff);
@@ -1200,6 +1329,19 @@ export class Quota extends DurableObject<Env> {
 }
 
 const MAX_WRONG_CODES = 10;
+
+/** How long a model service may take to begin its answer before the question is given up. */
+const UPSTREAM_BEGINS_MS = 60_000;
+
+/**
+ * A signal that ends a fetch which has not begun to answer within [ms], and is let go once it has ([begun]): a whole
+ * answer streams for longer than that, and must never be cut off for it.
+ */
+function untilBegun(ms: number): { signal: AbortSignal; begun: () => void } {
+  const ending = new AbortController();
+  const timer = setTimeout(() => ending.abort(), ms);
+  return { signal: ending.signal, begun: () => clearTimeout(timer) };
+}
 
 function quotaOf(env: Env): DurableObjectStub<Quota> {
   return env.QUOTA.get(env.QUOTA.idFromName("quota"));
@@ -1257,6 +1399,7 @@ async function ownChat(request: Request, env: Env, device: string, body: Record<
     `o:${device}`, dayOf(Date.now()), turn, Number(env.DAILY_OWN_KEY ?? "400"), Number(env.MAX_ROUNDS) + 2, Number.MAX_SAFE_INTEGER,
   );
   if (verdict !== "ok") return failure(429, verdict, REFUSALS[verdict]);
+  const wait = untilBegun(UPSTREAM_BEGINS_MS);
   const upstream = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: {
@@ -1265,7 +1408,9 @@ async function ownChat(request: Request, env: Env, device: string, body: Record<
       accept: request.headers.get("accept") ?? "application/json",
     },
     body: JSON.stringify(ownBody(body, body.messages as unknown[])),
+    signal: wait.signal,
   }).catch(() => null);
+  wait.begun();
   if (!upstream) return failure(502, "upstream", "連不上你的模型服務，請稍後再試");
   // Their service's own answer, refusals included, so the app can say the key was refused.
   return new Response(upstream.body, {
@@ -1306,6 +1451,7 @@ async function forward(
     );
   if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
 
+  const wait = untilBegun(UPSTREAM_BEGINS_MS);
   const upstream = await fetch(`${env.UPSTREAM}/chat/completions`, {
     method: "POST",
     headers: {
@@ -1314,7 +1460,14 @@ async function forward(
       accept: request.headers.get("accept") ?? "application/json",
     },
     body: JSON.stringify(sentBody(body, purpose, env)),
-  });
+    signal: wait.signal,
+  }).catch(() => null);
+  wait.begun();
+  // The model service not reached, or silent past the minute: the question is paid back, as any unanswered one is.
+  if (!upstream) {
+    if (charge.charged) await quotaOf(env).refund(device, day, turn, Date.now());
+    return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
+  }
   // The model service's own refusal mentions our key; say it plainly instead.
   // Not answered: the question is paid back.
   if (!upstream.ok && charge.charged) await quotaOf(env).refund(device, day, turn, Date.now());
@@ -1527,7 +1680,8 @@ async function app(request: Request, env: Env, ctx: ExecutionContext, name: stri
   // A download begun is counted once: not a HEAD, nor a download manager taking up the rest of one.
   const range = request.headers.get("range");
   if (!release && request.method === "GET" && (!range || /^bytes=0-/.test(range))) {
-    ctx.waitUntil(quotaOf(env).downloaded(dayOf(Date.now()), name).catch(() => {}));
+    const from = sourceOf(new URL(request.url).searchParams.get("from"));
+    ctx.waitUntil(quotaOf(env).downloaded(dayOf(Date.now()), name, from).catch(() => {}));
   }
   return new Response(object.body, {
     headers: {
@@ -1676,15 +1830,24 @@ async function report(request: Request, env: Env): Promise<Response> {
 /** The admin page's numbers over the last [days] (7 to 31), for the project only; the site's admin page asks. */
 async function stats(request: Request, env: Env): Promise<Response> {
   if (!env.ADMIN_SECRET || bearer(request) !== env.ADMIN_SECRET) return withCors(request, failure(404, "not_found", "Not found"));
-  const days = Math.min(31, Math.max(7, Number(new URL(request.url).searchParams.get("days") ?? "30") || 30));
+  const params = new URL(request.url).searchParams;
+  // How far back: 7, 30, 90 or 365 days. The usage reports reach back 180 days; the service's own counts, 31.
+  const range = rangeOf(params.get("range") ?? params.get("days"));
+  const days = Math.min(31, range);
   const now = Date.now();
   const from = dayOf(now - (days - 1) * 86400_000);
+  const usedFrom = dayOf(now - (Math.min(range, USAGE_KEEP_DAYS) - 1) * 86400_000);
   // The first moment of [from] in China's day, as dayOf counts.
   const fromMs = Date.parse(`${from}T00:00:00+08:00`);
   const week = dayOf(now - 6 * 86400_000);
-  const numbers = await quotaOf(env).stats(from, fromMs, week);
-  const insight = await quotaOf(env).insight(from, dayOf(now), week);
-  return withCors(request, json({ from, today: dayOf(now), days, perYuan: Number(env.CREDITS_PER_YUAN ?? "50"), ...numbers, insight }));
+  const unit = unitOf(params.get("unit"));
+  const quota = quotaOf(env);
+  const numbers = await quota.stats(from, fromMs, week);
+  const insight = await quota.insight(usedFrom, dayOf(now), week);
+  // By day, week, month or year: the sums brought up to date first.
+  await quota.rollup(now);
+  const series = await quota.series(unit, dayOf(now), range);
+  return withCors(request, json({ from, today: dayOf(now), days, range, usedFrom, usedDays: Math.min(range, USAGE_KEEP_DAYS), perYuan: Number(env.CREDITS_PER_YUAN ?? "50"), ...numbers, insight, series }));
 }
 
 /** Notes that an install came by today, with the version its app says (0.2.5 on), after the answer. */
@@ -1883,8 +2046,6 @@ async function waffoWebhook(request: Request, env: Env): Promise<Response> {
   return json({ received: true });
 }
 
-/** Where the site is served; only it may send feedback from a browser. */
-const SITE_ORIGINS = ["https://lotus.foyue.org", "http://127.0.0.1:5591", "http://localhost:5591", "http://127.0.0.1:5596", "http://localhost:5596"];
 
 function cors(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";
@@ -2550,27 +2711,6 @@ async function vault(request: Request, env: Env, ctx: ExecutionContext, user: st
   return failure(404, "not_found", "Not found");
 }
 
-/**
- * Where the web version is served (docs/SYNC.md, 網頁版), and the doors it may call from a browser: an install token,
- * the account, the vault, and 蓮寶's conversation (its question, the books it asks, what is left of the day's credits).
- * Every other door stays closed to pages, as before.
- */
-// The web version stands alone on app.foyue.org (the user, 11-21), where nothing but its own two files runs.
-const WEB_ORIGINS = ["https://app.foyue.org", "http://127.0.0.1:5598", "http://localhost:5598"];
-const WEB_DOORS = /^\/v1\/(install|account\/[a-z/]+|vault(\/.*)?|lotus\/chat\/completions|ask\/(wenchao|daan)|quota|listen\/catalog)$/;
-
-function webCors(request: Request): Record<string, string> | null {
-  const origin = request.headers.get("origin") ?? "";
-  if (!WEB_ORIGINS.includes(origin) || !WEB_DOORS.test(new URL(request.url).pathname)) return null;
-  return {
-    "access-control-allow-origin": origin,
-    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "access-control-allow-headers": "content-type, authorization, x-lotus-account, x-lotus-key, x-lotus-turn, x-lotus-purpose",
-    "access-control-max-age": "86400",
-    vary: "origin",
-  };
-}
-
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const web = webCors(request);
@@ -2583,6 +2723,8 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    // Each day's sums are kept before the rows they come from go.
+    await quotaOf(env).rollup(Date.now());
     await quotaOf(env).prune(dayOf(Date.now() - 31 * 86400_000), Date.now() - 31 * 86400_000);
     await quotaOf(env).pruneUsage(dayOf(Date.now() - USAGE_KEEP_DAYS * 86400_000), Date.now() - USAGE_KEEP_DAYS * 86400_000);
     await playVoided(env).catch(() => {});
@@ -2598,12 +2740,14 @@ async function listenCatalog(env: Env, ctx: ExecutionContext): Promise<Response>
   const key = new Request("https://lotus-api.foyue.org/v1/listen/catalog");
   const kept = await cache?.match(key).catch(() => undefined);
   if (kept) return kept;
-  const init = { headers: { accept: "application/json" } };
+  // Ten seconds each: a site that does not answer is said to the app at once, not after its own minute.
+  const init = () => ({ headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
   // foyue.org's own Worker first, as for 大安; where it does not answer (a service run on this machine), the site.
-  let r = env.FOYUE ? await env.FOYUE.fetch("https://foyue.org/catalog.json", init).catch(() => null) : null;
-  if (!r?.ok) r = await fetch("https://foyue.org/catalog.json", init).catch(() => null);
-  if (!r?.ok) return failure(502, "upstream", "錄音的目錄沒有取到，請稍後再試");
-  const out = new Response(await r.text(), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  let r = env.FOYUE ? await env.FOYUE.fetch("https://foyue.org/catalog.json", init()).catch(() => null) : null;
+  if (!r?.ok) r = await fetch("https://foyue.org/catalog.json", init()).catch(() => null);
+  const text = r?.ok ? await r.text().catch(() => null) : null;
+  if (text == null) return failure(502, "upstream", "錄音的目錄沒有取到，請稍後再試");
+  const out = new Response(text, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600" } });
   if (cache) ctx.waitUntil(cache.put(key, out.clone()));
   return out;
 }

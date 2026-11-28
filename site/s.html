@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓮寶</title>
+<meta name="description" content="從蓮寶分享出來的經文、經書和講經：在這裡讀、聽，或在蓮寶裡打開。">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<!-- No web fonts here: this page is what a QR code opens, often on a phone where Google's are out of reach, and a
+     stylesheet that never arrives holds back the words. The phone's own serif reads the books well. -->
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="shared">
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand plain" href="./?from=poster"><img src="assets/favicon.svg" width="24" height="24" alt="">蓮寶</a>
+    <a class="button small get" href="./?from=poster#download">下載</a>
+  </div>
+</header>
+
+<main class="wrap share" id="main" aria-live="polite">
+  <p class="share-wait">正在打開…</p>
+</main>
+
+<!-- What can be done with it: opened in 蓮寶, or 蓮寶 downloaded; inside WeChat and the like, how to get out first. -->
+<div class="share-foot">
+  <div class="wrap">
+    <p class="share-inapp" hidden></p>
+    <p class="share-ios" hidden>蓮寶現在只有 Android 版。iPhone 和電腦可以用<a href="https://app.foyue.org/">網頁版</a>，用蓮寶帳號登入。</p>
+    <div class="share-actions">
+      <a class="button share-open" hidden>在蓮寶裡打開</a>
+      <a class="button ghost get" href="./?from=poster#download">下載蓮寶</a>
+    </div>
+  </div>
+</div>
+
+<script src="s.js" defer></script>
+</body>
+</html>

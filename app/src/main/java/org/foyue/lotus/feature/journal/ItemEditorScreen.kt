@@ -534,7 +534,15 @@ fun ItemEditorScreen(
             }
             val noRepeat = vm.repeat == Repeat.None && vm.endDate == null && !noDay
             val noRemind = vm.time != null && vm.remindBefore == null && !noDay
-            if (noRepeat || noRemind || vm.category == null) {
+            val unset = listOf(noRepeat, noRemind, vm.category == null).count { it }
+            if (unset == 1) {
+                // One mark alone on a whole line reads as a row left blank: it says what it is, quietly.
+                when {
+                    noRepeat -> EditorRow(LotusIcons.Repeat, stringResource(R.string.item_repeat), set = false) { sheet = EditorSheet.Repeat }
+                    noRemind -> EditorRow(LotusIcons.Bell, stringResource(R.string.item_remind_add), set = false) { sheet = EditorSheet.Remind }
+                    else -> EditorRow(LotusIcons.Tag, stringResource(R.string.item_category), set = false) { sheet = EditorSheet.Category }
+                }
+            } else if (unset > 1) {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp)) {
                     if (noRepeat) TipIconButton(LotusIcons.Repeat, stringResource(R.string.item_repeat), { sheet = EditorSheet.Repeat }, tint = Lotus.colors.inkFaint)
                     if (noRemind) TipIconButton(LotusIcons.Bell, stringResource(R.string.item_remind_add), { sheet = EditorSheet.Remind }, tint = Lotus.colors.inkFaint)

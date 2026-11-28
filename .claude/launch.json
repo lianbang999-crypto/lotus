@@ -85,6 +85,16 @@
       ],
       "port": 5591,
       "autoPort": false
+    },
+    {
+      "name": "lotus-share-site",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd '/private/tmp/claude-501/-Users-lianbang--claude-spares-spare-yAG4sv/46aaf8dd-81a6-4b43-8028-9fe9d6686403/scratchpad/share-site' && exec python3 -m http.server 5601 --bind 127.0.0.1"
+      ],
+      "port": 5601,
+      "autoPort": false
     }
   ]
 }

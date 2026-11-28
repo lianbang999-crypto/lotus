@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,10 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
+import org.foyue.lotus.share.Poster
+import org.foyue.lotus.share.PosterBody
+import org.foyue.lotus.share.PosterSheet
+import org.foyue.lotus.share.Shared
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.corpus.ArticleEntry
@@ -147,6 +152,10 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val reciteStart by vm.reciteStart.collectAsStateWithLifecycle()
     val script = LocalScript.current
     var showNotes by remember { mutableStateOf(false) }
+    var poster by remember { mutableStateOf<Poster?>(null) }
+    val scope = rememberCoroutineScope()
+    val corpus = LocalAppContainer.current.corpus
+    poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
 
     Column(Modifier.fillMaxSize()) {
         // The book's own agent, if one reads it: a new chat that answers only from these texts.
@@ -162,6 +171,18 @@ fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
             }
             if (reader != null) {
                 TipIconButton(LotusIcons.MessageCircle, stringResource(R.string.book_ask), onClick = { onOpen(Route.Chat(null, reader.agent)) })
+            }
+            // The book as a poster, its QR code leading to its contents on the site; a book of the user's own is no one else's.
+            contents?.book?.takeIf { it.collectionId != "mine" }?.let { book ->
+                TipIconButton(LotusIcons.Share, stringResource(R.string.share), onClick = {
+                    scope.launch {
+                        val set = corpus.shelf().collections.firstOrNull { it.id == book.collectionId }?.title
+                        poster = Poster(
+                            PosterBody.Book(book.collectionId, script(book.title), script(book.subtitle), set?.let(script::invoke), book.articleCount),
+                            Shared.Book(book.id),
+                        )
+                    }
+                })
             }
         }
         val c = contents
@@ -320,7 +341,7 @@ fun BookNotesSheet(
                 }
                 items(group, key = { it.id }) { n ->
                     Column(
-                        Modifier.fillMaxWidth().clickable { onOpen(n) }.padding(horizontal = 24.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().clickable { onOpen(n) }.heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
@@ -359,7 +380,7 @@ private fun PartHeader(text: String, onClick: (() -> Unit)? = null) {
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         // A part (卷) of the book: a small 藻井 lotus before its name, in the reading face.
-        Row(Modifier.padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 48.dp).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painterResource(R.drawable.ornament_juan),
                 contentDescription = null,
@@ -404,7 +425,7 @@ private fun LazyListScope.subheadRows(e: ArticleEntry, script: ScriptDisplay, on
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpen(Route.Reader(e.id, sh.paragraph)) }
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .wrapContentHeight(Alignment.CenterVertically)
                     .padding(start = 38.dp, end = 20.dp),
             )
@@ -419,7 +440,8 @@ private fun EntryRow(entry: ArticleEntry, isRead: Boolean, onClick: () -> Unit) 
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            // One line of title is a whole 48dp place to tap, as every row is.
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.padding(top = 9.dp).size(6.dp).clip(CircleShape).background(if (isRead) Lotus.colors.accent else Lotus.colors.hairline))

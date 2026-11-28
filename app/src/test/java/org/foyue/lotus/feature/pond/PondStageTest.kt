@@ -196,12 +196,12 @@ class PondStageTest {
     fun theEldestGoesDownTheWaterToTheNextOpenOneItCanLiveIn() {
         val all = { _: Place -> true }
         val waters = mapOf("pond" to "k:5:100:9", "stream" to "")
-        // The stream open: it lives there now, with its own day.
-        assertEquals("r:1:100:5", flowDown(waters, Place.Pond, "r:1:100:5", all)["stream"])
+        // The stream open: it lives there now, with its own day, marked as come down so that it meets the user there.
+        assertEquals("r:1:100:5:d", flowDown(waters, Place.Pond, "r:1:100:5", all)["stream"])
         // Nothing open below: out to the wide water, and no water changes.
         assertEquals(waters, flowDown(waters, Place.Pond, "r:1:100:5") { it == Place.Pond })
         // The stream closed but the lake open (opened before, as places may be): on past the stream to the lake.
-        assertEquals("r:1:100:5", flowDown(waters, Place.Pond, "r:1:100:5") { it != Place.Stream }["lake"])
+        assertEquals("r:1:100:5:d", flowDown(waters, Place.Pond, "r:1:100:5") { it != Place.Stream }["lake"])
         // A goldfish can live nowhere below the small pond, and the sea's own go out to sea.
         assertEquals(waters, flowDown(waters, Place.Pond, "gr:1:100:5", all))
         assertEquals(waters, flowDown(waters, Place.Sea, "sg:1:100:5", all))
@@ -214,11 +214,11 @@ class PondStageTest {
         val out = flowDown(waters, Place.Pond, "r:1:100:5") { true }
         val now = out["stream"]!!.split(',')
         assertEquals(PondStage.HOLDS + 1, now.size)
-        assertTrue("r:1:100:5" in now)
+        assertTrue("r:1:100:5:d" in now)
         assertFalse("sc:0:100:20" in now)
         // Its guest is not counted among those who live there, nor sent on.
         assertTrue("k:9:100:99:g" in now)
-        assertEquals("sc:0:100:20", out["lake"])
+        assertEquals("sc:0:100:20:d", out["lake"])
     }
 
     @Test
@@ -227,7 +227,7 @@ class PondStageTest {
         assertEquals("r:2:100:2" to Place.Pond, firstOf(waters, Place.Stream))
         val moved = movedOne(waters, "r:2:100:2", Place.Pond, Place.Stream)
         assertEquals("gr:1:100:1,k:3:100:3:g", moved["pond"])
-        assertEquals("r:2:100:2", moved["stream"])
+        assertEquals("r:2:100:2:d", moved["stream"])
         // The stream empty, the lake's first comes from the pond above it.
         assertEquals("r:2:100:2" to Place.Pond, firstOf(waters, Place.Lake))
         // The sea and the 七寶池 open empty; with none above who can live there, nothing moves.
@@ -579,13 +579,206 @@ class PondStageTest {
         p.run(1f)
         p.feed(180f, 300f)
         val given = p.pellets.size
-        assertTrue(given in 6..8)
+        assertTrue(given in PINCH_FEWEST..PINCH_MOST)
         p.run(30f)
         assertTrue("left ${p.pellets.size} of $given", p.pellets.size < given)
         // Whatever is not eaten soaks away; no one goes hungry for want of it.
         p.run(60f)
         assertTrue(p.pellets.isEmpty())
         assertEquals(4, p.inWater)
+    }
+
+    /** One hungry creature of [look] set down [away] from one pellet at ([x], [y]), facing anywhere: whether it eats it within [within] seconds. */
+    private fun eatsAt(place: Place, look: String, x: Float, y: Float, seed: Int, away: Float = 110f, within: Float = 40f): Boolean {
+        val p = PondStage(Random(seed)).apply { resize(360f, 760f); setScene(place, 7, 12); setToday(200) }
+        p.restore("$look:1:100:100")
+        val f = p.fish.first()
+        val a = Random(seed * 7 + 1).nextFloat() * 6.283f
+        f.x = (x + kotlin.math.cos(a) * away).coerceIn(40f, 320f)
+        f.y = (y + kotlin.math.sin(a) * away).coerceIn(60f, p.waterFoot - 40f)
+        f.heading = Random(seed * 13 + 5).nextFloat() * 6.283f
+        p.pellets.clear()
+        p.pellets += Pellet(x, y, 0f)
+        var t = 0f
+        while (t < within && f.full == 0f) {
+            p.advance(1f / 60f)
+            t += 1f / 60f
+        }
+        return f.full > 0f
+    }
+
+    @Test
+    fun foodByTheSidesTheBankOrTheStoneIsGoneRightUpToAndEaten() {
+        // Food floats to the edges as well, and is let go anywhere a finger lifts: a hungry fish reaches it wherever it lies.
+        val foot = pond().apply { setScene(Place.Pond, 7, 12) }.waterFoot
+        val st = pond().apply { setScene(Place.Pond, 7, 12) }.stone!!
+        val places = listOf(
+            8f to 300f, 352f to 300f, 180f to foot - 16f, 40f to foot - 20f, 330f to foot - 12f, 180f to 40f,
+            st.x to st.y + st.ry + 15f, st.x - st.rx - 15f to st.y, st.x + st.rx + 15f to st.y - 6f,
+        )
+        for ((x, y) in places) for (look in listOf("r", "gr", "lo", "tu")) for (seed in 1..6) {
+            assertTrue("$look at $x,$y (seed $seed)", eatsAt(Place.Pond, look, x, y, seed))
+        }
+        for ((x, y) in listOf(8f to 200f, 352f to 420f, 180f to foot - 14f)) for (seed in 1..6) {
+            assertTrue("sea turtle at $x,$y", eatsAt(Place.Sea, "st", x, y, seed))
+        }
+        // Running water carries food on downstream, and off the page at its far side; until then it is reached.
+        for ((x, y) in listOf(8f to 200f, 60f to foot - 14f, 120f to 40f)) for (seed in 1..6) {
+            assertTrue("stream fish at $x,$y", eatsAt(Place.River, "sc", x, y, seed))
+        }
+    }
+
+    @Test
+    fun foodUnderAFishsOwnBodyOrJustBesideItIsComeRoundToNotCircledForever() {
+        for (seed in 1..12) {
+            assertTrue("seed $seed beside", eatsAt(Place.Pond, "gr", 180f, 300f, seed, away = 12f, within = 12f))
+            assertTrue("seed $seed under", eatsAt(Place.Pond, "r", 180f, 300f, seed, away = 4f, within = 12f))
+        }
+    }
+
+    @Test
+    fun foodLetGoOnTheStoneSlipsIntoTheWaterAndNoneLiesBeyondTheSides() {
+        val p = pond(3)
+        p.setScene(Place.Pond, 7, 12)
+        val st = p.stone!!
+        p.feed(st.x, st.y)
+        p.feed(1f, 300f)
+        p.feed(p.width - 1f, 300f)
+        assertTrue(p.pellets.isNotEmpty())
+        assertTrue(p.pellets.none { st.holds(it.x, it.y) })
+        assertTrue(p.pellets.all { it.x >= 5f && it.x <= p.width - 5f })
+        // Carried on the lean of the phone toward a side, it stays where a mouth reaches.
+        repeat(60 * 8) {
+            p.feel(-2.5f, 0f, 1f / 60f)
+            p.advance(1f / 60f)
+            assertTrue(p.pellets.all { it.x >= 5f && !st.holds(it.x, it.y) })
+        }
+    }
+
+    @Test
+    fun thoseMeetingTheUserAtTheBankLeaveOffToEatWhatIsThrown() {
+        val p = pond(2)
+        p.atHome(6)
+        p.run(2f)
+        p.welcome()
+        assertEquals(Doing.Welcome, p.together)
+        p.run(2f)
+        p.toss()
+        assertEquals(Doing.None, p.together)
+        val before = p.pellets.size
+        p.run(8f)
+        assertTrue(p.pellets.size < before)
+    }
+
+    @Test
+    fun aTurtleBaskingOnTheStoneComesOffForFoodNearIt() {
+        val p = pond(4)
+        p.setScene(Place.Pond, 7, 12)
+        val st = p.stone!!
+        p.restore("tu:1:100:100")
+        val t = p.fish.first()
+        t.x = st.x + st.rx + 30f
+        t.y = st.y
+        t.bask = 1
+        var tries = 0
+        while (t.bask != 2 && tries++ < 60 * 30) p.advance(1f / 60f)
+        assertEquals(2, t.bask)
+        p.feed(st.x, st.y + st.ry + 40f)
+        p.run(1f)
+        assertEquals(0, t.bask)
+        p.run(20f)
+        assertTrue(t.full > 0f)
+    }
+
+    @Test
+    fun aPinchIsAsMuchAsTheHungryNearWillEatSoLittleIsLeft() {
+        val p = pond(6)
+        p.setScene(Place.Pond, 7, 12)
+        // No one in the water: still a few, as a hand lets go.
+        p.feed(180f, 300f)
+        assertEquals(PINCH_FEWEST, p.pellets.size)
+        p.pellets.clear()
+        // One hungry koi near: what fills it, and it eats it all.
+        p.setToday(200)
+        p.restore("r:1:100:100")
+        val f = p.fish.single()
+        f.x = 160f
+        f.y = 330f
+        p.feed(180f, 300f)
+        assertEquals(4, p.pellets.size)
+        p.run(30f)
+        assertTrue("left ${p.pellets.size}", p.pellets.isEmpty())
+        // Many hungry near: never more than a pinch.
+        val q = pond(6)
+        q.setScene(Place.Pond, 7, 12)
+        q.restore((1..6).joinToString(",") { "r:$it:100" })
+        for (g in q.fish) {
+            g.x = 180f
+            g.y = 300f
+        }
+        q.feed(180f, 300f)
+        assertEquals(PINCH_MOST, q.pellets.size)
+    }
+
+    @Test
+    fun onceAFingertipRestsOnTheWaterAndThoseThatCanFollowItAndItIsNotShownAgain() {
+        val p = pond(2)
+        p.atHome(5)
+        var told = 0
+        p.onGuide = { told++ }
+        p.guideWanted = true
+        p.run(1f)
+        assertFalse(p.guiding)
+        var gathered = false
+        var followed = false
+        repeat(60 * 20) {
+            p.advance(1f / 60f)
+            if (p.guiding && p.fish.count { kotlin.math.hypot(it.x - p.guideX, it.y - p.guideY) < 90f } >= 2) gathered = true
+            if (p.together == Doing.Follow) followed = true
+        }
+        assertEquals(1, told)
+        assertTrue(gathered)
+        assertTrue(followed)
+        assertFalse(p.guiding)
+        assertEquals(0f, p.guideShown)
+        assertEquals(0, p.drainNibbles())
+        // Not again.
+        p.run(30f)
+        assertEquals(1, told)
+    }
+
+    @Test
+    fun aTouchEndsTheFingertipAndNothingShowsUnderRemovedAnimationsOrWithNoneToFollow() {
+        val p = pond(2)
+        p.atHome(5)
+        p.guideWanted = true
+        p.run(6f)
+        assertTrue(p.guiding)
+        p.touched()
+        assertFalse(p.guiding)
+        assertEquals(0f, p.guideShown)
+        val still = pond(2)
+        still.atHome(5)
+        still.holdStill(true)
+        still.guideWanted = true
+        still.run(10f)
+        assertFalse(still.guiding)
+        // Only those new to the water, not yet fed from the hand: nothing to show.
+        val newcomers = pond(2)
+        newcomers.setToday(100)
+        newcomers.restore("r:1:100:100,r:2:100:100")
+        newcomers.guideWanted = true
+        newcomers.run(10f)
+        assertFalse(newcomers.guiding)
+        // And a finger now and then keeps it waiting.
+        val busy = pond(2)
+        busy.atHome(5)
+        busy.guideWanted = true
+        repeat(5) {
+            busy.run(3f)
+            busy.touched()
+        }
+        assertFalse(busy.guiding)
     }
 
     @Test
@@ -859,13 +1052,37 @@ class PondStageTest {
     }
 
     @Test
-    fun theSignpostsLowerBoardLeadsToTheMarketAndTheRestToTheMap() {
+    fun theStallLeadsToTheMarketAndTheSignpostToTheMapApartOnEveryPhone() {
+        for (w in listOf(360f, 393f, 411f, 480f)) {
+            val p = PondStage(Random(1)).apply { resize(w, 760f) }
+            // Each is reached at its middle, and not the other.
+            assertTrue(p.onStall(p.stallX, p.stallMiddleY))
+            assertFalse(p.onSign(p.stallX, p.stallMiddleY))
+            assertTrue(p.onSign(p.boardX, p.boardY))
+            assertFalse(p.onStall(p.boardX, p.boardY))
+            assertTrue(p.onSign(p.signX, p.signY))
+            // At least a finger wide and tall each.
+            assertTrue(2 * PondStage.STALL_REACH >= 48f && PondStage.STALL_TALL + 8f >= 48f)
+            assertTrue(PondStage.SIGN_REACH_LEFT + PondStage.SIGN_REACH_RIGHT >= 48f && PondStage.SIGN_TALL + 8f >= 48f)
+            // No point of the bank is both, and there is a little room between them.
+            var y = p.waterFoot
+            while (y < 760f) {
+                var x = 0f
+                while (x < w) {
+                    assertFalse("$w: $x,$y", p.onStall(x, y) && p.onSign(x, y))
+                    x += 2f
+                }
+                y += 2f
+            }
+            assertTrue(p.signX - PondStage.SIGN_REACH_LEFT - (p.stallX + PondStage.STALL_REACH) >= 6f)
+            // Clear of the pail's rim and inside the page.
+            assertFalse(p.onStall(p.pailX + PondStage.PAIL_RADIUS, p.pailY))
+            assertTrue(p.signX + PondStage.SIGN_REACH_RIGHT <= w + 4f)
+        }
+        // Over the water, and in a still picture with no bank, neither is there.
         val p = pond()
-        assertTrue(p.onSign(p.signX, p.mapBoardY))
-        assertFalse(p.onSignToMarket(p.signX, p.mapBoardY))
-        assertTrue(p.onSignToMarket(p.signX, p.marketBoardY))
-        assertTrue(p.onSign(p.signX, p.signY))
-        assertFalse(p.onSignToMarket(p.signX, p.signY))
+        assertFalse(p.onStall(p.stallX, p.waterFoot - 40f))
+        assertFalse(p.onSign(p.signX, p.waterFoot - 40f))
     }
 
     @Test
@@ -1215,4 +1432,151 @@ class PondStageTest {
         }
         assertTrue(near)
     }
+
+    private fun seedOf(temper: Temper): Int = (0 until 500).first { temperOf(it) == temper }
+
+    @Test
+    fun thoseAtHomeTakeFoodFromTheHandAPelletAtATimeAndWhatIsLeftFallsOnLifting() {
+        val p = pond(3)
+        p.setScene(Place.Pond, 7, 12)
+        p.setToday(100)
+        val plain = seedOf(Temper.Plain)
+        p.restore("r:$plain:100:60")
+        val f = p.fish.single()
+        f.x = 180f
+        f.y = 320f
+        assertTrue(p.handOpen(180f, 300f))
+        val given = p.handLeft
+        assertTrue(given >= PINCH_FEWEST)
+        assertTrue(p.pellets.isEmpty())
+        p.run(4f)
+        // It came up and took from the hand, each bite felt under the finger.
+        assertTrue("left ${p.handLeft} of $given", p.handLeft < given)
+        assertTrue(f.full > 0f)
+        assertTrue(p.drainNibbles() > 0)
+        // Lifted: what is still in the hand lies on the water there.
+        val left = p.handLeft
+        p.handEnd()
+        assertEquals(0, p.handLeft)
+        assertEquals(left, p.pellets.size)
+    }
+
+    @Test
+    fun oneNewToTheWaterKeepsOffTheHandAndNoHandIsHeldOverTheBankOrUnderRemovedAnimations() {
+        val p = pond(3)
+        p.setScene(Place.Pond, 7, 12)
+        p.setToday(100)
+        p.restore("r:${seedOf(Temper.Plain)}:100:100")
+        val f = p.fish.single()
+        f.x = 180f
+        f.y = 320f
+        assertTrue(p.handOpen(180f, 300f))
+        val given = p.handLeft
+        p.run(8f)
+        assertEquals(given, p.handLeft)
+        p.handEnd()
+        assertFalse(p.handOpen(180f, p.waterFoot + 20f))
+        val still = pond(3)
+        still.holdStill(true)
+        assertFalse(still.handOpen(180f, 300f))
+    }
+
+    @Test
+    fun eachHasANatureOfItsOwnFromItsSeedTheSameEachTimeItIsSeen() {
+        val tempers = (0 until 500).map { temperOf(it) }
+        assertEquals(Temper.entries.toSet(), tempers.toSet())
+        // Most are plain; none of the others is rare or common enough to be a rank.
+        assertTrue(tempers.count { it == Temper.Plain } > 100)
+        for (t in Temper.entries) assertTrue(tempers.count { it == t } > 30)
+        assertEquals(temperOf(42), Fish(FishLook.Vermilion, 42, 100f).temper)
+        assertEquals(tempers, (0 until 500).map { temperOf(it) })
+    }
+
+    @Test
+    fun aShyOneGoesNowAndThenToLieUnderALeaf() {
+        val p = pond(5)
+        p.setScene(Place.Pond, 7, 12)
+        p.setToday(100)
+        p.restore("r:${seedOf(Temper.Shy)}:100:60")
+        assertTrue(p.leaves.isNotEmpty())
+        val f = p.fish.single()
+        var under = false
+        repeat(60 * 240) {
+            p.advance(1f / 60f)
+            val l = p.leaves.getOrNull(f.hideLeaf)
+            if (f.hide > 0f && l != null && kotlin.math.hypot(l.x - f.x, l.y - f.y) < kotlin.math.min(l.rx, l.ry)) under = true
+        }
+        assertTrue(under)
+    }
+
+    @Test
+    fun aCuriousOneComesBackToLookAtWhatRangTheWater() {
+        val p = pond(5)
+        p.setScene(Place.Pond, 7, 12)
+        p.setToday(100)
+        p.restore("r:${seedOf(Temper.Curious)}:100:100")
+        val f = p.fish.single()
+        f.x = 180f
+        f.y = 360f
+        f.heading = 0f
+        p.run(0.2f)
+        val x = f.x + 40f
+        val y = f.y
+        p.tap(x, y)
+        assertTrue(f.lookFor > 0f)
+        var away = false
+        var back = false
+        repeat(60 * 10) {
+            p.advance(1f / 60f)
+            val d = kotlin.math.hypot(f.x - x, f.y - y)
+            if (d > 70f) away = true
+            if (away && d < f.length) back = true
+        }
+        assertTrue(away)
+        assertTrue(back)
+    }
+
+    @Test
+    fun oneGoingOnDownstreamBrushesAFingerRestingNearItsWayThenGoesOn() {
+        val p = pond(4)
+        p.setToday(100)
+        p.restore(List(PondStage.HOLDS) { "r:$it:100:${60 + it}" }.joinToString(","))
+        p.addToPail(FishLook.Vermilion)
+        val guest = p.release()!!
+        p.run(1f)
+        p.feedTill(guest)
+        assertEquals(listOf("r:0:100:60"), p.drainWentDown())
+        val eldest = p.fish.first { it.seed == 0 && it.where == Where.Leaving }
+        assertFalse(eldest.seenOff)
+        val hx = eldest.x + kotlin.math.cos(eldest.heading) * 80f
+        val hy = eldest.y + kotlin.math.sin(eldest.heading) * 80f
+        p.hold(hx.coerceIn(20f, p.width - 20f), hy.coerceIn(80f, p.waterFoot - 40f))
+        repeat(60 * 8) { if (!eldest.seenOff) p.advance(1f / 60f) }
+        assertTrue(eldest.seenOff)
+        p.holdEnd()
+        p.run(BOW_LONGEST + 30f)
+        assertTrue(p.kept().split(',').none { it.startsWith("r:0:") })
+    }
+
+    @Test
+    fun oneComeDownFromAboveMeetsTheUserFirstAtTheNextWelcomeAndThenIsAtHome() {
+        val p = pond(2)
+        p.setToday(100)
+        p.restore((listOf("r:1:100:99:d") + List(5) { "r:${10 + it}:100:60" }).joinToString(","))
+        // Kept as come down until met, though new to the water.
+        assertTrue(p.meets)
+        assertTrue("r:1:100:99:d" in p.kept().split(','))
+        p.run(1f)
+        p.welcome()
+        assertEquals(Doing.Welcome, p.together)
+        val down = p.fish.first { it.seed == 1 }
+        assertTrue(down in p.inLine)
+        val nearest = p.inLine.minBy { kotlin.math.hypot(it.spotX - p.pailX, it.spotY - p.waterFoot) }
+        assertEquals(down, nearest)
+        p.run(WELCOME_LONGEST + 4f)
+        assertFalse(down.cameDown)
+        assertFalse(p.meets)
+        assertTrue("r:1:100:99" in p.kept().split(','))
+    }
 }
+

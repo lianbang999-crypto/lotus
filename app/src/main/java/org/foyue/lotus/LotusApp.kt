@@ -88,6 +88,9 @@ class LotusApp : Application() {
         // Cheap, and repairs alarms the system dropped (e.g. after a force stop).
         container.appScope.launch { runCatching { container.reminders.rescheduleAll() } }
         container.appScope.launch { runCatching { container.briefing.reschedule() } }
+        // 今天 on the home screen, if there is one: drawn afresh at every start, then kept with the journal while the app runs.
+        org.foyue.lotus.widget.TodayWidget.watch(container, this, container.appScope)
+        container.appScope.launch { runCatching { org.foyue.lotus.widget.TodayWidget.refresh(this@LotusApp, container) } }
         // The scripture agents the last book list named, before anyone asks for them.
         container.appScope.launch { runCatching { container.books.loadAgents() } }
         // Today's snapshot of the user's data, kept on the phone.

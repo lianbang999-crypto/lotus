@@ -2,6 +2,7 @@ package org.foyue.lotus.feature.nianfo
 
 import java.time.LocalDate
 import org.foyue.lotus.data.CounterSettings
+import org.foyue.lotus.data.DayCount
 import org.foyue.lotus.data.PracticeDayTotal
 import org.foyue.lotus.data.PracticeId
 import org.foyue.lotus.data.PracticeUnit
@@ -52,5 +53,13 @@ class PracticeRecordsTest {
         )
         val m = recordMonth(emptyList(), done, settings)
         assertEquals(listOf(RecordDay(day, emptyList(), listOf("早課"))), m.days)
+    }
+
+    @Test
+    fun aDayWithOnlyReadingIsListedWithHowManyArticles() {
+        val m = recordMonth(emptyList(), emptyList(), settings, listOf(DayCount("2026-10-27", 2)))
+        assertEquals(listOf(RecordDay(LocalDate.parse("2026-10-27"), emptyList(), emptyList(), read = 2)), m.days)
+        // Reading is never a 功課's total.
+        assertEquals(emptyList<PracticeCount>(), m.totals)
     }
 }

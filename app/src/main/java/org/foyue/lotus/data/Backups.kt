@@ -200,10 +200,16 @@ class Backups(
         val books = if (ownBooks) ownBookFiles(places) else emptyList()
         val attached = attachedFiles(places.attachments)
         val pictured = photoFiles(places.photos)
+        // Under the lock only a plain copy of the two files, a moment's work, so a count or a line written as the app
+        // opens waits no longer than that; they are packed into the zip once the database is free again.
+        val held = File(target.parentFile, target.name + ".db")
+        val heldWal = File(target.parentFile, target.name + ".db-wal")
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             db.beginTransaction()
             val manifest = try {
-                val manifest = BackupManifest(
+                main.copyTo(held, overwrite = true)
+                if (wal.length() > 0) wal.copyTo(heldWal, overwrite = true) else heldWal.delete()
+                BackupManifest(
                     format = FORMAT,
                     schema = db.version,
                     createdAt = now(),
@@ -215,16 +221,20 @@ class Backups(
                     attachments = attached.map { it.first }.distinct(),
                     photos = pictured.map { it.first }.distinct(),
                 )
-                zip.putNextEntry(ZipEntry(MANIFEST))
-                zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
-                zip.closeEntry()
-                zip.add(DB, main)
-                if (wal.length() > 0) zip.add(DB_WAL, wal)
-                if (settings.exists()) zip.add(SETTINGS, settings)
-                manifest
             } finally {
                 db.endTransaction()
             }
+            try {
+                zip.putNextEntry(ZipEntry(MANIFEST))
+                zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray())
+                zip.closeEntry()
+                zip.add(DB, held)
+                if (heldWal.exists()) zip.add(DB_WAL, heldWal)
+            } finally {
+                held.delete()
+                heldWal.delete()
+            }
+            if (settings.exists()) zip.add(SETTINGS, settings)
             // The books are files of their own: no write to the journal need wait on them.
             books.forEach { zip.add("$BOOKS/${it.name}", it) }
             // So are the attached files; a snapshot only names them, as they are on this phone already.

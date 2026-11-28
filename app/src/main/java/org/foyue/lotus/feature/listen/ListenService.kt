@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -36,6 +37,8 @@ class ListenService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // What was heard is read back from the phone, and only the rest is fetched (ListenCache).
+            .setMediaSourceFactory(DefaultMediaSourceFactory(ListenCache.dataSource(this)))
             .build()
         val open = PendingIntent.getActivity(
             this,
@@ -75,6 +78,18 @@ class ListenService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    /**
+     * Swiped away from the recent apps while nothing plays: the note and the service go too, as nothing is left to hear.
+     * The app's own controller holds the service bound, so stopping it alone does nothing (seen on an emulator, 11-27):
+     * the app's player is closed, which keeps the place, lets the controller go and stops the service.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = session?.player
+        if (player != null && player.playWhenReady && player.mediaItemCount > 0) return
+        (application as org.foyue.lotus.LotusApp).container.listenPlayer.close()
+        stopSelf()
+    }
 
     override fun onDestroy() {
         session?.run {

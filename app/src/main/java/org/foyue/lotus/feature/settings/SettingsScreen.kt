@@ -84,6 +84,10 @@ import kotlinx.coroutines.launch
 import org.foyue.lotus.AppContainer
 import org.foyue.lotus.BuildConfig
 import org.foyue.lotus.R
+import org.foyue.lotus.share.Poster
+import org.foyue.lotus.share.PosterBody
+import org.foyue.lotus.share.PosterSheet
+import org.foyue.lotus.share.Shared
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.assistant.AccountInfo
 import org.foyue.lotus.assistant.AccountResult
@@ -577,6 +581,11 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     Hairline()
     // A problem, a wish or a thought, to those who make 蓮寶.
     SettingRow(stringResource(R.string.feedback_title)) { onOpen(SettingsPage.Feedback) }
+    Hairline()
+    // 蓮寶 itself as a poster, for whoever the user would pass it to; nothing here asks them to, or counts it.
+    var poster by remember { mutableStateOf<Poster?>(null) }
+    SettingRow(stringResource(R.string.share_app)) { poster = Poster(PosterBody.App, Shared.App) }
+    poster?.let { PosterSheet(it, onDismiss = { poster = null }) }
 
     val checking by vm.checking.collectAsStateWithLifecycle()
     val checked by vm.checked.collectAsStateWithLifecycle()

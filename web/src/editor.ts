@@ -29,6 +29,7 @@ export type Preset = {
   undated?: boolean;
   remind?: number | null;
   category?: string | null;
+  repeat?: Repeat;
 };
 
 export const REPEATS: [Repeat, string][] = [
@@ -75,7 +76,7 @@ export function openEditor(host: Host, opened: Day, record?: Record, preset: Pre
     time: record ? record.time : preset.time ?? null,
     endTime: record ? record.endTime : preset.endTime ?? null,
     endDate: record ? (record.endDate ? dayOf(record.endDate) : null) : preset.endDate ?? null,
-    repeat: (record?.repeat ?? "None") as Repeat,
+    repeat: (record?.repeat ?? preset.repeat ?? "None") as Repeat,
     until: record?.repeatUntil ? dayOf(record.repeatUntil) : null,
     remind: record ? record.remindBefore : preset.remind ?? null,
     category: record ? record.category : preset.category ?? null,

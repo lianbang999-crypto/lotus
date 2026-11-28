@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import org.foyue.lotus.core.LocalVolumeKeys
 import org.foyue.lotus.core.VolumeKeys
+import org.foyue.lotus.share.ShareLinks
+import org.foyue.lotus.share.Shared
 import org.foyue.lotus.ui.LotusRoot
 import org.foyue.lotus.ui.theme.LotusTheme
 
@@ -41,7 +43,7 @@ class MainActivity : ComponentActivity() {
     private val openDay = mutableStateOf<String?>(null)
 
     /** An article to read, from 齋日提醒's 開示; cleared once shown. */
-    private val openArticle = mutableStateOf<String?>(null)
+    private val openArticle = mutableStateOf<ArticleLink?>(null)
 
     /** A conversation whose answer note was tapped: thread id and agent id; cleared once shown. */
     private val openThread = mutableStateOf<Pair<String, String>?>(null)
@@ -58,6 +60,9 @@ class MainActivity : ComponentActivity() {
     /** 回到蓮寶 on the site's page after paying: 商店; cleared once shown. */
     private val openShop = mutableStateOf(false)
 
+    /** A poster's QR code or a shared link: what it leads to, opened here; cleared once shown. */
+    private val openShared = mutableStateOf<Shared?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -65,12 +70,13 @@ class MainActivity : ComponentActivity() {
         holdLaunchScreen()
         if (savedInstanceState == null) {
             openDay.value = intent.getStringExtra(EXTRA_OPEN_DAY)
-            openArticle.value = intent.getStringExtra(EXTRA_OPEN_ARTICLE)
+            openArticle.value = articleOf(intent)
             openThread.value = threadOf(intent)
             askText.value = askTextOf(intent)
             openCounter.value = intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)
             openListen.value = intent.getBooleanExtra(EXTRA_OPEN_LISTEN, false)
             openShop.value = paidLink(intent)
+            openShared.value = sharedLink(intent)
         }
         publishShortcut()
         setContent {
@@ -98,6 +104,8 @@ class MainActivity : ComponentActivity() {
                         onListenOpened = { openListen.value = false },
                         openShop = openShop.value,
                         onShopOpened = { openShop.value = false },
+                        openShared = openShared.value,
+                        onSharedOpened = { openShared.value = null },
                     )
                 }
             }
@@ -125,16 +133,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun articleOf(intent: Intent): ArticleLink? = intent.getStringExtra(EXTRA_OPEN_ARTICLE)?.let { id ->
+        ArticleLink(id, intent.getIntExtra(EXTRA_OPEN_PARAGRAPH, -1).takeIf { it >= 0 }, intent.getStringExtra(EXTRA_ASK_WORDS))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_DAY)?.let { openDay.value = it }
-        intent.getStringExtra(EXTRA_OPEN_ARTICLE)?.let { openArticle.value = it }
+        articleOf(intent)?.let { openArticle.value = it }
         threadOf(intent)?.let { openThread.value = it }
         askTextOf(intent)?.let { askText.value = it }
         if (intent.getBooleanExtra(EXTRA_OPEN_COUNTER, false)) openCounter.value = true
         if (intent.getBooleanExtra(EXTRA_OPEN_LISTEN, false)) openListen.value = true
         if (paidLink(intent)) openShop.value = true
+        sharedLink(intent)?.let { openShared.value = it }
     }
 
     /** One entry on the long press of the app's icon, straight to the counter. A launcher may refuse it; nothing rests on it. */
@@ -149,6 +162,10 @@ class MainActivity : ComponentActivity() {
             getSystemService(ShortcutManager::class.java)?.dynamicShortcuts = listOf(counter)
         }
     }
+
+    /** lotus.foyue.org/s?… from a poster or a link, or the site's lotus://s?…; anything else is no link of ours. */
+    private fun sharedLink(intent: Intent): Shared? =
+        if (intent.action == Intent.ACTION_VIEW) ShareLinks.parse(intent.dataString) else null
 
     /** lotus://paid, the site's way back after a payment. */
     private fun paidLink(intent: Intent): Boolean =
@@ -176,6 +193,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_DAY = "org.foyue.lotus.OPEN_DAY"
         const val EXTRA_OPEN_ARTICLE = "org.foyue.lotus.OPEN_ARTICLE"
+        /** The paragraph of [EXTRA_OPEN_ARTICLE] to open at, when there is one. */
+        const val EXTRA_OPEN_PARAGRAPH = "org.foyue.lotus.OPEN_PARAGRAPH"
+        /** Words of [EXTRA_OPEN_ARTICLE] to take to 蓮寶 as a quote, instead of opening the reader. */
+        const val EXTRA_ASK_WORDS = "org.foyue.lotus.ASK_WORDS"
         const val EXTRA_OPEN_THREAD = "org.foyue.lotus.OPEN_THREAD"
         const val EXTRA_OPEN_AGENT = "org.foyue.lotus.OPEN_AGENT"
         const val EXTRA_OPEN_COUNTER = "org.foyue.lotus.OPEN_COUNTER"
@@ -202,3 +223,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** An article to open from a notification: at [paragraph] in the reader, or, with [ask], its words taken to 蓮寶. */
+data class ArticleLink(val articleId: String, val paragraph: Int? = null, val ask: String? = null)

@@ -143,6 +143,10 @@ interface ReadingDao {
 
     @Query("SELECT day, COUNT(*) AS n FROM reading_day WHERE day BETWEEN :from AND :to GROUP BY day")
     fun readCounts(from: String, to: String): Flow<List<DayCount>>
+
+    /** Every day an article was read on, for 打卡. */
+    @Query("SELECT DISTINCT day FROM reading_day")
+    fun readDays(): Flow<List<String>>
 }
 
 /** Which articles were opened on which day, so the journal can show a day's reading. */
@@ -187,6 +191,10 @@ interface RecitationDao {
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM recitation_session")
     fun lifetimeTotal(): Flow<Long>
+
+    /** Every day anything was counted on, of any 功課, for 打卡. */
+    @Query("SELECT day FROM recitation_session GROUP BY day HAVING SUM(count) > 0")
+    fun countedDays(): Flow<List<String>>
 
 
     /** One day's count of each 功課. */

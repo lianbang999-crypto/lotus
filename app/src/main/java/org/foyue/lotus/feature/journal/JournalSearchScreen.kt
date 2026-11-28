@@ -3,6 +3,15 @@ package org.foyue.lotus.feature.journal
 import org.foyue.lotus.ui.components.Spot
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.Color
+import org.foyue.lotus.ui.theme.CategoryColor
+import org.foyue.lotus.ui.theme.outline
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,8 +96,21 @@ class JournalSearchViewModel(private val c: AppContainer) : ViewModel() {
     val results: StateFlow<Results?> = _results.asStateFlow()
 
     val categories: StateFlow<Map<String, Category>> = c.agenda.categories()
-        .map { list -> list.associateBy { it.id } }
+        .map { list -> list.sortedBy { it.sortOrder }.associateBy { it.id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** What the matches are narrowed to: one kind, one category, either or neither. */
+    data class Filter(val kind: RecordType? = null, val category: String? = null)
+
+    private val _filter = MutableStateFlow(Filter())
+    val filter: StateFlow<Filter> = _filter.asStateFlow()
+
+    /** Narrows the matches to [to], or widens them again; the words searched stay as they are. */
+    fun narrow(to: Filter) {
+        _filter.value = to
+        limit = PAGE
+        again()
+    }
 
     private var job: Job? = null
     private var limit = PAGE
@@ -130,7 +152,8 @@ class JournalSearchViewModel(private val c: AppContainer) : ViewModel() {
     private suspend fun load(text: String) {
         val terms = c.script.variants(text)
         // One past the page tells whether there are more.
-        val found = c.agenda.search(terms, limit + 1)
+        val f = _filter.value
+        val found = c.agenda.search(terms, limit + 1, f.kind, f.category)
         _results.value = Results(terms, found.take(limit), more = found.size > limit)
     }
 
@@ -146,6 +169,7 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
@@ -187,6 +211,25 @@ fun JournalSearchScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
                 )
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { vm.onQuery("") }) { Icon(LotusIcons.Close, stringResource(R.string.close), tint = Lotus.colors.inkFaint) }
+                }
+            }
+        }
+        // Once something is sought, one quiet row narrows it: a kind, a category, or both; a second tap widens it again.
+        if (query.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FILTER_KINDS.forEach { kind ->
+                    FilterPill(stringResource(typeLabel(kind)), null, filter.kind == kind) {
+                        vm.narrow(filter.copy(kind = kind.takeIf { filter.kind != it }))
+                    }
+                }
+                categories.values.forEach { cat ->
+                    FilterPill(cat.name, CategoryColor.of(cat.color).color, filter.category == cat.id) {
+                        vm.narrow(filter.copy(category = cat.id.takeIf { filter.category != it }))
+                    }
                 }
             }
         }
@@ -249,6 +292,38 @@ private fun ResultRow(r: Record, terms: List<String>, categories: Map<String, Ca
             }
         }
         Hairline(Modifier.padding(start = 48.dp))
+    }
+}
+
+/** The kinds a search can be narrowed to: what the user writes by hand. */
+private val FILTER_KINDS = listOf(RecordType.Event, RecordType.Todo, RecordType.Diary, RecordType.Note)
+
+/**
+ * One choice in the narrowing row: a word (and a category's colour), drawn chosen in ink. 48dp to tap,
+ * though the pill itself is smaller, so the row stays one quiet line.
+ */
+@Composable
+private fun FilterPill(text: String, color: Color?, chosen: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected = chosen, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = 32.dp)
+                .clip(CircleShape)
+                .then(if (chosen) Modifier.background(Lotus.colors.accent) else Modifier.border(1.dp, Lotus.colors.hairline, CircleShape))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (color != null) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color).border(1.dp, outline(color), CircleShape))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (chosen) Lotus.colors.paper else Lotus.colors.ink, maxLines = 1)
+        }
     }
 }
 

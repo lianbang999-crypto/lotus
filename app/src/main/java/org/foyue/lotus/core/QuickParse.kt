@@ -1,6 +1,7 @@
 package org.foyue.lotus.core
 
 import org.foyue.lotus.data.RecordType
+import org.foyue.lotus.data.Repeat
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -18,11 +19,13 @@ import java.time.temporal.TemporalAdjusters
  *   line saying how the day felt ("今天很開心") is a diary entry, kept word for word.
  * - A stretch of hours ("下午兩點到四點", "14:00-16:00") gives the event its end too; a stretch of days
  *   ("11月10日到16日", "下週一到週五") makes it an event of those whole days, with no hour.
- * - What repeats ("每週三共修") names no one day: its words stay as written, and its repeat is set in the editor.
+ * - What repeats in one plain way is heard too: "每天", "每晚", "每週三", "每月15號", "每月初一", "每逢十五",
+ *   "每年三月八日", "每年農曆九月十九" give [Guess.repeat] and its first day from today. Anything more ("每週一三五",
+ *   "隔週", "每月底", "初一十五") is not: its words stay as written, unsure, for the editor or 蓮寶.
  * - A short line naming a gathering (會議, 共修, 法會…) is an all-day event; anything else a to-do.
  * - "提醒我" asks for a reminder at the time, "提前一小時提醒我" for one that long before.
  * - A to-do said to have no day ("哪天要買香", "有空打給媽媽") is on none: [Guess.undated].
- * - What it cannot place (a repeat, two days, "隔週", "月底") it leaves in the words and says so ([Guess.unsure]),
+ * - What it cannot place (a repeat it does not know, two days, "隔週", "月底") it leaves in the words and says so ([Guess.unsure]),
  *   so that the sheet can offer to hand the line to 蓮寶.
  */
 object QuickParse {
@@ -41,6 +44,8 @@ object QuickParse {
         val undated: Boolean = false,
         /** The words say when in a way the phone did not take (a repeat, a second day, 隔週, 月底…). */
         val unsure: Boolean = false,
+        /** How it repeats, when said plainly; [date] is then its first day. */
+        val repeat: Repeat = Repeat.None,
     )
 
     /** Above this many characters, a line with no time reads as a diary entry. */
@@ -49,7 +54,10 @@ object QuickParse {
     /** Above this many characters it is a diary entry even if it mentions an hour: a passage is not one event's title. */
     const val PASSAGE_LENGTH = 100
 
-    fun parse(text: String, today: LocalDate): Guess {
+    fun parse(text: String, today: LocalDate): Guess = parse(text, today, hearRepeat = true)
+
+    /** With [hearRepeat] off, a repeat is left in the words as before it was heard: for a line it was not sure of. */
+    private fun parse(text: String, today: LocalDate, hearRepeat: Boolean): Guess {
         var rest = text.trim()
         var date: LocalDate? = null
         var period: String? = null
@@ -70,6 +78,57 @@ object QuickParse {
 
         val everyWords = EVERY.containsMatchIn(rest)
 
+        // A repeat said plainly: its first day from today. Taken before any day word, which it would otherwise lend one.
+        var repeat = Repeat.None
+        if (hearRepeat) {
+            take(YEARLY_LUNAR) { m ->
+                val lunarWords = "農" in m.value || "农" in m.value || m.groupValues[2].first() in "初廿" ||
+                    m.groupValues[1] in setOf("正", "冬", "臘", "腊")
+                if (!lunarWords) return@take false
+                val first = nextLunar(today, lunarMonth(m.groupValues[1]), number(m.groupValues[2].removePrefix("初"))) ?: return@take false
+                date = first
+                repeat = Repeat.LunarYearly
+                true
+            }
+            if (repeat == Repeat.None) take(YEARLY) { m ->
+                val month = number(m.groupValues[1])
+                val day = number(m.groupValues[2])
+                val first = listOf(today.year, today.year + 1).firstNotNullOfOrNull { y -> dateOf(y, month, day)?.takeIf { it >= today } }
+                    ?: return@take false
+                date = first
+                repeat = Repeat.Yearly
+                true
+            }
+            if (repeat == Repeat.None) take(MONTHLY_LUNAR) { m ->
+                val first = nextLunar(today, null, number(m.groupValues[1].removePrefix("初"))) ?: return@take false
+                date = first
+                repeat = Repeat.LunarMonthly
+                true
+            }
+            if (repeat == Repeat.None) take(MONTHLY) { m ->
+                val first = onOrAfterInMonth(today, number(m.groupValues[1])) ?: return@take false
+                date = first
+                repeat = Repeat.Monthly
+                true
+            }
+            if (repeat == Repeat.None) take(MONTHLY_BARE) { date = today; repeat = Repeat.Monthly; true }
+            if (repeat == Repeat.None) take(WEEKLY) { m ->
+                date = today.with(TemporalAdjusters.nextOrSame(WEEKDAYS.getValue(m.groupValues[1][0])))
+                repeat = Repeat.Weekly
+                true
+            }
+            if (repeat == Repeat.None) take(WEEKLY_BARE) { date = today; repeat = Repeat.Weekly; true }
+            if (repeat == Repeat.None) take(DAILY) { m ->
+                date = today
+                repeat = Repeat.Daily
+                when (m.groupValues[1]) {
+                    "早", "晨" -> period = "早上"
+                    "晚" -> period = "晚上"
+                }
+                true
+            }
+        }
+
         // A stretch of days, before any of its day words is taken alone.
         var endDate: LocalDate? = null
         if (!everyWords) take(DAY_RANGE) { m ->
@@ -87,7 +146,7 @@ object QuickParse {
         }
 
         // Day words that also say when in the day.
-        take(Regex("(今|明)(早|晚)")) { m ->
+        if (repeat == Repeat.None) take(Regex("(今|明)(早|晚)")) { m ->
             date = today.plusDays(if (m.groupValues[1] == "明") 1 else 0)
             period = if (m.groupValues[2] == "早") "早上" else "晚上"
             true
@@ -201,14 +260,16 @@ object QuickParse {
             else -> RecordType.Todo
         }
         // A diary entry keeps every word as written, and what it mentions asks nothing of the phone.
-        val unsure = everyWords || LEFT_OVER.containsMatchIn(title)
+        val unsure = (everyWords && repeat == Repeat.None) || LEFT_OVER.containsMatchIn(title)
+        // A repeat heard in a line that says more than the phone took is not trusted either: the words stay whole.
+        if (repeat != Repeat.None && unsure) return parse(text, today, hearRepeat = false)
         return when {
             kind == RecordType.Diary -> Guess(kind, date, time, whole)
             // A stretch of days is whole days.
             endDate != null -> Guess(kind, date, null, title, null, endDate = endDate, unsure = unsure)
             // What has no day is a to-do, with nothing to be at or reminded of.
             noDay && kind == RecordType.Todo -> Guess(kind, null, null, title, undated = true, unsure = unsure)
-            else -> Guess(kind, date, time, title, remind, endTime, unsure = unsure)
+            else -> Guess(kind, date, time, title, remind, endTime, unsure = unsure, repeat = repeat)
         }
     }
 
@@ -219,6 +280,29 @@ object QuickParse {
     private val BARE_DAY = Regex("(\\d{1,2}|[一二三四五六七八九十]{1,3})\\s*[日號号]")
     private const val SPOKEN_CLOCK = "(?:\\d{1,2}[:：]\\d{2}|(?:\\d{1,2}|[零〇一二兩两三四五六七八九十]{1,3})\\s*[點点時时](?:\\s*(?:半|一刻|三刻|(?:\\d{1,2}|[零〇一二兩两三四五六七八九十]{1,3})\\s*分?))?)"
     private val HOUR_RANGE = Regex("($PERIOD)?\\s*($SPOKEN_CLOCK|\\d{1,2})\\s*$RANGE_WORD\\s*($PERIOD)?\\s*($SPOKEN_CLOCK)")
+
+    // Repeats. A count after them ("每週兩次") or a second day ("每週一三五", "每逢初一十五" stays for the title) is not one plain repeat.
+    private const val NOT_AFTER = "(?!\\s*(?:[\\d一二兩两三四五六七八九十幾几]+\\s*[次回趟遍]))"
+    private const val WEEK_WORD = "(?:週|周|星期|禮拜|礼拜)"
+    private val YEARLY_LUNAR = Regex("(?:(?:農曆|农历)\\s*)?每年\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?($LUNAR_MONTH)月\\s*($LUNAR_DAY)(?![號号日\\d一二三四五六七八九十])")
+    private val YEARLY = Regex("每年\\s*(?:的)?\\s*($NUM)\\s*月\\s*($NUM)\\s*[日號号]?(?![\\d一二三四五六七八九十])")
+    private val MONTHLY_LUNAR = Regex("(?:(?:農曆|农历)\\s*)?(?:每(?:個|个)?月|每逢)\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?($LUNAR_DAY)(?![號号日\\d一二三四五六七八九十])")
+    private val MONTHLY = Regex("每(?:個|个)?月\\s*(?:的)?\\s*($NUM)\\s*[號号日]")
+    private val MONTHLY_BARE = Regex("每(?:個|个)?月(?![初底中末尾\\d一二三四五六七八九十廿農农的\\s])$NOT_AFTER")
+    private val WEEKLY = Regex("每(?:個|个)?$WEEK_WORD\\s*([一二三四五六日天])(?![一二三四五六日天、和及跟與与,，到至~～\\-])")
+    private val WEEKLY_BARE = Regex("每(?:個|个)?$WEEK_WORD(?![一二三四五六日天末\\s])$NOT_AFTER")
+    private val DAILY = Regex("(?:每(?:天|日)|天天|每(早|晨|晚))$NOT_AFTER")
+
+    /** Day [day] of this month if it is not past, else of the first month after that has it. */
+    private fun onOrAfterInMonth(today: LocalDate, day: Int): LocalDate? {
+        if (day !in 1..31) return null
+        var month = java.time.YearMonth.from(today)
+        repeat(3) {
+            if (day <= month.lengthOfMonth() && month.atDay(day) >= today) return month.atDay(day)
+            month = month.plusMonths(1)
+        }
+        return null
+    }
 
     /** "16日" after [first]: in its month, or the next if that day has passed or is not in it. */
     private fun sameMonthOrNext(first: LocalDate, day: Int): LocalDate? {
