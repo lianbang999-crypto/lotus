@@ -259,7 +259,8 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
         buying.value = pack
         viewModelScope.launch {
             try {
-                val url = c.service.checkout(pack)
+                // The page speaks what the app is shown in: the app's own languages, a per-app choice on Android 13 first.
+                val url = c.service.checkout(pack, c.appContext.resources.configuration.locales.toLanguageTags())
                 paidFrom = c.service.quota.value?.total
                 arrival.value = null
                 open(url)
@@ -422,12 +423,8 @@ private fun ShopPage(vm: ShopViewModel, onPond: () -> Unit, onMarket: (() -> Uni
             val pack = offer.pack
             if (i > 0) Hairline()
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.shop_pack, pack.credits), style = MaterialTheme.typography.titleMedium)
-                    if (pack.wechatOnly && !vm.onPlay) {
-                        Text(stringResource(R.string.shop_pack_wechat_only), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-                    }
-                }
+                // Every pack reads alike: how a small one may be paid is for the payment page to show, not this row.
+                Text(stringResource(R.string.shop_pack, pack.credits), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 OutlinedButton(
                     onClick = {
                         // Google Play's build pays through Play's own sheet; the site's on Waffo's page in the browser.

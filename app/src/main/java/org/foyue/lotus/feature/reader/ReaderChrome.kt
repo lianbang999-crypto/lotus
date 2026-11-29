@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -209,21 +210,27 @@ fun ContentsSheet(
         LazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
             var part: String? = null
             rows.forEach { e ->
-                val heading = e.part.takeIf { it.isNotBlank() && it != part && e.part !in bare }
-                if (heading != null) {
+                // A part (卷, 嘉言錄's 一、讚淨土超勝 …) stands over its articles a size larger than they
+                // are, so the book's order reads at a glance. A part that is its one article is drawn as a
+                // part too, and opens it, or the ten parts of 嘉言錄 would not line up.
+                if (e.part in bare) {
                     part = e.part
                     item(key = "p-${e.sort}") {
-                        Text(
-                            script(heading),
-                            style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.06.em),
-                            fontFamily = face,
-                            color = Lotus.colors.inkSoft,
-                            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
+                        ContentsPart(
+                            script(e.part),
+                            first = e === rows.first(),
+                            here = e.id == currentId,
+                            marked = e.id in marked,
+                            onClick = { onOpen(e.id) },
                         )
                     }
+                } else {
+                    if (e.part.isNotBlank() && e.part != part) {
+                        part = e.part
+                        item(key = "p-${e.sort}") { ContentsPart(script(e.part), first = e === rows.first()) }
+                    }
                 }
-                if (e.part in bare) part = e.part
-                item(key = e.id) {
+                if (e.part !in bare) item(key = e.id) {
                     val here = e.id == currentId
                     Row(
                         Modifier
@@ -281,6 +288,49 @@ fun ContentsSheet(
                 }
             }
             item { Spacer(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) }
+        }
+    }
+}
+
+/**
+ * A part's name in the 目錄: the largest words in the list, with room above it to begin a new part.
+ * Given [onClick] it is the part's one article, a row like any other with its ground when open.
+ */
+@Composable
+private fun ContentsPart(
+    text: String,
+    first: Boolean,
+    here: Boolean = false,
+    marked: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = if (first) 4.dp else 16.dp)
+            .background(if (here) Lotus.colors.accentSoft else MaterialTheme.colorScheme.surfaceContainerLowest)
+            .then(if (onClick != null) Modifier.semantics { selected = here }.clickable(onClick = onClick) else Modifier.semantics { heading() })
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.04.em),
+            fontFamily = LocalReadingFace.current,
+            color = Lotus.colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (marked) {
+            Spacer(Modifier.width(12.dp))
+            Icon(
+                LotusIcons.Bookmark,
+                stringResource(R.string.reader_bookmark_added),
+                tint = Lotus.colors.inkFaint,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

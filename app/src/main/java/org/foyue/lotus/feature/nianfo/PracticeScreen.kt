@@ -83,7 +83,7 @@ import org.foyue.lotus.feature.home.isPractice
 import org.foyue.lotus.feature.journal.DeleteScope
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.feature.journal.clock
-import org.foyue.lotus.ui.components.FloatingCircle
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.PageTitle
 import org.foyue.lotus.ui.components.TabTopBar
@@ -136,13 +136,6 @@ class PracticeViewModel(private val c: AppContainer) : ViewModel() {
 
     val todayKey: String get() = c.time.now().toLocalDate().toString()
 
-    /** 打卡: the days practised on, and the last day whose lotus was seen opening here (null until read). */
-    val checkIns: StateFlow<CheckIns?> = c.checkIns().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val checkInOpened: StateFlow<String?> = c.settings.checkInOpened.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun checkInOpened(day: java.time.LocalDate) {
-        c.appScope.launch { c.settings.setCheckInOpened(day.toString()) }
-    }
 
     /** A tap on a 定課's ring; the write outlives the screen. */
     fun toggle(o: Occurrence) = c.agenda.setDone(o, !o.done)
@@ -207,8 +200,6 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
     val pondWindow by vm.pond.collectAsStateWithLifecycle()
     val modules by vm.modules.collectAsStateWithLifecycle()
     val anyLedger by vm.anyLedger.collectAsStateWithLifecycle()
-    val checkIns by vm.checkIns.collectAsStateWithLifecycle()
-    val checkInOpened by vm.checkInOpened.collectAsStateWithLifecycle()
 
     val addPractice = {
         onOpen(
@@ -223,22 +214,13 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TabTopBar(
-                action = {
-                    FloatingCircle(onClick = addPractice) {
-                        Icon(LotusIcons.Plus, stringResource(R.string.practice_add), modifier = Modifier.size(20.dp))
-                    }
-                },
-            )
+            // The bar holds the side panel alone, as 閱讀's and 聽's do: the page's two ＋ each stand by what they add to,
+            // 安排 among the painted modules and 新增定課 at 定課's head, rather than one of them up here meaning the other.
+            TabTopBar()
             val list = rememberLazyListState()
             OnTabReselected(Tab.Nianfo) { list.glideToTop() }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
                 item { PageTitle(stringResource(R.string.tab_practice)) }
-
-                // 打卡: the last seven days, a lotus on each practised, marked by what was done with nothing more to tap.
-                item(key = "check-in") {
-                    CheckInStrip(checkIns, checkInOpened, onOpened = vm::checkInOpened, onOpen = { onOpen(Route.PracticeRecords) })
-                }
 
                 // One painted area for the practices that are touched (the user, 11-13), each its own and never mixed:
                 // the 念佛 counter as it was left, the 放生池, the 功過格, and any game that joins later; which are in
@@ -293,12 +275,18 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     )
                 }
                 item {
-                    // The bar's ＋ is the one way to add a 定課; the record of what has been done opens from 打卡 at the top.
-                    GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft)
+                    // The ＋ at its head is the one way to add a 定課; the record of what has been done is kept beside it
+                    // (打卡 stood over the page from 0.3.6 and was taken down again, the user, 11-28).
+                    GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft) {
+                        Row {
+                            TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords) }, tint = Lotus.colors.inkFaint)
+                            TipIconButton(LotusIcons.Plus, stringResource(R.string.practice_add), addPractice)
+                        }
+                    }
                 }
                 if (practices.isEmpty()) {
                     item {
-                        // The bar's ＋ adds one; the empty 蒲團 and the line only say there is none yet.
+                        // The ＋ above adds one; the empty 蒲團 and the line only say there is none yet.
                         EmptyRoutine(stringResource(R.string.practice_empty))
                     }
                 }

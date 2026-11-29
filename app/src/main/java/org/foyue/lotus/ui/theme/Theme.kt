@@ -52,6 +52,8 @@ data class LotusColors(
     val fault: Color,
     val sunday: Color,
     val saturday: Color,
+    /** A holy day, as Lifebear marks a holiday: the fill of its bar under white words, and its words where they stand alone. */
+    val holiday: Color,
 )
 
 internal val LightLotus = LotusColors(
@@ -73,8 +75,11 @@ internal val LightLotus = LotusColors(
     transInk = Color(0xFF6E5F4E),
     good = Color(0xFF3F7A55),
     fault = Color(0xFFB0492F),
-    sunday = Color(0xFFB5485A),
-    saturday = Color(0xFF3B6E96),
+    // Lifebear's #F33400 and #0085BD (measured 11-28), each taken just dark enough to read at 4.5:1 on a day's grey.
+    sunday = Color(0xFFD92E00),
+    saturday = Color(0xFF0077A8),
+    // Lifebear's holiday bar is #F56A6A; this is its red deep enough for white words at 4.5:1.
+    holiday = Color(0xFFD63B3B),
 )
 
 internal val DarkLotus = LotusColors(
@@ -94,8 +99,9 @@ internal val DarkLotus = LotusColors(
     transInk = Color(0xFFC9B9A4),
     good = Color(0xFF86B592),
     fault = Color(0xFFE07A5F),
-    sunday = Color(0xFFEBA3A9),
-    saturday = Color(0xFF8FB6D6),
+    sunday = Color(0xFFFF7A59),
+    saturday = Color(0xFF4DB6E6),
+    holiday = Color(0xFFC24848),
 )
 
 internal fun scheme(c: LotusColors, dark: Boolean): ColorScheme {

@@ -57,6 +57,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -83,11 +84,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -204,17 +205,13 @@ fun ReaderScreen(
     // 讀誦: the original alone, at its own size (a page held further off), the bars away and the screen kept on.
     // A citation's quote is 文言 and its 白話 stands beside it: opened from one, the page is 對照 until
     // the reader chooses a mode on it, and the choice they keep in 設定 is untouched.
-    var pairHere by remember { mutableStateOf(paired) }
+    // Kept through a turn of the phone, or a citation opened 對照 would fall back to the kept mode.
+    var pairHere by rememberSaveable { mutableStateOf(paired) }
     val hasTrans = (state as? ReaderState.Ready)?.article?.hasTrans == true
     val shown = when {
         recite -> settings.copy(mode = ReadingMode.Original, fontSize = settings.reciteSize)
         pairHere && hasTrans -> settings.copy(mode = ReadingMode.Paired)
         else -> settings
-    }
-    val view = LocalView.current
-    DisposableEffect(recite) {
-        if (recite) view.keepScreenOn = true
-        onDispose { if (recite) view.keepScreenOn = false }
     }
     LaunchedEffect(recite, state) { if (recite && state is ReaderState.Ready) vm.findRecited() }
     val bookmarkAdded = stringResource(R.string.reader_bookmark_added)
@@ -239,7 +236,9 @@ fun ReaderScreen(
     val barTop by animateDpAsState(if (bars) barDp else statusTop, label = "bars")
 
     ReaderTheme(settings.paper, settings.ink, settings.font) {
-        Box(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
+        // 讀誦 keeps the screen on. Counted per page, not set on the view: going on to the next piece, the page
+        // left is let go after the new one has come, and setting the view's flag off then turned it off for both.
+        Box(Modifier.fillMaxSize().background(Lotus.colors.paper).then(if (recite) Modifier.keepScreenOn() else Modifier)) {
             val ready = state as? ReaderState.Ready
             when (val s = state) {
                 ReaderState.Loading -> Loading()
@@ -1284,7 +1283,7 @@ private fun ParagraphSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text(
                 script(p.orig.take(80)) + if (p.orig.length > 80) "…" else "",
@@ -1384,7 +1383,7 @@ private fun ReaderSettingsSheet(
     val size = if (recite) settings.reciteSize else settings.fontSize
     val most = if (recite) ReaderSettings.MAX_RECITE else ReaderSettings.MAX_FONT
     val kai = ReadingFaces.kaiOnPhone
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

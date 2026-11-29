@@ -24,6 +24,10 @@ class LotusApp : Application() {
         // A restore the user confirmed goes into place before anything opens the database.
         if (!Backups.applyStaged(this)) Toast.makeText(this, R.string.backup_restore_failed, Toast.LENGTH_LONG).show()
         container = AppContainer(this)
+        // What the first page waits for, begun at once and off the main thread: 蓮寶's pictures, which the launch screen
+        // stays for, and the database, which the journal's widget and the answer notice would otherwise build there.
+        container.appScope.launch { runCatching { org.foyue.lotus.ui.lotus.LotusArt.load(this@LotusApp) } }
+        container.appScope.launch { runCatching { container.database } }
         container.crashes.install(BuildConfig.VERSION_NAME, "Android ${android.os.Build.VERSION.RELEASE}")
         // An answer finished while the app is away is told once.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

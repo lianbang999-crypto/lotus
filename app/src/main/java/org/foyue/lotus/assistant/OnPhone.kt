@@ -27,7 +27,7 @@ object OnPhone {
     )
 
     fun of(text: String, today: LocalDate): Thing? {
-        var line = text.trim().trimEnd('。', '.', '！', '!')
+        var line = unquoted(text.trim()).trimEnd('。', '.', '！', '!')
         if (line.isEmpty() || line.length > MAX_LENGTH || '\n' in line) return null
         // "，提前一小時提醒我" at the end is the reminder of this one thing, not a second thing.
         val before = QuickParse.AHEAD.find(line)?.let { m ->
@@ -47,8 +47,25 @@ object OnPhone {
         if (title.length < 2 || title == rest) return null
         // A reminder ahead of something needs its time.
         if (before != null && g.time == null) return null
-        return Thing(g.kind, title, date, g.time, before, g.endTime, g.endDate)
+        // "提醒我" with no "提前" is a reminder at the time itself, wherever in the sentence it is said.
+        val remind = before ?: g.remind ?: 0.takeIf { asked?.value?.contains(REMIND) == true }
+        return Thing(g.kind, title, date, g.time, remind.takeIf { g.time != null }, g.endTime, g.endDate)
     }
+
+    /**
+     * A sentence handed over from another app comes into the box in 「」 (and one may be typed so): the quotes are
+     * not part of what is kept, so a card for it is titled 去醫院看奶奶 and not 「 去醫院看奶奶」.
+     */
+    private fun unquoted(line: String): String {
+        for ((open, close) in QUOTES) {
+            if (line.length > 2 && line.first() == open && line.last() == close &&
+                line.count { it == open } == 1 && line.count { it == close } == 1
+            ) return line.substring(1, line.length - 1).trim()
+        }
+        return line
+    }
+
+    private val QUOTES = listOf('「' to '」', '『' to '』', '“' to '”', '"' to '"')
 
     /** Up to this many characters, words of greeting and thanks are small talk. */
     const val SMALL_TALK_LENGTH = 16
@@ -71,7 +88,8 @@ object OnPhone {
     )
 
     /** "提醒我", "記得", "記一下": the user asking for it to be kept, at the start. */
-    private val ASKED = Regex("^(請|请)?(提醒我|幫我記|帮我记|記一下|记一下|記得|记得|別忘了|别忘了|記下|记下)[：:，, ]?")
+    private val REMIND = Regex("提醒")
+    private val ASKED = Regex("^(請|请)?(提醒我|幫我記下|帮我记下|幫我記一下|帮我记一下|幫我記|帮我记|記一下|记一下|記得|记得|別忘了|别忘了|記下|记下)[：:，, ]?")
 
     /**
      * Words that make it more than one plain thing: a question, a second thing, a repeat,

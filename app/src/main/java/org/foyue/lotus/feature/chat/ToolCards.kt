@@ -63,10 +63,12 @@ import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import org.foyue.lotus.assistant.Choices
 
 /** A tool 蓮寶 used: a quiet line for reading, a card asking for a yes for anything that changes records. */
@@ -386,4 +388,108 @@ private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = drawBehi
         cornerRadius = CornerRadius(radius.toPx()),
         style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
     )
+}
+
+/** A change asking for a yes, drawn as a card; a word going out of the phone has a card of its own. */
+fun CallUi.isChange(): Boolean = preview != null && preview.action != Preview.Action.Send
+
+/**
+ * Several things said at once, as one card (the user, 11-28: 「一下子出好多件事，一張卡片就夠了」): a line to each,
+ * marked as the journal marks it (a ring for a to-do, a bar for an event, in its category's colour), one 確認 and one
+ * 不要 for them all. A line still opens the editor, and its ✕ leaves that one out; what is settled shows at its end.
+ */
+@Composable
+fun ChangeGroup(calls: List<CallUi>, onRespond: (callId: String, accept: Boolean) -> Unit, onOpenDay: (String) -> Unit, onEdit: (CallUi) -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    val pending = calls.filter { it.state == CallState.Pending }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(3.dp, shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, Lotus.colors.hairline, shape)
+            .padding(vertical = 6.dp),
+    ) {
+        calls.forEachIndexed { i, call ->
+            if (i > 0) Box(Modifier.padding(start = 44.dp).fillMaxWidth().height(1.dp).background(Lotus.colors.hairline))
+            GroupLine(call, call.preview!!, onLeaveOut = { onRespond(call.id, false) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
+        }
+        if (pending.isNotEmpty()) Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = { pending.forEach { onRespond(it.id, true) } },
+                colors = ButtonDefaults.buttonColors(containerColor = Lotus.colors.accent),
+            ) { Text(stringResource(R.string.tool_confirm)) }
+            TextButton(onClick = { pending.forEach { onRespond(it.id, false) } }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
+        }
+    }
+}
+
+@Composable
+private fun GroupLine(call: CallUi, p: Preview, onLeaveOut: () -> Unit, onOpenDay: (String) -> Unit, onEdit: () -> Unit) {
+    val danger = p.action == Preview.Action.Delete
+    val pending = call.state == CallState.Pending
+    // A change from one day on writes two records, which the editor cannot hold; nothing else stops a line opening.
+    val editable = pending && (p.action == Preview.Action.Create || p.action == Preview.Action.Update) && p.from == null
+    val category = categoryOf(p.category)
+    val mark = category?.second ?: Lotus.colors.inkFaint
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .alpha(if (call.state == CallState.Declined) 0.4f else 1f)
+            .then(if (editable) Modifier.clickable(role = Role.Button, onClick = onEdit) else Modifier)
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Shape is the kind and colour the category, as in the calendar.
+        // The category's name is said by its colour, and to TalkBack in words.
+        Box(Modifier.size(28.dp).semantics { category?.let { contentDescription = it.first } }, contentAlignment = Alignment.CenterStart) {
+            when (RecordType.of(p.type.orEmpty())) {
+                RecordType.Todo -> Box(Modifier.size(14.dp).border(1.5.dp, mark, CircleShape))
+                RecordType.Event -> Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(mark))
+                else -> Box(Modifier.size(8.dp).clip(CircleShape).background(mark))
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                p.title.ifBlank { p.body.lineSequence().firstOrNull().orEmpty() },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (danger) Lotus.colors.fault else Lotus.colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (danger && call.state == CallState.Done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+            )
+            // A new record needs no verb: the line is it. Anything else says what is done to it.
+            val verb = if (p.action == Preview.Action.Create) null else stringResource(
+                when (p.action) {
+                    Preview.Action.Update -> R.string.tool_update
+                    Preview.Action.Delete -> R.string.tool_delete
+                    Preview.Action.MarkDone -> R.string.tool_mark_done
+                    else -> R.string.tool_mark_undone
+                },
+                typeName(p.type),
+            )
+            val line = listOfNotNull(verb, whenLine(p)).joinToString(" · ")
+            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = if (danger) Lotus.colors.fault else Lotus.colors.inkSoft)
+            if (pending && p.similar.isNotEmpty()) {
+                Text(stringResource(R.string.tool_similar, p.similar.joinToString("、")), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+            }
+            if (call.state == CallState.Failed) {
+                Text(stringResource(R.string.tool_failed_reason, call.reason ?: stringResource(R.string.tool_failed)), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.fault)
+            }
+        }
+        when (call.state) {
+            CallState.Pending -> TipIconButton(LotusIcons.Close, stringResource(R.string.tool_leave_out), onLeaveOut, tint = Lotus.colors.inkFaint)
+            CallState.Running -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { InkRing(Lotus.colors.accent, size = 16.dp) }
+            CallState.Done -> if (!danger && p.date != null) {
+                TipIconButton(LotusIcons.Calendar, stringResource(R.string.tool_open_day), { onOpenDay(p.date) }, tint = Lotus.colors.inkFaint)
+            } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { StateMark(call.state) }
+            CallState.Declined, CallState.Failed -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { StateMark(call.state) }
+        }
+    }
 }

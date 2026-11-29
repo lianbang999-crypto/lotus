@@ -14,7 +14,7 @@ const val BEAT_MS = 200
 
 /**
  * A place in a game is walked to, not paged to: the 放生池's market and map open out of what was touched (the pail,
- * the jar, the signpost, the stall) and fold back into it at a breath, slower than the beat, as a scene changes.
+ * the jar, the boat, the stall) and fold back into it at a breath, slower than the beat, as a scene changes.
  */
 const val BREATH_MS = 360
 

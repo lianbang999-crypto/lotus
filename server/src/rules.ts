@@ -2,7 +2,11 @@
 // No Cloudflare bindings here, so they run under `node --test` as well.
 
 export const DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3";
-export const MAX_TOKENS = 2048;
+/**
+ * The ceiling on one answer. 蓮寶 is told to answer as a friend talks (80 characters for a chat, 150 for a question,
+ * 400 at most when asked for detail), so this only stops a model that forgets; it still holds several cards' calls.
+ */
+export const MAX_TOKENS = 1024;
 
 /** The models the project pays for. Anything else is answered by the default. */
 export const MODELS = [DEFAULT_MODEL, "Qwen/Qwen3-32B"];
@@ -622,10 +626,45 @@ export function shopProducts(perYuan: number, yuan: string | undefined): Product
   });
 }
 
+/**
+ * The payment page's language, from the phone's languages for the app in their order (`language` in the checkout
+ * request, BCP 47 tags joined by commas as Android's LocaleList writes them: "zh-Hans-CN", "zh-TW,en-US", "fr-FR,ja-JP";
+ * docs/LANGUAGE.md): Waffo's tag and Stripe's locale. A page written by others speaks the phone's language as far as
+ * it has it, the first of them it has. Chinese is told apart as the app's interface is: Simplified where it is
+ * written Hans; else Traditional where it is written Hant or is Taiwan's, Hong Kong's or Macau's; else Simplified.
+ * Where the page has none of them it is given the app's own, Traditional, so it reads as the app did.
+ * Waffo refuses a tag outside its list, so only its own words are ever sent. An app from before says nothing, and
+ * then nothing is said: each page follows the browser, as it did.
+ */
+export function payPageLanguage(said: unknown): { waffo: string; stripe: string } | null {
+  const tags = (typeof said === "string" ? said : "").split(",").slice(0, 8)
+    .map((t) => t.trim().toLowerCase().replace(/_/g, "-"))
+    .filter((t) => /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/.test(t));
+  if (tags.length === 0) return null;
+  for (const t of tags) {
+    const lang = t.split("-")[0];
+    if (lang === "zh") {
+      // A script said outright wins, as the phone shows the app's interface in it; else the place decides.
+      if (!/-hans\b/.test(t) && /-(hant|tw|hk|mo)\b/.test(t)) return /-(hk|mo)\b/.test(t) ? { waffo: "zh-Hant-HK", stripe: "zh-HK" } : { waffo: "zh-Hant-TW", stripe: "zh-TW" };
+      return { waffo: "zh-Hans", stripe: "zh" };
+    }
+    const other = PAY_PAGE_LANGUAGES[lang];
+    if (other) return { waffo: other, stripe: other === "pt-BR" ? "pt-BR" : lang };
+  }
+  return { waffo: "zh-Hant-TW", stripe: "zh-TW" };
+}
+
+/** Waffo's payment-page languages other than Chinese, by the phone's language (its create-session `language` list). */
+const PAY_PAGE_LANGUAGES: Record<string, string> = {
+  en: "en", ja: "ja-JP", ko: "ko-KR", th: "th-TH", vi: "vi-VN", id: "id-ID", ms: "ms-MY",
+  ru: "ru-RU", pl: "pl-PL", tr: "tr-TR", pt: "pt-BR", es: "es-MX",
+};
+
 /** The form Stripe's Checkout Sessions API takes for one [product], bought by [owner]; [site] is where it returns. */
-export function checkoutForm(product: Product, owner: string, site: string): string {
+export function checkoutForm(product: Product, owner: string, site: string, language?: unknown): string {
   const f = new URLSearchParams();
   f.set("mode", "payment");
+  f.set("locale", payPageLanguage(language)?.stripe ?? "auto");
   f.set("line_items[0][quantity]", "1");
   f.set("line_items[0][price_data][currency]", product.currency);
   f.set("line_items[0][price_data][unit_amount]", String(product.amount));
@@ -813,8 +852,12 @@ export function centsOf(amount: unknown): number {
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : NaN;
 }
 
-/** The body of one checkout session for [product] (Waffo's one product, priced here), bought by [owner]; [order] is our id for it. */
-export function waffoSession(product: Product, productId: string, owner: string, site: string, order: string): Record<string, unknown> {
+/**
+ * The body of one checkout session for [product] (Waffo's one product, priced here), bought by [owner]; [order] is our
+ * id for it, and the page speaks [language] as [payPageLanguage] has it.
+ */
+export function waffoSession(product: Product, productId: string, owner: string, site: string, order: string, language?: unknown): Record<string, unknown> {
+  const page = payPageLanguage(language);
   return {
     productId,
     currency: product.currency.toUpperCase(),
@@ -823,6 +866,7 @@ export function waffoSession(product: Product, productId: string, owner: string,
     orderMerchantExternalId: order,
     metadata: { owner, product: product.id },
     ...(product.methods ? { includePaymentMethods: product.methods } : {}),
+    ...(page ? { language: page.waffo } : {}),
   };
 }
 

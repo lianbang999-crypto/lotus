@@ -461,15 +461,20 @@ private fun Handle(selector: Selector, list: LazyListState, box: () -> LayoutCoo
                 val c = caret()
                 val b = box()
                 if (c == null || b == null || !b.isAttached) return@offset IntOffset(-10_000, -10_000)
-                val bottom = b.windowToLocal(Offset(c.left, c.bottom))
-                if (bottom.y < 0 || bottom.y > b.size.height + touch) return@offset IntOffset(-10_000, -10_000)
-                IntOffset((bottom.x - touch / 2).roundToInt(), bottom.y.roundToInt())
+                // The start's knob stands above its line and the end's hangs below its own, so neither sits on a
+                // line it does not mark (hanging below, the start's read as the start of the line after it).
+                val at = b.windowToLocal(Offset(c.left, if (start) c.top else c.bottom))
+                if (if (start) at.y < -touch || at.y > b.size.height else at.y < 0 || at.y > b.size.height + touch) {
+                    return@offset IntOffset(-10_000, -10_000)
+                }
+                IntOffset((at.x - touch / 2).roundToInt(), (if (start) at.y - touch else at.y).roundToInt())
             }
             .onGloballyPositioned { self = it }
             .pointerInput(start, layer) {
                 detectDragGestures(
                     onDragStart = {
-                        lift = (caret()?.height ?: 0f) / 2 + HANDLE_DOT.toPx()
+                        // Below the finger for the start, whose knob is above its line; above it for the end.
+                        lift = ((caret()?.height ?: 0f) / 2 + HANDLE_DOT.toPx()) * if (start) -1 else 1
                         selector.dragging = caret()
                     },
                     onDragEnd = { selector.dragging = null },
@@ -501,8 +506,14 @@ private fun Handle(selector: Selector, list: LazyListState, box: () -> LayoutCoo
     ) {
         val r = HANDLE_DOT.toPx() / 2
         val cx = size.width / 2
-        drawLine(color, Offset(cx, -abs(caret()?.height ?: 0f)), Offset(cx, r), strokeWidth = 2.dp.toPx())
-        drawCircle(color, r, Offset(cx, r * 2))
+        val line = abs(caret()?.height ?: 0f)
+        if (start) {
+            drawLine(color, Offset(cx, size.height - r), Offset(cx, size.height + line), strokeWidth = 2.dp.toPx())
+            drawCircle(color, r, Offset(cx, size.height - r * 2))
+        } else {
+            drawLine(color, Offset(cx, -line), Offset(cx, r), strokeWidth = 2.dp.toPx())
+            drawCircle(color, r, Offset(cx, r * 2))
+        }
     }
 }
 

@@ -115,15 +115,14 @@ fun LazyListScope.dayEntries(
         d.notes.isEmpty() && !d.reflected && d.diaries.isEmpty()
     if (empty) {
         item(key = "empty") {
-            // 蓮寶 waits on an empty day, small and still; the line says it, the picture only keeps it company.
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.clearAndSetSemantics {}) { LotusAvatar(LotusMood.Waiting, Modifier.size(64.dp)) }
+            // As Lifebear's: one grey line on an empty day, and nothing more.
+            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(
                     stringResource(R.string.journal_no_items),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Lotus.colors.inkFaint,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
         }

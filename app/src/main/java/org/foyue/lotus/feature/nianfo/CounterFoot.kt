@@ -100,10 +100,10 @@ internal fun CenserFoot(
                     scale(density, density, Offset.Zero) { translate(28f, 30f) { paintCenser(tones, if (burning) left else null, flare.value, peek.value) } }
                 }
             }
-            // While a stick burns, what is left is said under the censer in the foot's quiet ink; the line keeps its place
-            // when nothing burns, so the table never moves.
+            // Under the censer, in the foot's quiet ink, what it is for (定時) and, while a stick burns, what is left; the
+            // line is always there, so the table never moves.
             Text(
-                leftWords.orEmpty(),
+                label,
                 style = MaterialTheme.typography.labelSmall,
                 color = Lotus.colors.inkFaint,
                 maxLines = 1,
@@ -112,6 +112,13 @@ internal fun CenserFoot(
         }
         // The sticks to choose from stand up out of a paper tray, one after another; with one burning, a fourth puts it out.
         LotusMenu(expanded = open, onDismissRequest = { open = false }, paper = { paintPaper(tones, size) }) {
+            // One plain line over the sticks says what lighting one does, as nothing on the page shows the bell before it rings.
+            Text(
+                stringResource(R.string.nianfo_timer_how),
+                style = MaterialTheme.typography.labelSmall,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
+            )
             Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
                 SittingTimer.STICKS.forEachIndexed { i, minutes ->
                     StickChoice(minutes, i, animate) {
@@ -164,7 +171,7 @@ private fun StickChoice(minutes: Int, order: Int, animate: Boolean, onClick: () 
     }
 }
 
-/** The lamp: a tap turns its flame down, and the page goes dark to count by. */
+/** The lamp: a tap turns its flame down, and the page goes dark to count by; its name (熄燈) stands under it, as the censer's does. */
 @Composable
 internal fun LampFoot(animate: Boolean, onDark: () -> Unit) {
     val tones = stageTones()
@@ -175,10 +182,35 @@ internal fun LampFoot(animate: Boolean, onDark: () -> Unit) {
             onDark()
         }
     }
-    FootThing(stringResource(R.string.nianfo_quiet), onClick = { lowering = true }) {
-        Canvas(Modifier.size(56.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FootThing(stringResource(R.string.nianfo_quiet), onClick = { lowering = true }) {
+            Canvas(Modifier.size(56.dp)) {
+                scale(density, density, Offset.Zero) { translate(28f, 30f) { paintLamp(tones, flame) } }
+            }
+        }
+        Text(
+            stringResource(R.string.nianfo_lamp_off),
+            style = MaterialTheme.typography.labelSmall,
+            color = Lotus.colors.inkFaint,
+            maxLines = 1,
+            modifier = Modifier.heightIn(min = 20.dp).clearAndSetSemantics {},
+        )
+    }
+}
+
+/**
+ * The same lamp on the dark page, out, where it stood on the table: barely there, so that the hand knows where the
+ * light went. [flame] rises from nothing as a long press lights it again, just before the page comes back.
+ */
+@Composable
+internal fun DarkLamp(flame: Float, modifier: Modifier = Modifier) {
+    val tones = remember { Tones(dark = true) }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(56.dp).graphicsLayer { alpha = 0.32f + 0.68f * flame }) {
             scale(density, density, Offset.Zero) { translate(28f, 30f) { paintLamp(tones, flame) } }
         }
+        // The censer's line under it on the table, kept here empty so the lamp stands exactly where it stood.
+        Box(Modifier.heightIn(min = 20.dp))
     }
 }
 

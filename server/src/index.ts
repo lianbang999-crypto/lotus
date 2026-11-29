@@ -1956,11 +1956,11 @@ async function checkout(request: Request, env: Env, owner: string): Promise<Resp
   const body = await request.json<Record<string, unknown>>().catch(() => null);
   const product = products(env).find((p) => p.id === body?.product);
   if (!product) return failure(400, "bad_request", "沒有這一項。");
-  if (waffoReady(env)) return waffoCheckout(env, product, owner);
+  if (waffoReady(env)) return waffoCheckout(env, product, owner, body?.language);
   const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",
     headers: { authorization: `Bearer ${env.STRIPE_SECRET}`, "content-type": "application/x-www-form-urlencoded" },
-    body: checkoutForm(product, owner, env.SITE ?? "https://lotus.foyue.org"),
+    body: checkoutForm(product, owner, env.SITE ?? "https://lotus.foyue.org", body?.language),
     signal: AbortSignal.timeout(20_000),
   }).catch(() => null);
   const session = r && r.ok ? await r.json<{ url?: string }>().catch(() => null) : null;
@@ -1993,8 +1993,8 @@ async function stripeWebhook(request: Request, env: Env): Promise<Response> {
 }
 
 /** Waffo's checkout page for one pack: the app opens its url, and Waffo tells the webhook when it is paid. */
-async function waffoCheckout(env: Env, product: Product, owner: string): Promise<Response> {
-  const body = JSON.stringify(waffoSession(product, env.WAFFO_PRODUCT_ID!, owner, env.SITE ?? "https://lotus.foyue.org", crypto.randomUUID()));
+async function waffoCheckout(env: Env, product: Product, owner: string, language: unknown): Promise<Response> {
+  const body = JSON.stringify(waffoSession(product, env.WAFFO_PRODUCT_ID!, owner, env.SITE ?? "https://lotus.foyue.org", crypto.randomUUID(), language));
   const headers = await waffoHeaders("POST", WAFFO_CHECKOUT_PATH, body, env.WAFFO_MERCHANT_ID!, env.WAFFO_PRIVATE_KEY!, Date.now()).catch(() => null);
   if (!headers) return failure(503, "shop_closed", "商店還沒開。");
   const r = await fetch(`${(env.WAFFO_API ?? WAFFO_API).replace(/\/$/, "")}${WAFFO_CHECKOUT_PATH}`, {

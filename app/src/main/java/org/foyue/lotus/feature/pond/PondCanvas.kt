@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.asPaddingValues
@@ -54,6 +56,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
@@ -74,7 +78,7 @@ import org.foyue.lotus.ui.theme.Lotus
  * leaves a wake. A leaf tapped rocks. [onSplash] is each fish meeting the water (for a sound), [onChanged]
  * the fish the water now holds, as they are to be kept.
  *
- * A day gives so many pails and handfuls ([pailsLeft], [feedsLeft], drawn as small pails and jars under the pail and the jar): an
+ * A day gives so many pails and handfuls ([pailsLeft], drawn as small pails under the pail, and [feedsLeft], as the food left in the jar): an
  * empty pail tapped is [onEmptyPail] (the next pail, or the market), and every pinch of food asks [onFeed] first,
  * which says whether there is one to throw.
  */
@@ -101,13 +105,15 @@ internal fun PondCanvas(
     onHoldPail: () -> Unit = {},
     /** A finger held on one that swims: only what kind it is is said. */
     onHoldFish: (FishLook) -> Unit = {},
+    /** A sign of the 候 seen on the water for the first time since the page opened. */
+    onHou: (Sign) -> Unit = {},
     pailsLeft: Int = 0,
     feedsLeft: Int = 0,
     /** How handled the pail's wood is, 0 new to 1 darkened with use, from how many it has let go in all. */
     worn: Float = 0f,
     onEmptyPail: () -> Unit = {},
     onFeed: () -> Boolean = { true },
-    onSign: () -> Unit = {},
+    onBoat: () -> Unit = {},
     /** The market's stall on the bank: the market, at any time, walked to. */
     onStall: () -> Unit = {},
     marketLabel: String = "",
@@ -119,9 +125,10 @@ internal fun PondCanvas(
     val changedNow by rememberUpdatedState(onChanged)
     val holdPailNow by rememberUpdatedState(onHoldPail)
     val holdFishNow by rememberUpdatedState(onHoldFish)
+    val houNow by rememberUpdatedState(onHou)
     val emptyPailNow by rememberUpdatedState(onEmptyPail)
     val feedNow by rememberUpdatedState(onFeed)
-    val signNow by rememberUpdatedState(onSign)
+    val boatNow by rememberUpdatedState(onBoat)
     val marketNow by rememberUpdatedState(onStall)
     // Today's pails all used, an emptied pail is set down to rest.
     androidx.compose.runtime.SideEffect { stage.daysPailsUsed = pailsLeft == 0 }
@@ -138,6 +145,7 @@ internal fun PondCanvas(
             splashNow()
         }
         if (stage.takeChanged()) changedNow(stage.kept())
+        stage.drainSign()?.let { houNow(it) }
         // A fish nibbling at the finger resting on the water: the lightest touch under it.
         if (stage.drainNibbles() > 0 && feeling) feel.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         frame++
@@ -161,10 +169,17 @@ internal fun PondCanvas(
 
     if (animate) FeelTheWater(stage)
 
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { PondArtCache.letGoWhenAsked(appContext) }
     BoxWithConstraints(modifier.clipToBounds()) {
         val density = LocalDensity.current.density
-        val width = maxWidth.value
-        val height = maxHeight.value
+        // The water is laid out at the whole window's size, which the page comes to once open, and not at each size
+        // it passes through on the way (the tabs sliding away under it as it opens, and back as it closes): at each one
+        // the whole water was painted again, five or six full-screen pictures an opening (11-28). Until the page is
+        // whole, what does not fit yet is simply under its edge.
+        val width = max(maxWidth.value, window.width / density)
+        val height = max(maxHeight.value, window.height / density)
         // The water must be the right size and in the right hour before this frame is drawn, so both
         // are set here in composition; each returns at once when nothing it reads has changed.
         stage.resize(width, height, bank.value)
@@ -194,7 +209,8 @@ internal fun PondCanvas(
 
         Canvas(
             Modifier
-                .fillMaxSize()
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .size(width.dp, height.dp)
                 .graphicsLayer { alpha = shown }
                 .semantics {
                     contentDescription = label
@@ -215,7 +231,7 @@ internal fun PondCanvas(
                             true
                         },
                         CustomAccessibilityAction(mapLabel) {
-                            signNow()
+                            boatNow()
                             true
                         },
                         CustomAccessibilityAction(marketLabel) {
@@ -271,10 +287,10 @@ internal fun PondCanvas(
                             return@awaitEachGesture
                         }
                         val toMarket = stage.onStall(start.x, start.y)
-                        if (toMarket || stage.onSign(start.x, start.y)) {
-                            // The stall walks to the market, the signpost opens the map of places: each gives a little
+                        if (toMarket || stage.onBoat(start.x, start.y)) {
+                            // The stall walks to the market, the boat opens the map of places: each gives a little
                             // under the finger, as a button does, and opens as it is let go.
-                            stage.pressing = if (toMarket) OnBank.Stall else OnBank.Sign
+                            stage.pressing = if (toMarket) OnBank.Stall else OnBank.Boat
                             if (!animate) frame++
                             var moved = false
                             val ended = follow(down.id) { at -> if ((at - down.position).getDistance() > slop) moved = true }
@@ -282,7 +298,7 @@ internal fun PondCanvas(
                             if (!animate) frame++
                             if (ended && !moved) {
                                 if (feeling) feel.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                if (toMarket) marketNow() else signNow()
+                                if (toMarket) marketNow() else boatNow()
                             }
                             return@awaitEachGesture
                         }
@@ -387,10 +403,9 @@ internal fun PondCanvas(
             // Reading the frame here means only drawing is done again as the fish move, never the page laid out.
             frame
             val a = art ?: return@Canvas
-            drawPond(stage, a, shapes, pailWater, pinch, wornNow, lightFrom)
+            drawPond(stage, a, shapes, pailWater, pinch, wornNow, lightFrom, feedDots)
             if (stage.bank > 0f) {
                 drawLeft(a, a.pail, PAIL_SMALL, stage.pailX, stage.pailY + PondStage.PAIL_RADIUS + 24f, pailDots)
-                drawLeft(a, a.jar, JAR_SMALL, stage.jarX, stage.jarY + PondStage.JAR_RADIUS + 14f, feedDots)
             }
             // The whole page lies in the hour's light, as the 功過格's paper does: rose and gold from the left at
             // dawn, hardly anything at noon, amber low from the right at dusk, a cool pool of moonlight at night.
@@ -458,7 +473,6 @@ private fun DrawScope.drawLeft(art: PondArt, sprite: Sprite, small: Float, x: Fl
 
 private const val MAX_LEFT = 6
 private const val PAIL_SMALL = 0.2f
-private const val JAR_SMALL = 0.42f
 
 /**
  * The pond as a small still picture of itself, for the shop: [place]'s water with [fish] under its leaves, as
@@ -517,6 +531,8 @@ internal data class StillKey(val place: Place, val scale: Float, val dark: Boole
 
 /** The small waters painted so far, the most recent kept: a page's handful of them, and the map's. */
 internal object StillArtCache {
+    fun clear() = synchronized(kept) { kept.clear() }
+
     private val kept = object : LinkedHashMap<StillKey, PondArt>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<StillKey, PondArt>?) = size > KEEP
     }
@@ -588,7 +604,19 @@ private fun shapeAt(shapes: ArrayList<FishShape>, i: Int): FishShape {
 
 private val FOOD = Color(GRAIN)
 
-/** How much the stall or the signpost gives under a finger. */
+/* Strokes drawn every frame, made once (a frame with nothing new in it allocates nothing). */
+private val STROKE_05 = Stroke(0.5f)
+private val STROKE_06 = Stroke(0.6f)
+private val STROKE_09 = Stroke(0.9f)
+private val STROKE_1 = Stroke(1f)
+private val STROKE_16 = Stroke(1.6f)
+private val STROKE_5 = Stroke(5f)
+private val ROUND_08 = Stroke(0.8f, cap = StrokeCap.Round)
+private val ROUND_12 = Stroke(1.2f, cap = StrokeCap.Round)
+private val ROUND_22 = Stroke(2.2f, cap = StrokeCap.Round)
+private val SIDES = floatArrayOf(-1f, 1f)
+
+/** How much the stall or the boat gives under a finger. */
 private const val PRESS_GIVE = 0.94f
 private val FOOD_LIGHT = Color(GRAIN_LIGHT)
 
@@ -601,6 +629,8 @@ private fun DrawScope.drawPond(
     worn: Float = 0f,
     /** Which way the page's light comes from this hour: the creatures' shaded sides follow it. */
     lightFrom: Float = -2.36f,
+    /** The handfuls left today, which the jar shows by how much food is in it. */
+    feeds: Int = PondDay.FREE,
 ) {
     val unit = art.scale
     val t = art.fishTones
@@ -625,6 +655,8 @@ private fun DrawScope.drawPond(
             if (f.where != Where.Water || f.kind != Kind.Snail) continue
             drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0f)
         }
+        // A spring's bubbles rising from the bed, under what swims.
+        if (stage.bubbles.isNotEmpty() || stage.sign == Sign.Spring) drawBubbles(stage, art.tones)
         // Then what swims, the deep ones first, so that one coming up passes over one below.
         for (pass in 0..1) for (i in fish.indices) {
             val f = fish[i]
@@ -632,11 +664,13 @@ private fun DrawScope.drawPond(
             if ((f.depth >= DEEP_FIRST) != (pass == 0)) continue
             drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0.34f)
         }
+        // Duckweed floating on the top, over what swims.
+        if (stage.duckweed.isNotEmpty()) drawDuckweed(stage, art.tones)
         // Once ever, the fingertip showing what a finger can do on the water: a soft pale round, resting, then drawn.
         if (stage.guideShown > 0f) {
             val g = Offset(stage.guideX, stage.guideY)
             drawCircle(art.tones.shine, 12f, g, alpha = 0.5f * stage.guideShown)
-            drawCircle(art.tones.line, 12f, g, alpha = 0.22f * stage.guideShown, style = Stroke(1f))
+            drawCircle(art.tones.line, 12f, g, alpha = 0.22f * stage.guideShown, style = STROKE_1)
         }
         // Food floating, soaking away at the last.
         for (p in stage.pellets) {
@@ -644,7 +678,7 @@ private fun DrawScope.drawPond(
             val fade = ((40f - p.age) / 6f).coerceIn(0f, 1f)
             drawCircle(FOOD, 2.3f, Offset(p.x, p.y), alpha = 0.95f * fade)
             drawCircle(FOOD_LIGHT, 0.85f, Offset(p.x - 0.75f, p.y - 0.8f), alpha = 0.9f * fade)
-            drawCircle(art.tones.line, 2.3f, Offset(p.x, p.y), alpha = 0.4f * fade, style = Stroke(0.6f))
+            drawCircle(art.tones.line, 2.3f, Offset(p.x, p.y), alpha = 0.4f * fade, style = STROKE_06)
         }
         for (r in stage.ripples) {
             if (!r.shown) continue
@@ -657,11 +691,14 @@ private fun DrawScope.drawPond(
                 art.tones.rippleShine, 200f, 70f, false,
                 topLeft = Offset(r.x - radius + 2f, r.y - radius + 2f),
                 size = Size((radius - 2f) * 2f, (radius - 2f) * 2f),
-                alpha = 0.8f * fade, style = Stroke(1.2f, cap = StrokeCap.Round),
+                alpha = 0.8f * fade, style = ROUND_12,
             )
         }
         // The sky in the water: clouds drifting over by day (rose at dawn, amber at evening), stars at night.
         drawSky(stage, art)
+        // Geese passing high over, seen in the water; a rainbow after a shower lying on it.
+        drawGeese(stage, art.tones)
+        drawRainbow(stage, art.tones)
         // A shower passing: the water a little greyer under it.
         if (stage.rain > 0f) drawRect(RAIN_GREY, size = Size(stage.width, stage.waterFoot), alpha = RAIN_DIMS * stage.rain * (if (art.dark) 0.5f else 1f))
         if (stage.ice > 0f) drawIce(stage, art)
@@ -685,7 +722,7 @@ private fun DrawScope.drawPond(
             val c = Offset(l.x + l.dropX, l.y + l.dropY)
             drawCircle(art.tones.leafShadow, 3.6f, c + Offset(0.9f, 1.4f), alpha = 0.45f)
             drawCircle(art.tones.water(0xFFE9F4F2), 3.3f, c, alpha = 0.9f)
-            drawCircle(art.tones.waterLine, 3.3f, c, alpha = 0.75f, style = Stroke(0.6f))
+            drawCircle(art.tones.waterLine, 3.3f, c, alpha = 0.75f, style = STROKE_06)
             drawCircle(art.tones.shine, 1.1f, c + Offset(-1.1f, -1.1f), alpha = 0.95f)
         }
         // The frog: on its leaf, in the air with its shadow on the water below it, or coming up onto a leaf.
@@ -693,7 +730,7 @@ private fun DrawScope.drawPond(
             if (f.doing == FrogDoing.Under) return@let
             val leaping = f.doing == FrogDoing.Leaping
             if (leaping) drawOval(art.tones.leafShadow, Offset(f.x - 9f, f.y - 5f), Size(18f, 10f), alpha = 0.35f)
-            drawFrog(f.x, f.y - f.lift, f.heading, 1f + f.lift / 90f, sin(stage.time * 3.1f), leaping, art.fishTones, f.shown)
+            drawFrog(f.x, f.y - f.lift, f.heading, 1f + f.lift / 90f, sin(stage.time * 3.1f), leaping, art.fishTones, f.shown, f.croak)
         }
     }
     for (f in stage.floaters) {
@@ -701,6 +738,12 @@ private fun DrawScope.drawPond(
         // Coming down from above it is a little larger, and its shadow lies apart from it.
         val grown = 1f + f.fall * 0.8f
         piece(sprite, unit, f.x, f.y - f.fall * 60f, turn = f.rot * 57.3f, wide = grown, tall = grown, alpha = f.fade)
+    }
+    // The boat moored at the edge, riding the water and leaning with the phone, under the hour's light as the water is;
+    // it gives a little under a finger.
+    if (stage.bank > 0f) {
+        val give = if (stage.pressing == OnBank.Boat) PRESS_GIVE else 1f
+        piece(art.boat, unit, stage.boatX, stage.boatY + stage.boatBob, turn = stage.boatTurn, wide = give, tall = give)
     }
     // The reeds at the water's edge, each swaying from its foot at its own pace, and further when shaken.
     val reeds = stage.reeds
@@ -712,6 +755,8 @@ private fun DrawScope.drawPond(
     }
     // The dragonfly, only where its reeds are drawn (not in a still picture of the place).
     if (art.reeds.isNotEmpty()) stage.dragonfly?.let { drawDragonfly(stage, it, art, unit) }
+    // Swallows over everything, their shadows on the water.
+    if (stage.swallows.isNotEmpty()) scale(unit, unit, Offset.Zero) { drawSwallows(stage, art.tones) }
 
     // The hour: mist at dawn, and at night the dark on the water with the moon in it.
     if (stage.dawn) drawMist(stage, art, unit)
@@ -721,14 +766,10 @@ private fun DrawScope.drawPond(
 
     if (stage.bank <= 0f) return
     // The market's stall, swaying a moment on its feet on the first opening of all and once as today's given pails
-    // are done; and the signpost to the other waters, rocking a moment on its foot on the first opening of all. Each
-    // gives a little under a finger.
+    // are done; it gives a little under a finger.
     val stallTurn = if (stage.stallNudge > 0f) sin(stage.time * 7.5f) * 4f * stage.stallNudge * stage.stallNudge else 0f
     val stallGive = if (stage.pressing == OnBank.Stall) PRESS_GIVE else 1f
     piece(if (stage.night) art.stallNight else art.stall, unit, stage.stallX, stage.stallY, turn = stallTurn, wide = stallGive, tall = stallGive)
-    val signTurn = if (stage.signNudge > 0f) sin(stage.time * 12f) * 5f * stage.signNudge else 0f
-    val signGive = if (stage.pressing == OnBank.Sign) PRESS_GIVE else 1f
-    piece(art.sign, unit, stage.signX, stage.signY, turn = signTurn, wide = signGive, tall = signGive)
     // Set down at rest once today's given pails are used and it is empty: turned over on the bank, as a pail is left
     // when the day's work is done, lifted a little and flipped as it goes; turned back up as the next comes.
     val lean = stage.pailLean
@@ -749,11 +790,11 @@ private fun DrawScope.drawPond(
         drawArc(
             art.tones.shine, 200f, 80f, false,
             topLeft = c - Offset(r, r), size = Size(r * 2f, r * 2f),
-            alpha = handled * 0.35f, style = Stroke(2.2f, cap = StrokeCap.Round),
+            alpha = handled * 0.35f, style = ROUND_22,
         )
     }
     // Rocking a moment when it is first shown, to say it can be touched.
-    piece(art.jar, unit, stage.jarX, stage.jarY, turn = if (stage.jarNudge > 0f) sin(stage.time * 19f) * 10f * stage.jarNudge else 0f)
+    piece(art.jarHolding(feeds), unit, stage.jarX, stage.jarY, turn = if (stage.jarNudge > 0f) sin(stage.time * 19f) * 10f * stage.jarNudge else 0f)
     scale(unit, unit, Offset.Zero) {
         // The fish still in the pail, going round in what room they have.
         val waiting = stage.inPail
@@ -810,7 +851,7 @@ private fun DrawScope.drawPond(
                     val centre = Offset(f.x, f.y)
                     drawCircle(art.tones.shadow, HANDFUL + 1f, Offset(f.x + 3f, f.y + 9f), alpha = 0.12f)
                     drawCircle(art.tones.water(0xFFDCEBE9), HANDFUL, centre, alpha = 0.94f)
-                    drawCircle(art.tones.waterLine, HANDFUL, centre, alpha = 0.9f, style = Stroke(1.6f))
+                    drawCircle(art.tones.waterLine, HANDFUL, centre, alpha = 0.9f, style = STROKE_16)
                     drawCreature(f, shape, t, f.length * 0.82f, f.x, f.y, 1f, 0f, deep = false)
                 }
                 else -> Unit
@@ -929,8 +970,8 @@ private fun DrawScope.drawSea(stage: PondStage, art: PondArt, unit: Float) {
             val y = foot + run + sin(v * 9f + p * 2f) * 3f + sin(v * 23f) * 1.2f
             if (i == 0) art.swell.moveTo(x, y) else art.swell.lineTo(x, y)
         }
-        drawPath(art.swell, t.shine, alpha = 0.55f + 0.35f * reach, style = Stroke(2.2f, cap = StrokeCap.Round))
-        drawPath(art.swell, t.line, alpha = 0.18f, style = Stroke(0.8f, cap = StrokeCap.Round))
+        drawPath(art.swell, t.shine, alpha = 0.55f + 0.35f * reach, style = ROUND_22)
+        drawPath(art.swell, t.line, alpha = 0.18f, style = ROUND_08)
     }
 }
 
@@ -982,12 +1023,14 @@ private fun DrawScope.drawDragonfly(stage: PondStage, d: Dragonfly, art: PondArt
         }) {
             // Wings, two pairs from the thorax, flat at rest and a blur aloft.
             val beat = if (resting) 1f else 0.45f + 0.3f * sin(stage.time * 70f)
-            for (side in listOf(-1f, 1f)) {
-                for ((at, long) in listOf(3f to 13f, -1f to 12f)) {
+            for (side in SIDES) {
+                for (w in 0..1) {
+                    val at = if (w == 0) 3f else -1f
+                    val long = if (w == 0) 13f else 12f
                     val tl = Offset(at - 2.6f, if (side < 0) -long else 0.5f)
                     val sz = Size(5.2f, long - 0.5f)
                     drawOval(WING, tl, sz, alpha = 0.6f * beat)
-                    drawOval(line, tl, sz, alpha = 0.35f * beat, style = Stroke(0.5f))
+                    drawOval(line, tl, sz, alpha = 0.35f * beat, style = STROKE_05)
                 }
             }
             // Its long body, thorax and the round head with its great eyes.
@@ -1035,8 +1078,8 @@ private fun DrawScope.drawIce(stage: PondStage, art: PondArt) {
     path.close()
     val a = min(1f, stage.ice * 1.6f)
     drawPath(path, ICE, alpha = (if (art.dark) 0.22f else 0.5f) * a)
-    drawPath(path, art.tones.shine, alpha = (if (art.dark) 0.06f else 0.25f) * a, style = Stroke(5f))
-    drawPath(path, art.tones.waterLine, alpha = 0.7f * a, style = Stroke(0.9f))
+    drawPath(path, art.tones.shine, alpha = (if (art.dark) 0.06f else 0.25f) * a, style = STROKE_5)
+    drawPath(path, art.tones.waterLine, alpha = 0.7f * a, style = STROKE_09)
     for (c in stage.cracks) {
         for (k in 0 until 5) {
             val turn = k * 1.26f + chance(c.seed, k) * 0.8f
@@ -1166,6 +1209,39 @@ internal data class ArtKey(
 internal object PondArtCache {
     @Volatile private var kept: Pair<ArtKey, PondArt>? = null
 
+    fun clear() {
+        kept = null
+    }
+
+    /**
+     * Once, the first time the pond is painted: when the app goes out of sight or the phone runs short, the pond's kept
+     * pictures (the whole water, some 10 MB, and the small waters of the map and the cards) are let go; the next opening
+     * paints them again, in a few tens of milliseconds.
+     */
+    private var listening = false
+
+    fun letGoWhenAsked(context: android.content.Context) {
+        if (listening) return
+        listening = true
+        context.applicationContext.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                @Suppress("DEPRECATION")
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                    clear()
+                    StillArtCache.clear()
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {
+                clear()
+                StillArtCache.clear()
+            }
+        })
+    }
+
     fun get(key: ArtKey): PondArt? = kept?.takeIf { it.first == key }?.second
 
     suspend fun of(key: ArtKey, paint: () -> PondArt): PondArt =
@@ -1194,7 +1270,7 @@ internal fun WarmPond(place: Place) {
     }
 }
 
-/** Paints a place's water ahead at the pond page's size, as the map does before it folds back into the signpost. */
+/** Paints a place's water ahead at the pond page's size, as the map does before it folds back into the boat. */
 @Composable
 internal fun rememberPondWarmer(): suspend (Place) -> Unit {
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize

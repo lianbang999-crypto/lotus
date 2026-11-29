@@ -334,28 +334,6 @@ internal fun DrawScope.paintPailSide(t: Tones, s: Float) {
 }
 
 /**
- * A wooden signpost standing on the bank, its foot at the origin: one board pointing on, to the right, to the other
- * waters, a wave on it. A tap on it opens the map. (The market is its own stall beside it, since 11-27: two boards on
- * one post were too small and too near each other for a finger to tell apart.)
- */
-internal fun DrawScope.paintSignpost(t: Tones) {
-    wash(oval(3f, 1f, 13f, 3.2f, n = 24), t.shadow, 0.2f)
-    val post = listOf(Offset(-2.6f, -64f), Offset(2.6f, -64f), Offset(2.8f, 0f), Offset(-2.8f, 0f))
-    wash(post, t.clay(0xFFB98D5E))
-    brush(post, 1.4f, t.line, closed = true, breath = 4f)
-    signBoard(t, listOf(Offset(-14f, -60f), Offset(17f, -60f), Offset(24f, -53f), Offset(17f, -46f), Offset(-14f, -46f))) {
-        brush(List(13) { i -> Offset(-8f + i * 1.8f, -53f + sin(i * 0.9f) * 1.6f) }, 1.3f, t.waterLine, taper = 4f)
-    }
-}
-
-private fun DrawScope.signBoard(t: Tones, points: List<Offset>, mark: DrawScope.() -> Unit) {
-    wash(points, t.clay(0xFFDDBB8C))
-    inside(points) { wash(points.map { Offset(it.x, it.y - 3f) }, t.clay(0xFFE9CFA6), 0.6f) }
-    brush(points, 1.5f, t.line, closed = true, breath = 4f)
-    mark()
-}
-
-/**
  * A paper lantern hung from the awning at night, its string from [top], centred on [cx]: a warm round glow about it,
  * a red body lit from inside, dark caps and a short tassel.
  */

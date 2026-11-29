@@ -64,7 +64,7 @@ object OwnBookParser {
             in '\u4E00'..'\u9FFF', in '\u3000'..'\u303F', in '\uFF00'..'\uFFEF', in ' '..'~', '\n', '\r', '\t' -> 1
             in '\u2500'..'\u257F', in '\uFE30'..'\uFE4F', in '\uE000'..'\uF8FF' -> -10
             else -> if (Character.isISOControl(c)) -10 else 0
-        }.toInt()
+        }
     }
 
     private fun strict(bytes: ByteArray, cs: Charset): String? = try {

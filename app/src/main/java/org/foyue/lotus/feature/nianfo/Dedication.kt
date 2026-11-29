@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -102,7 +103,7 @@ internal fun VowSheet(onOpenArticle: (String) -> Unit, onDismiss: () -> Unit, pa
     val script = LocalScript.current
     val vows by produceState<List<Vow>?>(null) { value = runCatching { vows(corpus) }.getOrDefault(emptyList()) }
     var shown by rememberSaveable { mutableIntStateOf(0) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         val list = vows
         Column(
             Modifier

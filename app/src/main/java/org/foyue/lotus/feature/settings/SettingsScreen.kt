@@ -262,21 +262,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-
-
-    val ledger: StateFlow<Boolean> = c.settings.ledger.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    fun setLedger(on: Boolean) {
-        c.appScope.launch { c.settings.setLedger(on) }
-    }
-
-    /** Whether any bean or old reflection is still on the phone. */
-    val anyLedger: StateFlow<Boolean> = c.agenda.anyLedger().stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    fun deleteLedger() {
-        c.appScope.launch { c.agenda.deleteLedger() }
-    }
-
     val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
 
     fun setScript(mode: ScriptMode) {
@@ -547,14 +532,14 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     val script by vm.script.collectAsStateWithLifecycle()
     val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
-    val ledger by vm.ledger.collectAsStateWithLifecycle()
 
     // A newer version, only when there is one: one quiet row, nothing else asks.
     val update by vm.update.collectAsStateWithLifecycle()
     UpdateRow(update, vm::installUpdate)
 
-    // As in Muse, how much is left comes first.
-    UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp, bottom = 8.dp)) { if (modelKeySet) onOpen(SettingsPage.Assistant) else onShop() }
+    // As in Muse, how much is left comes first. It is also the way to 商店 (`feature/shop`, a section of its own), so the
+    // credits are said once on this page; a key of the user's own is set under 蓮寶助手.
+    UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp, bottom = 8.dp), onClick = onShop)
 
     SettingRow(stringResource(R.string.settings_display), value = stringResource(script.label())) { onOpen(SettingsPage.Display) }
     Hairline()
@@ -567,9 +552,6 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     // The 功過格 is put on the 功課 page, or away, on that page itself (from its painted ＋), not here.
     // How many questions are left is the card's at the top; the row only leads on.
     SettingRow(stringResource(R.string.settings_lotus)) { onOpen(SettingsPage.Assistant) }
-    Hairline()
-    // 商店 is a section of its own (`feature/shop`); this row only leads there, saying what is held.
-    SettingRow(stringResource(R.string.shop_title), value = quota?.let { stringResource(R.string.shop_have_short, it.total) }, onClick = onShop)
     Hairline()
     // What 蓮寶 keeps in mind of the user, as Muse keeps its memory among its settings.
     SettingRow(stringResource(R.string.about_me), onClick = onAboutMe)
@@ -716,14 +698,19 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
             .fillMaxWidth()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) Modifier.clickable(onClickLabel = stringResource(R.string.shop_title), role = Role.Button, onClick = onClick)
+                else Modifier,
+            )
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_usage_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (!ownKey && quota != null) {
+            // What is held, whoever answers: a key of the user's own spends none, but the pond and the shop still do.
+            if (quota != null) {
                 Text(quota.total.toString(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
             }
+            if (onClick != null) Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
         }
         if (ownKey || quota == null) {
             Text(stringResource(R.string.settings_usage_own_key), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp))

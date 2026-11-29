@@ -151,9 +151,14 @@ fun QuickAddSheet(
     initialTime: Int? = null,
     /** Opened from the list of what is not done: a to-do starts on no day. */
     initialUndated: Boolean = false,
+    /** A kind to start as, chosen on the sticker tray's head. */
+    initialKind: RecordType? = null,
     /** Words typed and left unsaved last time, to start from when there is no [initialTitle]. */
     draft: String = "",
     onDraft: (String) -> Unit = {},
+    /** What was chosen by hand with [draft], to come back with its words. */
+    held: QuickHeld? = null,
+    onHeld: (QuickHeld?) -> Unit = {},
     onSaved: (QuickSaved) -> Unit = {},
     /** The words handed to 蓮寶 as they stand. */
     onAskLotus: ((String) -> Unit)? = null,
@@ -172,15 +177,16 @@ fun QuickAddSheet(
     }
     val text = field.text
     val guess = remember(text) { QuickParse.parse(text, today) }
-    // What the user set by hand wins over the guess, and stays.
-    var kindSet by remember { mutableStateOf(if (initialTitle != null || initialTime != null) RecordType.Event else null) }
-    var dateSet by remember { mutableStateOf<LocalDate?>(null) }
-    var timeSet by remember { mutableStateOf(initialTime) }
-    var timeTouched by remember { mutableStateOf(initialTime != null) }
-    var category by remember { mutableStateOf<String?>(null) }
-    var remindSet by remember { mutableStateOf<Int?>(null) }
-    var remindTouched by remember { mutableStateOf(false) }
-    var repeatSet by remember { mutableStateOf<Repeat?>(null) }
+    // What the user set by hand wins over the guess, and stays; a draft brings back what was chosen with it.
+    val back = held?.takeIf { initialTitle == null && initialTime == null && start.isNotBlank() }
+    var kindSet by remember { mutableStateOf(initialKind ?: if (initialTitle != null || initialTime != null) RecordType.Event else back?.kind) }
+    var dateSet by remember { mutableStateOf(back?.date) }
+    var timeSet by remember { mutableStateOf(initialTime ?: back?.time) }
+    var timeTouched by remember { mutableStateOf(initialTime != null || back?.timeTouched == true) }
+    var category by remember { mutableStateOf(back?.category) }
+    var remindSet by remember { mutableStateOf(back?.remind) }
+    var remindTouched by remember { mutableStateOf(back?.remindTouched == true) }
+    var repeatSet by remember { mutableStateOf(back?.repeat) }
     var clipped by remember { mutableStateOf(false) }
     val kind = kindSet ?: guess.kind
     val diary = kind == RecordType.Diary
@@ -192,8 +198,8 @@ fun QuickAddSheet(
     // A stretch said in words holds until the time or the day it belongs to is changed by hand.
     // An hour or a first day changed by hand keeps the stretch as long as it was said.
     // An end picked by hand stays as set (as long as it is after the start).
-    var endSet by remember { mutableStateOf<Int?>(null) }
-    var endTouched by remember { mutableStateOf(false) }
+    var endSet by remember { mutableStateOf(back?.end) }
+    var endTouched by remember { mutableStateOf(back?.endTouched == true) }
     val endTime = (if (endTouched) endSet else if (timeTouched) keptEnd(guess.time, guess.endTime, timeSet) else guess.endTime)
         .takeIf { kind == RecordType.Event && time != null && it != null && it > time }
     val endDate = (if (dateSet != null) guess.date?.let { keptLastDay(it, guess.endDate, dateSet!!) } else guess.endDate)
@@ -216,7 +222,7 @@ fun QuickAddSheet(
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     // The grey line opened into its chips; once changed by hand they stay in sight.
-    var adjusting by remember { mutableStateOf(false) }
+    var adjusting by remember { mutableStateOf(back != null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val leaving = rememberCoroutineScope()
     // A take held down: what it heard is saved when it ends, unless the finger was drawn off.
@@ -232,6 +238,10 @@ fun QuickAddSheet(
     /** Closes without saving; what was typed waits for next time (a sticker's name does not). */
     fun close() {
         onDraft(if (initialTitle == null) text else "")
+        onHeld(
+            QuickHeld(kindSet, dateSet, timeSet, timeTouched, category, remindSet, remindTouched, repeatSet, endSet, endTouched)
+                .takeIf { initialTitle == null && text.isNotBlank() && it.anything },
+        )
         onDismiss()
     }
 
@@ -369,7 +379,8 @@ fun QuickAddSheet(
             }
         }
         Column(Modifier.fillMaxWidth().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Room for two lines from the start, as a line written here is often longer than it looks; the button keeps to the foot, as the composer's does.
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 val hint = stringResource(R.string.quick_hint)
                 val style = if (diary) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
                 val lineHeightPx = with(LocalDensity.current) { (style.lineHeight.takeIf { it.isSp } ?: style.fontSize).toPx() }
@@ -382,6 +393,7 @@ fun QuickAddSheet(
                     },
                     textStyle = style.copy(color = Lotus.colors.ink),
                     cursorBrush = SolidColor(Lotus.colors.accent),
+                    minLines = 2,
                     maxLines = 8,
                     // The keyboard's return saves the line and leaves the sheet for the next; the arrow saves and closes.
                     // A diary's return starts a new line.
@@ -389,6 +401,7 @@ fun QuickAddSheet(
                     keyboardActions = KeyboardActions(onNext = { save(keep = true) }),
                     modifier = Modifier
                         .weight(1f)
+                        .padding(bottom = 10.dp)
                         .focusRequester(focus)
                         .semantics { contentDescription = hint },
                     decorationBox = { inner ->
@@ -781,4 +794,20 @@ private fun Chip(icon: ImageVector?, text: String?, label: String? = null, trail
             if (trailing) Icon(LotusIcons.ChevronDown, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 2.dp).size(16.dp))
         }
     }
+}
+
+/** What was chosen by hand in quick add, kept with its unsaved words so they come back as they were left. */
+data class QuickHeld(
+    val kind: RecordType?,
+    val date: LocalDate?,
+    val time: Int?,
+    val timeTouched: Boolean,
+    val category: String?,
+    val remind: Int?,
+    val remindTouched: Boolean,
+    val repeat: Repeat?,
+    val end: Int?,
+    val endTouched: Boolean,
+) {
+    val anything: Boolean get() = kind != null || date != null || timeTouched || category != null || remindTouched || repeat != null || endTouched
 }

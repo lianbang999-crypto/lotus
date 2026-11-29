@@ -1052,37 +1052,58 @@ class PondStageTest {
     }
 
     @Test
-    fun theStallLeadsToTheMarketAndTheSignpostToTheMapApartOnEveryPhone() {
-        for (w in listOf(360f, 393f, 411f, 480f)) {
+    fun theStallLeadsToTheMarketAndTheBoatToTheMapApartOnEveryPhone() {
+        for (w in listOf(320f, 360f, 393f, 411f, 480f)) {
             val p = PondStage(Random(1)).apply { resize(w, 760f) }
             // Each is reached at its middle, and not the other.
             assertTrue(p.onStall(p.stallX, p.stallMiddleY))
-            assertFalse(p.onSign(p.stallX, p.stallMiddleY))
-            assertTrue(p.onSign(p.boardX, p.boardY))
-            assertFalse(p.onStall(p.boardX, p.boardY))
-            assertTrue(p.onSign(p.signX, p.signY))
+            assertFalse(p.onBoat(p.stallX, p.stallMiddleY))
+            assertTrue(p.onBoat(p.boatX, p.boatY))
+            assertFalse(p.onStall(p.boatX, p.boatY))
+            // The boat lies on the water, the stall stands on the bank.
+            assertTrue(p.boatY < p.waterFoot)
+            assertTrue(p.stallY > p.waterFoot)
             // At least a finger wide and tall each.
             assertTrue(2 * PondStage.STALL_REACH >= 48f && PondStage.STALL_TALL + 8f >= 48f)
-            assertTrue(PondStage.SIGN_REACH_LEFT + PondStage.SIGN_REACH_RIGHT >= 48f && PondStage.SIGN_TALL + 8f >= 48f)
-            // No point of the bank is both, and there is a little room between them.
-            var y = p.waterFoot
+            assertTrue(PondStage.BOAT_REACH_LEFT + PondStage.BOAT_REACH_RIGHT >= 48f && PondStage.BOAT_REACH_UP + PondStage.BOAT_REACH_DOWN >= 48f)
+            // No point is both, nor the pail, and there is a little room between them.
+            var y = 0f
             while (y < 760f) {
                 var x = 0f
                 while (x < w) {
-                    assertFalse("$w: $x,$y", p.onStall(x, y) && p.onSign(x, y))
+                    assertFalse("$w: $x,$y", p.onStall(x, y) && p.onBoat(x, y))
+                    assertFalse("$w: $x,$y", p.onBoat(x, y) && p.onPail(x, y))
                     x += 2f
                 }
                 y += 2f
             }
-            assertTrue(p.signX - PondStage.SIGN_REACH_LEFT - (p.stallX + PondStage.STALL_REACH) >= 6f)
+            assertTrue(p.stallY - PondStage.STALL_TALL - (p.boatY + PondStage.BOAT_REACH_DOWN) >= 6f)
             // Clear of the pail's rim and inside the page.
             assertFalse(p.onStall(p.pailX + PondStage.PAIL_RADIUS, p.pailY))
-            assertTrue(p.signX + PondStage.SIGN_REACH_RIGHT <= w + 4f)
+            assertTrue(p.boatX + PondStage.BOAT_REACH_RIGHT <= w + 4f)
         }
-        // Over the water, and in a still picture with no bank, neither is there.
+        // In a still picture with no bank, neither is there.
+        val p = PondStage(Random(1)).apply { resize(360f, 760f, 0f) }
+        assertFalse(p.onStall(p.stallX, p.stallMiddleY))
+        assertFalse(p.onBoat(p.boatX, p.boatY))
+    }
+
+    @Test
+    fun theBoatRidesTheWaterLeansWithThePhoneRocksWhenTheWaterIsRungByItAndLiesStillUnderRemovedAnimations() {
         val p = pond()
-        assertFalse(p.onStall(p.stallX, p.waterFoot - 40f))
-        assertFalse(p.onSign(p.signX, p.waterFoot - 40f))
+        var most = 0f
+        repeat(600) { p.advance(1f / 60f); most = maxOf(most, kotlin.math.abs(p.boatTurn)) }
+        assertTrue(most in 0.5f..2f)
+        // Leaned to the right, it leans with the water.
+        repeat(120) { p.feel(3f, 0f, 1f / 60f); p.advance(1f / 60f) }
+        assertTrue(p.boatTurn > 1f)
+        repeat(120) { p.feel(0f, 0f, 1f / 60f); p.advance(1f / 60f) }
+        // A tap on the water near it rocks it.
+        p.tap(p.boatX - 50f, p.boatY - 20f)
+        assertTrue(p.boatNudge > 0f)
+        p.holdStill(true)
+        assertEquals(0f, p.boatTurn, 0f)
+        assertEquals(0f, p.boatBob, 0f)
     }
 
     @Test

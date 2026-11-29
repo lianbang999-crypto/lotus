@@ -2,6 +2,7 @@ package org.foyue.lotus
 
 import android.annotation.SuppressLint
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -22,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import org.foyue.lotus.core.LocalVolumeKeys
 import org.foyue.lotus.core.VolumeKeys
@@ -78,10 +80,13 @@ class MainActivity : ComponentActivity() {
             openShop.value = paidLink(intent)
             openShared.value = sharedLink(intent)
         }
-        publishShortcut()
+        // A call to the system that need not hold up the first frame.
+        container.appScope.launch { publishShortcut(applicationContext) }
         setContent {
-            // The look chosen in 設定 › 顯示; read before the first frame, so a 敦煌 phone never opens white.
-            val lookKey by container.settings.appLook.collectAsState(initial = runBlocking { container.settings.appLook.first() })
+            // The look chosen in 設定 › 顯示; read before the first frame, so a 敦煌 phone never opens white. Read once:
+            // as an initial value it would otherwise be read again, blocking, whenever this recomposes.
+            val firstLook = remember { runBlocking { container.settings.appLook.first() } }
+            val lookKey by container.settings.appLook.collectAsState(initial = firstLook)
             LotusTheme(look = AppLook.of(lookKey)) {
                 CompositionLocalProvider(
                     LocalAppContainer provides container,
@@ -150,19 +155,6 @@ class MainActivity : ComponentActivity() {
         sharedLink(intent)?.let { openShared.value = it }
     }
 
-    /** One entry on the long press of the app's icon, straight to the counter. A launcher may refuse it; nothing rests on it. */
-    private fun publishShortcut() {
-        runCatching {
-            val open = Intent(Intent.ACTION_VIEW, null, this, MainActivity::class.java).putExtra(EXTRA_OPEN_COUNTER, true)
-            val counter = ShortcutInfo.Builder(this, SHORTCUT_COUNTER)
-                .setShortLabel(getString(R.string.shortcut_counter))
-                .setIcon(Icon.createWithResource(this, R.drawable.ic_shortcut_counter))
-                .setIntent(open)
-                .build()
-            getSystemService(ShortcutManager::class.java)?.dynamicShortcuts = listOf(counter)
-        }
-    }
-
     /** lotus.foyue.org/s?… from a poster or a link, or the site's lotus://s?…; anything else is no link of ours. */
     private fun sharedLink(intent: Intent): Shared? =
         if (intent.action == Intent.ACTION_VIEW) ShareLinks.parse(intent.dataString) else null
@@ -191,6 +183,19 @@ class MainActivity : ComponentActivity() {
         volumeKeys.dispatch(event) || super.dispatchKeyEvent(event)
 
     companion object {
+        /** One entry on the long press of the app's icon, straight to the counter. A launcher may refuse it; nothing rests on it. */
+        fun publishShortcut(app: android.content.Context) {
+            runCatching {
+                val open = Intent(Intent.ACTION_VIEW, null, app, MainActivity::class.java).putExtra(EXTRA_OPEN_COUNTER, true)
+                val counter = ShortcutInfo.Builder(app, SHORTCUT_COUNTER)
+                    .setShortLabel(app.getString(R.string.shortcut_counter))
+                    .setIcon(Icon.createWithResource(app, R.drawable.ic_shortcut_counter))
+                    .setIntent(open)
+                    .build()
+                app.getSystemService(ShortcutManager::class.java)?.dynamicShortcuts = listOf(counter)
+            }
+        }
+
         const val EXTRA_OPEN_DAY = "org.foyue.lotus.OPEN_DAY"
         const val EXTRA_OPEN_ARTICLE = "org.foyue.lotus.OPEN_ARTICLE"
         /** The paragraph of [EXTRA_OPEN_ARTICLE] to open at, when there is one. */

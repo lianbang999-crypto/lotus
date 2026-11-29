@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -723,7 +724,7 @@ internal fun LedgerScreen(
         }
     }
     if (listing) {
-        ModalBottomSheet(onDismissRequest = { listing = false }, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
+        ModalBottomSheet(onDismissRequest = { listing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
             // Opened to read a day, Back goes back the way the reader came: to the day it opened on, then away,
             // not first to a bowl that was never asked for. A finger drawing the list down still shows the bowl.
             BackHandler(enabled = lookUp) { leave() }

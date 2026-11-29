@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { versionOf, daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, withDays, placesOpenBy, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { versionOf, daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, withDays, placesOpenBy, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, payPageLanguage, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -258,6 +258,40 @@ test("a checkout carries who bought what, and returns to the site", () => {
   assert.equal(f.get("metadata[credits]"), "500");
   assert.equal(f.get("line_items[0][price_data][unit_amount]"), "1000");
   assert.equal(f.get("success_url"), "https://lotus.foyue.org/paid");
+  assert.equal(f.get("locale"), "auto");
+  assert.equal(new URLSearchParams(checkoutForm(shopProducts(50, "10")[0], "u:abc", "https://lotus.foyue.org/", "zh-Hant-HK")).get("locale"), "zh-HK");
+});
+
+test("the payment page speaks the phone's language as far as it has it, Chinese told apart as the app's interface is", () => {
+  const w = (tag: unknown) => payPageLanguage(tag)?.waffo ?? null;
+  // Simplified: a mainland or Singapore phone, or Hans said outright, even in Hong Kong.
+  assert.equal(w("zh-CN"), "zh-Hans");
+  assert.equal(w("zh-Hans-CN"), "zh-Hans");
+  assert.equal(w("zh_SG"), "zh-Hans");
+  assert.equal(w("zh-Hans-HK"), "zh-Hans");
+  assert.equal(w("zh"), "zh-Hans");
+  // Traditional: Taiwan's, Hong Kong's, Macau's, or Hant said outright.
+  assert.equal(w("zh-TW"), "zh-Hant-TW");
+  assert.equal(w("zh-Hant-TW"), "zh-Hant-TW");
+  assert.equal(w("zh-Hant"), "zh-Hant-TW");
+  assert.equal(w("zh-HK"), "zh-Hant-HK");
+  assert.equal(w("zh-Hant-MO"), "zh-Hant-HK");
+  // Others the page has, and any it has not given the app's own Traditional.
+  assert.equal(w("en-US"), "en");
+  assert.equal(w("en-GB"), "en");
+  assert.equal(w("ja-JP"), "ja-JP");
+  assert.equal(w("pt-PT"), "pt-BR");
+  assert.equal(w("fr-FR"), "zh-Hant-TW");
+  // The first of the phone's languages that the page has, as Android picks the app's interface from the list.
+  assert.equal(w("fr-FR,zh-CN"), "zh-Hans");
+  assert.equal(w("zh-TW, en-US"), "zh-Hant-TW");
+  assert.equal(w("de-DE,ja-JP,en-US"), "ja-JP");
+  assert.equal(payPageLanguage("ko-KR")?.stripe, "ko");
+  // An app from before says nothing, and nothing is said.
+  assert.equal(w(undefined), null);
+  assert.equal(w(""), null);
+  assert.equal(w(42), null);
+  assert.equal(w("<script>"), null);
 });
 
 test("only Stripe's own fresh signature is taken", async () => {
@@ -403,6 +437,9 @@ test("amounts are read as fen, and a pack's session carries its own price and ow
   assert.equal(s.orderMerchantExternalId, "order-1");
   assert.deepEqual(s.metadata, { owner: "dev1", product: "credits-1500" });
   assert.equal("includePaymentMethods" in s, false);
+  assert.equal("language" in s, false);
+  const zh = waffoSession(pack, "PROD_1", "dev1", "https://lotus.foyue.org/", "order-1", "zh-Hans-CN") as Record<string, any>;
+  assert.equal(zh.language, "zh-Hans");
 });
 
 test("a pack under 10 元 is paid by WeChat Pay alone, at the same rate as the rest", () => {

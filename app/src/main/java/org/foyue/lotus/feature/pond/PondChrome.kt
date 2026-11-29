@@ -239,7 +239,7 @@ internal fun DrawScope.paintGiftPail(t: Tones) {
  * kept while it goes so that it never goes blank on the way out. The pond, the market and its cards all speak so.
  */
 @androidx.compose.runtime.Composable
-internal fun PondWords(text: String?, modifier: Modifier = Modifier) {
+internal fun PondWords(text: String?, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null, tapLabel: String? = null) {
     var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     if (text != null) shown = text
     androidx.compose.animation.AnimatedVisibility(
@@ -258,6 +258,13 @@ internal fun PondWords(text: String?, modifier: Modifier = Modifier) {
                 .shadow(6.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
                 .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLowest)
+                .then(
+                    if (onTap != null) {
+                        Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = tapLabel, onClick = onTap)
+                    } else {
+                        Modifier
+                    },
+                )
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
                 .padding(horizontal = 18.dp, vertical = 12.dp),
         )

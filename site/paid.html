@@ -25,11 +25,17 @@
 <script>
   // The payment page sends the reader here either way; a cancelled payment is only said, nothing more.
   var cancelled = new URLSearchParams(location.search).has("cancelled");
-  // Simplified on a mainland phone, as the app's interface is (ScriptMode.defaultFor): Chinese that is not
-  // Taiwan's, Hong Kong's, Macau's or written Hant. Any other language keeps the Traditional.
+  // In the app's interface (docs/LANGUAGE.md): English on an English phone; Simplified for Chinese written Hans, or
+  // not Taiwan's, Hong Kong's, Macau's or written Hant; Traditional for any other.
   var lang = ((navigator.languages && navigator.languages[0]) || navigator.language || "").toLowerCase();
-  var hans = /^zh/.test(lang) && !/hant|-tw|-hk|-mo/.test(lang);
-  var words = hans ? {
+  var en = /^en\b/.test(lang);
+  var hans = /^zh/.test(lang) && (/-hans\b/.test(lang) || !/-(hant|tw|hk|mo)\b/.test(lang));
+  var words = en ? {
+    title: cancelled ? "Not paid" : "Payment complete",
+    words: cancelled ? "Nothing was charged." : "Your credits will arrive in a moment.",
+    back: "Back to Lotus",
+    hint: "If nothing happens, return to Lotus from your recent apps."
+  } : hans ? {
     title: cancelled ? "没有付款" : "付款完成",
     words: cancelled ? "什么都没有扣。" : "积分一会儿就到。",
     back: "回到莲宝",
@@ -40,6 +46,7 @@
     back: "回到蓮寶",
     hint: "沒有反應的話，從最近使用的應用回到蓮寶。"
   };
+  if (en) { document.documentElement.lang = "en"; document.title = "Lotus"; }
   if (hans) { document.documentElement.lang = "zh-Hans"; document.title = "莲宝"; }
   for (var id in words) document.getElementById(id).textContent = words[id];
 </script>

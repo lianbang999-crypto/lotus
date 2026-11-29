@@ -78,6 +78,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -502,7 +503,7 @@ fun ChatScreen(
                         if (!main && messages.isEmpty()) {
                             // Inside a Box: the plain AnimatedVisibility, not the Column one.
                             androidx.compose.animation.AnimatedVisibility(draft.isEmpty(), enter = fadeIn(tween(250)), exit = fadeOut(tween(150))) {
-                                EmptyChat(currentAgent, onSuggest = { draft = it })
+                                EmptyChat(currentAgent, quoted = pendingQuote != null, onSuggest = { draft = it })
                             }
                         } else {
                             val zone = LocalAppContainer.current.time.now().zone
@@ -527,7 +528,6 @@ fun ChatScreen(
                                     onSettings = onSettings,
                                     onOwnKey = { ownKey = true },
                                     onRespond = vm::respond,
-                                    onAcceptAll = vm::acceptAll,
                                     onOpenDay = onOpenDay,
                                     onEdit = editCall,
                                     onReply = reply,
@@ -578,7 +578,7 @@ fun ChatScreen(
                                 if (offerSaying) {
                                     item(key = "suggestions") {
                                         // No introduction: a few things one might say, a tap puts one in the box. A new page each day has them again.
-                                        Suggestions(currentAgent, onSuggest = { draft = it })
+                                        Suggestions(currentAgent, onSuggest = { draft = it }, quoted = pendingQuote != null)
                                     }
                                 }
                                 words(messages, pages.current, messages.size, said)
@@ -689,7 +689,6 @@ fun ChatScreen(
                 from = homeFrom,
                 mood = mood,
                 onRespond = vm::respond,
-                onAcceptAll = vm::acceptAll,
                 onStop = vm::stop,
                 onEdit = { home = false; editCall(it) },
                 onOpenDay = { home = false; onOpenDay(it) },
@@ -828,7 +827,7 @@ private fun QuotaNotice(quota: Quota, onOwnKey: () -> Unit, onDismiss: () -> Uni
 }
 
 @Composable
-private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
+private fun EmptyChat(agent: Agent, quoted: Boolean, onSuggest: (String) -> Unit) {
     // As in Muse, an empty conversation is nearly empty: the agent is already at the top.
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
@@ -837,7 +836,7 @@ private fun EmptyChat(agent: Agent, onSuggest: (String) -> Unit) {
     ) {
         Text(agent.hint(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, textAlign = TextAlign.Center)
         Spacer(Modifier.size(16.dp))
-        Suggestions(agent, onSuggest)
+        Suggestions(agent, onSuggest, quoted = quoted)
     }
 }
 
@@ -931,10 +930,18 @@ private fun lotusSaid(hour: Int): List<String> {
 
 /** A few questions to start with, each put into the input with a tap. */
 @Composable
-internal fun Suggestions(agent: Agent, onSuggest: (String) -> Unit, hour: Int = LocalAppContainer.current.time.now().hour) {
+internal fun Suggestions(
+    agent: Agent,
+    onSuggest: (String) -> Unit,
+    hour: Int = LocalAppContainer.current.time.now().hour,
+    /** A passage is held over the box: what one asks of that, as the day's questions would go out with it. */
+    quoted: Boolean = false,
+) {
     // On the page's one left edge, soft grey pills with no outline, as Muse's chips are.
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val suggestions = if (agent == Agent.Lotus) {
+        val suggestions = if (quoted) {
+            listOf(R.string.chat_suggest_quote_1, R.string.chat_suggest_quote_2, R.string.chat_suggest_quote_3).map { stringResource(it) }
+        } else if (agent == Agent.Lotus) {
             lotusSaid(hour)
         } else {
             val time = LocalAppContainer.current.time
@@ -1089,7 +1096,6 @@ private fun AnswerMessage(
     onSettings: () -> Unit,
     onOwnKey: () -> Unit,
     onRespond: (callId: String, accept: Boolean) -> Unit,
-    onAcceptAll: () -> Unit,
     onOpenDay: (String) -> Unit,
     onEdit: (CallUi) -> Unit,
     onReply: (String) -> Unit,
@@ -1144,14 +1150,13 @@ private fun AnswerMessage(
             choices.forEach { call -> ChoiceCard(call, showQuestion = m.text.isBlank(), answered = answered, onChoose = onChoose) }
         }
         // What was looked up, and the cards asking for a yes, below the bubble on their own.
-        m.calls.filter { it.name != RecordTools.CHOICES }.forEach { call ->
+        // Several things said at once are one card with one yes (`ChangeGroup`); one alone keeps its own card.
+        val changes = m.calls.filter { it.isChange() }
+        val grouped = changes.size >= 2
+        m.calls.filter { it.name != RecordTools.CHOICES && !(grouped && it.isChange()) }.forEach { call ->
             ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
         }
-        // Several things said at once: one yes for all of them, as in 蓮寶's panel.
-        val pending = m.calls.count { it.state == CallState.Pending }
-        if (pending >= 2) {
-            FilledTonalButton(onClick = onAcceptAll) { Text(stringResource(R.string.panel_accept_all, pending)) }
-        }
+        if (grouped) ChangeGroup(changes, onRespond, onOpenDay, onEdit)
 
         // In 蓮寶's tool rounds the sources belong to the answer that ends the turn, not to a step
         // along the way, and not only to one that ends with no card of its own.
@@ -1371,7 +1376,8 @@ private fun Composer(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
                 Icon(LotusIcons.Quote, null, tint = Lotus.colors.accent, modifier = Modifier.size(18.dp))
                 Text(
-                    stringResource(R.string.chat_quote_about) + "：" + q.text.replace('\n', ' '),
+                    // Shown in the lettering the page it came from was read in; what is sent keeps the source.
+                    stringResource(R.string.chat_quote_about) + "：" + LocalScript.current(q.text.replace('\n', ' ')),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = ReadingFont,
                     color = Lotus.colors.inkSoft,
@@ -1510,7 +1516,7 @@ private fun Composer(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CitationSheet(c: Citation, onOpen: (String, Int?) -> Unit, onLibrary: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (c.url != null) {
                 WebSource(c)

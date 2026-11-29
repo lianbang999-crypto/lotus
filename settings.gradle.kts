@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Lotus"
 include(":app")
+// Generates the app's baseline profile on a device; never part of the app (docs/PERFORMANCE.md).
+include(":baselineprofile")

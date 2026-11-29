@@ -131,7 +131,7 @@ object StageOrigin {
     var value: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
 }
 
-/** Where in the 放生池 its market and its map were opened from (the pail or the jar; the signpost; the map's stall). */
+/** Where in the 放生池 its market and its map were opened from (the pail or the jar; the boat; the map's stall). */
 object SceneOrigin {
     var market: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
     var map: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center

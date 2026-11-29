@@ -37,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,10 +90,13 @@ fun TopBar(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) {
+        if (onBack != null && close) {
+            // An editor's ✕ is a plain mark on the page, as Lifebear's: nothing floats over a sheet of paper being written on.
+            IconButton(onClick = onBack) { Icon(LotusIcons.Close, contentDescription = stringResource(R.string.close), modifier = Modifier.size(24.dp)) }
+            Spacer(Modifier.width(8.dp))
+        } else if (onBack != null) {
             FloatingCircle(onClick = onBack) {
-                if (close) Icon(LotusIcons.Close, contentDescription = stringResource(R.string.close), modifier = Modifier.size(22.dp))
-                else Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
+                Icon(LotusIcons.ArrowLeft, contentDescription = stringResource(R.string.back), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
         } else {

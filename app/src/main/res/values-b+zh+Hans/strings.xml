@@ -11,7 +11,6 @@
     <!-- Tabs -->
     <string name="tab_home">莲宝</string>
     <string name="tab_read">阅读</string>
-    <string name="tab_nianfo">念佛</string>
     <string name="tab_practice">功课</string>
     <string name="tab_journal">手帐</string>
 
@@ -26,7 +25,6 @@
     <string name="copied">已复制</string>
     <string name="loading">正在准备…</string>
     <string name="not_found">找不到这篇内容</string>
-    <string name="save_failed">保存失败，请再试一次</string>
     <string name="delete">删除</string>
     <string name="ten_thousand">万</string>
 
@@ -68,13 +66,7 @@
     <string name="practice_add">新增定课</string>
     <string name="practice_nianfo">今天 %1$s %2$s</string>
     <string name="practice_nianfo_goal">今天 %1$s / %2$s %3$s</string>
-    <string name="checkin_title">打卡</string>
-    <string name="checkin_days">已修行 %1$s 天</string>
-    <string name="checkin_first">念佛、做定课或读一篇，这一天就开一朵莲花</string>
-    <string name="checkin_strip">打卡：最近七天修行了 %1$d 天，已修行 %2$s 天</string>
-    <string name="checkin_open">打开打卡</string>
-    <string name="checkin_month">这个月修行 %1$d 天</string>
-    <string name="checkin_day_done">%1$s，修行了</string>
+    <string name="practice_records">功课记录</string>
     <string name="records_read">读了 %1$d 篇</string>
     <string name="records_month_total">本月</string>
     <string name="records_empty">这个月还没有功课记录</string>
@@ -84,7 +76,6 @@
     <string name="records_routines_done">定课：%1$s</string>
     <string name="practice_every_day">每天</string>
     <string name="practice_every_day_at">每天 %1$s</string>
-    <string name="practice_tracking">追踪</string>
     <string name="practice_empty">还没有定课</string>
     <string name="practice_stop">停止这项定课</string>
     <string name="practice_stop_title">停止「%1$s」？</string>
@@ -184,14 +175,12 @@
     <string name="reader_next">下一篇</string>
     <string name="reader_question">问</string>
     <string name="reader_notes">注释</string>
-    <string name="reader_ask">问莲宝这一段</string>
+    <string name="reader_ask">问这一段</string>
     <string name="reader_preview_sample">南无阿弥陀佛。信愿念佛，求生西方。</string>
     <string name="reader_script">繁简</string>
     <string name="script_source">照原书</string>
     <string name="script_traditional">繁体</string>
     <string name="script_simplified">简体</string>
-    <string name="reader_to_traditional">改为繁体</string>
-    <string name="reader_to_simplified">改为简体</string>
     <string name="voice_not_heard">没听清楚，再说一次</string>
     <string name="reader_write_note">写笔记</string>
     <string name="reader_mark">划线</string>
@@ -228,7 +217,6 @@
     <string name="stage_off">关</string>
     <string name="practice_window">%1$s，今天 %2$s %3$s</string>
     <string name="nianfo_lifetime">累计 %1$s %2$s</string>
-    <string name="nianfo_goal">目标 %1$s %2$s</string>
     <string name="nianfo_round">%1$d / 108</string>
     <string name="nianfo_round_complete">第 %1$d 串圆满</string>
     <string name="nianfo_goal_reached">今日目标圆满 · 随喜</string>
@@ -259,7 +247,6 @@
     <string name="nianfo_day_before">前天</string>
     <string name="nianfo_finish">结束本座</string>
     <string name="nianfo_phrase">功课</string>
-    <string name="nianfo_settings">计数设置</string>
     <string name="nianfo_goal_title">每日目标 · %1$s</string>
     <string name="nianfo_goal_custom">自定义</string>
     <string name="nianfo_goal_short">目标 %1$s</string>
@@ -271,6 +258,8 @@
     <string name="nianfo_timer_stick">%1$d 分</string>
     <string name="nianfo_timer_left">还有 %1$d 分</string>
     <string name="nianfo_timer_cancel">取消定时</string>
+    <string name="nianfo_timer_how">点一支香，香尽时引磬一响</string>
+    <string name="nianfo_lamp_off">熄灯</string>
     <string name="nianfo_sitting">这一座 %1$s %2$s</string>
     <string name="nianfo_sitting_minutes">这一座 %1$s %2$s · %3$d 分钟</string>
     <string name="pocket_channel">定时念佛</string>
@@ -286,8 +275,8 @@
     <string name="nianfo_step_on">×%1$d</string>
     <string name="nianfo_step_by_word">一字一下</string>
     <string name="nianfo_quiet">静默计数</string>
-    <string name="nianfo_quiet_hint">长按回来</string>
-    <string name="nianfo_quiet_said">静默计数，轻点计数，长按回来</string>
+    <string name="nianfo_quiet_hint">轻点计数，长按开灯</string>
+    <string name="nianfo_quiet_said">已熄灯。轻点计数，长按开灯</string>
     <string name="shortcut_counter">念佛计数</string>
 
     <!-- Journal: calendar -->
@@ -318,7 +307,6 @@
     <string name="journal_reflected">有记录</string>
     <string name="journal_section_reading">阅读</string>
     <string name="journal_note_line">笔记：%1$s</string>
-    <string name="journal_section_chats">对话</string>
     <string name="journal_jump_to_date">选月份</string>
     <string name="journal_categories">分类</string>
     <string name="journal_search_hint">搜索手帐</string>
@@ -326,7 +314,7 @@
     <string name="journal_expand_day">展开这一天</string>
     <string name="journal_search_none">没有找到「%1$s」</string>
     <string name="journal_add_on_day">在这天新增</string>
-    <string name="journal_view">显示方式</string>
+    <string name="journal_view">检视与搜索</string>
     <string name="journal_back_today">回到今天</string>
     <string name="journal_view_week">周</string>
     <string name="journal_view_month">月</string>
@@ -373,8 +361,6 @@
     <string name="sticker_pack_bliss">极乐世界</string>
     <string name="stickers">贴纸</string>
     <string name="stickers_recent">最近</string>
-    <string name="stickers_hint">点一下贴到选中的那天，或按住拖到任何一天</string>
-    <string name="stickers_pick_day">先点选要贴的日子，或按住贴纸拖过去</string>
     <string name="sticker_placed">已贴上「%1$s」</string>
     <string name="sticker_removed">已移除「%1$s」</string>
     <string name="sticker_moved">已移到%1$s</string>
@@ -410,13 +396,13 @@
     <string name="quick_landed">记在%1$s</string>
     <string name="journal_item_removed">已删除「%1$s」</string>
     <string name="journal_item_changed_from">「%1$s」%2$s起已改</string>
+    <string name="item_changes_from">%1$s起改，之前的日子不变</string>
     <string name="journal_todos">待办</string>
     <string name="journal_todos_none">没有未完成的待办</string>
     <string name="journal_todos_done">已完成</string>
     <string name="journal_todos_done_none">还没有完成的待办</string>
     <string name="reminder_not_set">已存好，但提醒没有设成功。可以打开这项再存一次。</string>
     <string name="voice_input">用说的</string>
-    <string name="voice_prompt">请说…</string>
     <string name="voice_talk">语音对话</string>
     <string name="voice_stop_listening">说完了</string>
     <string name="voice_listening">在听…</string>
@@ -469,7 +455,6 @@
     <string name="panel_open_pending">打开莲宝，%1$d 项等你确认</string>
     <string name="panel_pending">待确认</string>
     <string name="panel_status_working">正在替你处理…</string>
-    <string name="panel_accept_all">全部确认（%1$d 项）</string>
     <string name="panel_recent_done">最近替你做的</string>
     <string name="panel_undone">已复原</string>
     <string name="panel_drawer">莲宝的抽屉</string>
@@ -573,7 +558,6 @@
     <string name="repeat_lunar_yearly">每农历年</string>
     <string name="repeat_lunar_on">%1$s · %2$s</string>
     <string name="lunar_line">%1$s %2$s</string>
-    <string name="fast_day">斋日</string>
     <string name="fast_days">斋日</string>
     <string name="fast_none">不标示</string>
     <string name="fast_six">六斋日</string>
@@ -641,8 +625,6 @@
     <string name="reflection_faults">过失与改正</string>
     <string name="reflection_delete_title">删除这天的功过格？</string>
     <!-- 功过格 as white and black beans: the user's own, turned on in 设置; nothing totals or scores them. -->
-    <string name="settings_ledger">功过格</string>
-    <string name="settings_ledger_hint">白豆记善，黑豆记过，只有你看得到</string>
     <string name="ledger_add_white">放一颗白豆</string>
     <string name="ledger_add_black">放一颗黑豆</string>
     <string name="ledger_words_hint">写一句</string>
@@ -666,7 +648,6 @@
     <string name="ledger_taken_white">拿掉了一颗白豆</string>
     <string name="ledger_taken_black">拿掉了一颗黑豆</string>
     <string name="ledger_undo">撤销</string>
-    <string name="ledger_open_jar">打开琉璃瓮</string>
     <string name="ledger_pour_white">把白豆倒进钵里</string>
     <string name="ledger_pour_black">把黑豆倒进钵里</string>
     <string name="ledger_pick">从瓮里拈一颗</string>
@@ -881,6 +862,7 @@
     <string name="tool_failed">没有完成</string>
     <string name="tool_failed_reason">没有完成：%1$s</string>
     <string name="tool_open_day">在手帐中查看</string>
+    <string name="tool_leave_out">不要这件</string>
     <string name="agent_wenchao">印光法师文钞</string>
     <string name="agent_wenchao_hint">依《印光大师文钞》作答，句句附出处</string>
     <string name="agent_daan">大安法师文库</string>
@@ -947,6 +929,9 @@
     <string name="chat_suggest_1">念佛时妄念很多，怎么办？</string>
     <string name="chat_suggest_2">家里人不信佛，如何相处？</string>
     <string name="chat_suggest_3">什么是信愿行？</string>
+    <string name="chat_suggest_quote_1">这一段是什么意思？</string>
+    <string name="chat_suggest_quote_2">怎么用在平常的修行上？</string>
+    <string name="chat_suggest_quote_3">书里还有哪里讲到这个？</string>
     <string name="chat_suggest_wenchao_1">念佛时妄念很多，怎么办？</string>
     <string name="chat_suggest_wenchao_2">家里人不信佛，如何相处？</string>
     <string name="chat_suggest_wenchao_3">什么是信愿行？</string>
@@ -990,8 +975,6 @@
     <string name="speaking_long">详细</string>
     <string name="speaking_prose">段落</string>
     <string name="speaking_points">分点</string>
-    <string name="settings_model_key">模型密钥</string>
-    <string name="settings_model_hint">不填也可以：莲宝用项目的服务，每天送免费积分，一题扣几个（价目见上）。填了自己的密钥（默认硅基流动），就直接连到你的服务，不扣积分，费用由你的账户支付；密钥只加密存在这台手机上。下面的模型和地址只在填了密钥时使用。</string>
     <string name="settings_usage_title">积分</string>
     <string name="settings_usage_left">还可以问 %1$d 题 · 每天送的积分午夜补足</string>
     <string name="settings_usage_done">积分用完了 · 每天送的积分午夜补足</string>
@@ -1028,10 +1011,7 @@
     <string name="lotus_exchange_have">你有 %1$d 积分。</string>
     <string name="lotus_exchange_short">积分还不够。</string>
     <string name="lotus_exchange_failed">暂时连不上，没有扣积分，请稍后再试。</string>
-    <string name="shop_have">已有积分</string>
-    <string name="shop_have_short">%1$d</string>
     <string name="shop_pack">%1$d 积分</string>
-    <string name="shop_pack_wechat_only">仅微信支付</string>
     <string name="shop_items">兑换</string>
     <string name="shop_paid_waiting">正在等付款到帐…</string>
     <string name="shop_paid_came">已到帐 +%1$d</string>
@@ -1050,11 +1030,34 @@
     <string name="shop_item_pond_hint">把桶里的鱼放回水里</string>
     <string name="shop_games">小游戏</string>
     <string name="shop_open">打开</string>
-    <string name="shop_gift_pail">送你一桶%1$s</string>
     <string name="pond_feed">撒一把鱼食</string>
     <string name="pond_recite">为牠们念佛</string>
     <string name="pond_name">南无阿弥陀佛</string>
     <string name="pond_refuge">皈依佛　皈依法　皈依僧</string>
+    <string name="pond_hou_line">%1$s · %2$s</string>
+    <string name="pond_hou_first">初候</string>
+    <string name="pond_hou_second">二候</string>
+    <string name="pond_hou_third">三候</string>
+    <string name="pond_hou_open">说说这是什么</string>
+    <string name="pond_know_more">说说牠</string>
+    <string name="pond_hou_geese_north">乡，是朝向。小寒前后，古人看见大雁开始朝北方去，准备回到北方的家。大雁在南方过冬，春天飞回北方生养小雁。</string>
+    <string name="pond_hou_thick_ice">腹坚，是冰一直冻到中间，又厚又实。大寒是一年里最冷的时候，池边的冰到了白天也不化。水在摄氏四度时最重，沉在底下，所以冬天池底反而最暖，鱼都待在那里，游得很慢。</string>
+    <string name="pond_hou_thaw">立春以后，东风带来暖意，冰开始化开。池边的冰裂成一块一块，比平常化得快。</string>
+    <string name="pond_hou_under_ice">陟，是往上。水渐渐暖了，鱼从深处游上来，贴近水面；水上还有没化完的碎冰，看上去就像鱼背着冰。</string>
+    <string name="pond_hou_geese_home">雨水前后，大雁成群飞回北方。牠们常排成「人」字或「一」字：前面的雁扇动翅膀带起的气流，让后面的省一点力，领头的雁也会轮换。</string>
+    <string name="pond_hou_peach">惊蛰前后，桃花开了。风一吹，花瓣落在水上，顺着水慢慢漂。</string>
+    <string name="pond_hou_swallow">玄鸟，就是燕子，羽毛黑里带蓝。春分前后燕子从南方飞回来，常贴着水面低飞，捉水上的小虫；渴了就掠过水面，边飞边喝。</string>
+    <string name="pond_hou_rainbow">清明以后雨水渐多。雨后太阳一出，阳光照进空中还没落下的小水滴，折射又反射，分出七种颜色，就是彩虹；平静的水面也把它映了出来。</string>
+    <string name="pond_hou_duckweed">谷雨前后水暖了，浮萍开始长出来。浮萍一片只有几毫米大，细根垂在水里，不扎进泥中，随风随水漂。它长得很快，一个夏天能铺满整个池面。鱼游过、手指一拨，就分开了。</string>
+    <string name="pond_hou_croak">蝼蝈，古人多说是蛙一类。立夏前后天暖了，蛙开始叫。叫的时候，嘴角两边的鸣囊鼓起来，像两个小气球，把声音放大。</string>
+    <string name="pond_hou_fireflies">古人看见萤火虫从水边的腐草里飞出来，以为是腐草变成的。其实萤火虫把卵产在潮湿的地方，幼虫在水边的草丛里长大，有些还住在水里，到了夏夜才变成会发光的成虫。</string>
+    <string name="pond_hou_showers">大暑前后又热又湿，常常忽然下起大雨，下一阵就停，太阳又出来。</string>
+    <string name="pond_hou_geese_come">白露前后，北方渐渐冷了，大雁从北方飞来，往南方过冬。古人说，大的叫鸿，小的叫雁。</string>
+    <string name="pond_hou_swallows_go">白露前后，燕子成群往南方飞去过冬，明年春分前后再回来，常常回到原来那家的屋簷下。</string>
+    <string name="pond_hou_geese_guests">寒露时又有一批大雁飞来。古人说，先到的是主，后到的像客人一样，所以叫「来宾」。</string>
+    <string name="pond_hou_leaves_fall">霜降前后，树叶变黄，纷纷落下。天冷了，树把叶子落下来，少散些水分，好过冬。</string>
+    <string name="pond_hou_first_ice">立冬前后，北方的水开始结冰。起初只是清晨池边薄薄的一层，太阳出来就化了。冰比水轻，浮在水面上，冰下的水不会冻住，鱼就在下面过冬。</string>
+    <string name="pond_hou_spring">冬至以后，白天一天比一天长，古人说阳气开始生起，地下的泉水也动了起来。池底的泉眼冒出一串串小气泡，到了水面就破了。</string>
     <string name="pond_talks">开示</string>
     <string name="pond_place_pond">小池</string>
     <string name="pond_place_stream">河</string>
@@ -1091,6 +1094,7 @@
     <string name="pond_cart_times">%1$s ×%2$d</string>
     <string name="pond_cart_and">、</string>
     <string name="pond_cart_pay">付 %1$d 积分，换拣好的</string>
+    <string name="pond_cart_open">拣好的：%1$s，共 %2$d 积分。点一下看看再付</string>
     <string name="pond_unpick">把%1$s拿出来</string>
     <!-- 买来的生物在等桶空出位置；只在池边说一次。 -->
     <string name="pond_waiting">买的在等桶空出位置</string>
@@ -1247,7 +1251,6 @@
     <string name="own_key_advanced">进阶：自定义地址与模型</string>
     <string name="own_key_done">好了</string>
     <string name="settings_lotus_own_key">自己的密钥</string>
-    <string name="settings_key_input">贴上密钥</string>
     <string name="backup_hint">手机每天存一份快照。换手机前，请导出备份文件存到别处；自己加入的书只在这个档里。密钥不会写进去，恢复后要重新填。</string>
     <!-- 账号: optional; the service's own words say what went wrong. -->
     <string name="account_title">账号</string>
@@ -1296,7 +1299,7 @@
     <string name="sync_off">只在这台手机</string>
     <string name="sync_busy">正在同步…</string>
     <string name="sync_last">上次同步 %1$s</string>
-    <string name="sync_not_yet">开著，还没同步过</string>
+    <string name="sync_not_yet">开着，还没同步过</string>
     <string name="sync_offline">连不上网络，回来就接着同步。</string>
     <string name="sync_signed_out">请重新登录，才能接着同步。</string>
     <string name="sync_password">请输入账号的密码，才能接着同步。</string>
@@ -1314,7 +1317,7 @@
     <string name="sync_explain_1">手帐、笔记、念佛数目、关于我和对话，会加密后存在莲宝的服务上；你的其他装置登录同一个账号，就能接着用。</string>
     <string name="sync_explain_2">钥匙由你的密码算出来，只在你的装置上。服务上存的那份，我们读不到。</string>
     <string name="sync_explain_3">服务看得到的只有：哪个账号、存了多少、什么时候改的。</string>
-    <string name="sync_explain_4">忘了密码，用恢复码或一台还登录著的装置就能找回；两样都没有，服务上那份就谁也打不开了。这台手机上的数据和备份不受影响。</string>
+    <string name="sync_explain_4">忘了密码，用恢复码或一台还登录着的装置就能找回；两样都没有，服务上那份就谁也打不开了。这台手机上的数据和备份不受影响。</string>
     <string name="sync_explain_files">日记的照片（原图，不压小）、对话的附件和我的书也一起同步，平时只在 Wi‑Fi 上送和收；每个账号可以放 5 GB。</string>
     <string name="sync_files_mobile">用移动数据同步照片和文件</string>
     <string name="sync_files_mobile_line">关着时只在 Wi‑Fi 上；打开一页日记时，它的照片总是马上下载。</string>
@@ -1330,7 +1333,7 @@
     <string name="sync_start_over_text">服务上那份会删掉，用这台手机的数据重新开始；其他装置要再打开一次同步，它们的数据都留着。</string>
     <string name="sync_erase">删除服务上的那份</string>
     <string name="sync_erase_title">删除服务上的那份？</string>
-    <string name="sync_erase_text">服务上加密存著的那份会删掉，不能复原；每台装置上的数据都留着，同步也会关掉。</string>
+    <string name="sync_erase_text">服务上加密存着的那份会删掉，不能复原；每台装置上的数据都留着，同步也会关掉。</string>
     <string name="sync_erased">服务上的那份已经删了。</string>
     <string name="backup_export">导出备份</string>
     <string name="backup_restore_file">从备份文件恢复</string>
@@ -1415,7 +1418,7 @@
     <string name="poster_app_line">念佛、读经、听经，日子也记在一处。</string>
     <string name="poster_app_lotus">说一句话，莲宝先替你记好，看过再确认</string>
     <string name="poster_app_practice">念佛一声一声照实记，数在念珠或木鱼上</string>
-    <string name="poster_app_journal">日程、待办、日记，标著农历和斋日</string>
+    <string name="poster_app_journal">日程、待办、日记，标着农历和斋日</string>
     <string name="poster_app_read">读文钞、净土五经、大安法师文库</string>
     <string name="poster_app_listen">讲经一集接一集，还有昼夜六时的频道</string>
     <string name="poster_articles">共 %1$d 篇</string>

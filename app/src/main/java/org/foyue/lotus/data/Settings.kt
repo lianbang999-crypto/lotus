@@ -527,6 +527,10 @@ class Settings(context: Context) {
     val pondGuideShown: Flow<Boolean> = store.data.map { it[POND_GUIDE_SHOWN] ?: false }.distinctUntilChanged()
     suspend fun setPondGuideShown() = store.edit { it[POND_GUIDE_SHOWN] = true }
 
+    /** The day and 候 whose sign the pond last named ("epochDay:hou"), so that it is named once a day and no more. */
+    val pondHouSaid: Flow<String> = store.data.map { it[POND_HOU_SAID] ?: "" }.distinctUntilChanged()
+    suspend fun setPondHouSaid(key: String) = store.edit { it[POND_HOU_SAID] = key }
+
     /** A set's one free pail given. */
     /** An op that will not be sent after all: a purchase that could not reach the service is not made later behind the user's back. */
     suspend fun dropPondOp(id: String) = store.edit {
@@ -643,14 +647,6 @@ class Settings(context: Context) {
     val ledgerSeen: Flow<String?> = store.data.map { it[LEDGER_SEEN] }.distinctUntilChanged()
 
     suspend fun setLedgerSeen(day: String) = store.edit { it[LEDGER_SEEN] = day }
-
-    /**
-     * The last day whose 打卡 lotus was seen opening on the 功課 page, as yyyy-MM-dd ("" until the first), so that it
-     * opens once a day and is simply open after. This phone's own: another phone opens its own.
-     */
-    val checkInOpened: Flow<String> = store.data.map { it[CHECKIN_OPENED].orEmpty() }.distinctUntilChanged()
-
-    suspend fun setCheckInOpened(day: String) = store.edit { it[CHECKIN_OPENED] = day }
 
     /** The 功過格's one line of the user's own vow. Theirs alone: shown on that page and sent nowhere; 蓮寶 never reads it. */
     val ledgerVow: Flow<String> = store.data.map { it[LEDGER_VOW].orEmpty() }.distinctUntilChanged()
@@ -1002,6 +998,7 @@ class Settings(context: Context) {
         val POND_MARKET_SHOWN = booleanPreferencesKey("pond.market_shown")
         val POND_HOLD_SHOWN = booleanPreferencesKey("pond.hold_shown")
         val POND_GUIDE_SHOWN = booleanPreferencesKey("pond.guide_shown")
+        val POND_HOU_SAID = stringPreferencesKey("pond.hou_said")
 
         /** "epochDay:place,place": the waters in which one stayed that day. */
         val POND_STAYED = stringPreferencesKey("pond.stayed")
@@ -1054,7 +1051,6 @@ class Settings(context: Context) {
         val LOTUS_BIB = stringPreferencesKey("lotus.bib")
         val LEDGER_POURED = longPreferencesKey("practice.ledger.pouredAt")
         val LEDGER_SEEN = stringPreferencesKey("practice.ledger.seen")
-        val CHECKIN_OPENED = stringPreferencesKey("practice.checkin.opened")
         val CATEGORIES_TIDIED = booleanPreferencesKey("journal.categoriesTidied")
         val MEMORY_TIDIED = longPreferencesKey("assistant.memoryTidiedAt")
         val MAIN_THREAD = stringPreferencesKey("assistant.main_thread")

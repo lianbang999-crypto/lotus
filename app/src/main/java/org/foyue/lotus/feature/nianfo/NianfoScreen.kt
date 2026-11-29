@@ -52,6 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -536,7 +537,7 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     // Nothing shows while it is on, so a write that failed brings the page back to say so.
     LaunchedEffect(failed) { if (failed) quiet = false }
     if (quiet) {
-        QuietCounting(onTap = tap, onExit = { quiet = false }, words = LocalInterfaceScript.current(settings.name).takeIf { settings.tapsPerCount > 1 }, said = vm.said)
+        QuietCounting(onTap = tap, onExit = { quiet = false }, animate = animate, words = LocalInterfaceScript.current(settings.name).takeIf { settings.tapsPerCount > 1 }, said = vm.said)
         return
     }
 
@@ -795,12 +796,14 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
 /**
  * Counting with nothing to look at: a black page, no number, the screen as dim as it goes, for a
  * train or the dark before sleep. Taps and a ring's keys count as ever, and the hand feels each
- * string by the same beat. A long press or Back returns. The screen stays on: nothing here can count
- * with it off.
+ * string by the same beat. A long press anywhere lights the lamp again (its flame rises where it stood
+ * on the table, then the page comes back); Back returns at once. The screen stays on: nothing here can
+ * count with it off. How to count and how to light it are said in one line as the page goes dark, then
+ * the line goes; the lamp, out and barely there, stays in its corner to show where the light is.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit, words: String? = null, said: Int = 0) {
+private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit, animate: Boolean, words: String? = null, said: Int = 0) {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = view.context.activityWindow()
@@ -819,12 +822,18 @@ private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit, words: String? 
         }
     }
     BackHandler(onBack = onExit)
-    // Said once, then gone: the page is meant to be empty.
+    // Said as the page goes dark, then gone: the page is meant to be empty.
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(QUIET_HINT_MS)
         hint = false
     }
+    val hintShown by animateFloatAsState(if (hint) 1f else 0f, if (animate) tween(BREATH_MS) else snap(), label = "hint")
+    // A long press lights the lamp: its flame rises over a breath, and then the page comes back. Taps meanwhile count
+    // nothing, as the page is already on its way.
+    var lighting by remember { mutableStateOf(false) }
+    val flame by animateFloatAsState(if (lighting) 1f else 0f, if (animate) tween(BREATH_MS, easing = Decelerate) else snap(), label = "relight")
+    LaunchedEffect(lighting, flame) { if (lighting && flame >= 1f) onExit() }
     val quietLabel = stringResource(R.string.nianfo_quiet_said)
     Box(
         Modifier
@@ -833,20 +842,35 @@ private fun QuietCounting(onTap: () -> Unit, onExit: () -> Unit, words: String? 
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onLongClick = onExit,
-                onClick = onTap,
+                onLongClick = { if (animate) lighting = true else onExit() },
+                onClick = { if (!lighting) onTap() },
             )
             .semantics { contentDescription = quietLabel },
         contentAlignment = Alignment.Center,
     ) {
-        if (hint) Text(stringResource(R.string.nianfo_quiet_hint), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF8A8A8A))
-        // 一字一下 in the dark: only the name, barely there, its words lit as they are said; no number, as ever here.
-        else if (words != null) WordsSaid(words, said, ink = Color(0xFF6A6A6A), faint = Color(0xFF1E1E1E))
+        if (hintShown > 0f) {
+            Text(
+                stringResource(R.string.nianfo_quiet_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF8A8A8A),
+                modifier = Modifier.graphicsLayer { alpha = hintShown },
+            )
+        } else if (words != null) {
+            // 一字一下 in the dark: only the name, barely there, its words lit as they are said; no number, as ever here.
+            WordsSaid(words, said, ink = Color(0xFF6A6A6A), faint = Color(0xFF1E1E1E))
+        }
+        DarkLamp(
+            flame,
+            Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
     }
 }
 
 private const val QUIET_BRIGHTNESS = 0.01f
-private const val QUIET_HINT_MS = 3_000L
+private const val QUIET_HINT_MS = 4_000L
 
 private fun Context.activityWindow(): Window? {
     var c: Context? = this
@@ -875,7 +899,7 @@ private fun PhraseAddDialog(counter: CounterSettings, onAdd: (String, PracticeUn
     val unit = kept ?: picked ?: PracticeUnit.guess(text)
     val ownWord = PracticeUnit.cleanWord(word)
     val ready = name != null && (kept != null || unit != PracticeUnit.Own || ownWord != null)
-    val save = { if (ready && name != null) onAdd(name, unit, ownWord.takeIf { kept == null }); onDismiss() }
+    val save = { if (ready) onAdd(name, unit, ownWord.takeIf { kept == null }); onDismiss() }
     PaperDialog(
         onDismissRequest = { onDismiss() },
         title = { Text(stringResource(R.string.nianfo_phrase_add_title)) },
@@ -1009,7 +1033,7 @@ private fun CounterSettingsSheet(
     var renaming by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     // Everything seldom wanted, on one sheet of paper behind the name: what is recited, what it is told on, and how.
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = paperOf(stageTones()), dragHandle = { PaperHandle() }) {
         Column(
             Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(18.dp),

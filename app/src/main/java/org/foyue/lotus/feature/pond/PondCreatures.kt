@@ -3,6 +3,8 @@ package org.foyue.lotus.feature.pond
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -23,8 +25,7 @@ import kotlin.math.sin
 import org.foyue.lotus.feature.nianfo.Tones
 
 /*
- * The pond's creatures as they are this frame, seen from above, in the hand of the rest of the pond: a fish is an
- * outline round a spine that curves with its turning and beats toward the tail, a turtle a shell that rows, a snail
+ * The pond's creatures as they are this frame, seen from above through clear water: a fish is a body round a spine that curves with its turning and beats toward the tail, a turtle a shell that rows, a snail
  * a shell that creeps. Everything is filled into paths kept from frame to frame, so that drawing makes nothing new.
  */
 
@@ -93,8 +94,16 @@ internal class FishTones(private val t: Tones) {
      */
     var lightFrom: Float = LIGHT_FROM
 
-    val line = t.line
-    val inkLine = t.blackRing
+    /**
+     * The edge of a creature: not the brush's brown round it but its own darker edge, faint, as a fish seen through
+     * water has no line round it (the user, 11-28: 「美術更真實」). Its alpha is in the colour, so every edge drawn
+     * with it goes faint at once.
+     */
+    val line = if (t.dark) Color(0x44100C0A) else Color(0x3A3E3026)
+    val inkLine = if (t.dark) Color(0x668C7D6E) else Color(0x662A221D)
+
+    /** The darker tone a body's back and scales take, mixed from its own colour toward this. */
+    val umber = if (t.dark) Color(0xFF0E0B09) else Color(0xFF2A1F18)
     val eye = if (t.dark) Color(0xFF1B1613) else Color(0xFF2A221D)
     val shadow = t.leafShadow
     val red = t.clay(0xFFD86A4A)
@@ -201,6 +210,22 @@ internal class FishShape {
     val fins = Path()
     val back = Path()
 
+    /** The spine from nose to tail, for the darker back a fish has seen from above. */
+    val spine = Path()
+
+    /** Whether its scales show, and where it is and how long, for laying the net of them over it (`ScaleNet`). */
+    var scaled = false
+        private set
+    var x = 0f
+        private set
+    var y = 0f
+        private set
+    var length = 0f
+        private set
+
+    /** The rays of the two shoulder fins. */
+    val finRays = Path()
+
     /** The blade of the dorsal fin along the back, seen edge-on from above; empty where the kind has none. */
     val dorsal = Path()
 
@@ -246,14 +271,28 @@ internal class FishShape {
 
     private var strokeFor = -1f
     private var stroke = Stroke(1f)
+    private var spineWide = Stroke(1f)
+    private var spineNarrow = Stroke(1f)
 
-    /** A stroke as wide as the body is, for its light and shade: made again only when the fish drawn here changes size. */
-    fun roundStroke(): Stroke {
+    private fun strokesFor() {
         if (kotlin.math.abs(half - strokeFor) > 0.3f) {
             strokeFor = half
             stroke = Stroke(width = half * 0.84f, join = StrokeJoin.Round)
+            spineWide = Stroke(width = half * 1.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            spineNarrow = Stroke(width = half * 0.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         }
+    }
+
+    /** A stroke as wide as the body is, for its light and shade: made again only when the fish drawn here changes size. */
+    fun roundStroke(): Stroke {
+        strokesFor()
         return stroke
+    }
+
+    /** Two strokes along the spine, the broad and the narrow, that darken its back toward its middle as a fish's is. */
+    fun spineStrokes(): Pair<Stroke, Stroke> {
+        strokesFor()
+        return spineWide to spineNarrow
     }
 
     /**
@@ -266,6 +305,10 @@ internal class FishShape {
         profile = p
         this.belly = belly
         this.heading = heading
+        this.x = x
+        this.y = y
+        this.length = length
+        scaled = scaled(look)
         val c = cos(heading)
         val s = sin(heading)
         half = length * p.half
@@ -304,6 +347,10 @@ internal class FishShape {
         val from = JOINTS / 4
         back.moveTo(sx[from], sy[from])
         for (i in from + 1..JOINTS * 3 / 4) back.lineTo(sx[i], sy[i])
+
+        spine.rewind()
+        spine.moveTo(sx[1], sy[1])
+        for (i in 2 until JOINTS) spine.lineTo(sx[i], sy[i])
 
         // The dorsal fin as it is seen from straight above: a narrow blade along the spine, widest in its middle.
         dorsal.rewind()
@@ -351,6 +398,7 @@ internal class FishShape {
         // The two fins at its shoulders, rowing gently; sculling quicker, each a little apart, as it holds still; the
         // one on the outside of a turn spread, the inside one laid back.
         fins.rewind()
+        finRays.rewind()
         val j = JOINTS * 3 / 10
         for (side in SIDES) {
             val row = (0.22f + 0.28f * fan) * sin(phase * (0.5f + 1.6f * fan) + side * fan * 1.3f)
@@ -366,6 +414,10 @@ internal class FishShape {
             fins.quadraticTo(bx + ox * len * 0.5f - oy * wide, by + oy * len * 0.5f + ox * wide, bx + ox * len, by + oy * len)
             fins.quadraticTo(bx + ox * len * 0.5f + oy * wide, by + oy * len * 0.5f - ox * wide, bx, by)
             fins.close()
+            for (k in -1..1) {
+                finRays.moveTo(bx, by)
+                finRays.lineTo(bx + ox * len * 0.82f - oy * wide * 0.45f * k, by + oy * len * 0.82f + ox * wide * 0.45f * k)
+            }
         }
 
         val e = 1
@@ -380,6 +432,12 @@ internal class FishShape {
     companion object {
         const val JOINTS = 12
         private const val RAYS = 5
+
+        /**
+         * Whether a kind's scales show from above: a loach's skin is smooth, a calico's and a moor's are the clear or
+         * velvet scales that do not catch the light, and an 淺黃's net is painted as its own markings.
+         */
+        fun scaled(look: FishLook): Boolean = look.kind != Kind.Loach && look != FishLook.Calico && look != FishLook.Moor && look != FishLook.Asagi
 
         /** Where along the body the dorsal blade begins and ends: from the shoulders to short of the tail. */
         private const val DORSAL_FROM = 3
@@ -398,10 +456,63 @@ private const val BELLY = 0.16f
 
 private fun bellyAt(u: Float): Float = if (u <= 0.15f || u >= 0.7f) 0f else sin(PI.toFloat() * (u - 0.15f) / 0.55f)
 
+private val SIDES = floatArrayOf(-1f, 1f)
 private val THIN = Stroke(width = 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val BACK = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 private val BAR = Stroke(width = 1.6f, cap = StrokeCap.Round)
 private val RAY = Stroke(width = 0.6f, cap = StrokeCap.Round)
+
+/**
+ * A fish's scales as one small tile of their rear edges, repeated over its body (11-28: drawn as some hundred separate
+ * curves a fish, they took two thirds of all the pond's drawing). The tile is a mask: each edge an arc bulging toward
+ * the tail, row on row, every other row half a scale along; laid along the fish, turned with it and as large as it is,
+ * and coloured as it is drawn, so one small picture serves every fish in every colour.
+ */
+internal object ScaleNet {
+    /** The tile, in its own pixels: a scale's spacing along the fish, the rows' spacing across it, a scale's half width. */
+    private const val ALONG = 32
+    private const val ACROSS = 20
+    private const val RADIUS = 10f
+
+    /** How many of the tile's pixels to the fish's length: a scale every twelfth of it, as the joints are. */
+    private const val PER_LENGTH = ALONG * 12.5f
+
+    private val shader: android.graphics.BitmapShader by lazy {
+        val tile = android.graphics.Bitmap.createBitmap(ALONG, ACROSS * 2, android.graphics.Bitmap.Config.ALPHA_8)
+        val c = android.graphics.Canvas(tile)
+        val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = RADIUS * 0.42f
+            strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        val arc = android.graphics.Path()
+        // Each scale and its neighbours across the tile's edges, so the tile repeats without a seam.
+        for (row in 0..1) for (dx in -1..1) for (dy in -1..1) {
+            val cx = ALONG * (0.5f + 0.5f * row + dx)
+            val cy = ACROSS * (0.5f + row + 2f * dy)
+            arc.rewind()
+            arc.moveTo(cx + RADIUS * 0.35f, cy - RADIUS)
+            arc.quadTo(cx - RADIUS * 1.15f, cy, cx + RADIUS * 0.35f, cy + RADIUS)
+            c.drawPath(arc, pen)
+        }
+        // Seen small on the screen as most fish are, it is read from smaller copies of itself rather than shimmering.
+        tile.setHasMipMap(true)
+        android.graphics.BitmapShader(tile, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
+    }
+    private val paint by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply { shader = this@ScaleNet.shader } }
+    private val matrix = android.graphics.Matrix()
+
+    /** The net over [shape]'s body in [color] at [alpha], moved [dx], [dy] (for the light catching their edges). */
+    fun lay(scope: DrawScope, shape: FishShape, color: Color, alpha: Float, dx: Float, dy: Float) {
+        val k = shape.length / PER_LENGTH
+        matrix.setScale(k, k)
+        matrix.postRotate(shape.heading * 180f / PI.toFloat())
+        matrix.postTranslate(shape.x + dx, shape.y + dy)
+        shader.setLocalMatrix(matrix)
+        paint.color = color.copy(alpha = (color.alpha * alpha).coerceIn(0f, 1f)).toArgb()
+        scope.drawContext.canvas.nativeCanvas.drawPath(shape.body.asAndroidPath(), paint)
+    }
+}
 
 /** A number from 0 to 1 that is always the same for the same fish and [k]. */
 internal fun chance(seed: Int, k: Int): Float {
@@ -412,9 +523,13 @@ internal fun chance(seed: Int, k: Int): Float {
 
 /** The shadow a fish casts on the bed of the pond, [depth] below it. */
 internal fun DrawScope.drawFishShadow(shape: FishShape, t: FishTones, depth: Float, alpha: Float) {
+    // The shadow's soft edge first, a little further off and fainter, then its core: a shadow through water has no hard edge.
+    translate(depth * 0.7f, depth * 1.25f) {
+        drawPath(shape.body, t.shadow, alpha * 0.35f, style = shape.roundStroke())
+    }
     translate(depth * 0.55f, depth) {
-        drawPath(shape.body, t.shadow, alpha)
-        drawPath(shape.tail, t.shadow, alpha * 0.7f)
+        drawPath(shape.body, t.shadow, alpha * 0.7f)
+        drawPath(shape.tail, t.shadow, alpha * 0.45f)
     }
 }
 
@@ -439,9 +554,11 @@ private fun DrawScope.patches(shape: FishShape, seed: Int, length: Float, color:
 }
 
 /**
- * The fish itself: fins under the body, the water's floor showing through them, its markings kept inside its outline,
- * one thin line round it. [ripe] deepens its colours as its months in the water have; [depth] is how far down it is
- * seen, through more of the water's colour.
+ * The fish itself, as it is seen through clear water from above (the user, 11-28: 「美術更真實」): fins under the
+ * body and clear enough for the bed to show through them, their rays fine; the body in its colour, darker down the
+ * back as a fish's is and paler at its sides, a fine net of scales over it where the kind's scales show, its markings
+ * kept inside it; lit from where the hour's light is; no line round it but its own darker edge, faint. [ripe] deepens
+ * its colours as its months in the water have; [depth] is how far down it is seen, through more of the water's colour.
  */
 internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, length: Float, t: FishTones, alpha: Float, ripe: Float = 0f, depth: Float = 0f) {
     val fin = t.fin(look)
@@ -449,11 +566,16 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
     val line = if (dark) t.inkLine else t.line
     val deep = ripe * RIPE_SHOWS
     val red = if (deep > 0f) lerp(t.red, t.deepRed, deep) else t.red
-    drawPath(shape.fins, fin, alpha * 0.62f)
-    drawPath(shape.fins, line, alpha * 0.22f, style = THIN)
-    drawPath(shape.tail, fin, alpha * if (look.kind == Kind.Goldfish) 0.56f else 0.72f)
-    drawPath(shape.tail, line, alpha * 0.45f, style = THIN)
-    drawPath(shape.body, if (deep > 0f) lerp(t.body(look), t.deepBody(look), deep) else t.body(look), alpha)
+    val body = if (deep > 0f) lerp(t.body(look), t.deepBody(look), deep) else t.body(look)
+    val finEdge = lerp(fin, t.umber, 0.35f)
+    val clear = if (look.kind == Kind.Goldfish) 0.5f else 0.58f
+    drawPath(shape.fins, fin, alpha * 0.5f)
+    drawPath(shape.finRays, finEdge, alpha * 0.22f, style = RAY)
+    drawPath(shape.tail, fin, alpha * clear)
+    // The tail's rays, so that it reads as fin and not as a flat shape, and its edge a shade deeper.
+    drawPath(shape.rays, finEdge, alpha * 0.3f, style = RAY)
+    drawPath(shape.tail, finEdge, alpha * 0.22f, style = THIN)
+    drawPath(shape.body, body, alpha)
     clipPath(shape.body) {
         when (look) {
             FishLook.Kohaku -> patches(shape, seed, length, red, alpha, 0, 2 + (chance(seed, 0) * 2f).toInt(), 0.12f, 0.9f)
@@ -480,7 +602,7 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
                         drawCircle(t.white, length * 0.028f, at, alpha * 0.35f, style = THIN)
                     }
                 }
-                for (side in listOf(-1f, 1f)) for (k in 0..3) drawCircle(red, length * 0.05f, shape.at(0.3f + k * 0.12f, side * 1.05f), alpha * 0.7f)
+                for (side in SIDES) for (k in 0..3) drawCircle(red, length * 0.05f, shape.at(0.3f + k * 0.12f, side * 1.05f), alpha * 0.7f)
             }
             FishLook.Barbel -> {
                 for (k in 0..4) {
@@ -503,20 +625,26 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
                 drawLine(t.ink, shape.at(at, -1.2f), shape.at(at, 1.2f), BAR.width * 0.8f, StrokeCap.Round, alpha = alpha * 0.22f)
             }
             FishLook.RedBream -> for (k in 1..9) drawCircle(t.blueDot, length * 0.014f, shape.at(0.12f + k * 0.075f, (k % 3 - 1) * 0.5f), alpha * 0.85f)
-            FishLook.Crucian, FishLook.Bream -> {
-                // Their scales catch the light along the back.
-                for (k in 1..7) drawCircle(t.shine, length * 0.02f, shape.at(0.15f + k * 0.09f, (k % 2 - 0.5f) * 0.6f), alpha * 0.4f)
-            }
             else -> Unit
         }
+        // Darker down the back and paler toward the sides, as a fish is seen from above.
+        val (wide, narrow) = shape.spineStrokes()
+        val backTone = lerp(body, t.umber, if (dark) 0.25f else 0.5f)
+        drawPath(shape.spine, backTone, alpha * (if (dark) 0.18f else 0.13f), style = wide)
+        drawPath(shape.spine, backTone, alpha * (if (dark) 0.16f else 0.12f), style = narrow)
+        // Its scales: each rear edge a shade darker than the body, and the light catching some of them.
+        if (shape.scaled) {
+            ScaleNet.lay(this, shape, lerp(body, t.umber, 0.55f), alpha * (if (dark) 0.3f else 0.2f), 0f, 0f)
+            ScaleNet.lay(this, shape, t.shine, alpha * (if (dark) 0.12f else 0.22f), -cos(t.lightFrom) * 0.7f, -sin(t.lightFrom) * 0.7f)
+        }
         if (look == FishLook.Platinum || look == FishLook.Gold) {
-            drawPath(shape.back, t.shine, alpha * 0.55f, style = BACK)
+            drawPath(shape.back, t.shine, alpha * 0.45f, style = BACK)
         }
         // The dorsal blade, a shade over the body, where the kind is known by it (a bream's spiny back, a grouper's
         // long one): drawn before the light, so that the light lies over it too.
         if (!shape.dorsal.isEmpty) {
-            drawPath(shape.dorsal, fin, alpha * 0.8f)
-            drawPath(shape.dorsal, line, alpha * 0.3f, style = THIN)
+            drawPath(shape.dorsal, fin, alpha * 0.75f)
+            drawPath(shape.dorsal, finEdge, alpha * 0.3f, style = THIN)
         }
         // A body, not a cut-out: the light from where the page's light is this hour, so the side away from it is a
         // little shaded and the side toward it a little lit, whichever way the fish is turned (as the beans are).
@@ -524,8 +652,8 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
         val round = shape.roundStroke()
         val awayX = cos(t.lightFrom) * d
         val awayY = sin(t.lightFrom) * d
-        translate(awayX, awayY) { drawPath(shape.body, t.shadow, alpha * 0.16f, style = round) }
-        translate(-awayX, -awayY) { drawPath(shape.body, t.shine, alpha * if (dark) 0.22f else 0.3f, style = round) }
+        translate(awayX, awayY) { drawPath(shape.body, t.shadow, alpha * 0.2f, style = round) }
+        translate(-awayX, -awayY) { drawPath(shape.body, t.shine, alpha * if (dark) 0.2f else 0.32f, style = round) }
         // Turning through the light, its back catches it for a moment, as scales do; less the deeper it is.
         val facing = abs(cos(shape.heading - t.lightFrom))
         if (facing > GLINT_FROM) drawPath(shape.back, t.shine, alpha * (facing - GLINT_FROM) / (1f - GLINT_FROM) * 0.55f * (1f - depth), style = GLINT)
@@ -536,23 +664,28 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
         drawPath(shape.tail, t.veil, alpha * depth * VEIL * 0.7f)
         drawPath(shape.fins, t.veil, alpha * depth * VEIL * 0.6f)
     }
-    // The tail's rays, faint, so that it reads as fin and not as a flat shape.
-    drawPath(shape.rays, line, alpha * 0.2f, style = RAY)
-    // The ridge of its back, a shade darker, which gives it a body; a ranchu has no fin there, so no ridge.
-    if (look != FishLook.Ranchu) drawPath(shape.back, line, alpha * 0.11f, style = BACK)
-    drawPath(shape.body, line, alpha * 0.72f * (1f - 0.45f * depth), style = THIN)
+    // Its own edge, faint, fainter the deeper it is.
+    drawPath(shape.body, line, alpha * (1f - 0.5f * depth), style = THIN)
+    val gx = -cos(t.lightFrom) * shape.eyeR * 0.4f
+    val gy = -sin(t.lightFrom) * shape.eyeR * 0.4f
     if (look == FishLook.Moor) {
         // 龍睛: eyes set out from the head, each a little dome.
-        for ((ex, ey) in listOf(shape.eyeAX to shape.eyeAY, shape.eyeBX to shape.eyeBY)) {
+        for (e in 0..1) {
+            val ex = if (e == 0) shape.eyeAX else shape.eyeBX
+            val ey = if (e == 0) shape.eyeAY else shape.eyeBY
             val cx = ex + (ex - (shape.eyeAX + shape.eyeBX) / 2f) * 0.55f
             val cy = ey + (ey - (shape.eyeAY + shape.eyeBY) / 2f) * 0.55f
             drawCircle(t.ink, shape.eyeR * 2.1f, Offset(cx, cy), alpha)
-            drawCircle(line, shape.eyeR * 2.1f, Offset(cx, cy), alpha * 0.8f, style = THIN)
             drawCircle(t.shine, shape.eyeR * 0.6f, Offset(cx - shape.eyeR * 0.5f, cy - shape.eyeR * 0.5f), alpha * 0.8f)
         }
     } else {
-        drawCircle(t.eye, shape.eyeR, Offset(shape.eyeAX, shape.eyeAY), alpha)
-        drawCircle(t.eye, shape.eyeR, Offset(shape.eyeBX, shape.eyeBY), alpha)
+        // Each eye with the light in it.
+        for (e in 0..1) {
+            val ex = if (e == 0) shape.eyeAX else shape.eyeBX
+            val ey = if (e == 0) shape.eyeAY else shape.eyeBY
+            drawCircle(t.eye, shape.eyeR, Offset(ex, ey), alpha)
+            drawCircle(t.shine, shape.eyeR * 0.34f, Offset(ex + gx, ey + gy), alpha * 0.75f * (1f - depth))
+        }
     }
 }
 
@@ -670,7 +803,7 @@ internal fun DrawScope.drawSnail(x: Float, y: Float, heading: Float, length: Flo
                 drawOval(t.snailBody, Offset(-r * 0.9f, -r * 0.42f), androidx.compose.ui.geometry.Size(r * 2.6f * stretch, r * 0.84f), alpha)
                 drawOval(t.line, Offset(-r * 0.9f, -r * 0.42f), androidx.compose.ui.geometry.Size(r * 2.6f * stretch, r * 0.84f), alpha * 0.5f, style = THIN)
                 val head = r * 1.6f * stretch
-                for (side in listOf(-1f, 1f)) {
+                for (side in SIDES) {
                     drawLine(t.snailBody, Offset(head, side * r * 0.15f), Offset(head + r * 0.5f, side * r * 0.42f), 1.6f, StrokeCap.Round, alpha = alpha)
                     drawCircle(t.eye, 1.1f, Offset(head + r * 0.5f, side * r * 0.42f), alpha)
                 }
@@ -736,7 +869,7 @@ private const val TAU_F = (2 * PI).toFloat()
  * small front legs, and its long hind legs folded at its sides, or stretched out behind it in a [leaping] jump.
  * [breath] moves its throat.
  */
-internal fun DrawScope.drawFrog(x: Float, y: Float, heading: Float, size: Float, breath: Float, leaping: Boolean, t: FishTones, alpha: Float) {
+internal fun DrawScope.drawFrog(x: Float, y: Float, heading: Float, size: Float, breath: Float, leaping: Boolean, t: FishTones, alpha: Float, croak: Float = 0f) {
     val l = FROG_LENGTH * size
     translate(x, y) {
         rotate(heading * 180f / PI.toFloat(), Offset.Zero) {
@@ -762,6 +895,16 @@ internal fun DrawScope.drawFrog(x: Float, y: Float, heading: Float, size: Float,
             for (k in 0 until 4) drawCircle(t.frogDark, l * (0.05f + 0.015f * (k % 2)), Offset(-l * 0.25f + k * l * 0.11f, (if (k % 2 == 0) -1f else 1f) * l * 0.09f), alpha * 0.55f)
             drawLine(t.frogPale, Offset(-l * 0.32f, 0f), Offset(l * 0.18f, 0f), 1.1f, StrokeCap.Round, alpha = alpha * 0.5f)
             drawOval(t.line, Offset(-l * 0.38f, -l * 0.25f), androidx.compose.ui.geometry.Size(l * 0.66f, l * 0.5f), alpha * 0.6f, style = THIN)
+            // Calling: the sacs at the corners of its mouth swell out like two small balloons, and go down.
+            if (croak > 0f) {
+                val r = l * 0.11f * sin(PI.toFloat() * croak)
+                for (side in SIDE_PAIR) {
+                    val c = Offset(l * 0.22f, side * l * 0.25f)
+                    drawCircle(t.frogPale, r, c, alpha * 0.92f)
+                    drawCircle(t.line, r, c, alpha * 0.8f, style = THIN)
+                    drawCircle(t.shine, r * 0.3f, c + Offset(-r * 0.3f, -r * 0.3f), alpha * 0.7f)
+                }
+            }
             // The eyes standing up at the front.
             for (side in SIDE_PAIR) {
                 val c = Offset(l * 0.3f, side * l * 0.15f)

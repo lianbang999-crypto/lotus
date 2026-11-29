@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -15,8 +16,8 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.3.6"
+        versionCode = 20
+        versionName = "0.3.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"https://lotus-api.foyue.org/v1\"")
     }
@@ -114,6 +115,16 @@ android {
     }
 }
 
+// The code a phone runs as the app starts and as each tab first opens, compiled ahead from the profile :baselineprofile
+// wrote (docs/PERFORMANCE.md); profileinstaller puts it in place on a phone the APK was sideloaded to, and Play does
+// for its own. Made by hand on an emulator, never during a build, and kept in src/main/generated/baselineProfiles for
+// both builds alike.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    mergeIntoMain = true
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.generateKotlin", "true")
@@ -125,6 +136,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.profileinstaller)
+    "baselineProfile"(project(":baselineprofile"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -235,7 +235,7 @@ object QuickParse {
 
         var title = rest
             .trim(*TITLE_EDGES)
-            .replace(Regex("^(記得|记得|提醒我|別忘了|别忘了)"), "")
+            .replace(Regex("^(請|请)?(幫我記下|帮我记下|幫我記一下|帮我记一下|幫我記|帮我记|記一下|记一下|記得|记得|提醒我|別忘了|别忘了)[：:，, ]?"), "")
             .replace(Regex("[，,、\\s]*提醒我$"), "")
             .trim(*TITLE_EDGES)
             .replace(Regex("\\s{2,}"), " ")
@@ -256,6 +256,8 @@ object QuickParse {
             time != null || endDate != null -> RecordType.Event
             '\n' in whole || whole.length >= DIARY_LENGTH -> RecordType.Diary
             DIARY_WORDS.containsMatchIn(whole) -> RecordType.Diary
+            // "整理共修資料": something to do about a gathering, not the gathering.
+            DOING.containsMatchIn(title) -> RecordType.Todo
             EVENT_WORDS.containsMatchIn(title) -> RecordType.Event
             else -> RecordType.Todo
         }
@@ -382,6 +384,8 @@ object QuickParse {
     private val EVERY = Regex("每(?:天|日|週|周|星期|禮拜|礼拜|個月|个月|月|年)")
 
     /** How a day felt: what is written down for its own sake, not to be done. */
+    /** A thing to be done, said first: a to-do even when what it is about is a gathering. */
+    private val DOING = Regex("^(整理|準備|准备|寫|写|買|买|交|帶|带|拿|收|寄|印|列印|打印|預訂|预订|訂|订|報名|报名|繳|缴|打電話|打电话|回覆|回复|聯絡|联络|聯繫|联系|通知)")
     private val DIARY_WORDS = Regex("心情|覺得|觉得|感到|開心(?!果)|开心(?!果)|難過|难过|夢見|梦见|夢到|梦到|感恩(?![節节])|慚愧|惭愧|懺悔|忏悔")
 
     private val EVENT_WORDS = Regex("會議|会议|開會|开会|聚會|聚会|聚餐|共修|法會|法会|佛七|講座|讲座|生日|約了|约了|看醫生|看医生|門診|门诊|面試|面试|航班|婚禮|婚礼|活動|活动")

@@ -1,6 +1,21 @@
 package org.foyue.lotus.feature.journal
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.foyue.lotus.ui.components.rememberWholeCut
+import org.foyue.lotus.ui.components.wholeCut
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -210,10 +225,10 @@ fun lunarLine(day: LocalDate, fast: FastDays?, year: Boolean = true): AnnotatedS
     return lunarWords(plain, marked)
 }
 
-/** [plain] then [marked], joined by " · ", the marked words in the lotus's colour. */
+/** [plain] then [marked], joined by " · ", the marked words in a holy day's red. */
 @Composable
 private fun lunarWords(plain: List<String>, marked: List<String>): AnnotatedString {
-    val lotus = Lotus.colors.lotus
+    val lotus = Lotus.colors.holiday
     return buildAnnotatedString {
         (plain + marked).forEachIndexed { i, part ->
             if (i > 0) append(" · ")
@@ -276,3 +291,32 @@ fun dayTitle(day: LocalDate): String =
 /** 10月25日 */
 @Composable
 fun shortDate(day: LocalDate): String = stringResource(R.string.journal_date, day.monthValue, day.dayOfMonth)
+
+/**
+ * A holy day's name as Lifebear marks a holiday (11-28): white words on a red bar across the cell ([across]), or just
+ * round the words where a day has room, cut at its last whole character.
+ */
+@Composable
+internal fun HolyBar(name: String, modifier: Modifier = Modifier, across: Boolean = true) {
+    val cut = rememberWholeCut()
+    Box(
+        modifier
+            .then(if (across) Modifier.fillMaxWidth().padding(horizontal = 1.dp) else Modifier)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Lotus.colors.holiday)
+            .padding(horizontal = 2.dp),
+    ) {
+        Text(
+            name,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            onTextLayout = cut::measure,
+            modifier = Modifier.wholeCut(cut),
+        )
+    }
+}

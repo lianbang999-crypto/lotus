@@ -115,9 +115,6 @@ data class Pack(
     val methods: List<String> = emptyList(),
     val play: String? = null,
 ) {
-    /** Paid by WeChat Pay alone, as a small pack is. */
-    val wechatOnly: Boolean get() = methods == listOf("wechat")
-
     /** The price as written: "¥10" or "¥12.5". */
     val price: String get() {
         val whole = java.math.BigDecimal(amount).movePointLeft(2).stripTrailingZeros().toPlainString()
@@ -407,14 +404,22 @@ class LotusService(
         return verdict
     }
 
-    /** The payment page (Waffo's, or Stripe's) for [product], to open in the browser; the credits come once it says it is paid. */
-    suspend fun checkout(product: String): String {
+    /**
+     * The payment page (Waffo's, or Stripe's) for [product], to open in the browser; the credits come once it says it is
+     * paid. [languages] are the phone's languages for the app in order ("zh-Hans-CN,en-US"), from which the service gives
+     * the page the first it has (docs/LANGUAGE.md).
+     */
+    suspend fun checkout(product: String, languages: String): String {
         val token = token()
         return withContext(io) {
+            val body = buildJsonObject {
+                put("product", product)
+                if (languages.isNotBlank()) put("language", languages)
+            }
             val request = Request.Builder()
                 .url(baseUrl.trimEnd('/') + "/shop/checkout")
                 .header("Authorization", "Bearer $token")
-                .post(buildJsonObject { put("product", product) }.toString().toRequestBody("application/json".toMediaType()))
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
                 .build()
             val response = try {
                 http.newCall(request).execute()

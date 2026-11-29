@@ -91,7 +91,7 @@ private val HOUR = 75.dp
 internal val RULER = 40.dp
 
 /** The band's height in a day's column when it holds more than one thing: two rows, the rest scrolling; half that otherwise. */
-private val DAY_BAND = 96.dp
+private val DAY_BAND = 84.dp
 
 /** However short an event, this much of it shows. */
 private val MIN_BLOCK = 24.dp
@@ -99,8 +99,11 @@ private val MIN_BLOCK = 24.dp
 /** A record has one time and no end, so a block stands for an hour. */
 internal const val BLOCK_MINUTES = 60
 
-/** At most this many lines in a day's all-day band; the rest are counted. */
-private const val BAND_LINES = 3
+/** At most this many lines in a day's all-day band; the rest are counted. Two, as Lifebear's week band holds. */
+private const val BAND_LINES = 2
+
+/** Today's column in the week, as Lifebear's: a breath of grey. */
+private const val TODAY_SHADE = 0.045f
 
 /** When [o] ends in its day: as said, or an hour on; never past midnight. */
 internal fun endOf(o: Occurrence): Int = (o.item.endTime ?: (o.item.time!! + BLOCK_MINUTES)).coerceAtMost(24 * 60)
@@ -199,9 +202,9 @@ internal fun Timeline(
                     val head = remember(d, fast, look.lunarEveryDay, letter) {
                         fast?.let { headLunar(d, it, look.lunarEveryDay) }?.let { l -> l.copy(text = l.text?.let(letter::invoke)) }
                     }
-                    // A week's head says 六齋 or 十齋 in the lunar words' place, in the lotus's colour.
+                    // A week's head says 六齋 or 十齋 in the lunar words' place, in a holy day's red.
                     val mark = head?.fast?.let { stringResource(it.short()) }
-                    val lotus = Lotus.colors.lotus
+                    val lotus = Lotus.colors.holiday
                     val under = if (single) {
                         fast?.let { dayLunarLine(d, it) }
                     } else {
@@ -228,7 +231,17 @@ internal fun Timeline(
             } else {
                 (look.line + 2.dp) * BAND_LINES + 8.dp
             }
-            Row(Modifier.fillMaxWidth().height(band)) {
+            // As Lifebear's week: today's column a breath of grey, down through the band and the hours.
+            val todayAt = if (single) -1 else week.indexOf(look.today)
+            val todayShade = Lotus.colors.ink.copy(alpha = TODAY_SHADE)
+            val shadeToday = Modifier.drawBehind {
+                if (todayAt >= 0) {
+                    val ruler = RULER.toPx()
+                    val w = (size.width - ruler) / week.size
+                    drawRect(todayShade, Offset(ruler + todayAt * w, 0f), Size(w, size.height))
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(band).then(shadeToday)) {
                 Box(Modifier.width(RULER).padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
                     Text(stringResource(R.string.journal_all_day), fontSize = 10.sp, lineHeight = 12.sp, color = Lotus.colors.inkFaint)
                 }
@@ -245,7 +258,7 @@ internal fun Timeline(
             }
             Hairline()
             Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-                HourLines(week.size, Modifier.fillMaxWidth().height(HOUR * 24))
+                HourLines(week.size, Modifier.fillMaxWidth().height(HOUR * 24).then(shadeToday))
                 // Now runs under what is on, so it never strikes a title through; its dot stays over them at the column's edge.
                 NowLine(week.indexOf(look.today), week.size, now, Modifier.fillMaxWidth().height(HOUR * 24), dot = false)
                 Row(Modifier.fillMaxWidth().height(HOUR * 24).padding(start = RULER)) {
@@ -310,7 +323,6 @@ private fun DateHead(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(4.dp))
                     .background(if (isToday) Lotus.colors.accent else Color.Transparent)
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -359,10 +371,7 @@ private fun BandDay(day: LocalDate, holy: String?, look: CellLook, firstColumn: 
             shown.take(stretches).forEach { o ->
                 if (o == null) Spacer(Modifier.height(look.line)) else CellLine(o, categoryColor(o.item, look.categories), look.line, gap = 1.dp, firstColumn = firstColumn)
             }
-            if (holy != null) {
-                val cut = rememberWholeCut()
-                Text(holy, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = Lotus.colors.lotus, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = cut::measure, modifier = Modifier.wholeCut(cut))
-            }
+            if (holy != null) HolyBar(holy)
             shown.drop(stretches).forEach { o ->
                 if (o != null) CellLine(o, categoryColor(o.item, look.categories), look.line)
             }
@@ -387,7 +396,7 @@ private fun BandRows(
     val untimed = remember(summary) { summary?.occurrences.orEmpty().filter { it.item.time == null }.sortedBy { it.item.kind != RecordType.Event } }
     Column(modifier.fillMaxHeight().clickable(onClick = onClick).verticalScroll(rememberScrollState())) {
         if (holy != null) {
-            Text(holy, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.lotus, modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp))
+            HolyBar(holy, Modifier.padding(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 4.dp), across = false)
         }
         untimed.forEach { o ->
             val color = categoryColor(o.item, look.categories)

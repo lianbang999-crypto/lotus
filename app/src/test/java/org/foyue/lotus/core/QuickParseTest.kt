@@ -43,6 +43,10 @@ class QuickParseTest {
 
     @Test
     fun theRestIsATodoAGatheringOrADiary() {
+        // Something to do about a gathering is a to-do; the gathering itself is an event.
+        assertEquals(RecordType.Todo, p("整理共修資料新版").kind)
+        assertEquals(RecordType.Todo, p("準備法會的供品").kind)
+        assertEquals("收經書", p("幫我記下收經書").title)
         val todo = p("記得買香")
         assertEquals(RecordType.Todo, todo.kind)
         assertEquals("買香", todo.title)

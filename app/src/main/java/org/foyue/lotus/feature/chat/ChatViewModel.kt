@@ -541,10 +541,6 @@ class ChatViewModel(
         _thread.value?.let { c.assistant.respond(it, callId, accept) }
     }
 
-    fun acceptAll() {
-        _thread.value?.let { c.assistant.acceptAll(it) }
-    }
-
     /**
      * Asks the failed or stopped answer's question again. Asking again takes the thread up where
      * it stands, so only the newest answer can be retried; the button is shown on no other.

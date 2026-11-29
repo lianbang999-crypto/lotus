@@ -262,13 +262,6 @@ interface RecordDao {
     @Query("SELECT * FROM record_done WHERE day BETWEEN :from AND :to")
     fun doneInRange(from: String, to: String): Flow<List<RecordDone>>
 
-    /** Every day a 定課 was done on (a daily to-do under [category], as `isPractice` has it), for 打卡. */
-    @Query(
-        "SELECT DISTINCT record_done.day FROM record_done JOIN record ON record.id = record_done.recordId " +
-            "WHERE record.type = 'todo' AND record.repeat = 'Daily' AND record.category = :category",
-    )
-    fun practiceDoneDays(category: String): Flow<List<String>>
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markDone(done: RecordDone)
 

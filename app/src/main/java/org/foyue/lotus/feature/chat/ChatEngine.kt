@@ -59,7 +59,7 @@ class ChatEngine(
     suspend fun newThread(agent: Agent, firstQuestion: String): String {
         val id = UUID.randomUUID().toString()
         val at = now()
-        dao.insertThread(ChatThread(id, agent.id, firstQuestion.replace('\n', ' ').take(40), at, at))
+        dao.insertThread(ChatThread(id, agent.id, threadTitle(firstQuestion), at, at))
         return id
     }
 
@@ -165,4 +165,13 @@ class ChatEngine(
         }
         if (answer.status == MessageStatus.Done) onDone(threadId)
     }
+}
+
+/**
+ * A conversation's name: its first question on one line. Words handed over from another app come in 「」, which
+ * name nothing, so the side panel reads 明天下午三點… and not 「明天下午三點…」.
+ */
+internal fun threadTitle(first: String): String {
+    val line = first.trim().let { if (it.startsWith('「') && it.indexOf('」') > 0) it.substring(1).replaceFirst("」", " ") else it }
+    return line.replace(Regex("\\s+"), " ").trim().take(40)
 }

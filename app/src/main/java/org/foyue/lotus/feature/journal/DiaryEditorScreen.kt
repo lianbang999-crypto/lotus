@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.core.today
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.joinAll
@@ -148,6 +150,9 @@ class DiaryEditorViewModel(
     /** Diaries start private: the assistant reads one only when the writer allows it. */
     var aiReadable by mutableStateOf(!type.privateByDefault)
 
+    /** The page's day, as Lifebear's diary has it in its title with ▾: chosen again there, and the page moves to it when saved. */
+    var date by mutableStateOf(draft?.preview?.date?.let(LocalDate::parse) ?: day)
+
     val isNew: Boolean get() = recordId == null
     val fromAssistant: Boolean get() = draft != null
     /** A page of words, or of photos alone. */
@@ -155,7 +160,7 @@ class DiaryEditorViewModel(
     val canSave: Boolean get() = loaded && !saving && hasContent
 
     private var opened: List<Any?>? = null
-    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, aiReadable, photos.map { it.name })
+    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, aiReadable, photos.map { it.name }, date)
 
     /** Written and not saved: leaving asks first, as a page of one's own words is not lost to a Back. */
     val dirty: Boolean get() = loaded && !saving && hasContent && opened?.let { it != snapshot() } == true
@@ -284,6 +289,7 @@ class DiaryEditorViewModel(
                     title = r.title
                     body = r.body
                     aiReadable = r.aiReadable
+                    date = LocalDate.parse(r.date)
                     tags = c.agenda.tags(r.id)
                     photos = withContext(Dispatchers.IO) { c.photos.of(r.id) }
                 }
@@ -332,10 +338,11 @@ class DiaryEditorViewModel(
         if (!canSave) return
         saving = true
         failed = false
-        val record = (original ?: c.agenda.create(type, draft?.preview?.date?.let(LocalDate::parse) ?: day)).copy(
+        val record = (original ?: c.agenda.create(type, date)).copy(
             title = title.trim(),
             body = body.trim(),
             aiReadable = aiReadable,
+            date = date.toString(),
         )
         val tagList = tags
         viewModelScope.launch {
@@ -417,7 +424,11 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
 
     Column(Modifier.fillMaxSize().imePadding()) {
         val heading = if (vm.type == RecordType.Note) R.string.note_title else R.string.diary_title
-        TopBar(stringResource(heading, shortDate(vm.day)), onBack = leave, close = true) {
+        var pickDay by remember { mutableStateOf(false) }
+        if (pickDay) {
+            DateDialog(vm.date, onPick = { vm.date = it; pickDay = false }, onDismiss = { pickDay = false }, latest = LocalAppContainer.current.time.today())
+        }
+        TopBar(stringResource(heading, shortDate(vm.date)), onBack = leave, close = true, onTitle = { pickDay = true }.takeIf { vm.loaded && !vm.missing }) {
             if (vm.loaded && !vm.missing) Box {
                 val label = stringResource(R.string.diary_photo_add)
                 Tip(label) {

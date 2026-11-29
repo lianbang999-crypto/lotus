@@ -22,7 +22,9 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -51,10 +53,14 @@ internal class LotusArt private constructor(
         var loaded: LotusArt? = null
             private set
 
+        /**
+         * The layers, decoded side by side rather than one after another: 19 pictures, 8 MB once decoded, which the
+         * launch screen waits for. [LotusApp] begins this as the app starts, so the page usually finds them ready.
+         */
         suspend fun load(context: Context): LotusArt = loaded ?: lock.withLock {
             loaded ?: withContext(Dispatchers.Default) {
                 val app = context.applicationContext
-                fun layer(id: Int, x: Int, y: Int): RigLayer {
+                fun layer(id: Int, x: Int, y: Int): Deferred<RigLayer> = async {
                     val options = BitmapFactory.Options().apply {
                         inScaled = false
                         inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -62,28 +68,34 @@ internal class LotusArt private constructor(
                     val b = BitmapFactory.decodeResource(app.resources, id, options)
                     // The bar's small face is a tenth of this: without these levels it would shimmer.
                     b.setHasMipMap(true)
-                    return RigLayer(b, x.toFloat(), y.toFloat())
+                    RigLayer(b, x.toFloat(), y.toFloat())
                 }
+                // The largest first, so the cores finish together.
+                val palmsBody = layer(R.drawable.lotus_rig_palms_body, 65, 293)
+                val stillBody = layer(R.drawable.lotus_rig_still_body, 65, 303)
+                val body = layer(R.drawable.lotus_rig_body, 64, 384)
+                val standTorso = layer(R.drawable.lotus_rig_stand_torso, 67, 80)
+                val arms = layer(R.drawable.lotus_rig_arms, 64, 465)
+                val head = layer(R.drawable.lotus_rig_head, 71, 68)
+                val legLeft = layer(R.drawable.lotus_rig_stand_leg_l, 140, 549)
+                val legRight = layer(R.drawable.lotus_rig_stand_leg_r, 320, 549)
+                val cloth = layer(R.drawable.lotus_rig_cloth, 176, 489)
+                val standCloth = layer(R.drawable.lotus_rig_stand_cloth, 164, 222)
+                val palmsCloth = layer(R.drawable.lotus_rig_palms_cloth, 159, 439)
+                val stillCloth = layer(R.drawable.lotus_rig_still_cloth, 180, 442)
+                val trim = layer(R.drawable.lotus_rig_trim, 177, 489)
+                val hair = layer(R.drawable.lotus_rig_hair, 172, 32)
+                val footLeft = layer(R.drawable.lotus_rig_foot_l, 210, 796)
+                val footRight = layer(R.drawable.lotus_rig_foot_r, 310, 796)
+                val handLeft = layer(R.drawable.lotus_rig_hand_l, 108, 648)
+                val handRight = layer(R.drawable.lotus_rig_hand_r, 410, 648)
+                val straps = layer(R.drawable.lotus_rig_straps, 233, 444)
                 LotusArt(
-                    head = layer(R.drawable.lotus_rig_head, 71, 68),
-                    hair = layer(R.drawable.lotus_rig_hair, 172, 32),
-                    body = layer(R.drawable.lotus_rig_body, 64, 384),
-                    arms = layer(R.drawable.lotus_rig_arms, 64, 465),
-                    handLeft = layer(R.drawable.lotus_rig_hand_l, 108, 648),
-                    handRight = layer(R.drawable.lotus_rig_hand_r, 410, 648),
-                    footLeft = layer(R.drawable.lotus_rig_foot_l, 210, 796),
-                    footRight = layer(R.drawable.lotus_rig_foot_r, 310, 796),
-                    cloth = layer(R.drawable.lotus_rig_cloth, 176, 489),
-                    trim = layer(R.drawable.lotus_rig_trim, 177, 489),
-                    straps = layer(R.drawable.lotus_rig_straps, 233, 444),
-                    palmsBody = layer(R.drawable.lotus_rig_palms_body, 65, 293),
-                    palmsCloth = layer(R.drawable.lotus_rig_palms_cloth, 159, 439),
-                    stillBody = layer(R.drawable.lotus_rig_still_body, 65, 303),
-                    stillCloth = layer(R.drawable.lotus_rig_still_cloth, 180, 442),
-                    standTorso = layer(R.drawable.lotus_rig_stand_torso, 67, 80),
-                    standCloth = layer(R.drawable.lotus_rig_stand_cloth, 164, 222),
-                    legLeft = layer(R.drawable.lotus_rig_stand_leg_l, 140, 549),
-                    legRight = layer(R.drawable.lotus_rig_stand_leg_r, 320, 549),
+                    head = head.await(), hair = hair.await(), body = body.await(), arms = arms.await(),
+                    handLeft = handLeft.await(), handRight = handRight.await(), footLeft = footLeft.await(), footRight = footRight.await(),
+                    cloth = cloth.await(), trim = trim.await(), straps = straps.await(),
+                    palmsBody = palmsBody.await(), palmsCloth = palmsCloth.await(), stillBody = stillBody.await(), stillCloth = stillCloth.await(),
+                    standTorso = standTorso.await(), standCloth = standCloth.await(), legLeft = legLeft.await(), legRight = legRight.await(),
                 ).also { loaded = it }
             }
         }

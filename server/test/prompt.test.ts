@@ -28,12 +28,24 @@ test("蓮寶's rules are put together on the service, today and the user's own l
 
 test("the way of speaking is the user's, the rules stay", () => {
   const usual = compose(brief())!;
-  assert.ok(usual.includes("回答先用兩三句直接說重點") && usual.includes("簡短、溫和、具體。"));
+  assert.ok(usual.includes("聊天一到三句、八十字內") && usual.includes("一百五十字內") && usual.includes("簡短、溫和、具體。"));
   const short = compose(brief({ length: "short", points: true }))!;
-  assert.ok(short.includes("回答盡量短") && short.includes("分點列出，每點一兩句"));
+  assert.ok(short.includes("回答盡量短") && short.includes("四十字內") && short.includes("分點列出，每點一兩句"));
   const long = compose(brief({ length: "long", simplified: true }))!;
-  assert.ok(long.includes("回答可以詳細些") && !long.includes("簡短、溫和") && long.includes("用簡體字回答"));
-  for (const p of [short, long]) assert.ok(p.includes("你的守則是十善") && p.includes("不妄語"));
+  assert.ok(long.includes("回答可以詳細些") && long.includes("四百字內") && !long.includes("簡短、溫和") && long.includes("用簡體字回答"));
+  for (const p of [usual, short, long]) {
+    assert.ok(p.includes("你的守則是十善") && p.includes("不妄語"));
+    assert.ok(p.includes("用戶寫得短，你就答得短。"));
+  }
+});
+
+test("蓮寶 is someone to talk with, who listens first and claims no feelings", () => {
+  const p = compose(brief())!;
+  assert.ok(p.includes("也是可以談心的善友"));
+  assert.ok(p.includes("聊天：") && p.includes("先接住他說的") && p.includes("至多問一個問題"));
+  assert.ok(p.includes("不說自己有感受") && p.includes("不叫他再來"));
+  // The talk's rules are fixed words, before what changes each question.
+  assert.ok(p.indexOf("聊天：") < p.indexOf("此刻："));
 });
 
 test("a greeting may hand on, and the last round answers with what it has", () => {

@@ -3,6 +3,7 @@ package org.foyue.lotus.feature.pond
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -32,16 +34,17 @@ import org.foyue.lotus.feature.nianfo.brush
 import org.foyue.lotus.feature.nianfo.curve
 import org.foyue.lotus.feature.nianfo.inside
 import org.foyue.lotus.feature.nianfo.oval
-import org.foyue.lotus.feature.nianfo.paintBloom
-import org.foyue.lotus.feature.nianfo.paintLeaf
+import org.foyue.lotus.feature.nianfo.pathOf
 import org.foyue.lotus.feature.nianfo.paintPetal
 import org.foyue.lotus.feature.nianfo.petal
 import org.foyue.lotus.feature.nianfo.wash
 import org.foyue.lotus.feature.nianfo.wobble
 
 /*
- * The 放生池's picture, in the hand of the 功過格's bowl and water (`LedgerArt`): a brush's line in warm brown over
- * pale mineral washes. What stays still (the water, the bank, the pail, the leaves) is painted once into bitmaps
+ * The 放生池's picture. The bank and what stands on it are in the hand of the 功過格's bowl (`LedgerArt`): a brush's
+ * line in warm brown over pale mineral washes. The water and what lies on it are seen as they are (the user, 11-28:
+ * 「美術更真實」): deeper toward the middle, the sky's light across it, the bed showing through at the shallows, leaves
+ * and flowers in their own light with no line round them. What stays still (the water, the bank, the pail, the leaves) is painted once into bitmaps
  * for a page of this size; the fish are drawn each frame, as their bodies bend as they swim.
  */
 
@@ -100,14 +103,14 @@ internal class PondArt(
 
     val leaves: List<Sprite> = leaves.map { l ->
         val r = max(l.rx, l.ry) + 6f
-        sprite(Rect(-r, -r, r, r)) { paintLeaf(tones, 0f, 0f, l.rx, l.ry, l.turned, l.seed) }
+        sprite(Rect(-r, -r, r, r)) { paintPad(tones, l.rx, l.ry, l.turned, l.seed) }
     }
 
     /** The flowers standing by the leaves, by colour: 0 the pond's pink, then the 阿彌陀經's 青 黃 赤 白. */
     val blooms: Map<Int, Sprite> = leaves.map { it.bloom }.filter { it >= 0 }.distinct().associateWith { c ->
         val s = if (place == Place.Jewel) JEWEL_BLOOM else BLOOM
         sprite(Rect(-44f * s, -46f * s, 44f * s, 14f * s)) {
-            if (c == 0) paintBloom(tones, 0f, 0f, s) else paintColouredBloom(tones, s, BLOOM_COLOURS[c - 1])
+            if (c == 0) paintColouredBloom(tones, s, POND_LOTUS) else paintColouredBloom(tones, s, BLOOM_COLOURS[c - 1])
         }
     }
 
@@ -126,8 +129,12 @@ internal class PondArt(
         sprite(Rect(-st.rx - 12f, -st.ry - 12f, st.rx + 14f, st.ry + 16f)) { paintStone(tones, st.rx, st.ry) }
     }
     val jar: Sprite = sprite(JAR_BOX) { paintJar(tones) }
-    /** The signpost to the other waters, its foot at the origin. */
-    val sign: Sprite = sprite(SIGN_BOX) { scale(SIGN_SCALE, SIGN_SCALE, Offset.Zero) { paintSignpost(tones) } }
+
+    /** The jar as it is with [left] handfuls in it today: full, lower, a little, empty; nothing more to count. */
+    fun jarHolding(left: Int): Sprite = if (left >= PondDay.FREE) jar else jarsLower[left.coerceIn(0, PondDay.FREE - 1)]
+    private val jarsLower: List<Sprite> by lazy { List(PondDay.FREE) { k -> sprite(JAR_BOX) { paintJar(tones, k) } } }
+    /** The boat moored at the water's edge, its middle at its waterline at the origin, its stake on the bank. */
+    val boat: Sprite by lazy { sprite(BOAT_BOX) { scale(BOAT_SCALE, BOAT_SCALE, Offset.Zero) { paintBoat(tones) } } }
 
     /** The market's stall on the bank, its feet at the origin: the same little stall the map has; at night its lantern lit. */
     val stall: Sprite by lazy { sprite(STALL_BOX) { paintBankStall(tones, night = false) } }
@@ -154,9 +161,9 @@ internal class PondArt(
         val PAIL_BOX = Rect(-R - 10f, -R - 10f, R + 10f, R * 1.42f + 10f)
         private const val J = PondStage.JAR_RADIUS
         val JAR_BOX = Rect(-J - 8f, -J - 8f, J + 8f, J + 12f)
-        /** The signpost drawn larger than it was, its one board a finger's size (11-27). */
-        const val SIGN_SCALE = 1.3f
-        val SIGN_BOX = Rect(-30f, -90f, 42f, 10f)
+        /** The boat drawn this much larger than its painting, so it reads as a boat at a glance. */
+        const val BOAT_SCALE = 1.2f
+        val BOAT_BOX = Rect(-42f * BOAT_SCALE, -22f * BOAT_SCALE, 52f * BOAT_SCALE, 40f * BOAT_SCALE)
 
         /** The stall: [pictureMarket]'s 48 box drawn this much larger, its feet (y 43 there) at the origin. */
         const val STALL_SCALE = 1.35f
@@ -165,6 +172,8 @@ internal class PondArt(
         private const val REED_BOX_H = 150f
 
         /** 青 黃 赤 白: each a petal's fill, its tip and its heart. */
+        /** The pond's own lotus: a blush toward the tips, white at the heart. */
+        private val POND_LOTUS = longArrayOf(0xFFF3D3CB, 0xFFE59AA3, 0xFFFDF6F0)
         private val BLOOM_COLOURS = listOf(
             longArrayOf(0xFFBFD3E0, 0xFF7E9FBA, 0xFFEFF5F8),
             longArrayOf(0xFFF3DFA2, 0xFFE0B65A, 0xFFFBF3DC),
@@ -180,30 +189,62 @@ internal class PondArt(
 /** Earth, dimmed far more than a bowl is at night: there is a whole band of it. */
 private fun Tones.earth(c: Long): Color = if (dark) lerp(Color(c), Color(0xFF191613), 0.78f) else Color(c)
 
-private fun DrawScope.paintWater(t: Tones, w: Float, foot: Float) {
-    drawRect(t.water(0xFFD6E7E6), size = Size(w, foot + 16f))
-    wash(oval(w * 0.3f, foot * 0.2f, w * 0.44f, foot * 0.12f, n = 80, wob = 9f, p = 3f), t.water(0xFFE3EFED), 0.8f)
-    wash(oval(w * 0.24f, foot * 0.16f, w * 0.26f, foot * 0.06f, n = 60, wob = 6f, p = 8f), t.water(0xFFEEF5F3), 0.8f)
-    wash(oval(w * 0.7f, foot * 0.55f, w * 0.48f, foot * 0.19f, n = 80, wob = 10f, p = 5f), t.water(0xFFCCE1E1), 0.7f)
-    wash(oval(w * 0.76f, foot * 0.61f, w * 0.3f, foot * 0.11f, n = 60, wob = 8f, p = 6f), t.water(0xFFC2DADB), 0.6f)
-    wash(oval(w * 0.28f, foot * 0.9f, w * 0.42f, foot * 0.08f, n = 60, wob = 7f, p = 2f), t.water(0xFFE3EFED), 0.6f)
-    fun ripple(x: Float, y: Float, len: Float, lines: Int, amp: Float) {
-        for (k in 0 until lines) {
-            val points = List(27) { i ->
-                val u = i / 26f
-                Offset(x + len * u + k * 5f, y + k * 7f + sin(u * TAU * 1.1f + k) * amp)
-            }
-            brush(points, 1.5f, t.waterLine, alpha = 0.5f - 0.1f * k, phase = x + k, taper = 4f)
-        }
+private fun DrawScope.paintWater(t: Tones, w: Float, foot: Float) = paintStillWater(t, w, foot, deepX = 0.56f, deepY = 0.5f)
+
+/**
+ * Still water as it is seen from above: deeper and greener toward the middle, the bed showing through at the
+ * shallows by the bank, the sky's light lying across it from the upper left, and nothing drawn on it that is not
+ * there (no lines for waves on a still pond). [deepX] and [deepY] are where it is deepest, as fractions of the water.
+ */
+private fun DrawScope.paintStillWater(t: Tones, w: Float, foot: Float, deepX: Float, deepY: Float) {
+    val water = Size(w, foot + 16f)
+    drawRect(
+        Brush.radialGradient(
+            0f to t.water(0xFF9EBFBB),
+            0.45f to t.water(0xFFB6D0CB),
+            1f to t.water(0xFFD3E2D8),
+            center = Offset(w * deepX, foot * deepY),
+            radius = max(w, foot) * 0.62f,
+        ),
+        size = water,
+    )
+    // The bed through the shallows by the bank: stones and silt, softened by the water over them.
+    val r = kotlin.random.Random(17)
+    repeat(18) {
+        val x = r.nextFloat() * w
+        val y = foot - 6f - r.nextFloat() * foot * 0.13f
+        val rx = 5f + r.nextFloat() * 11f
+        wash(oval(x, y, rx, rx * (0.55f + r.nextFloat() * 0.3f), n = 24, wob = 1f, p = it.toFloat()), t.water(if (it % 3 == 0) 0xFFB9C3AE else 0xFFC6CDB8), 0.16f + r.nextFloat() * 0.14f)
     }
-    ripple(w * 0.5f, foot * 0.11f, 62f, 3, 2.6f)
-    ripple(w * 0.08f, foot * 0.43f, 56f, 2, 2.2f)
-    ripple(w * 0.42f, foot * 0.36f, 70f, 3, 2.8f)
-    ripple(w * 0.62f, foot * 0.2f, 50f, 2, 2.2f)
-    ripple(w * 0.56f, foot * 0.64f, 66f, 3, 2.6f)
-    ripple(w * 0.3f, foot * 0.52f, 46f, 2, 2.4f)
-    ripple(w * 0.4f, foot * 0.84f, 62f, 3, 2.4f)
-    ripple(w * 0.74f, foot * 0.92f, 40f, 2, 2f)
+    // Weed on the bed in the deep, dark and soft.
+    repeat(7) {
+        val x = w * (0.2f + r.nextFloat() * 0.65f)
+        val y = foot * (0.3f + r.nextFloat() * 0.45f)
+        wash(oval(x, y, 18f + r.nextFloat() * 26f, 8f + r.nextFloat() * 10f, n = 30, wob = 4f, p = it * 3f), t.water(0xFF8DAF9E), 0.16f)
+    }
+    // The bank's shade along the water's foot, and the far side's.
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 1f to t.water(0xFF8FA99D), startY = foot - 46f, endY = foot + 4f),
+        topLeft = Offset(0f, foot - 46f), size = Size(w, 62f), alpha = 0.32f,
+    )
+    // The sky in it: light from the upper left, fading across, and a second, fainter band below.
+    drawRect(
+        Brush.linearGradient(
+            0f to t.shine.copy(alpha = if (t.dark) 0.08f else 0.42f),
+            0.42f to t.shine.copy(alpha = 0f),
+            start = Offset(0f, 0f), end = Offset(w * 0.9f, foot * 0.55f),
+        ),
+        size = water,
+    )
+    drawRect(
+        Brush.linearGradient(
+            0f to t.shine.copy(alpha = 0f),
+            0.5f to t.shine.copy(alpha = if (t.dark) 0.04f else 0.16f),
+            1f to t.shine.copy(alpha = 0f),
+            start = Offset(0f, foot * 0.58f), end = Offset(w, foot * 0.82f),
+        ),
+        size = water,
+    )
 }
 
 private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float, place: Place) {
@@ -219,18 +260,14 @@ private fun DrawScope.paintBank(t: Tones, w: Float, h: Float, foot: Float, place
         wash(oval(w * 0.24f, foot + 84f, w * 0.34f, 34f, n = 50, wob = 6f, p = 4f), t.earth(0xFFF8F1E4), 0.7f)
         wash(oval(w * 0.8f, foot + 110f, w * 0.3f, 30f, n = 50, wob = 6f, p = 7f), t.earth(0xFFEADFCB), 0.6f)
     }
-    brush(edge, 2.4f, t.line, phase = 2f, taper = 6f)
+    // Where the earth meets the water: wet and darker, no line drawn round it.
+    drawPath(pathOf(edge), t.earth(0xFFB9A88E), 0.55f, style = Stroke(2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     fun pebble(x: Float, y: Float, rx: Float, ry: Float, seed: Float) {
         val stone = oval(x, y, rx, ry, n = 30, wob = 0.9f, p = seed)
         wash(oval(x + 1.5f, y + 2.5f, rx, ry, n = 20), t.footShadow, 0.35f)
         wash(stone, t.earth(0xFFDAD3C8))
         brush(stone, 1.5f, t.line, closed = true, alpha = 0.8f, phase = seed, breath = 5f)
     }
-    pebble(w * 0.11f, foot + 36f, 13f, 8f, 1f)
-    pebble(w * 0.18f, foot + 52f, 7f, 5f, 2f)
-    // On the right, clear of the market's stall and the signpost.
-    pebble(w * 0.97f, foot + 104f, 9f, 6f, 3f)
-    pebble(w * 0.6f, foot + 128f, 5f, 3.5f, 4f)
     // By running water the bank is gravel.
     if (place == Place.Stream || place == Place.River) {
         val r = kotlin.random.Random(11)
@@ -347,7 +384,7 @@ internal fun DrawScope.paintPailOver(t: Tones) {
 }
 
 /** A celadon jar of food from above: its glazed shoulder, its mouth, and the food heaped in it, as the market's. */
-internal fun DrawScope.paintJar(t: Tones) {
+internal fun DrawScope.paintJar(t: Tones, left: Int = PondDay.FREE) {
     val r = PondStage.JAR_RADIUS
     val body = oval(0f, 0f, r, r, n = 60, wob = 0.5f, p = 3f)
     wash(body, t.clay(0xFFB5C9BC))
@@ -362,13 +399,16 @@ internal fun DrawScope.paintJar(t: Tones) {
     wash(mouth, t.clay(0xFF55473A))
     // The food heaped in it, seen from above: pellets over the whole mouth, the near ones last.
     val food = kotlin.random.Random(4)
+    // Lower as the day's handfuls go: fewer, deeper down, so the pellets lie nearer the middle; none at the last.
+    val share = left.coerceIn(0, PondDay.FREE) / PondDay.FREE.toFloat()
     inside(mouth) {
-        val grains = List(16) {
+        if (share < 1f) wash(oval(0f, 0f, r * 0.42f, r * 0.42f, n = 30), t.clay(0xFF3A3029), 0.5f + 0.3f * (1f - share))
+        val grains = List((16 * share).toInt()) {
             val a = food.nextFloat() * TAU
-            val d = kotlin.math.sqrt(food.nextFloat()) * r * 0.44f
+            val d = kotlin.math.sqrt(food.nextFloat()) * r * (0.2f + 0.24f * share)
             Offset(cos(a) * d, sin(a) * d)
         }.sortedBy { it.y }
-        for (g in grains) paintGrain(t, g.x, g.y, 2.3f)
+        for (g in grains) paintGrain(t, g.x, g.y, 2.1f + 0.2f * share)
     }
     brush(lip, 1.4f, t.line, closed = true, phase = 4f, breath = 5f)
 }
@@ -501,18 +541,74 @@ private fun DrawScope.paintColouredBloom(t: Tones, s: Float, c: LongArray) {
         val bx = sin(a) * 3f * s
         val by = 2f * s
         val p = petal(bx, by, tx, ty, w * s)
-        wash(p, lerp(t.plant(c[0]), t.plant(c[2]), lighter))
-        inside(p) {
-            wash(oval(tx, ty, w * s * 1.1f, length * s * 0.34f, n = 20), t.plant(c[1]), 0.5f)
-            wash(oval(bx, by, w * s * 0.8f, length * s * 0.26f, n = 20), t.plant(c[2]), 0.85f)
+        val path = pathOf(p)
+        // Each petal white at its foot and blushing toward its tip, its veins fine and its edge its own deeper tone.
+        drawPath(
+            path,
+            Brush.linearGradient(
+                0f to t.plant(c[2]),
+                0.45f to lerp(t.plant(c[0]), t.plant(c[2]), lighter),
+                1f to t.plant(c[1]),
+                start = Offset(bx, by), end = Offset(tx, ty),
+            ),
+        )
+        for (k in -1..1) {
+            val vx = tx * 0.86f + bx * 0.14f + cos(a) * k * w * s * 0.35f
+            val vy = ty * 0.86f + by * 0.14f + sin(a) * k * w * s * 0.35f
+            drawLine(t.plant(c[1]), Offset(bx, by), Offset(vx, vy), 0.6f, alpha = 0.3f)
         }
-        brush(p, 2.1f, t.line, closed = true, phase = a * 5f, breath = 5f)
+        drawPath(path, lerp(t.plant(c[1]), t.clay(0xFF7A4A4A), 0.25f), 0.42f, style = Stroke(0.9f, join = StrokeJoin.Round))
     }
     for (a in listOf(-1.35f, 1.35f, -0.92f, 0.92f)) one(a, 27f, 10f, 0f)
     for (a in listOf(-0.48f, 0.48f)) one(a, 33f, 11f, 0.1f)
     one(0f, 36f, 11.5f, 0.2f)
     for (a in listOf(-0.78f, 0.78f)) one(a, 21f, 10f, 0.15f)
     for (a in listOf(-0.32f, 0.32f)) one(a, 20f, 9.5f, 0.3f)
+    // Its heart: the seed head, gold, just showing between the inner petals.
+    drawOval(t.plant(0xFFE5C25A), Offset(-4.5f * s, -6f * s), Size(9f * s, 6f * s), 0.9f)
+    for (k in 0..4) drawCircle(t.plant(0xFFB89236), 0.7f * s, Offset((-2.6f + k * 1.3f) * s, (-3f - (k % 2)) * s), 0.8f)
+}
+
+/**
+ * A water lily's leaf floating, seen as it is: glossy green, paler where the light falls and toward its middle, its
+ * veins running out from where the stalk joins, its edge turned a little up so a pale rim catches the light and a
+ * darker line lies just outside it; an older leaf's edge reddening. No line drawn round it.
+ */
+private fun DrawScope.paintPad(t: Tones, rx: Float, ry: Float, rot: Float, seed: Float) {
+    rotate(rot * 180f / PI.toFloat(), Offset.Zero) {
+        val notch = 0.16f
+        val shape = List(65) { i ->
+            val a = notch + (TAU - 2 * notch) * i / 64
+            val w = wobble(a, 5f, seed) * 1.2f
+            Offset((rx + w) * cos(a), (ry + w * 0.6f) * sin(a))
+        } + Offset(rx * 0.05f, 0f)
+        val path = pathOf(shape)
+        // The light's side, turned back into the leaf's own frame so it stays at the upper left whatever the leaf's turn.
+        val lx = cos(-rot - 2.36f) * rx * 0.35f
+        val ly = sin(-rot - 2.36f) * ry * 0.35f
+        drawPath(
+            path,
+            Brush.radialGradient(
+                0f to t.plant(0xFFB6CB9C),
+                0.6f to t.plant(0xFF9BB582),
+                1f to t.plant(0xFF819F6C),
+                center = Offset(lx, ly), radius = max(rx, ry) * 1.15f,
+            ),
+        )
+        clipPath(path) {
+            // Veins from the heart, a shade paler than the leaf.
+            for (i in 0 until 15) {
+                val a = notch + 0.18f + (TAU - 2 * notch - 0.36f) * i / 14
+                drawLine(t.plant(0xFFC3D8A6), Offset(rx * 0.05f, 0f), Offset(rx * 0.97f * cos(a), ry * 0.97f * sin(a)), 0.8f, alpha = 0.38f)
+            }
+            // The upturned rim.
+            drawPath(path, t.plant(0xFFD3E3BC), 0.5f, style = Stroke(3.2f, join = StrokeJoin.Round))
+            if (chance(seed.toInt() * 7 + 3, 1) < 0.5f) drawPath(path, t.clay(0xFFA2654A), 0.28f, style = Stroke(1.6f, join = StrokeJoin.Round))
+            // A sheen where the sky lies on it.
+            drawOval(t.shine, Offset(lx - rx * 0.4f, ly - ry * 0.22f), Size(rx * 0.8f, ry * 0.44f), if (t.dark) 0.05f else 0.22f)
+        }
+        drawPath(path, t.plant(0xFF5E7E48), 0.45f, style = Stroke(0.9f, join = StrokeJoin.Round))
+    }
 }
 
 private fun DrawScope.flowLines(t: Tones, w: Float, foot: Float, rows: Int, seed: Int, alpha: Float) {
@@ -693,18 +789,98 @@ private const val SEA_SKY = 118f
  * light's side, a little moss, the wet dark at its foot, and the brush's line round it.
  */
 private fun DrawScope.paintStone(t: Tones, rx: Float, ry: Float) {
-    wash(oval(4f, 6f, rx + 2f, ry + 2f, n = 40, wob = 1.5f, p = 2f), t.leafShadow, 0.45f)
+    // A stone standing out of the water, as it is: its shadow in the water, lit from the upper left, darker and wet where
+    // the water laps it, a little moss on its shaded side, and no line drawn round it.
+    wash(oval(5f, 7f, rx + 3f, ry + 2.5f, n = 40, wob = 1.5f, p = 2f), t.leafShadow, 0.4f)
     val rock = oval(0f, 0f, rx, ry, n = 48, wob = 2.2f, p = 5f)
-    wash(rock, t.clay(0xFFC9C0B1))
-    inside(rock) {
-        wash(oval(-rx * 0.25f, -ry * 0.3f, rx * 0.75f, ry * 0.55f, n = 30, wob = 1.5f, p = 1f), t.clay(0xFFE2DBCF), 0.85f)
-        wash(oval(rx * 0.35f, ry * 0.45f, rx * 0.7f, ry * 0.4f, n = 30, wob = 1.5f, p = 3f), t.clay(0xFF9F9586), 0.5f)
-        wash(oval(rx * 0.45f, -ry * 0.4f, rx * 0.3f, ry * 0.22f, n = 20, wob = 1.5f, p = 4f), t.plant(0xFFAFC08F), 0.7f)
+    val path = pathOf(rock)
+    drawPath(
+        path,
+        Brush.radialGradient(
+            0f to t.clay(0xFFE4DED3),
+            0.55f to t.clay(0xFFC4BCAE),
+            1f to t.clay(0xFF8F877A),
+            center = Offset(-rx * 0.35f, -ry * 0.4f), radius = max(rx, ry) * 1.35f,
+        ),
+    )
+    clipPath(path) {
+        wash(oval(rx * 0.45f, ry * 0.35f, rx * 0.4f, ry * 0.3f, n = 24, wob = 1.5f, p = 4f), t.plant(0xFF93A779), 0.45f)
+        // Wet at the foot, where the water reaches.
+        drawPath(path, t.clay(0xFF6F685D), 0.35f, style = Stroke(5f, join = StrokeJoin.Round))
     }
-    brush(rock, 1.9f, t.line, closed = true, phase = 4f, breath = 6f)
     // Where the water laps at it.
-    brush(oval(0f, 0f, rx + 3.5f, ry + 3f, 0.3f, 2.9f, 24), 1.3f, t.shine, alpha = 0.75f, taper = 5f)
+    brush(oval(0f, 0f, rx + 3.5f, ry + 3f, 0.3f, 2.9f, 24), 1.3f, t.shine, alpha = 0.6f, taper = 5f)
 }
+
+/**
+ * A small wooden boat moored at the water's edge, seen from above as the water is, its middle at its waterline at the
+ * origin: its bow out over the water to the upper left, its square stern to the bank, tied by a rope to a stake there.
+ * Lit from the upper left, its shadow in the water, a line of light where the water laps it, and no line drawn round it.
+ */
+private fun DrawScope.paintBoat(t: Tones) {
+    val stake = Offset(41f, 27f)
+    // The stake's shadow on the bank and the boat's in the water.
+    wash(oval(stake.x + 2f, stake.y + 2f, 5f, 2.2f, n = 16), t.shadow, 0.25f)
+    rotate(BOAT_TURN, Offset.Zero) {
+        val hull = boatHull(1f, 1f)
+        wash(hull.map { Offset(it.x + 3f, it.y + 5f) }, t.leafShadow, 0.38f)
+        val path = pathOf(hull)
+        drawPath(
+            path,
+            Brush.linearGradient(
+                0f to t.clay(0xFFB07C49), 0.55f to t.clay(0xFF8A5C34), 1f to t.clay(0xFF5E3D22),
+                start = Offset(0f, -11f), end = Offset(0f, 11f),
+            ),
+        )
+        // The floor inside the gunwale: paler planks running bow to stern, the seams between them.
+        val floor = boatHull(0.86f, 0.66f)
+        val inner = pathOf(floor)
+        drawPath(
+            inner,
+            Brush.linearGradient(
+                0f to t.clay(0xFF9A6C40), 0.5f to t.clay(0xFFC69A66), 1f to t.clay(0xFFB88B58),
+                start = Offset(0f, -8f), end = Offset(0f, 8f),
+            ),
+        )
+        clipPath(inner) {
+            for (k in -2..2) brush(List(9) { i -> Offset(-30f + i * 7.5f, k * 2.6f + sin(i * 0.7f + k) * 0.25f) }, 0.5f, t.clay(0xFF6F4A2A), alpha = 0.35f, taper = 6f)
+            // The gunwale's shadow falling on the floor below its lit side.
+            drawPath(inner, t.clay(0xFF4E321C), 0.3f, style = Stroke(3.2f, join = StrokeJoin.Round))
+        }
+        // Two thwarts across, the light along their tops.
+        for (x in floatArrayOf(-9f, 13f)) {
+            val hw = boatHalf(x) * 0.7f
+            drawRect(t.clay(0xFF7C522E), Offset(x - 2.2f, -hw), Size(4.4f, hw * 2f))
+            drawLine(t.clay(0xFFD8B07C), Offset(x - 1.6f, -hw), Offset(x - 1.6f, hw), 0.9f, alpha = 0.8f)
+        }
+        // The gunwale lit on the upper side, and the water's light where it laps the hull.
+        brush(hull.take(hull.size / 2 + 1), 0.9f, t.clay(0xFFE2C394), alpha = 0.7f, taper = 8f)
+        brush(boatHull(1.08f, 1.25f).drop(hull.size / 2), 1.1f, t.shine, alpha = 0.55f, taper = 8f)
+    }
+    // The rope from the stern, slack, down to the stake on the bank.
+    val stern = Offset(30f * cos(BOAT_TURN * PI.toFloat() / 180f), 30f * sin(BOAT_TURN * PI.toFloat() / 180f))
+    val end = stake + Offset(0f, -4f)
+    val rope = curve(stern, Offset(stern.x + 2f, stern.y + 9f), Offset(end.x - 6f, end.y + 2f), end, n = 14)
+    brush(rope, 1.1f, t.clay(0xFF8E7656), taper = 6f)
+    // The stake: a short round post, its cut top paler.
+    drawRect(Brush.horizontalGradient(listOf(t.clay(0xFFA27A4E), t.clay(0xFF6E4C2C)), startX = stake.x - 2.6f, endX = stake.x + 2.6f), Offset(stake.x - 2.6f, stake.y - 6f), Size(5.2f, 8f))
+    drawOval(t.clay(0xFFD4B486), Offset(stake.x - 2.6f, stake.y - 7.4f), Size(5.2f, 2.8f))
+}
+
+/** The hull's outline, bow (pointed) at the left, stern (square) at the right; [long] and [wide] scale it. */
+private fun boatHull(long: Float, wide: Float): List<Offset> {
+    val n = 24
+    val top = List(n + 1) { i -> val x = (-32f + 64f * i / n) * long; Offset(x, -boatHalf(x / long) * wide) }
+    return top + top.reversed().map { Offset(it.x, -it.y) }
+}
+
+/** Half the hull's width at [x] along it: nothing at the bow's point, widest a little aft, a square stern. */
+private fun boatHalf(x: Float): Float {
+    val u = ((x + 32f) / 64f).coerceIn(0f, 1f)
+    return if (u < 0.55f) 11f * (1f - ((0.55f - u) / 0.55f).pow(2f)) else 11f * (1f - 0.55f * ((u - 0.55f) / 0.45f).pow(3f))
+}
+
+private const val BOAT_TURN = 12f
 
 /**
  * The market's stall standing on the bank, its feet at the origin: [pictureMarket], the stall the map shows by the

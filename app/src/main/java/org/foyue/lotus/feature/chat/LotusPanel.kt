@@ -55,7 +55,6 @@ fun LotusPanel(
     from: LotusFrom,
     mood: LotusMood,
     onRespond: (callId: String, accept: Boolean) -> Unit,
-    onAcceptAll: () -> Unit,
     onStop: () -> Unit,
     onEdit: (CallUi) -> Unit,
     onOpenDay: (String) -> Unit,
@@ -97,17 +96,13 @@ fun LotusPanel(
         Column(verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.padding(top = 4.dp)) {
             if (pending.isNotEmpty()) Section(stringResource(R.string.panel_pending) + " · " + pending.size) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Every card stays in view above the one yes; each can still be changed or declined on its own.
-                    pending.forEach { call ->
+                    // Several waiting are one card with one yes, as in the conversation; each line still opens or is left out.
+                    val changes = pending.filter { it.isChange() }
+                    val grouped = changes.size >= 2
+                    pending.filter { !(grouped && it.isChange()) }.forEach { call ->
                         ToolCard(call, onRespond = { onRespond(call.id, it) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
                     }
-                    if (pending.size > 1) {
-                        Button(
-                            onClick = onAcceptAll,
-                            colors = ButtonDefaults.buttonColors(containerColor = Lotus.colors.accent, contentColor = Lotus.colors.paper),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(stringResource(R.string.panel_accept_all, pending.size)) }
-                    }
+                    if (grouped) ChangeGroup(changes, onRespond, onOpenDay, onEdit)
                 }
             }
             Section(aboutMe, more = onAboutMe) {

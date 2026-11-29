@@ -99,6 +99,7 @@ import org.foyue.lotus.feature.journal.TodosScreen
 import org.foyue.lotus.feature.journal.UndoButton
 import org.foyue.lotus.feature.journal.UndoStep
 import org.foyue.lotus.feature.journal.QuickSaved
+import org.foyue.lotus.feature.journal.QuickHeld
 import org.foyue.lotus.ui.components.LotusIcons
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -281,13 +282,18 @@ fun LotusRoot(
     var quickAddTitle by rememberSaveable { mutableStateOf<String?>(null) }
     // Words typed into the sheet and left unsaved, waiting for the next time it opens.
     var quickDraft by rememberSaveable { mutableStateOf("") }
+    // And what was chosen by hand with those words, while the app runs.
+    var quickHeld by remember { mutableStateOf<QuickHeld?>(null) }
     // A time to start from, when an empty hour was tapped.
     var quickAddTime by rememberSaveable { mutableStateOf<Int?>(null) }
     // Opened from the list of what is not done: a to-do for no day.
     var quickAddUndated by rememberSaveable { mutableStateOf(false) }
-    val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAddTime = null; quickAddUndated = false; quickAdd = true }
-    val addAt: (LocalDate, Int) -> Unit = { day, minutes -> quickAddDay = day.toString(); quickAddTitle = null; quickAddTime = minutes; quickAddUndated = false; quickAdd = true }
-    val addUndated: () -> Unit = { quickAddDay = null; quickAddTitle = null; quickAddTime = null; quickAddUndated = true; quickAdd = true }
+    // A kind to start as, chosen on the sticker tray's head as Lifebear's 予定 and ToDo are.
+    var quickAddKind by rememberSaveable { mutableStateOf<String?>(null) }
+    val add: (LocalDate?, String?) -> Unit = { day, title -> quickAddDay = day?.toString(); quickAddTitle = title; quickAddTime = null; quickAddUndated = false; quickAddKind = null; quickAdd = true }
+    val addAt: (LocalDate, Int) -> Unit = { day, minutes -> quickAddDay = day.toString(); quickAddTitle = null; quickAddTime = minutes; quickAddUndated = false; quickAddKind = null; quickAdd = true }
+    val addUndated: () -> Unit = { quickAddDay = null; quickAddTitle = null; quickAddTime = null; quickAddUndated = true; quickAddKind = null; quickAdd = true }
+    val addKind: (LocalDate, RecordType) -> Unit = { day, kind -> quickAddDay = day.toString(); quickAddTitle = null; quickAddTime = null; quickAddUndated = false; quickAddKind = kind.name; quickAdd = true }
     // What an editor just deleted, with its way back, over whatever page it returned to.
     var deleted by remember { mutableStateOf<UndoStep?>(null) }
     val appScope = LocalAppContainer.current.appScope
@@ -342,7 +348,12 @@ fun LotusRoot(
     // 齋日提醒 is on unasked, so Android 13's notification question is put once on its own: at a start
     // after the first (never over 蓮寶's birth), only while the note is on and the answer not yet given.
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // A start, not a turn of the phone or a change of theme: those make the page again, and the question
+    // then came up over whatever was being read.
+    var startLooked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (startLooked) return@LaunchedEffect
+        startLooked = true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
         val s = container.settings
         if (!s.born.first() || s.notifyAsked.first() || s.fastEveAt.first() == null) return@LaunchedEffect
@@ -471,12 +482,13 @@ fun LotusRoot(
                             saveable.SaveableStateProvider(e.key) {
                                 CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
                                     Screen(
-                                        e, nav, open, onAdd = add, onAddAt = addAt, onUndoable = undoable, onAddUndated = addUndated,
+                                        e, nav, open, onAdd = add, onAddAt = addAt, onAddKind = addKind, onUndoable = undoable, onAddUndated = addUndated,
                                         adding = quickAddTime?.takeIf { quickAdd }?.let { t -> quickAddDay?.let { LocalDate.parse(it) to t } },
                                         lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
                                         reveal = reveal, onRevealed = { reveal = null },
                                         landing = landing, onLandingTaken = { landing = null },
-                                        onReopen = { day, words -> quickDraft = words; add(day, null) },
+                                        onReopen = { day, words -> quickDraft = words; quickHeld = null; add(day, null) },
+                                        undoUp = deleted != null,
                                     )
                                 }
                             }
@@ -534,8 +546,11 @@ fun LotusRoot(
                 initialTitle = quickAddTitle,
                 initialTime = quickAddTime,
                 initialUndated = quickAddUndated,
+                initialKind = quickAddKind?.let(RecordType::valueOf),
                 draft = quickDraft,
-                onDraft = { quickDraft = it },
+                onDraft = { quickDraft = it; if (it.isEmpty()) quickHeld = null },
+                held = quickHeld,
+                onHeld = { quickHeld = it },
                 onAskLotus = { words ->
                     // The words go to 蓮寶's own conversation as they stand, and the 蓮寶 tab shows the answer and its cards.
                     container.appScope.launch {
@@ -596,7 +611,7 @@ private fun pageMotion(from: NavEntry, to: NavEntry): ContentTransform {
         to.route is Route.Nianfo && from.route.opensFromWindow ->
             EnterTransition.None togetherWith
                 (scaleOut(tween(PAGE_MS, easing = PageEasing), WINDOW_SCALE, StageOrigin.value) + fadeOut(tween(SOLID_MS, delayMillis = PAGE_MS - SOLID_MS)))
-        // The 放生池's market and map open out of the pail, the jar, the signpost or the stall, over the pond, which stays.
+        // The 放生池's market and map open out of the pail, the jar, the boat or the stall, over the pond, which stays.
         to.depth > from.depth && to.route.opensInScene ->
             (scaleIn(tween(BREATH_MS, easing = PageEasing), SCENE_SCALE, to.route.sceneOrigin) + fadeIn(tween(BREATH_MS))) togetherWith
                 fadeOut(tween(BREATH_MS), targetAlpha = 1f)
@@ -647,6 +662,7 @@ private fun Screen(
     open: (Route) -> Unit,
     onAdd: (LocalDate?, String?) -> Unit,
     onAddAt: (LocalDate, Int) -> Unit,
+    onAddKind: (LocalDate, RecordType) -> Unit,
     onUndoable: (String, suspend () -> Unit) -> Unit,
     onAddUndated: () -> Unit,
     adding: Pair<LocalDate, Int>?,
@@ -657,6 +673,8 @@ private fun Screen(
     landing: QuickSaved?,
     onLandingTaken: () -> Unit,
     onReopen: (LocalDate, String) -> Unit,
+    /** An editor's ↶ is up over the page, which wears the same mark as the journal's way back to today. */
+    undoUp: Boolean,
 ) {
     when (val r = entry.route) {
         Route.Home -> HomeScreen(
@@ -728,12 +746,14 @@ private fun Screen(
             onSelectTab = nav::select,
             onAdd = onAdd,
             onAddAt = onAddAt,
+            onAddKind = onAddKind,
             reveal = reveal,
             onRevealed = onRevealed,
             landing = landing,
             onLandingTaken = onLandingTaken,
             onReopen = onReopen,
             adding = adding,
+            undoUp = undoUp,
         )
         // Opened through [open], which shows the day in the journal instead.
         is Route.JournalDay -> Unit

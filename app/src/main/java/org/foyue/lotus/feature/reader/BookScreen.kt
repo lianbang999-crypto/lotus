@@ -28,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -289,7 +290,7 @@ fun BookNotesSheet(
     val context = LocalContext.current
     val heading = stringResource(R.string.book_marks)
     val notePrefix = stringResource(R.string.book_marks_note)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(heading, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TipIconButton(LotusIcons.Share, stringResource(R.string.book_marks_export), onClick = {
@@ -385,11 +386,11 @@ private fun PartHeader(text: String, onClick: (() -> Unit)? = null) {
                 painterResource(R.drawable.ornament_juan),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(Lotus.colors.inkFaint),
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text,
-                style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.06.em),
+                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 0.04.em),
                 fontFamily = LocalReadingFace.current,
                 color = Lotus.colors.ink,
                 modifier = Modifier.weight(1f).padding(start = 10.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),

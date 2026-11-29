@@ -129,12 +129,14 @@ class TodayWidget : AppWidgetProvider() {
          */
         fun watch(container: AppContainer, context: Context, scope: CoroutineScope) {
             val changes = Channel<Unit>(Channel.CONFLATED)
-            container.database.invalidationTracker.addObserver(object : InvalidationTracker.Observer("record", "record_done", "record_skip", "category") {
-                override fun onInvalidated(tables: Set<String>) {
-                    changes.trySend(Unit)
-                }
-            })
             scope.launch {
+                // Off the main thread: building the database and registering with it took 25 to 55 ms of the app's
+                // start there, before the first page could be drawn.
+                container.database.invalidationTracker.addObserver(object : InvalidationTracker.Observer("record", "record_done", "record_skip", "category") {
+                    override fun onInvalidated(tables: Set<String>) {
+                        changes.trySend(Unit)
+                    }
+                })
                 changes.receiveAsFlow().collect {
                     delay(300)
                     if (ids(context).isNotEmpty()) runCatching { refresh(context, container) }.onFailure { Log.e("TodayWidget", "Could not redraw", it) }

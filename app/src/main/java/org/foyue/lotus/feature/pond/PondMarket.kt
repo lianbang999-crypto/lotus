@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -101,6 +103,7 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.feature.nianfo.Tones
+import org.foyue.lotus.feature.nianfo.brush
 import org.foyue.lotus.feature.nianfo.wash
 import org.foyue.lotus.ui.BEAT_MS
 import org.foyue.lotus.ui.Decelerate
@@ -277,6 +280,9 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
     // The name sung at the pond goes on here, so walking to the stall or the map does not break it.
     HoldChant()
     var told by rememberSaveable { mutableStateOf<String?>(null) }
+    // What is picked, looked over and paid for in a card of its own, opened from the pail in the bar (or a creature's card).
+    var paying by rememberSaveable { mutableStateOf(false) }
+    var payFrom by remember { mutableStateOf(Offset.Unspecified) }
     // Where on the screen the basin tapped is, for its card to grow out of.
     var cardFrom by remember { mutableStateOf(Offset.Unspecified) }
     val dark = Lotus.colors.paper.luminance() < 0.5f
@@ -288,6 +294,15 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
     // For what is shown; what is bought is priced in the view model at the moment of the tap.
     val foodPrice = prices.food.takeIf { it > 0 } ?: quota?.pondFoodPrice ?: 0
 
+    // Paid, the card goes back into the pail and the market says what went in; emptied by hand, it simply goes.
+    LaunchedEffect(buying) { if (buying is Buying.Bought) paying = false }
+    LaunchedEffect(cart.isEmpty()) { if (cart.isEmpty() && buying !is Buying.Bought) paying = false }
+    val openPaying: (Offset) -> Unit = { at ->
+        told = null
+        vm.settle()
+        payFrom = at
+        paying = true
+    }
     LaunchedEffect(buying) {
         // What happened is said for a while, then the line goes; a failure stays, with 再試一次, until something is done.
         if (buying is Buying.Bought || buying is Buying.Away || buying == Buying.NotEnough || buying == Buying.NoPrice || buying == Buying.Full) {
@@ -400,23 +415,18 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
                 DrawnButton(stringResource(R.string.pond_market_to_shop), onShop) { paintBag(tones) }
                 Spacer(Modifier.width(6.dp))
             }
-            if (buying == Buying.Failed && told == null) {
+            if (buying == Buying.Failed && told == null && !paying) {
                 DrawnButton(stringResource(R.string.pond_market_failed), vm::again) { paintAgain(tones) }
                 Spacer(Modifier.width(6.dp))
             }
+            // What is picked: the pail with what it comes to, a tap opening it to look over and pay.
+            CartChip(tones, cart, total, picks.first, still, onOpen = openPaying)
+            Spacer(Modifier.width(6.dp))
             purse()
         }
-        // One line at the foot, saying what a second tap takes, or how it went; with nothing turned, nothing.
-        // At the foot: what happened, if anything; and what is picked, with the one tag that pays for it.
-        if (told == null) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Note(buying, null, Modifier)
-                CartRow(tones, cart, total, buying, still, onPay = vm::checkout)
-            }
+        // One line at the foot, saying how it went; with nothing done, nothing.
+        if (told == null && !paying) {
+            Note(buying, null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
         }
     }
     // The card grows out of the basin tapped and goes back into it (`PondCard`); it stays drawn while it closes.
@@ -444,11 +454,41 @@ fun PondMarketScreen(onBack: () -> Unit, onShop: () -> Unit, onPond: () -> Unit)
             clock = swimming,
             purse = purse,
             onPick = vm::pick,
-            onPay = vm::checkout,
+            onOpenCart = openPaying,
             onAgain = vm::again,
             onShop = onShop,
             onDismiss = closeCard,
         )
+    }
+    // The checkout, out of the pail it was opened from; it stays drawn while it closes.
+    var payShown by remember { mutableStateOf(false) }
+    if (paying) payShown = true
+    if (payShown) {
+        CheckoutCard(
+            open = paying,
+            from = payFrom,
+            tones = tones,
+            cart = cart,
+            total = total,
+            buying = buying,
+            still = still,
+            priceOf = vm::priceOf,
+            purse = purse,
+            onUnpick = vm::unpick,
+            onPay = vm::checkout,
+            onAgain = vm::again,
+            onShop = onShop,
+            onDismiss = {
+                paying = false
+                vm.settle()
+            },
+        )
+        LaunchedEffect(paying) {
+            if (!paying) {
+                delay(CARD_CLOSE_MS.toLong() + 40L)
+                payShown = false
+            }
+        }
     }
 }
 
@@ -505,46 +545,160 @@ private fun picksSaid(items: List<String>): String {
 }
 
 /**
- * What is picked into the pail and not yet paid for, said in one line, beside the one tag that pays for all of it:
- * a wooden tag with a copper coin and the total. Nothing is there while nothing is picked.
+ * The pail in the bar once something is picked: a small pail and what the picks come to, a copper coin beside it. It
+ * gives a little hop with each pick, and a tap opens the checkout out of it. Nothing is there while nothing is picked.
  */
 @Composable
-private fun CartRow(tones: Tones, cart: List<Pick>, total: Int, buying: Buying, still: Boolean, onPay: () -> Unit) {
+private fun CartChip(tones: Tones, cart: List<Pick>, total: Int, nod: Int, still: Boolean, onOpen: (Offset) -> Unit) {
     var kept by remember { mutableStateOf(cart) }
     if (cart.isNotEmpty()) kept = cart
+    var keptTotal by remember { mutableStateOf(total) }
+    if (cart.isNotEmpty()) keptTotal = total
     AnimatedVisibility(
         visible = cart.isNotEmpty(),
-        enter = fadeIn(beat()) + slideInVertically(beat()) { it / 2 },
-        exit = fadeOut(beat()) + slideOutVertically(beat()) { it / 2 },
+        enter = fadeIn(beat()) + scaleIn(beat(), initialScale = 0.6f),
+        exit = fadeOut(beat()) + scaleOut(beat(), targetScale = 0.6f),
     ) {
-        val what = picksSaid(kept.map { it.item })
-        val pay = stringResource(R.string.pond_cart_pay, total)
+        val said = stringResource(R.string.pond_cart_open, picksSaid(kept.map { it.item }), keptTotal)
+        val hop = remember { Animatable(0f) }
+        LaunchedEffect(nod) {
+            if (nod == 0 || still) return@LaunchedEffect
+            // The leap into the pail lands first, then it bobs.
+            delay(BEAT_MS * 2L)
+            hop.animateTo(1f, beat())
+            hop.animateTo(0f, beat())
+        }
+        var at by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
         Row(
             Modifier
-                .shadow(6.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                .onGloballyPositioned { at = it }
+                .graphicsLayer { translationY = -hop.value * 5f * density }
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said) {
+                    onOpen(at?.takeIf { it.isAttached }?.boundsInRoot()?.center ?: Offset.Unspecified)
+                }
+                .semantics {
+                    contentDescription = said
+                    liveRegion = LiveRegionMode.Polite
+                }
+                .padding(start = 6.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                what,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Lotus.colors.ink,
-                maxLines = 2,
-                modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            Spacer(Modifier.width(10.dp))
-            // The one tag that pays: it dips as it is paid with, and stays down while the service answers.
-            Box(
-                Modifier
-                    .size(TAG_W.dp + 12.dp, 52.dp)
-                    .clickable(interactionSource = null, indication = null, enabled = buying != Buying.Working, role = Role.Button, onClickLabel = pay, onClick = onPay)
-                    .semantics { contentDescription = pay },
-                contentAlignment = Alignment.Center,
-            ) {
-                val down by animateFloatAsState(if (buying == Buying.Working) 1f else 0f, if (still) tween(0) else beat(), label = "pay")
-                PriceTag(tones, total, 0, still, Modifier.graphicsLayer { translationY = down * 4f * density; rotationZ = -down * 4f })
+            Canvas(Modifier.size(40.dp)) { scale(density, density, Offset.Zero) { translate(20f, 30f) { paintPailSide(tones, 30f) } } }
+            Canvas(Modifier.size(18.dp)) { scale(density, density, Offset.Zero) { translate(9f, 9f) { paintCoin(tones, 7.5f) } } }
+            Spacer(Modifier.width(5.dp))
+            Text(keptTotal.toString(), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/**
+ * The checkout, a card grown out of the pail it was opened from: each thing picked as a line (its picture, its name,
+ * how many and what they cost), a tap on the line's − taking one back out; under them the purse and the one tag that
+ * pays for all of it. How it went is said in the card: a failure with 再試一次, too few with the shop's bag. Paid, the
+ * card goes back into the pail.
+ */
+@Composable
+private fun CheckoutCard(
+    open: Boolean,
+    from: Offset,
+    tones: Tones,
+    cart: List<Pick>,
+    total: Int,
+    buying: Buying,
+    still: Boolean,
+    priceOf: (String) -> Int,
+    purse: @Composable () -> Unit,
+    onUnpick: (String) -> Unit,
+    onPay: () -> Unit,
+    onAgain: () -> Unit,
+    onShop: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var kept by remember { mutableStateOf(cart) }
+    if (cart.isNotEmpty()) kept = cart
+    var keptTotal by remember { mutableStateOf(total) }
+    if (cart.isNotEmpty()) keptTotal = total
+    PondCard(open, from, onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // The pail, under the card's grip, its handle clear of the card's edge.
+            Box(Modifier.padding(top = 10.dp).size(84.dp, 80.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(42f, 74f) { paintPailSide(tones, 60f) } } }
+            }
+            Spacer(Modifier.height(8.dp))
+            // Grouped by what each is, in the order first picked.
+            for ((item, picks) in kept.groupBy { it.item }) {
+                CartLine(tones, item, picks.size, priceOf(item), enabled = buying != Buying.Working) { onUnpick(picks.last().id) }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                purse()
+                Spacer(Modifier.weight(1f))
+                if (buying == Buying.Failed) {
+                    DrawnButton(stringResource(R.string.pond_market_failed), onAgain) { paintAgain(tones) }
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (buying == Buying.NotEnough) {
+                    DrawnButton(stringResource(R.string.pond_market_to_shop), onShop) { paintBag(tones) }
+                    Spacer(Modifier.width(6.dp))
+                }
+                // The one tag that pays: it dips as it is paid with, and stays down while the service answers.
+                val pay = stringResource(R.string.pond_cart_pay, keptTotal)
+                Box(
+                    Modifier
+                        .size(TAG_W.dp + 16.dp, 56.dp)
+                        .clickable(interactionSource = null, indication = null, enabled = buying != Buying.Working && cart.isNotEmpty(), role = Role.Button, onClickLabel = pay, onClick = onPay)
+                        .semantics { contentDescription = pay },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val down by animateFloatAsState(if (buying == Buying.Working) 1f else 0f, if (still) tween(0) else beat(), label = "pay")
+                    PriceTag(tones, keptTotal, 0, still, Modifier.graphicsLayer { translationY = down * 4f * density; rotationZ = -down * 4f })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                Note(if (buying is Buying.Bought) Buying.Idle else buying, null, Modifier)
+            }
+        }
+    }
+}
+
+/** One line of the checkout: what it is as a picture, its name, ×N, what they come to, and a − taking one back out. */
+@Composable
+private fun CartLine(tones: Tones, item: String, n: Int, price: Int, enabled: Boolean, onOut: () -> Unit) {
+    val look = if (item == FOOD) null else FishLook.of(item)
+    val name = if (look == null) stringResource(R.string.pond_cart_food)
+    else Species.entries.firstOrNull { sp -> sp.looks.any { it.key == look.key } }?.let { stringResource(it.title) }.orEmpty()
+    val out = stringResource(R.string.pond_unpick, name)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(tones.water(0xFFDCEBE9)), contentAlignment = Alignment.Center) {
+            if (look != null) CreatureStill(look, Modifier.size(40.dp), plain = true)
+            else Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(22f, 22f) { paintHandfulDish(tones, 17f) } } }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(name, style = MaterialTheme.typography.bodyLarge, color = Lotus.colors.ink, modifier = Modifier.weight(1f))
+        if (n > 1) Times(n)
+        Spacer(Modifier.width(6.dp))
+        if (price > 0) {
+            Canvas(Modifier.size(13.dp)) { scale(density, density, Offset.Zero) { translate(6.5f, 6.5f) { paintCoin(tones, 5.8f) } } }
+            Spacer(Modifier.width(3.dp))
+            Text((price * n).toString(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
+        }
+        Spacer(Modifier.width(4.dp))
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = out, onClick = onOut)
+                .semantics { contentDescription = out },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(30.dp)) {
+                scale(density, density, Offset.Zero) {
+                    drawCircle(tones.line.copy(alpha = 0.35f), 13f, Offset(15f, 15f), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+                    brush(listOf(Offset(9.5f, 15.3f), Offset(15f, 14.8f), Offset(20.5f, 15.2f)), 1.6f, tones.line, taper = 3f)
+                }
             }
         }
     }
@@ -850,9 +1004,10 @@ private fun Basin(
         val press = maxOf(pressed, sink)
         Box(Modifier.size(92.dp).onGloballyPositioned { water = it }.graphicsLayer { scaleX = 1f - press * 0.06f; scaleY = 1f - press * 0.06f }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
+                // The bowl is the same in every basin: painted once, and laid down here as a picture each frame.
+                drawImage(BasinArt.of(tones, density).bowl)
                 scale(density, density, Offset.Zero) {
                     translate(46f, 46f) {
-                        paintBasin(tones, 42f)
                         if (pressed > 0f) drawCircle(tones.line.copy(alpha = 0.35f * (1f - pressed * 0.5f)), 10f + pressed * 22f, Offset.Zero, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
                     }
                 }
@@ -860,10 +1015,10 @@ private fun Basin(
             // It swims only where its water is reached; under mist it lies still, so a page of thirteen rests.
             CreatureStill(sp.sample, Modifier.size(76.dp), plain = true, alpha = if (ready) 1f else 0.5f, swim = ready, seed = sp.ordinal, clock = clock)
             Canvas(Modifier.fillMaxSize()) {
+                // Not yet reached: the mist the map lays over a place not yet opened, painted once for all of them.
+                if (!ready) drawImage(BasinArt.of(tones, density).mist)
                 scale(density, density, Offset.Zero) {
                     translate(46f, 46f) {
-                        // Not yet reached: the mist the map lays over a place not yet opened.
-                        if (!ready) paintMist(tones, 40f, 0.72f)
                         // Picked into the cart and not yet paid for: the pail's own round of brush dots.
                         if (picked > 0) paintPicked(tones, 40f) {}
                     }
@@ -882,6 +1037,32 @@ private fun Basin(
                     color = Lotus.colors.inkSoft,
                 )
             }
+        }
+    }
+}
+
+/**
+ * The basin's bowl and the mist over one not yet reached, painted once at the screen's density (every basin is the same
+ * bowl), so a stall of thirteen lays down pictures each frame rather than painting thirteen bowls with the brush.
+ */
+private class BasinArt(val bowl: androidx.compose.ui.graphics.ImageBitmap, val mist: androidx.compose.ui.graphics.ImageBitmap) {
+    companion object {
+        private var kept: Triple<Boolean, Float, BasinArt>? = null
+
+        fun of(t: Tones, density: Float): BasinArt {
+            kept?.let { (dark, d, art) -> if (dark == t.dark && d == density) return art }
+            return BasinArt(paint(density) { paintBasin(t, 42f) }, paint(density) { paintMist(t, 40f, 0.72f) })
+                .also { kept = Triple(t.dark, density, it) }
+        }
+
+        private fun paint(density: Float, picture: DrawScope.() -> Unit): androidx.compose.ui.graphics.ImageBitmap {
+            val side = kotlin.math.ceil(92f * density).toInt()
+            val image = androidx.compose.ui.graphics.ImageBitmap(side, side)
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr,
+                androidx.compose.ui.graphics.Canvas(image), androidx.compose.ui.geometry.Size(side.toFloat(), side.toFloat()),
+            ) { scale(density, density, Offset.Zero) { translate(46f, 46f) { picture() } } }
+            return image
         }
     }
 }
@@ -915,7 +1096,7 @@ private fun SpeciesCard(
     clock: androidx.compose.runtime.FloatState,
     purse: @Composable () -> Unit,
     onPick: (String) -> Unit,
-    onPay: () -> Unit,
+    onOpenCart: (Offset) -> Unit,
     onAgain: () -> Unit,
     onShop: () -> Unit,
     onDismiss: () -> Unit,
@@ -931,24 +1112,35 @@ private fun SpeciesCard(
         !here -> stringResource(R.string.pond_note_elsewhere, homeName)
         else -> null
     }
+    // Picked, one leaps out of the water in an arc and drops into the pail at the card's foot, which bobs as it lands;
+    // the one in the basin stays, going round as before. Nothing of it under "remove animations".
+    var cardAt by remember { mutableStateOf(Offset.Zero) }
+    var basinAt by remember { mutableStateOf(Offset.Unspecified) }
+    var pailAt by remember { mutableStateOf(Offset.Unspecified) }
+    val leap = remember { Animatable(1f) }
+    val bob = remember { Animatable(0f) }
+    var leaping by remember { mutableStateOf<FishLook?>(null) }
+    LaunchedEffect(picks) {
+        if (picks.first == 0 || still || sp.looks.none { it.key == picks.second }) return@LaunchedEffect
+        leaping = FishLook.of(picks.second)
+        leap.snapTo(0f)
+        leap.animateTo(1f, tween(BEAT_MS * 2, easing = androidx.compose.animation.core.LinearEasing))
+        leaping = null
+        bob.animateTo(1f, tween(BEAT_MS / 2, easing = Decelerate))
+        bob.animateTo(0f, beat())
+    }
     PondCard(open, from, onDismiss) {
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { cardAt = it.boundsInRoot().topLeft }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(170.dp).onGloballyPositioned { basinAt = it.boundsInRoot().center }, contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(85f, 85f) { paintBasin(tones, 80f) } } }
-                // It comes with the card, and goes on round its water; picked into the pail, it hops.
-                val hop = remember { Animatable(0f) }
-                LaunchedEffect(picks) {
-                    if (picks.first > 0 && sp.looks.any { it.key == picks.second } && !still) {
-                        hop.animateTo(1f, beat())
-                        hop.animateTo(0f, beat())
-                    }
-                }
+                // It comes with the card, and goes on round its water; as one leaps out, the water dips a little.
                 CreatureStill(
                     look,
                     Modifier.size(134.dp).graphicsLayer {
-                        scaleX = 1f - hop.value * 0.12f
-                        scaleY = 1f - hop.value * 0.12f
-                        translationY = -hop.value * 14f * density
+                        val dip = if (leaping != null) sin(leap.value * Math.PI.toFloat()) * 0.05f else 0f
+                        scaleX = 1f - dip
+                        scaleY = 1f - dip
                     },
                     plain = true,
                     swim = true,
@@ -1027,7 +1219,21 @@ private fun SpeciesCard(
                     contentAlignment = Alignment.Center,
                 ) { PriceTag(tones, price, if (picks.second == look.key) picks.first else 0, still, Modifier, pale = elsewhere != null || !room) }
                 Spacer(Modifier.width(4.dp))
-                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                // The pail: with something picked, a tap opens the checkout out of it.
+                val payLabel = stringResource(R.string.pond_cart_open, picksSaid(cart.map { it.item }), total)
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .onGloballyPositioned { pailAt = it.boundsInRoot().center }
+                        .graphicsLayer { translationY = -bob.value * 5f * density }
+                        .then(
+                            if (cart.isEmpty()) Modifier
+                            else Modifier
+                                .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = payLabel) { onOpenCart(pailAt) }
+                                .semantics { contentDescription = payLabel },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Canvas(Modifier.fillMaxSize()) { scale(density, density, Offset.Zero) { translate(26f, 36f) { paintPailSide(tones, 40f) } } }
                     // How many wait for it, as five small dots under it: bought, then picked (a ring), then room.
                     Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1047,14 +1253,30 @@ private fun SpeciesCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
                 Note(buying, elsewhere, Modifier)
-                CartRow(tones, cart, total, buying, still, onPay)
             }
+        }
+        // The one leaping, from the water to the pail, over everything in the card.
+        val flying = leaping
+        if (flying != null && basinAt.isSpecified && pailAt.isSpecified) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .graphicsLayer {
+                        val u = leap.value
+                        val e = 1f - (1f - u) * (1f - u)
+                        val half = 28f * density
+                        translationX = basinAt.x + (pailAt.x - basinAt.x) * e - cardAt.x - half
+                        translationY = basinAt.y + (pailAt.y - basinAt.y) * u - cardAt.y - half - sin(u * Math.PI.toFloat()) * 90f * density
+                        val k = 1.4f - 0.8f * u
+                        scaleX = k
+                        scaleY = k
+                        rotationZ = -40f + 120f * u
+                        alpha = if (u > 0.85f) (1f - u) / 0.15f else 1f
+                    },
+            ) { CreatureStill(flying, Modifier.fillMaxSize(), plain = true) }
+        }
         }
     }
 }

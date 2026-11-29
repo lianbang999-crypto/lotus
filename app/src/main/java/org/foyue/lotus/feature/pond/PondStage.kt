@@ -597,6 +597,11 @@ class Frog(var x: Float, var y: Float) {
     internal var toY = 0f
     internal var wait = 0f
     internal var turnTo = 0f
+
+    /** 0 quiet, rising to 1 through one call, its cheeks swelling and going down; and how long until the next. */
+    var croak = 0f
+        internal set
+    internal var croakIn = 2f
 }
 
 /** A mark a snail leaves on the bed as it creeps, fading after a while. */
@@ -608,8 +613,8 @@ class Mark(val x: Float, val y: Float) {
 /** What a tap met. */
 enum class Touched { Pail, Jar, Frog, Stone, Leaf, Reed, Ice, Water, Bank }
 
-/** What on the bank leads elsewhere: the market's stall, and the signpost to the other waters. */
-enum class OnBank { Stall, Sign }
+/** What by the water leads elsewhere: the market's stall, and the boat to the other waters. */
+enum class OnBank { Stall, Boat }
 
 /**
  * What the fish do together, now and then: come to the bank before the pail in an arc as the user comes back
@@ -667,6 +672,36 @@ class PondStage(private val random: Random = Random.Default) {
     /** The fireflies of a summer night by the reeds, or none. */
     var fireflies: List<Firefly> = emptyList()
         private set
+
+    /** Which of the 七十二候 today is (`Hou`), -1 while not known; and what of it this water shows, if anything. */
+    var hou = -1
+        private set
+    val sign: Sign? get() = Sign.of(hou)?.takeIf { it.shows(place) }
+
+    /** The sign seen first since the page opened, for the page to name its 候 (once a day); drained as it is read. */
+    private var signSeen: Sign? = null
+    private var signNoted = false
+    fun drainSign(): Sign? = signSeen.also { signSeen = null }
+    private fun seen(s: Sign) {
+        if (signNoted) return
+        signNoted = true
+        signSeen = s
+    }
+
+    /** What the 候 brings onto the water: swallows, a skein of geese in its reflection, duckweed, a spring's bubbles, a rainbow. */
+    val swallows = ArrayList<Swallow>()
+    var skein: Skein? = null
+        private set
+    val duckweed = ArrayList<Frond>()
+    val bubbles = ArrayList<Bubble>()
+    var rainbow = 0f
+        private set
+    private var rainbowFor = 0f
+    private var nextBird = 0f
+    private var nextSkein = 0f
+    private var nextBubble = 0f
+    private var nextLeaf = 0f
+    private val signRandom = Random(29)
 
     /** Thin ice at the edges of a pond or lake on a winter's morning, 1 at first light, melting as the sun gets up. */
     var ice = 0f
@@ -833,13 +868,27 @@ class PondStage(private val random: Random = Random.Default) {
         if (!still) jarNudge = 1f
     }
 
-    /** The signpost rocking a moment on its foot, 1 falling to nothing: on the first opening of all, that it can be touched. */
-    var signNudge = 0f
+    /**
+     * The boat rocking a little harder a moment, 1 falling to nothing: on the first opening of all, that it can be
+     * touched, and as a ring on the water reaches it.
+     */
+    var boatNudge = 0f
         private set
 
-    fun nudgeSign() {
-        if (!still) signNudge = 1f
+    fun nudgeBoat() {
+        if (!still) boatNudge = 1f
     }
+
+    /**
+     * How the moored boat lies on the water now, in degrees: a slow rock of its own, leaning with the phone's lean, and
+     * rocking harder a moment when nudged. Nothing at all under "remove animations".
+     */
+    val boatTurn: Float
+        get() = if (still) 0f else sin(time * 0.8f) * 1.3f + (tiltX / TILT_FULL).coerceIn(-1f, 1f) * 3f +
+            sin(time * 6f) * 5f * boatNudge * boatNudge
+
+    /** How far it rides up and down on the water, in the stage's units. */
+    val boatBob: Float get() = if (still) 0f else sin(time * 1.1f + 0.6f) * 0.9f
 
     /**
      * The market's stall swaying a moment on its feet, its awning stirring, 1 falling to nothing: on the first opening
@@ -853,7 +902,7 @@ class PondStage(private val random: Random = Random.Default) {
         if (!still) stallNudge = 1f
     }
 
-    /** The stall or the signpost while a finger is down on it: it gives a little, as a button does. */
+    /** The stall or the boat while a finger is down on it: it gives a little, as a button does. */
     var pressing: OnBank? = null
 
     /**
@@ -914,14 +963,18 @@ class PondStage(private val random: Random = Random.Default) {
 
     /**
      * The market's stall on the bank, to the right of the pail, its feet here: a tap walks to the market. A thing of
-     * its own, apart from the signpost, so that a finger meant for one never lands on the other (11-27).
+     * its own, on the bank, apart from the boat on the water, so that a finger meant for one never lands on the other.
      */
-    val stallX: Float get() = width * 0.725f
+    val stallX: Float get() = width * 0.77f
     val stallY: Float get() = waterFoot + PAIL_DROP + 28f
 
-    /** The signpost at the bank's right end, its foot here: its one board points on to the other waters, the map. */
-    val signX: Float get() = width * 0.9f
-    val signY: Float get() = waterFoot + PAIL_DROP + 26f
+    /**
+     * A small boat moored at the water's right edge, its middle here at its waterline, tied to a stake on the bank: a
+     * tap on it opens the map of the other waters, as a boat is how one goes on to them (the user, 11-28, after a
+     * signpost's board was too small a thing to read as a way on).
+     */
+    val boatX: Float get() = width * 0.78f
+    val boatY: Float get() = waterFoot - BOAT_ABOVE
 
     /** Fish still waiting in the pail. */
     val inPail: Int get() = fish.count { it.where == Where.Pail }
@@ -968,8 +1021,9 @@ class PondStage(private val random: Random = Random.Default) {
         dusk = hour in 17..18
         if (hour != sceneHour || place != this.place || season != this.season) {
             sceneHour = hour
-            ice = iceAt(place, season, hour)
+            ice = iceAt(place, season, hour, hou)
             if (ice == 0f) cracks.clear()
+            if (ice > 0f && sign == Sign.Thaw) crackUp()
         }
         // Night and day bring their own (the dragonfly by day, fireflies by night), so a change of either lays out again.
         if (place == this.place && season == this.season && night == wasNight && leaves.isNotEmpty()) return
@@ -980,6 +1034,37 @@ class PondStage(private val random: Random = Random.Default) {
         // What waits in the pail is of the water it is to go into; as many as there were.
         if (moved && inPail > 0 && fish.any { it.where == Where.Pail && !place.holds(it.look) }) fillPail(inPail)
         for (f in fish) if (f.where == Where.Water) keepInside(f)
+    }
+
+    /**
+     * Today's 候 ([org.foyue.lotus.core.Hou.of]), so that the water shows what is seen on water in it. The page gives
+     * it at its opening and when the day turns; the same 候 again changes nothing.
+     */
+    fun setHou(h: Int) {
+        if (h == hou) return
+        hou = h
+        signNoted = false
+        if (sceneHour >= 0) {
+            ice = iceAt(place, season, sceneHour, hou)
+            if (ice == 0f) cracks.clear()
+            if (ice > 0f && sign == Sign.Thaw) crackUp()
+        }
+        if (leaves.isNotEmpty()) layOut()
+    }
+
+    /** The east wind's thaw: the edges' ice already cracking when it is first seen. */
+    private fun crackUp() {
+        if (cracks.isNotEmpty()) return
+        repeat(THAW_CRACKS) { k ->
+            val side = k % 3
+            val along = 0.15f + 0.7f * signRandom.nextFloat()
+            val (x, y) = when (side) {
+                0 -> iceReach(along * waterFoot, 0) * 0.5f to along * waterFoot
+                1 -> width - iceReach(along * waterFoot, 1) * 0.5f to along * waterFoot
+                else -> along * width to waterFoot - iceReach(along * width, 2) * 0.5f
+            }
+            cracks += Crack(x, y, signRandom.nextInt(1000)).also { it.age = 1f }
+        }
     }
 
     /** The sets of fish this phone has or was given, whose looks its pails bring along with the pond's own. */
@@ -1047,7 +1132,7 @@ class PondStage(private val random: Random = Random.Default) {
         }
         // On a summer night, fireflies among the reeds and over the near water.
         fireflies = if (season == Season.Summer && night && reeds.isNotEmpty()) {
-            List(FIREFLIES) { i ->
+            List(if (hou == Sign.Fireflies.hou) FIREFLIES_MANY else FIREFLIES) { i ->
                 val r = reeds[i % reeds.size]
                 val x = r.x + (r.lean * 30f) + (flyRandom.nextFloat() - 0.5f) * 70f
                 val y = r.y - 20f - flyRandom.nextFloat() * 90f
@@ -1063,6 +1148,219 @@ class PondStage(private val random: Random = Random.Default) {
         floaters.clear()
         if (season == Season.Autumn && place != Place.Jewel && place != Place.Sea) {
             repeat(3) { i -> floaters += Floater(w * (0.25f + 0.25f * i), foot * (0.2f + 0.27f * i), autumn = true, seed = i + 1f) }
+        }
+        layOutSigns()
+    }
+
+    /** What the 候 brings onto this water, laid out afresh: duckweed where the wind has left it, and the first of the rest soon. */
+    private fun layOutSigns() {
+        swallows.clear()
+        skein = null
+        bubbles.clear()
+        rainbow = 0f
+        rainbowFor = 0f
+        duckweed.clear()
+        nextBird = BIRD_FIRST * (0.7f + 0.6f * signRandom.nextFloat())
+        nextSkein = SKEIN_FIRST * (0.7f + 0.6f * signRandom.nextFloat())
+        nextBubble = 1.5f
+        nextLeaf = 3f
+        if (place != Place.Pond && place != Place.Lake) return
+        val n = duckweedIn(hou)
+        if (n == 0) return
+        // Duckweed gathers where the wind leaves it: in drifts along the sides and about the leaves.
+        val drifts = listOf(
+            MARGIN + 6f to waterFoot * (0.3f + 0.4f * signRandom.nextFloat()),
+            width - MARGIN - 6f to waterFoot * (0.2f + 0.5f * signRandom.nextFloat()),
+        ) + leaves.map { it.x to it.y }
+        repeat(n) { k ->
+            val (cx, cy) = drifts[k % drifts.size]
+            val a = signRandom.nextFloat() * TAU
+            val r = 6f + signRandom.nextFloat() * (if (k % drifts.size < 2) 46f else 70f)
+            val x = (cx + cos(a) * r).coerceIn(MARGIN * 0.4f, width - MARGIN * 0.4f)
+            val y = (cy + sin(a) * r * 0.8f).coerceIn(TOP + 10f, waterFoot - 10f)
+            duckweed += Frond(x, y, 0.8f + signRandom.nextFloat() * 0.5f, signRandom.nextFloat() * TAU, 2 + signRandom.nextInt(2))
+        }
+    }
+
+    /**
+     * What the 候 brings, moving: swallows skimming over and dipping to drink; a skein of geese whose reflection
+     * crosses the water; duckweed pushed by what swims and by a finger; bubbles from the spring on the bed; a rainbow
+     * after a shower; autumn's leaves coming down. None of it is counted, and nothing is asked.
+     */
+    private fun signs(h: Float) {
+        val s = sign
+        if (s == Sign.Swallow || s == Sign.SwallowsGo) {
+            if (!night && rain < 0.2f && !still && swallows.isEmpty()) {
+                nextBird -= h
+                if (nextBird <= 0f) {
+                    if (s == Sign.Swallow) {
+                        swallows += swallowIn(dips = true, k = 0)
+                        nextBird = SWALLOW_AGAIN * (0.6f + 0.8f * signRandom.nextFloat())
+                    } else {
+                        repeat(3) { swallows += swallowIn(dips = false, k = it) }
+                        nextBird = SWALLOWS_AGAIN * (0.6f + 0.8f * signRandom.nextFloat())
+                    }
+                    seen(s)
+                }
+            }
+        }
+        if (swallows.isNotEmpty()) {
+            for (b in swallows) flySwallow(b, h)
+            swallows.removeAll { it.age > SWALLOW_LONGEST || (it.age > 1f && (it.x < -80f || it.x > width + 80f || it.y < -80f || it.y > waterFoot + 60f)) }
+        }
+        if (s != null && s.geese && skein == null && !night && rain < 0.3f && !still) {
+            nextSkein -= h
+            if (nextSkein <= 0f) {
+                val north = s.northward
+                val heading = (if (north) -PI.toFloat() / 2f else PI.toFloat() / 2f) + (signRandom.nextFloat() - 0.5f) * 0.3f
+                skein = Skein(width * (0.3f + 0.4f * signRandom.nextFloat()), if (north) waterFoot + 90f else -150f, heading, 5 + signRandom.nextInt(5))
+                nextSkein = SKEIN_AGAIN * (0.7f + 0.6f * signRandom.nextFloat())
+                seen(s)
+            }
+        }
+        skein?.let { k ->
+            k.x += cos(k.heading) * GEESE_SPEED * h
+            k.y += sin(k.heading) * GEESE_SPEED * h
+            k.wing += h * 2.3f
+            if (k.y < -220f || k.y > waterFoot + 220f) skein = null
+        }
+        if (duckweed.isNotEmpty()) {
+            if (s == Sign.Duckweed) seen(s)
+            driftWeed(h)
+        }
+        if (s == Sign.Spring && !still) {
+            nextBubble -= h
+            if (nextBubble <= 0f) {
+                val sx = width * SPRING_X
+                val sy = waterFoot * SPRING_Y
+                repeat(1 + signRandom.nextInt(3)) { bubbles += Bubble(sx + (signRandom.nextFloat() - 0.5f) * 10f, sy + (signRandom.nextFloat() - 0.5f) * 8f, 1.6f + signRandom.nextFloat() * 1.8f).also { b -> b.t = -it * 0.25f } }
+                nextBubble = 1.4f + signRandom.nextFloat() * 2.8f
+                seen(s)
+            }
+        }
+        if (bubbles.isNotEmpty()) {
+            for (b in bubbles) {
+                val was = b.t
+                b.t += h / BUBBLE_RISES
+                if (was < 1f && b.t >= 1f) ring(b.x, b.y, 7f)
+            }
+            bubbles.removeAll { it.t >= 1f }
+        }
+        // A rainbow after the shower, by day, in its own 候: coming as the rain stops, standing a while, then fading.
+        if (rainbowFor > 0f && rain < 0.15f) {
+            rainbow = min(1f, rainbow + h / RAINBOW_COMES)
+            rainbowFor -= h
+            if (rainbow > 0.3f) seen(Sign.Rainbow)
+        } else if (rainbowFor <= 0f && rainbow > 0f) {
+            rainbow = max(0f, rainbow - h / RAINBOW_FADES)
+        }
+        if (s == Sign.LeavesFall && !still) {
+            nextLeaf -= h
+            if (nextLeaf <= 0f && floaters.count { it.autumn } < LEAVES_MOST) {
+                floaters += Floater(MARGIN + signRandom.nextFloat() * (width - 2 * MARGIN), TOP + signRandom.nextFloat() * (waterFoot - TOP - 60f), autumn = true, seed = signRandom.nextFloat() * 5f).also { it.fall = 1f }
+                nextLeaf = LEAF_AGAIN * (0.6f + 0.8f * signRandom.nextFloat())
+                seen(s)
+            }
+        }
+        when (s) {
+            Sign.ThickIce, Sign.Thaw, Sign.UnderIce, Sign.FirstIce -> if (ice > 0f) seen(s)
+            Sign.Fireflies -> if (fireflies.isNotEmpty()) seen(s)
+            Sign.Showers -> if (rain > 0.3f) seen(s)
+            else -> Unit
+        }
+    }
+
+    /** A swallow coming in over the water: [dips] to drink once mid-way; [k] its place in a flock leaving for the south. */
+    private fun swallowIn(dips: Boolean, k: Int): Swallow {
+        if (!dips) {
+            // Leaving for the south: from the top of the page down, a little apart, one after another.
+            val x = width * (0.25f + 0.5f * signRandom.nextFloat()) + k * 34f
+            return Swallow(x, -40f - k * 38f, PI.toFloat() / 2f + (signRandom.nextFloat() - 0.5f) * 0.5f, dips = false).also {
+                it.turn = (signRandom.nextFloat() - 0.5f) * 0.3f
+                it.wing = k * 1.7f
+            }
+        }
+        val left = signRandom.nextBoolean()
+        val y = waterFoot * (0.15f + 0.45f * signRandom.nextFloat())
+        val heading = (if (left) 0f else PI.toFloat()) + (signRandom.nextFloat() - 0.5f) * 0.5f
+        return Swallow(if (left) -40f else width + 40f, y, heading, dips = true).also { it.turn = (signRandom.nextFloat() - 0.5f) * 0.6f }
+    }
+
+    private fun flySwallow(b: Swallow, h: Float) {
+        b.age += h
+        b.heading += b.turn * h
+        b.speed += (SWALLOW_SPEED - b.speed) * min(1f, 0.8f * h)
+        b.turn *= 1f - min(1f, 0.4f * h)
+        b.x += cos(b.heading) * b.speed * h
+        b.y += sin(b.heading) * b.speed * h
+        // Wings beating in bursts, then a glide, as a swallow flies.
+        b.wing += h * (if (sin(b.age * 2.2f) > -0.2f) SWALLOW_BEAT else 2f)
+        if (b.dips && !b.dipped && b.dipT < 0f && b.x > width * 0.3f && b.x < width * 0.7f && b.y < waterFoot - 30f) b.dipT = 0f
+        if (b.dipT >= 0f) {
+            val was = b.dipT
+            b.dipT += h / SWALLOW_DIP
+            b.height = 1f - sin(PI.toFloat() * min(1f, b.dipT))
+            // Its bill touching the water, as it drinks in flight: a small ring, and the fish near start away.
+            if (was < 0.5f && b.dipT >= 0.5f) {
+                ring(b.x + cos(b.heading) * 6f, b.y + sin(b.heading) * 6f, 22f)
+                startle(b.x, b.y, FRIGHT_REACH * 0.45f, 0.3f)
+            }
+            if (b.dipT >= 1f) {
+                b.dipT = -1f
+                b.dipped = true
+                b.height = 1f
+            }
+        }
+    }
+
+    /** Duckweed floating: carried a little by the air and the water's lean, pushed aside by what swims near the top and by a finger. */
+    private fun driftWeed(h: Float) {
+        val flow = place.flow + tiltX * TILT_DRIFT * 0.4f
+        val sink = tiltY * TILT_DRIFT * 0.4f
+        val finger = holding || strokeOn
+        val fx = if (holding) holdX else strokeX
+        val fy = if (holding) holdY else strokeY
+        for (d in duckweed) {
+            for (f in fish) {
+                if (f.where != Where.Water || f.depth > 0.55f || f.kind == Kind.Snail || f.kind == Kind.Loach) continue
+                val dx = d.x - f.x
+                val dy = d.y - f.y
+                val reach = f.length * 0.5f + 5f
+                if (abs(dx) > reach || abs(dy) > reach) continue
+                val dist = hypot(dx, dy)
+                if (dist >= reach || dist < 0.01f) continue
+                val push = (reach - dist) / reach * (WEED_PUSH + f.speed * 0.6f) * (1f - f.depth)
+                d.vx += dx / dist * push * h * 6f
+                d.vy += dy / dist * push * h * 6f
+            }
+            if (finger) {
+                val dx = d.x - fx
+                val dy = d.y - fy
+                val dist = hypot(dx, dy)
+                if (dist < WEED_FINGER && dist > 0.01f) {
+                    val push = (WEED_FINGER - dist) / WEED_FINGER * WEED_PUSH * 3f
+                    d.vx += dx / dist * push * h * 6f
+                    d.vy += dy / dist * push * h * 6f
+                }
+            }
+            d.vx += (flow * 0.5f + sin(time * 0.13f + d.size * 7f) * 0.5f) * h
+            d.vy += (sink * 0.5f + cos(time * 0.11f + d.rot) * 0.4f) * h
+            d.vx *= 1f - min(1f, 1.5f * h)
+            d.vy *= 1f - min(1f, 1.5f * h)
+            d.x += d.vx * h
+            d.y += d.vy * h
+            d.rot += d.vx * 0.006f * h
+            if (d.x < 5f) { d.x = 5f; d.vx = abs(d.vx) * 0.3f }
+            if (d.x > width - 5f) { d.x = width - 5f; d.vx = -abs(d.vx) * 0.3f }
+            if (d.y < TOP) { d.y = TOP; d.vy = abs(d.vy) * 0.3f }
+            if (d.y > waterFoot - 7f) { d.y = waterFoot - 7f; d.vy = -abs(d.vy) * 0.3f }
+            stone?.let { st ->
+                if (st.holds(d.x, d.y, 4f)) {
+                    val a = atan2((d.y - st.y) / st.ry, (d.x - st.x) / st.rx)
+                    d.x = st.x + cos(a) * (st.rx + 5f)
+                    d.y = st.y + sin(a) * (st.ry + 5f)
+                }
+            }
         }
     }
 
@@ -1126,6 +1424,21 @@ class PondStage(private val random: Random = Random.Default) {
     private fun hop(f: Frog, h: Float) {
         when (f.doing) {
             FrogDoing.Sitting -> {
+                // From 螻蟈鳴 through the summer it calls now and then, its cheeks swelling; most in its own 候.
+                if (croaksIn(hou) && !still) {
+                    if (f.croak > 0f) {
+                        f.croak += h / CROAK_SECONDS
+                        if (f.croak >= 1f) f.croak = 0f
+                    } else {
+                        f.croakIn -= h
+                        if (f.croakIn <= 0f) {
+                            f.croak = 0.001f
+                            f.croakIn = (if (hou == Sign.Croak.hou) 3f else 7f) * (1f + flyRandom.nextFloat())
+                            ring(f.x + cos(f.heading) * 6f, f.y + sin(f.heading) * 6f, 14f)
+                            if (hou == Sign.Croak.hou) seen(Sign.Croak)
+                        }
+                    }
+                }
                 // Now and then it shifts round a little where it sits.
                 f.wait -= h
                 if (f.wait <= 0f) {
@@ -1401,13 +1714,12 @@ class PondStage(private val random: Random = Random.Default) {
     /** The stall, awning to feet, with room round it for a finger. */
     fun onStall(x: Float, y: Float): Boolean = bank > 0f && abs(x - stallX) <= STALL_REACH && y in stallY - STALL_TALL..stallY + 8f
 
-    /** The signpost, its board and post, with room round them for a finger. */
-    fun onSign(x: Float, y: Float): Boolean = bank > 0f && x in signX - SIGN_REACH_LEFT..signX + SIGN_REACH_RIGHT && y in signY - SIGN_TALL..signY + 8f
+    /** The boat, bow to stake, with room round it for a finger; only while the bank is there. */
+    fun onBoat(x: Float, y: Float): Boolean =
+        bank > 0f && x in boatX - BOAT_REACH_LEFT..boatX + BOAT_REACH_RIGHT && y in boatY - BOAT_REACH_UP..boatY + BOAT_REACH_DOWN
 
-    /** The middle of the stall and of the signpost's board, for what opens out of each. */
+    /** The middle of the stall, for what opens out of it. */
     val stallMiddleY: Float get() = stallY - STALL_TALL / 2f
-    val boardX: Float get() = signX + 6f
-    val boardY: Float get() = signY - 69f
 
     /**
      * The one [kept] wrote as [entry] goes on out of this water, seen to go round before the pail and out by the gate:
@@ -1517,6 +1829,12 @@ class PondStage(private val random: Random = Random.Default) {
 
     /** A tap at ([x], [y]): the pail lets one fish go, a leaf rocks, the water rings and the fish near start away. */
     fun tap(x: Float, y: Float): Touched {
+        for (b in swallows) {
+            if (hypot(b.x - x, b.y - y) < SWALLOW_SHIES) {
+                b.turn = if (angleTo(b.heading, atan2(y - b.y, x - b.x)) > 0f) -2.4f else 2.4f
+                b.speed = SWALLOW_SPEED * 1.4f
+            }
+        }
         if (onPail(x, y)) {
             release()
             return Touched.Pail
@@ -1988,7 +2306,7 @@ class PondStage(private val random: Random = Random.Default) {
     private fun step(h: Float) {
         time += h
         if (jarNudge > 0f) jarNudge = max(0f, jarNudge - h * 0.9f)
-        if (signNudge > 0f) signNudge = max(0f, signNudge - h * 0.8f)
+        if (boatNudge > 0f) boatNudge = max(0f, boatNudge - h * 0.7f)
         if (stallNudge > 0f) stallNudge = max(0f, stallNudge - h * 0.55f)
         guide(h)
         if (pailNudge > 0f) pailNudge = max(0f, pailNudge - h * 0.9f)
@@ -2018,6 +2336,7 @@ class PondStage(private val random: Random = Random.Default) {
         rise(h)
         dragonfly?.let { fly(it, h) }
         weather(h)
+        signs(h)
         for (fl in fireflies) glow(fl, h)
         frog?.let { hop(it, h) }
         for (l in leaves) if (l.hasDrop) roll(l, h)
@@ -2026,8 +2345,8 @@ class PondStage(private val random: Random = Random.Default) {
             marks.removeAll { it.age >= MARK_SECONDS }
         }
         if (holding) holdFor += h
-        if (ice > 0f) {
-            ice = max(0f, ice - h / ICE_MELTS)
+        if (ice > 0f && sign != Sign.ThickIce) {
+            ice = max(0f, ice - h / (if (sign == Sign.Thaw) ICE_MELTS * 0.5f else ICE_MELTS))
             for (c in cracks) if (c.age < 1f) c.age = min(1f, c.age + h / CRACK_SECONDS)
             if (ice == 0f) cracks.clear()
         }
@@ -2156,10 +2475,12 @@ class PondStage(private val random: Random = Random.Default) {
     private fun weather(h: Float) {
         nextWeather -= h
         if (nextWeather <= 0f) {
+            val wet = sign == Sign.Showers || sign == Sign.Rainbow
             if (rainTo > 0f) {
                 rainTo = 0f
-                nextWeather = 150f + random.nextFloat() * 240f
-            } else if (place != Place.Jewel && season != Season.Winter && random.nextFloat() < SHOWER_CHANCE) {
+                nextWeather = if (wet) 60f + random.nextFloat() * 90f else 150f + random.nextFloat() * 240f
+                if (sign == Sign.Rainbow && !night && !dusk) rainbowFor = RAINBOW_STAYS
+            } else if (place != Place.Jewel && season != Season.Winter && random.nextFloat() < (if (wet) SHOWER_CHANCE * 2.5f else SHOWER_CHANCE)) {
                 rainTo = 0.45f + random.nextFloat() * 0.55f
                 nextWeather = 25f + random.nextFloat() * 35f
             } else {
@@ -2206,11 +2527,13 @@ class PondStage(private val random: Random = Random.Default) {
         // In the 七寶池 they come down at every hour (晝夜六時，雨天曼陀羅華).
         val jewel = place == Place.Jewel
         val petals = jewel || dawn || season == Season.Spring
+        val peach = sign == Sign.Peach
         if (petals) {
             nextPetal -= h
             if (nextPetal <= 0f) {
-                nextPetal = if (dawn || jewel) 5f + random.nextFloat() * 7f else 12f + random.nextFloat() * 12f
-                if (floaters.count { !it.autumn } < MAX_PETALS) {
+                nextPetal = if (dawn || jewel || peach) 5f + random.nextFloat() * 7f else 12f + random.nextFloat() * 12f
+                if (floaters.count { !it.autumn } < (if (peach) MAX_PETALS + 4 else MAX_PETALS)) {
+                    if (peach) seen(Sign.Peach)
                     floaters += Floater(MARGIN + random.nextFloat() * (width - 2 * MARGIN), TOP + random.nextFloat() * (waterFoot - TOP - 60f), autumn = false, seed = random.nextFloat())
                 }
             }
@@ -2403,6 +2726,8 @@ class PondStage(private val random: Random = Random.Default) {
                 rain > 0.3f -> random.nextFloat() * 0.35f
                 else -> 0.15f + random.nextFloat() * 0.65f
             }
+            // 魚陟負冰: the water warming, they come up from the deep to just under the last of the ice.
+            if (sign == Sign.UnderIce && kind != Kind.Snail && kind != Kind.Loach) f.deepTo = random.nextFloat() * 0.2f
             // An easy one goes slower, and now and then lingers on the bed.
             if (f.temper == Temper.Easy && kind != Kind.Snail) {
                 f.cruise *= EASY_PACE
@@ -2931,6 +3256,9 @@ class PondStage(private val random: Random = Random.Default) {
         if (still) return
         if (ripples.size >= MAX_RIPPLES) ripples.removeAt(0)
         ripples += Ripple(x, y, reach, 0f)
+        // A ring reaching the boat rocks it a little.
+        val d = hypot(x - boatX, y - boatY)
+        if (bank > 0f && d < reach + BOAT_FELT) boatNudge = max(boatNudge, 0.55f * (1f - d / (reach + BOAT_FELT)))
     }
 
     companion object {
@@ -2943,12 +3271,16 @@ class PondStage(private val random: Random = Random.Default) {
         const val BANK = 150f
         /** How quickly an emptied pail is set down at rest (a whole lean in half a second). */
         const val PAIL_REST_RATE = 2f
-        /** How far a finger may land from the stall's middle, and above its feet; and round the signpost's foot. */
+        /** How far a finger may land from the stall's middle, and above its feet. */
         const val STALL_REACH = 32f
         const val STALL_TALL = 60f
-        const val SIGN_REACH_LEFT = 24f
-        const val SIGN_REACH_RIGHT = 34f
-        const val SIGN_TALL = 90f
+        /** The boat's middle over the water's foot, and how far round it a finger reaches it (its stake on the bank too). */
+        const val BOAT_ABOVE = 22f
+        const val BOAT_REACH_LEFT = 44f
+        const val BOAT_REACH_RIGHT = 54f
+        const val BOAT_REACH_UP = 24f
+        const val BOAT_REACH_DOWN = 32f
+        private const val BOAT_FELT = 30f
         const val PAIL_RADIUS = 44f
         const val PAIL_DROP = 66f
         const val JAR_RADIUS = 20f
@@ -3195,20 +3527,35 @@ private const val CRACK_SECONDS = 0.35f
 internal const val ICE_REACH = 46f
 /** How often a pause in the weather turns to a shower; how slowly one comes and goes; drops a second at its heaviest. */
 private const val SHOWER_CHANCE = 0.3f
+
+/** The 候's signs: how soon and how often the birds come, how the geese go, a rainbow's while, the spring, the leaves. */
+private const val BIRD_FIRST = 9f
+private const val SWALLOW_AGAIN = 26f
+private const val SWALLOWS_AGAIN = 55f
+private const val SWALLOW_LONGEST = 14f
+private const val SWALLOW_BEAT = 16f
+private const val SWALLOW_DIP = 0.8f
+private const val SWALLOW_SHIES = 46f
+private const val SKEIN_FIRST = 12f
+private const val SKEIN_AGAIN = 130f
+internal const val GEESE_SPEED = 32f
+internal const val GEESE_GAP = 24f
+private const val RAINBOW_COMES = 6f
+private const val RAINBOW_STAYS = 55f
+private const val RAINBOW_FADES = 14f
+private const val BUBBLE_RISES = 1.3f
+internal const val SPRING_X = 0.62f
+internal const val SPRING_Y = 0.6f
+private const val LEAVES_MOST = 9
+private const val LEAF_AGAIN = 14f
+private const val WEED_PUSH = 10f
+private const val WEED_FINGER = 34f
+private const val CROAK_SECONDS = 0.9f
+private const val THAW_CRACKS = 6
+private const val FIREFLIES_MANY = 18
 private const val RAIN_COMES = 6f
 private const val RAIN_DROPS = 16f
 
-/**
- * The thin ice at the edges of still water on a winter's morning: whole at first light, thinning as the sun gets up,
- * gone by nine. Running water and the sea do not freeze, and the 七寶池 has no winter.
- */
-internal fun iceAt(place: Place, season: Season, hour: Int): Float = when {
-    season != Season.Winter || (place != Place.Pond && place != Place.Lake) -> 0f
-    hour < 7 -> 1f
-    hour == 7 -> 0.75f
-    hour == 8 -> 0.45f
-    else -> 0f
-}
 internal const val PETAL_FADES = 4f
 
 /** The shortest way round from [from] to [to], between a half turn left and a half turn right. */

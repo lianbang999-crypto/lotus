@@ -164,7 +164,7 @@ class AssistantEngine(
         val asked = history.lastOrNull { it.fromUser }
         val untouched = asked != null && history.dropWhile { it.id != asked.id }.drop(1).none { it.toolCalls != null || it.toolCallId != null }
         val bare = asked != null && attachments?.of(asked.id).orEmpty().isEmpty()
-        if (!(untouched && bare && onPhone(threadId, asked!!.text))) converse(threadId)
+        if (!(untouched && bare && onPhone(threadId, asked.text))) converse(threadId)
     }
 
     /** The user's answer to a pending card. */

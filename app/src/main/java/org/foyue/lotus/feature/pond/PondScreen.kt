@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,7 +85,8 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         val at = c.time.now()
         if (at.toLocalDate() != _now.value.toLocalDate()) {
             stage.setToday(at.toLocalDate().toEpochDay())
-            // A new day: in a full water, one may stay again.
+            // A new day: in a full water, one may stay again; and perhaps another 候.
+            stage.setHou(org.foyue.lotus.core.Hou.of(at.toLocalDate()))
             stayed.clear()
             stage.stayedToday = false
         }
@@ -91,6 +94,23 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
         if (_ready.value && seenAt > 0L && millis - seenAt >= AWAY_MS) welcomeSoon()
         seenAt = millis
         _now.value = at
+    }
+
+    /** A sign of the 候 to name in one quiet line, at most once a day for each 候. */
+    private val _houSaid = MutableStateFlow<Sign?>(null)
+    val houSaid: StateFlow<Sign?> = _houSaid
+
+    fun houSeen(sign: Sign) {
+        viewModelScope.launch {
+            val key = "$epochToday:${sign.hou}"
+            if (c.settings.pondHouSaid.first() == key) return@launch
+            c.settings.setPondHouSaid(key)
+            _houSaid.value = sign
+        }
+    }
+
+    fun houDone() {
+        _houSaid.value = null
     }
 
     /** When the page was last seen to be open, for the welcome after hours away. */
@@ -164,6 +184,8 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             _place.value = place
             stage.setGoods(kept.owned + kept.gifted)
             stage.setScene(place, _now.value.monthValue, _now.value.hour)
+            // The 七十二候: what of today's is seen on water.
+            stage.setHou(org.foyue.lotus.core.Hou.of(_now.value.toLocalDate()))
             // Each creature as its days in the water have made it.
             stage.setToday(epochToday)
             stayed += c.settings.pondStayed(epochToday)
@@ -377,7 +399,7 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
 
     /**
      * The first opening of all: one fish goes over the rim by itself, the jar rocks, then the market's stall, then the
-     * signpost, so that each is seen to be touched.
+     * boat, so that each is seen to be touched.
      */
     private fun showOnce() {
         viewModelScope.launch {
@@ -388,7 +410,7 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             delay(1400)
             stage.nudgeStall()
             delay(1400)
-            stage.nudgeSign()
+            stage.nudgeBoat()
             c.settings.setPondShown()
         }
     }
@@ -466,7 +488,7 @@ private const val MINUTE_MS = 60_000L
  * off among the others, and the pond holds only so many, the eldest going out to the river. A day gives three pails
  * and three handfuls (small pails and jars under the pail and the jar say what is left); more are bought at the
  * market, which opens by itself when today's are gone. It says nothing of merit. What else there is lives in the
- * picture: the signpost on the bank opens the map of places, and a finger held on the pail opens what is said over
+ * picture: the boat at the water's edge opens the map of places, and a finger held on the pail opens what is said over
  * the fish, with 念佛, 回向 and the masters' words under it. Above, only back and the sound, both drawn.
  */
 @Composable
@@ -514,6 +536,10 @@ fun PondScreen(
     var dedicating by rememberSaveable { mutableStateOf(false) }
     var reciting by rememberSaveable { mutableStateOf(false) }
     var named by remember { mutableStateOf<FishLook?>(null) }
+    // What a slip names, opened by a tap on it: a creature's own words, or what a 候 is.
+    var knowing by remember { mutableStateOf<Species?>(null) }
+    var houOpen by remember { mutableStateOf<Sign?>(null) }
+    val houSaid by vm.houSaid.collectAsStateWithLifecycle()
     var talks by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Lotus.colors.paper)) {
@@ -533,9 +559,9 @@ fun PondScreen(
                 minute = now.hour * 60 + now.minute,
                 modifier = Modifier.fillMaxSize(),
                 mapLabel = stringResource(R.string.pond_map),
-                onSign = {
-                    // The map unfolds out of the signpost's board, and folds back into it.
-                    SceneOrigin.map = vm.stage.originOf(vm.stage.boardX, vm.stage.boardY)
+                onBoat = {
+                    // The map unfolds out of the boat, and folds back into it.
+                    SceneOrigin.map = vm.stage.originOf(vm.stage.boatX, vm.stage.boatY)
                     onMap()
                 },
                 // The stall: the market, at any time, opening out of it.
@@ -549,6 +575,7 @@ fun PondScreen(
                 onHoldPail = { reciting = true },
                 // A finger held on one that swims: a paper slip says only what kind it is, and nothing else.
                 onHoldFish = { look -> named = look },
+                onHou = vm::houSeen,
                 pailsLeft = day.pailsLeft,
                 feedsLeft = day.feedsLeft,
                 worn = smooth(day.released / PAIL_WEARS),
@@ -614,7 +641,18 @@ fun PondScreen(
             onGone = vm::waitingSaid,
         )
         // One that swims, held under a finger: its kind, on a slip, and nothing else — no days, no number, no rank.
-        QuietLine(named?.let { look -> speciesOf(look)?.let { stringResource(it.title) } }, still, line) { named = null }
+        QuietLine(
+            named?.let { look -> speciesOf(look)?.let { stringResource(it.title) } }, still, line,
+            onTap = { knowing = named?.let { speciesOf(it) } }, tapLabel = stringResource(R.string.pond_know_more),
+        ) { named = null }
+        // A sign of the 候 seen for the first time today: its term and its name, once; a tap tells what it is.
+        val letter = org.foyue.lotus.core.LocalInterfaceScript.current
+        QuietLine(
+            houSaid?.let { letter(stringResource(R.string.pond_hou_line, org.foyue.lotus.core.Hou.termOf(it.hou), org.foyue.lotus.core.Hou.NAMES[it.hou])) },
+            still, line, hold = HOU_LINE_MS,
+            onTap = { houOpen = houSaid }, tapLabel = stringResource(R.string.pond_hou_open),
+            onGone = vm::houDone,
+        )
         // A place just opened: its water, small and round, comes up under the bar; a tap shows it on the map.
         newPlace?.let { p ->
             NewPlace(p, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 70.dp), onMap)
@@ -634,6 +672,9 @@ fun PondScreen(
         )
     }
     TalksSheet(open = talks, from = pailAt, onOpenArticle = { talks = false; onOpenArticle(it) }, onDismiss = { talks = false })
+    val lineAt = with(androidx.compose.ui.platform.LocalDensity.current) { Offset((vm.stage.width / 2f).dp.toPx(), 110.dp.toPx()) }
+    KnowCard(knowing, lineAt) { knowing = null }
+    HouCard(houOpen, lineAt) { houOpen = null }
     if (dedicating) VowSheet(onOpenArticle = onOpenArticle, onDismiss = { dedicating = false })
 }
 
@@ -645,7 +686,15 @@ private const val SPLASH_VOLUME = 0.35f
  * that today's pails are done. It comes and goes on the beat and asks nothing.
  */
 @Composable
-private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, hold: Long = QUIET_LINE_MS, onGone: () -> Unit) {
+private fun QuietLine(
+    text: String?,
+    still: Boolean,
+    modifier: Modifier,
+    hold: Long = QUIET_LINE_MS,
+    onTap: (() -> Unit)? = null,
+    tapLabel: String? = null,
+    onGone: () -> Unit,
+) {
     // Said in the game's one way (`PondWords`), for a while, then let go.
     var up by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(text) {
@@ -656,10 +705,62 @@ private fun QuietLine(text: String?, still: Boolean, modifier: Modifier, hold: L
         kotlinx.coroutines.delay(org.foyue.lotus.ui.BEAT_MS.toLong())
         onGone()
     }
-    PondWords(up, modifier)
+    PondWords(up, modifier, onTap, tapLabel)
 }
 
 private const val QUIET_LINE_MS = 3200L
+
+/** A 候's line stays a little longer, as it may be tapped. */
+private const val HOU_LINE_MS = 6000L
+
+/** One creature's own words, as the market's card has them, without its price: grown out of the slip that named it. */
+@Composable
+private fun KnowCard(species: Species?, from: Offset, onDismiss: () -> Unit) {
+    var shown by remember { mutableStateOf(species) }
+    if (species != null) shown = species
+    val sp = shown ?: return
+    PondCard(species != null, from, onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            androidx.compose.material3.Text(
+                stringResource(sp.title),
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                fontFamily = org.foyue.lotus.ui.theme.ReadingFont,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            androidx.compose.material3.Text(stringResource(sp.about), style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** What a 候 is: its name, its term and which of the three, and a few lines in our own words of what is seen in it. */
+@Composable
+private fun HouCard(sign: Sign?, from: Offset, onDismiss: () -> Unit) {
+    var shown by remember { mutableStateOf(sign) }
+    if (sign != null) shown = sign
+    val s = shown ?: return
+    val letter = org.foyue.lotus.core.LocalInterfaceScript.current
+    val part = when (org.foyue.lotus.core.Hou.placeIn(s.hou)) {
+        0 -> R.string.pond_hou_first
+        1 -> R.string.pond_hou_second
+        else -> R.string.pond_hou_third
+    }
+    PondCard(sign != null, from, onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            androidx.compose.material3.Text(
+                letter(org.foyue.lotus.core.Hou.NAMES[s.hou]),
+                style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                fontFamily = org.foyue.lotus.ui.theme.ReadingFont,
+            )
+            androidx.compose.material3.Text(
+                stringResource(R.string.pond_hou_line, letter(org.foyue.lotus.core.Hou.termOf(s.hou)), stringResource(part)),
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkFaint,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+            androidx.compose.material3.Text(stringResource(s.about), style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
 
 /** Where ([x], [y]) on the water lies on the page, as a page's scale origin. */
 private fun PondStage.originOf(x: Float, y: Float) =

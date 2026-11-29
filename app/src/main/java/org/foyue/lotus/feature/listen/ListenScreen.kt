@@ -623,7 +623,7 @@ private fun RecordingsSheet(series: ListenSeries, state: ListenState, player: Li
     val memory by LocalAppContainer.current.settings.listenMemory.collectAsStateWithLifecycle(ListenMemory())
     val script = LocalScript.current
     val place = memory.places[series.id]
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(), containerColor = MaterialTheme.colorScheme.background) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Text(
             script(series.title),
             style = MaterialTheme.typography.titleMedium,
@@ -671,7 +671,7 @@ private fun TimetableSheet(onDismiss: () -> Unit) {
     val day = remember(schedule) { schedule?.ahead(System.currentTimeMillis()).orEmpty() }
     val hours = remember { java.time.format.DateTimeFormatter.ofPattern("HH:mm") }
     val zone = remember { java.time.ZoneId.systemDefault() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(), containerColor = MaterialTheme.colorScheme.background) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Text(
             stringResource(R.string.listen_live),
             style = MaterialTheme.typography.titleMedium,

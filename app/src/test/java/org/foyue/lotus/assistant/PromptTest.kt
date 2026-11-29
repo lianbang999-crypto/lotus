@@ -56,6 +56,9 @@ class PromptTest {
         assertTrue(p.contains("lunar_calendar"))
         assertTrue(p.contains("2026-10-28（週三，農曆九月十九（觀世音菩薩出家日））"))
         assertTrue(p.contains("分類從這些裡選：修行"))
+        // Someone to talk with, answering as a friend talks.
+        assertTrue(p.contains("可以談心的善友") && p.contains("先接住他說的") && p.contains("不說自己有感受"))
+        assertTrue(p.contains("聊天一到三句、八十字內") && p.contains("用戶寫得短，你就答得短"))
         assertFalse(p.contains("上限"))
         val closing = OwnPrompt.system(Prompt.brief(at, emptyList()).copy(closing = true))
         assertTrue(closing.contains("到上限"))

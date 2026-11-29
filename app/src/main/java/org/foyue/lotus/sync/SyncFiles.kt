@@ -206,7 +206,7 @@ internal class SyncFiles(
                     files[key] = e.copy(big = true)
                     continue
                 }
-                if (sealed > room!!) {
+                if (sealed > room) {
                     full = true
                     continue
                 }
@@ -214,7 +214,7 @@ internal class SyncFiles(
                     // Asked first, as a file is named by what it holds: one already there is not sent again.
                     if (!vault.hasFile(id)) {
                         vault.putFile(id, keys.keyId, sealed) { out -> f.inputStream().use { Seal.sealFile(keys.file, id, it, out) } }
-                        room = room!! - sealed
+                        room = room - sealed
                     }
                 } catch (x: VaultRefused) {
                     when (x.code) {

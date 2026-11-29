@@ -64,6 +64,7 @@ internal val DunhuangLight = LotusColors(
     fault = Color(0xFFB0492F),
     sunday = Color(0xFFB5485A),
     saturday = Color(0xFF3B6E96),
+    holiday = Color(0xFFA64B55),
 )
 
 /** The cave at night: its dark is the warm brown of an unlit wall, not black. */
@@ -86,6 +87,7 @@ internal val DunhuangDark = LotusColors(
     fault = Color(0xFFE07A5F),
     sunday = Color(0xFFEBA3A9),
     saturday = Color(0xFF8FB6D6),
+    holiday = Color(0xFF9E4651),
 )
 
 /** 赭石, for captions and the small marks of a page under 敦煌. */

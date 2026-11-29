@@ -17,6 +17,13 @@ class OnPhoneTest {
     }
 
     @Test
+    fun aSentenceHandedOverInQuotesIsTitledWithoutThem() {
+        val visit = OnPhone.Thing(RecordType.Event, "去醫院看奶奶", LocalDate.of(2026, 10, 31), 15 * 60)
+        assertEquals(visit, OnPhone.of("「明天下午三點去醫院看奶奶」\n", today))
+        assertEquals(visit, OnPhone.of("“明天下午三點去醫院看奶奶。”", today))
+    }
+
+    @Test
     fun aDayAloneNeedsTheUserToAskForIt() {
         assertEquals(OnPhone.Thing(RecordType.Todo, "交報告", LocalDate.of(2026, 11, 1), null), OnPhone.of("提醒我後天交報告", today))
         assertEquals(OnPhone.Thing(RecordType.Todo, "買香", LocalDate.of(2026, 10, 31), null), OnPhone.of("記得明天買香", today))
@@ -31,6 +38,16 @@ class OnPhoneTest {
         assertEquals(OnPhone.Thing(RecordType.Event, "共修", visit, 19 * 60 + 30, 30), OnPhone.of("明天 19:30 共修 提前半小时", today))
         assertEquals(OnPhone.Thing(RecordType.Event, "法會", visit, 9 * 60, 15), OnPhone.of("明天上午九點法會，提前15分鐘提醒", today))
         assertEquals(OnPhone.Thing(RecordType.Event, "面試", LocalDate.of(2026, 11, 5), 10 * 60, 2880), OnPhone.of("11月5日十點面試，提前兩天提醒我", today))
+    }
+
+    @Test
+    fun remindMeWithNoAheadIsOnTime() {
+        val tomorrow = LocalDate.of(2026, 10, 31)
+        assertEquals(OnPhone.Thing(RecordType.Event, "收經書", tomorrow, 17 * 60, 0), OnPhone.of("明天下午五點提醒我收經書", today))
+        assertEquals(OnPhone.Thing(RecordType.Event, "收經書", tomorrow, 17 * 60, 0), OnPhone.of("提醒我明天下午五點收經書", today))
+        // Said only to keep it, the card's own default stands.
+        assertEquals(OnPhone.Thing(RecordType.Event, "收經書", tomorrow, 17 * 60), OnPhone.of("幫我記下明天下午五點收經書", today))
+        assertEquals(OnPhone.Thing(RecordType.Todo, "買香", tomorrow, null), OnPhone.of("幫我記一下明天買香", today))
     }
 
     @Test

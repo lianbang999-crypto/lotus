@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.LotusSheet
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.TipIconButton
 import android.Manifest
@@ -169,7 +170,14 @@ class ItemEditorViewModel(
      * before would go without a word. The question comes either way; with no title there is
      * nothing to save, so it offers only to leave it.
      */
-    val dirty: Boolean get() = loaded && !saving && opened?.let { it != snapshot() } == true
+    val dirty: Boolean get() = loaded && !saving && (
+        opened?.let { it != snapshot() } == true ||
+            // A new one that came with words (quick add's ⋯) holds them as its own: ✕ never lets them go unasked.
+            isNew && !fromAssistant && (title.isNotBlank() || note.isNotBlank())
+        )
+
+    /** The day the editor opened showing: the item's own, or the later day of it that was opened. */
+    private var shownStart: LocalDate = day
 
     /** A to-do with no day: no time, repeat or reminder either. */
     val noDay: Boolean get() = undated && kind == RecordType.Todo
@@ -182,7 +190,7 @@ class ItemEditorViewModel(
     val fromDay: Boolean get() {
         val o = original ?: return false
         if (fromAssistant || o.repeat == Repeat.None || day <= LocalDate.parse(o.date)) return false
-        val moved = date.toString() != o.date
+        val moved = date != shownStart
         if (moved && date < day) return false
         return moved || kind != o.kind || title.trim() != o.title || note.trim() != o.body || time != o.time || endTime != o.endTime ||
             repeat != o.repeat || remindBefore.takeIf { time != null } != o.remindBefore || category != o.category || tags != originalTags
@@ -203,7 +211,9 @@ class ItemEditorViewModel(
                     note = item.body
                     tags = c.agenda.tags(item.id)
                     originalTags = tags
-                    date = LocalDate.parse(item.date)
+                    // A repeating item opened on a later day shows that day: a change is made from it on.
+                    date = LocalDate.parse(item.date).let { first -> if (item.repeat != Repeat.None && !fromAssistant && day > first) day else first }
+                    shownStart = date
                     time = item.time
                     endTime = item.endTime
                     endDate = item.lastDay
@@ -299,6 +309,8 @@ class ItemEditorViewModel(
         val base = original
         val split = fromDay
         val none = noDay
+        // Opened on a later day and saved for the whole of it (nothing moved), it keeps its own first day.
+        val date = if (!split && base != null && date == shownStart) LocalDate.parse(base.date) else date
         val item = (base ?: created ?: c.agenda.create(kind, date).also { created = it }).copy(
             type = kind.id,
             title = title.trim(),
@@ -433,11 +445,6 @@ fun ItemEditorScreen(
             )
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            // The same two icons as in quick add.
-            Row(Modifier.padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                KindTab(LotusIcons.CircleCheck, stringResource(R.string.item_kind_todo), vm.kind == RecordType.Todo) { vm.kind = RecordType.Todo }
-                KindTab(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), vm.kind == RecordType.Event) { vm.kind = RecordType.Event }
-            }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 // A to-do already kept is ticked here as in the list, at once; anything else shows its colour.
                 val o by vm.occurrence.collectAsStateWithLifecycle()
@@ -517,6 +524,16 @@ fun ItemEditorScreen(
                     }) else null,
                 ) { sheet = EditorSheet.Time }
             }
+            // A repeating item changed on a later day changes from that day on; said before it is saved.
+            if (vm.fromDay) {
+                Text(
+                    stringResource(R.string.item_changes_from, stringResource(R.string.journal_date, vm.day.monthValue, vm.day.dayOfMonth)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkFaint,
+                    modifier = Modifier.padding(start = 56.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                )
+            }
+            Hairline()
             // What is set has its line; what is not is one small mark, since most things never need it and 蓮寶 can be told.
             if (vm.repeat != Repeat.None) {
                 EditorRow(LotusIcons.Repeat, repeatText(vm.repeat, vm.date)) { sheet = EditorSheet.Repeat }
@@ -548,8 +565,8 @@ fun ItemEditorScreen(
                     if (noRemind) TipIconButton(LotusIcons.Bell, stringResource(R.string.item_remind_add), { sheet = EditorSheet.Remind }, tint = Lotus.colors.inkFaint)
                     if (vm.category == null) TipIconButton(LotusIcons.Tag, stringResource(R.string.item_category), { sheet = EditorSheet.Category }, tint = Lotus.colors.inkFaint)
                 }
-                Hairline(Modifier.padding(start = 52.dp))
             }
+            Hairline()
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.Top) {
                 Icon(LotusIcons.Notes, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
                 val hint = stringResource(R.string.item_note)
@@ -567,7 +584,7 @@ fun ItemEditorScreen(
                     },
                 )
             }
-            Hairline(Modifier.padding(start = 52.dp))
+            Hairline()
             // Categories are the one way to sort by hand; tags show only where a record already has some (蓮寶 may add them).
             if (vm.tags.isNotEmpty()) {
                 EditorRow(LotusIcons.Hash, vm.tags.joinToString("  ") { "#$it" }, set = true) { sheet = EditorSheet.Tags }
@@ -585,7 +602,16 @@ fun ItemEditorScreen(
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                 )
             }
-            Spacer(Modifier.navigationBarsPadding().height(24.dp))
+            Spacer(Modifier.height(24.dp))
+        }
+        // The kinds at the foot, under the thumb and over the keyboard, as Lifebear's editor keeps them.
+        Hairline()
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().height(KIND_FOOT).padding(start = 4.dp).selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KindIcon(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), vm.kind == RecordType.Event) { vm.kind = RecordType.Event }
+            KindIcon(LotusIcons.CircleCheck, stringResource(R.string.item_kind_todo), vm.kind == RecordType.Todo) { vm.kind = RecordType.Todo }
         }
     }
 
@@ -700,7 +726,7 @@ private fun ReminderHints(vm: ItemEditorViewModel) {
     }
 }
 
-/** One field as one line: an icon, its value (or a grey prompt), and room for an action. */
+/** One field as one line: an icon, its value (or a grey prompt), and room for an action. Lines part groups, not rows, as Lifebear's editor. */
 @Composable
 internal fun EditorRow(
     icon: ImageVector,
@@ -733,7 +759,6 @@ internal fun EditorRow(
             )
             trailing?.invoke()
         }
-        Hairline(Modifier.padding(start = 52.dp))
     }
 }
 
@@ -753,17 +778,13 @@ internal fun SavePill(enabled: Boolean, onClick: () -> Unit) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A choice in a sheet from the foot, Lifebear's sheet ([LotusSheet]): its title, then what is chosen from. */
 @Composable
 internal fun EditorBottomSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, bottom = 12.dp))
+    LotusSheet(onDismiss) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp))
         content()
-        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -834,3 +855,6 @@ internal fun DeleteDialog(
         },
     )
 }
+
+/** The editor's foot: Lifebear's, 48dp. */
+private val KIND_FOOT = 48.dp

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓮寶使用指南｜念佛計數、印光文鈔與大安法師講經</title>
+<meta name="description" content="第一次用蓮寶？這裡說明怎樣用念珠或木魚念佛計數、找印光大師文鈔與淨土五經、聽大安法師講經，以及安裝、備份和收費。">
+<link rel="canonical" href="https://lotus.foyue.org/guide">
+<meta property="og:site_name" content="蓮寶">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lotus.foyue.org/guide">
+<meta property="og:title" content="蓮寶使用指南｜念佛計數、印光文鈔與大安法師講經">
+<meta property="og:description" content="第一次用蓮寶？這裡說明怎樣用念珠或木魚念佛計數、找印光大師文鈔與淨土五經、聽大安法師講經，以及安裝、備份和收費。">
+<meta property="og:image" content="https://lotus.foyue.org/assets/film/lotus-promo.jpg">
+<meta property="og:image:alt" content="蓮寶介紹影片封面">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/">蓮寶</a>
+    <a class="button small" href="/#download">下載</a>
+  </div>
+</header>
+<main class="page">
+  <article class="wrap doc">
+    <span class="kicker">蓮寶官方使用指南</span>
+    <h1>用蓮寶念佛計數、讀經與聽經</h1>
+    <p>蓮寶是給淨土念佛人的 Android App。念佛計數、讀經、聽經和手帳的基本功能免費，不登入也能用。這篇從第一次打開 App 說起。</p>
+
+    <h2 id="count">念佛怎麼計數？</h2>
+    <p>在「功課」打開念佛計數，選念珠或木魚畫面。每念一聲佛號，自己記一聲；只播放佛號或講經不會增加計數。想給這一坐留一段時間，也可以點香定時。</p>
+    <p>App 記的是聲數；印光大師的<a href="https://wenchao.foyue.org/a/sbu-137/">十念記數法</a>是在心裡從一記到十，再從一開始，不是按螢幕計數。</p>
+
+    <h2 id="read">哪裡可以讀印光大師文鈔和淨土五經？</h2>
+    <p>在「閱讀」找印光大師文鈔、淨土五經和大安法師文庫；書架未收的可從「下載經書」選。讀誦時可以只看原文。用蓮寶問經文時，請點回原文或出處核對，AI 的整理不等同於原書。</p>
+    <p>若原來用的是<a href="https://wenchao.foyue.org/">印光大師文鈔網站</a>或舊版文鈔 Android App，收藏、劃線與閱讀進度不會自動帶入蓮寶。想保留舊記錄，請不要解除安裝舊版或清除原瀏覽器的網站資料。</p>
+
+    <h2 id="listen">大安法師的講經在哪裡聽？</h2>
+    <p>在「聽」選講經或開示系列，再選要聽的一集。例如想找大安法師的《阿彌陀佛四十八大願》，可在 App 依系列名稱查找，也可先到<a href="https://foyue.org/series/ssbdy">淨土法音查看全 15 講的收聽目錄</a>。要依晝夜六時聽，可找「六時」。線上播放需要網路，使用行動網路時也會用到流量。</p>
+
+    <h2 id="install">去哪裡下載？換手機怎麼留住資料？</h2>
+    <p>蓮寶支援 Android 8.0 以上，請從<a href="/#download">蓮寶官網下載區</a>取得官方 APK 安裝檔，不用加入測試。換手機前，在「設定 › 備份與恢復」匯出備份，再在新手機上恢復；確認記錄都在之前，先保留原手機的資料。</p>
+
+    <h2 id="price">要登入或付費嗎？</h2>
+    <p>念佛計數、手帳和閱讀不用登入。問蓮寶有每日免費額度，想多問才需要積分。詳見<a href="/pricing">價格與免費額度</a>及<a href="/privacy">隱私說明</a>。</p>
+  </article>
+</main>
+<footer>
+  <div class="wrap">
+    <a href="/">蓮寶官網</a>
+    <a href="/#faq">常見問題</a>
+    <a href="/privacy">隱私</a>
+  </div>
+</footer>
+<script>
+// Pass an explicit campaign source through to the homepage download, without storing anything here.
+const query = new URLSearchParams(location.search);
+const source = (query.get('from') || query.get('utm_source') || '').slice(0, 40);
+if (source) {
+  document.querySelectorAll('a[href="/#download"]').forEach((link) => {
+    const dest = new URL(link.href);
+    dest.searchParams.set('from', source);
+    link.href = dest.href;
+  });
+}
+</script>
+</body>
+</html>

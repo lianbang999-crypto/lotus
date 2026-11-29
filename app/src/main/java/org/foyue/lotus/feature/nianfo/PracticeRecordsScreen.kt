@@ -101,17 +101,13 @@ class PracticeRecordsViewModel(private val c: AppContainer) : ViewModel() {
         ) { rows, occ, settings, read -> recordMonth(rows, occ, settings, read) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 打卡's days, for the month at the head of the page. */
-    val checkIns: StateFlow<CheckIns?> = c.checkIns().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
     fun step(by: Long) {
         month.value = month.value.plusMonths(by).coerceAtMost(thisMonth)
     }
 }
 
 /**
- * 打卡: a month at a time, its days with a lotus on each practised and how many there were, then each 功課's total
- * in its own unit, then each day that holds anything. A day opens in the journal. No chart, no run of days, nothing
+ * 功課記錄: a month at a time, each 功課's total in its own unit, then each day that holds anything. A day opens in the journal. No chart, no run of days, nothing
  * to compare.
  */
 @Composable
@@ -119,7 +115,6 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val vm = lotusViewModel { PracticeRecordsViewModel(it) }
     val month by vm.month.collectAsStateWithLifecycle()
     val record by vm.record.collectAsStateWithLifecycle()
-    val checkIns by vm.checkIns.collectAsStateWithLifecycle()
     val number = NumberFormat.getIntegerInstance()
 
     @Composable
@@ -127,7 +122,7 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         counts.map { it.name + " " + number.format(it.count) + " " + labelOf(it.unit, it.word) }.joinToString(" · ")
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(stringResource(R.string.checkin_title), onBack = onBack)
+        TopBar(stringResource(R.string.practice_records), onBack = onBack)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TipIconButton(LotusIcons.ChevronLeft, stringResource(R.string.records_prev), onClick = { vm.step(-1) })
             Text(
@@ -146,12 +141,6 @@ fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
         }
         val r = record ?: return@Column
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            checkIns?.let { s ->
-                item(key = "month") {
-                    CheckInMonth(month, s, onDay = { onOpen(Route.JournalDay(it.toString())) })
-                    Hairline(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                }
-            }
             if (r.days.isEmpty()) {
                 item(key = "empty") {
                     Text(

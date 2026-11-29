@@ -17,9 +17,9 @@ class ShopTest {
     }
 
     @Test
-    fun aSmallPackSaysItIsPaidByWeChatPayAlone() {
+    fun aSmallPackIsReadAsAnyOtherWhateverWaysItMayBePaid() {
         val s = parseShop("""{"open":true,"products":[{"id":"credits-300","credits":300,"amount":600,"currency":"cny","methods":["wechat"]},{"id":"credits-1500","credits":1500,"amount":3000,"currency":"cny"}]}""")
-        assertEquals(listOf(true, false), s.packs.map { it.wechatOnly })
+        assertEquals(listOf("credits-300", "credits-1500"), s.packs.map { it.id })
         assertEquals("¥6", s.packs[0].price)
     }
 

@@ -1,5 +1,18 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+import org.foyue.lotus.ui.BEAT_MS
+import org.foyue.lotus.ui.Decelerate
+
+import androidx.compose.ui.geometry.Size
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.Tip
 import androidx.compose.foundation.Image
@@ -32,6 +45,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -88,6 +102,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.selected
+import org.foyue.lotus.data.RecordType
 
 /**
  * A sticker being dragged: from the tray, or [moving] one already on a day.
@@ -96,98 +112,154 @@ import androidx.compose.ui.unit.Dp
 data class StickerDrag(val art: StickerArt, val finger: Offset, val moving: Sticker? = null)
 
 /**
- * The sticker tray, as Lifebear's: low across the bottom with the month still in view and no
- * shade over it, five stickers to a row, one page to a theme (and to 最近) that scrolls rather than
- * turns, half of a third row showing there is more, the themes along the bottom. Tap a sticker to put it on the selected day; press and hold to
- * lift it and drag it onto any day. The one line of help shows only until the first sticker
- * has been put down.
+ * The sticker tray, as Lifebear's (its ＋ sheet on the smile, measured 10-18 and 11-28): low across the bottom with the
+ * month still in view and no shade over it. At its head, 日程 and 待辦 hand the chosen day to quick add as that kind,
+ * as Lifebear's 予定 and ToDo do, the smile standing chosen on a grey round, and ✕ at the right. Then pages of two rows
+ * of five, set in the middle, turned by a finger across, every set's pages one after another (最近 first) so that turning
+ * past a set's last page comes to the next set, its dots under them; the sets along the foot follow the page and take
+ * you to their first. Tap a sticker to put it on the selected day; slide it up, or hold it, to lift it and carry it to
+ * any day.
  */
 @Composable
 fun StickerTray(
     recent: List<String>,
-    hasDay: Boolean,
     onTap: (StickerArt) -> Unit,
     onDrag: (StickerDrag?) -> Unit,
     onDrop: () -> Unit,
+    onKind: (RecordType) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Recent first when there is a recent page to show.
-    var chosen by rememberSaveable { mutableStateOf(if (recent.isEmpty()) StickerPack.Default.name else RECENT) }
-    // Recent can empty while the tray is open (its last sticker taken off); then the first pack shows.
-    val page = if (chosen == RECENT && recent.isEmpty()) StickerPack.Default.name else chosen
-    val shown = if (page == RECENT) recent.mapNotNull(StickerArt::of) else StickerArt.entries.filter { it.pack.name == page }
-    val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    // 最近 is always one page (it holds ten at most), so the pages after it never shift as stickers are put down.
+    val pages = remember(recent) {
+        (listOf(RECENT to recent.mapNotNull(StickerArt::of)) +
+            StickerPack.entries.map { p -> p.name to StickerArt.entries.filter { it.pack == p } })
+            .flatMap { (set, arts) ->
+                val chunks = arts.chunked(PAGE_SIZE).ifEmpty { listOf(emptyList()) }
+                chunks.mapIndexed { i, a -> TrayPage(set, i, chunks.size, a) }
+            }
+    }
+    val latest by rememberUpdatedState(pages)
+    // Opened on 最近 when there are any, as Lifebear's, otherwise on the first set.
+    val pager = rememberPagerState(initialPage = if (recent.isEmpty()) 1 else 0) { latest.size }
+    val scope = rememberCoroutineScope()
+    val at = pages.getOrNull(pager.currentPage) ?: pages.first()
+    val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(12.dp, shape, clip = false)
+            .shadow(8.dp, shape, clip = false)
             .clip(shape)
             .background(if (LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.background)
             .navigationBarsPadding(),
     ) {
-        if (recent.isEmpty()) {
-            Text(
-                stringResource(if (hasDay) R.string.stickers_hint else R.string.stickers_pick_day),
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.inkFaint,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            )
-        }
-        // Always the same height, so a short page (a few recent ones) does not shrink the tray.
-        key(page) {
-            Column(Modifier.fillMaxWidth().padding(top = 6.dp).height(TRAY_ITEM * 2.5f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                shown.chunked(TRAY_COLUMNS).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { art -> TrayItem(art, onTap, onDrag, onDrop, Modifier.weight(1f)) }
-                        repeat(TRAY_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
+        Row(Modifier.fillMaxWidth().height(TRAY_HEAD).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            KindIcon(LotusIcons.CalendarEvent, stringResource(R.string.item_kind_event), chosen = false) { onKind(RecordType.Event) }
+            KindIcon(LotusIcons.CircleCheck, stringResource(R.string.item_kind_todo), chosen = false) { onKind(RecordType.Todo) }
+            KindIcon(LotusIcons.MoodSmile, stringResource(R.string.stickers), chosen = true) {}
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(LotusIcons.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
         }
         Hairline()
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(Modifier.weight(1f).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Each set is shown by its first sticker, as in Lifebear; the recent ones by a clock.
-                if (recent.isNotEmpty()) PackTab(stringResource(R.string.stickers_recent), page == RECENT, onClick = { chosen = RECENT }) {
-                    Icon(LotusIcons.History, null, tint = if (page == RECENT) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(22.dp))
-                }
-                StickerPack.entries.forEach { p ->
-                    PackTab(stringResource(p.label), page == p.name, onClick = { chosen = p.name }) {
-                        Image(painterResource(StickerArt.entries.first { it.pack == p }.image), null, modifier = Modifier.size(26.dp))
+        Box(Modifier.fillMaxWidth().height(TRAY_PAGE)) {
+            HorizontalPager(
+                pager,
+                Modifier.fillMaxSize(),
+                key = { i -> latest.getOrNull(i)?.let { "${it.set}:${it.index}" } ?: i },
+                verticalAlignment = Alignment.Top,
+            ) { i ->
+                val page = latest.getOrNull(i) ?: return@HorizontalPager
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    page.arts.chunked(TRAY_COLUMNS).forEach { row ->
+                        Row(Modifier.width(TRAY_CELL * TRAY_COLUMNS)) {
+                            row.forEach { art -> TrayItem(art, onTap, onDrag, onDrop, Modifier.width(TRAY_CELL)) }
+                        }
                     }
                 }
             }
-            IconButton(onClick = onClose) { Icon(LotusIcons.Close, stringResource(R.string.stickers_close), tint = Lotus.colors.inkFaint) }
+            if (at.count > 1) PageDots(at.count, at.index, Modifier.align(Alignment.TopCenter).padding(top = TRAY_ITEM * 2 - 2.dp))
+        }
+        Hairline()
+        // Each set is shown by its first sticker, as in Lifebear; the recent ones by a clock. Side by side from the edge.
+        Row(Modifier.fillMaxWidth().height(TRAY_TABS).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+            val go = { set: String -> scope.launch { pager.scrollToPage(latest.indexOfFirst { it.set == set }.coerceAtLeast(0)) }; Unit }
+            PackTab(stringResource(R.string.stickers_recent), at.set == RECENT, onClick = { go(RECENT) }) {
+                Icon(LotusIcons.History, null, tint = if (at.set == RECENT) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(24.dp))
+            }
+            StickerPack.entries.forEach { p ->
+                PackTab(stringResource(p.label), at.set == p.name, onClick = { go(p.name) }) {
+                    Image(painterResource(StickerArt.entries.first { it.pack == p }.image), null, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+    }
+}
+
+/** One page of the tray: which set, which of its pages and how many it has, and the stickers on it. */
+private data class TrayPage(val set: String, val index: Int, val count: Int, val arts: List<StickerArt>)
+
+/** Lifebear's dots under a set's pages: the one in sight larger, all in ink, 14dp apart. */
+@Composable
+private fun PageDots(count: Int, index: Int, modifier: Modifier) {
+    val ink = Lotus.colors.ink
+    Row(modifier.height(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(count) { i ->
+            val d by animateDpAsState(if (i == index) 10.dp else 6.dp, tween(BEAT_MS, easing = Decelerate), label = "dot")
+            Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(d).clip(CircleShape).background(ink)) }
+        }
+    }
+}
+
+/** One of Lifebear's kinds (予定, ToDo, スタンプ), as its sheet's head and its editor's foot show them: the one in use on a grey round. */
+@Composable
+internal fun KindIcon(icon: ImageVector, label: String, chosen: Boolean, onClick: () -> Unit) {
+    Tip(label) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .then(if (chosen) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
+                .semantics { contentDescription = label; if (chosen) selected = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (chosen) Box(Modifier.size(36.dp).clip(CircleShape).background(Lotus.colors.hairline))
+            Icon(icon, null, tint = if (chosen) Lotus.colors.ink else Lotus.colors.inkFaint, modifier = Modifier.size(24.dp))
         }
     }
 }
 
 private const val RECENT = "recent"
 
-/** Five to a row, as in Lifebear. */
+/** Five to a row and two rows to a page, as in Lifebear. */
 private const val TRAY_COLUMNS = 5
+private const val PAGE_SIZE = TRAY_COLUMNS * 2
 
+/** Lifebear's cells: 61dp across, set in the middle, and 56dp high. */
+private val TRAY_CELL = 61.dp
 private val TRAY_ITEM = 56.dp
 
-/** How tall the tray is above the navigation bar, with and without its line of help. */
-val TRAY_HEIGHT = 200.dp
-val TRAY_HINT = 22.dp
+/** Lifebear's head, page (two rows, then its dots) and foot. */
+private val TRAY_HEAD = 44.dp
+private val TRAY_PAGE = 128.dp
+private val TRAY_TABS = 48.dp
 
-/** A set of stickers as a picture: the chosen one sits on a grey disc; its name for TalkBack and a long press. */
+/** How tall the tray is above the navigation bar: Lifebear's 223dp, its two lines included. */
+val TRAY_HEIGHT = TRAY_HEAD + TRAY_PAGE + TRAY_TABS + 2.dp
+
+/** A set of stickers as a picture: the chosen one has an ink line under it, as Lifebear's; its name for TalkBack and a long press. */
 @Composable
 private fun PackTab(label: String, selected: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val ink = Lotus.colors.ink
     Tip(label) {
         Box(
             Modifier
                 .size(48.dp)
-                .clip(CircleShape)
-                .background(if (selected) Lotus.colors.accentSoft else Color.Transparent)
-                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .selectable(selected = selected, role = Role.Tab, indication = null, interactionSource = null, onClick = onClick)
+                .drawBehind {
+                    if (selected) {
+                        val h = 2.dp.toPx()
+                        drawRect(ink, Offset(0f, size.height - h), Size(size.width, h))
+                    }
+                }
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) { icon() }
@@ -205,7 +277,6 @@ private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (Stic
         modifier
             .height(TRAY_ITEM)
             .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
-            .clip(RoundedCornerShape(12.dp))
             .stickerGestures(
                 key = art,
                 origin = { origin },
@@ -214,6 +285,7 @@ private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (Stic
                 onMove = { drag(StickerDrag(art, it)) },
                 onDrop = { drop() },
                 onCancel = { drag(null) },
+                liftUpward = true,
             )
             .semantics {
                 role = Role.Button
@@ -222,15 +294,17 @@ private fun TrayItem(art: StickerArt, onTap: (StickerArt) -> Unit, onDrag: (Stic
             },
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(art.image), null, Modifier.size(44.dp))
+        Image(painterResource(art.image), null, Modifier.size(STICKER_IN_TRAY))
     }
 }
 
+private enum class Press { Tap, Lift, Gone }
+
 /**
- * A sticker's one gesture, as in Lifebear: a tap, or a press held until it lifts, then carried
- * and let go. Being one gesture, a long press never also counts as a tap. Positions are in root
- * coordinates; [origin] is the element's top left there. A scroll that takes the finger first
- * is neither.
+ * A sticker's one gesture, as in Lifebear: a tap, or a press held until it lifts, then carried and let go; in the tray
+ * ([liftUpward]) a slide upward lifts it at once too, as Lifebear's first-time 1·2·3 shows (touch, slide, let go), while
+ * a finger across is left to turn the page. Being one gesture, a lift never also counts as a tap. Positions are in root
+ * coordinates; [origin] is the element's top left there. A scroll that takes the finger first is neither.
  */
 fun Modifier.stickerGestures(
     key: Any,
@@ -240,44 +314,66 @@ fun Modifier.stickerGestures(
     onMove: (Offset) -> Unit,
     onDrop: () -> Unit,
     onCancel: () -> Unit,
+    liftUpward: Boolean = false,
 ): Modifier = pointerInput(key) {
     awaitEachGesture {
         // Taken at once, so the day under it does not also count the press as its own.
         val down = awaitFirstDown().also { it.consume() }
-        var ended = false
-        var up: PointerInputChange? = null
-        withTimeoutOrNull(LIFT_MS) {
-            up = waitForUpOrCancellation()
-            ended = true
+        val slop = viewConfiguration.touchSlop
+        var last = down.position
+        var wandered = false
+        val press = withTimeoutOrNull(LIFT_MS) {
+            var said: Press? = null
+            while (said == null) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                if (change == null) { said = Press.Gone; break }
+                last = change.position
+                val d = change.position - down.position
+                if (d.getDistance() > slop) wandered = true
+                said = when {
+                    change.changedToUp() -> if (wandered) Press.Gone else Press.Tap.also { change.consume() }
+                    change.isConsumed -> Press.Gone
+                    liftUpward && -d.y > slop && -d.y > abs(d.x) -> Press.Lift.also { change.consume() }
+                    // A scroll or a page turned over it takes the finger after this pass.
+                    awaitPointerEvent(PointerEventPass.Final).changes.any { it.id == down.id && it.isConsumed } -> Press.Gone
+                    else -> null
+                }
+            }
+            said
+        } ?: Press.Lift
+        when (press) {
+            Press.Tap -> onTap()
+            Press.Gone -> Unit
+            Press.Lift -> {
+                var finger = origin() + last
+                onLift(finger)
+                val done = drag(down.id) { change ->
+                    finger += change.positionChange()
+                    change.consume()
+                    onMove(finger)
+                }
+                if (done) onDrop() else onCancel()
+            }
         }
-        if (ended) {
-            up?.let { it.consume(); onTap() }
-            return@awaitEachGesture
-        }
-        var finger = origin() + down.position
-        onLift(finger)
-        val done = drag(down.id) { change ->
-            finger += change.positionChange()
-            change.consume()
-            onMove(finger)
-        }
-        if (done) onDrop() else onCancel()
     }
 }
 
 /** How long a sticker is held before it lifts: a little quicker than the system's long press, so it comes up as soon as it is meant. */
 private const val LIFT_MS = 300L
 
+/** A sticker in the tray, Lifebear's 32dp. */
+private val STICKER_IN_TRAY = 32.dp
+
 /**
- * The lifted sticker, drawn above the finger so the finger never hides it. [center]
- * is in the parent's coordinates and is exactly where the sticker will land. As in
- * Lifebear it is already the size it will be on the day ([size]), inside a dashed
- * ring that turns solid ink over a day it can land on.
+ * The lifted sticker, drawn above the finger so the finger never hides it. [center] is in the parent's coordinates and
+ * is exactly where the sticker will land. As in Lifebear it is already the size it will be on the day ([size]), inside
+ * a ring of fine ink dots that is there only over a day it can land on, so that letting go elsewhere is seen to do
+ * nothing.
  */
 @Composable
 fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean, size: Dp = 24.dp) {
-    val half = with(LocalDensity.current) { 28.dp.toPx() }
-    val ring = if (valid) Lotus.colors.accent else Lotus.colors.inkFaint
+    val half = with(LocalDensity.current) { (RING / 2).toPx() }
+    val ink = Lotus.colors.ink
     // Lifted off the page: it comes up a little, quickly.
     val lift = remember { Animatable(0.7f) }
     LaunchedEffect(Unit) { lift.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessHigh)) }
@@ -285,17 +381,21 @@ fun DraggedSticker(art: StickerArt, center: Offset, valid: Boolean, size: Dp = 2
         Modifier
             .offset { IntOffset((center.x - half).roundToInt(), (center.y - half).roundToInt()) }
             .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
-            .size(56.dp)
+            .size(RING)
             .drawBehind {
+                if (!valid) return@drawBehind
                 val w = 1.5.dp.toPx()
-                val dash = 4.dp.toPx()
-                drawCircle(ring, radius = (this.size.minDimension - w) / 2, style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.75f))))
+                val dash = 2.5.dp.toPx()
+                drawCircle(ink, radius = (this.size.minDimension - w) / 2, style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.8f))))
             },
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(art.image), null, Modifier.size(size))
     }
 }
+
+/** Lifebear's ring round a carried sticker, 53dp across. */
+private val RING = 54.dp
 
 /**
  * Lifebear's little bubble over a sticker: two icons, 記一筆｜移除 (named for TalkBack and on a long
