@@ -11,7 +11,7 @@
 | 路徑 | 實測結果 |
 | --- | --- |
 | 正式版的英文介面 | 升級後書架、聽、手帳、功課及主要控制項顯示英文。經文、佛號與書名保留中文。用英文請蓮寶明早 06:00 提醒澆水，收到了英文待辦確認卡，按確認後能從卡片到手帳。授權問題見下方。[英文首頁](../../output/lotus-v2-ux-2026-11-28/screenshots/06-release-home-en.png) · [英文確認卡](../../output/lotus-v2-ux-2026-11-28/screenshots/10-release-assistant-proposal.png) |
-| 通知送達及按鈕 | 授予通知和準時鬧鐘權限後，兩筆 22:47 的待辦在 App 退到背景時送達。「完成」關掉 `QA-Finish` 通知並實際勾選待辦。另一筆按「10 分鐘後」，通知當即收起，Android 另排 22:57:51 的準時鬧鐘。另驗到 11 月 29 日 20:00 已排齋日前晚提醒。[兩筆通知](../../output/lotus-v2-ux-2026-11-28/screenshots/34-notifications-delivered.png) · [再次排程](../../output/lotus-v2-ux-2026-11-28/snooze-alarm.txt) · [齋日前晚排程](../../output/lotus-v2-ux-2026-11-28/fast-eve-scheduled.txt) |
+| 通知送達及按鈕 | 授予通知和準時鬧鐘權限後，兩筆 22:47 的待辦在 App 退到背景時送達。「完成」關掉 `QA-Finish` 通知並實際勾選待辦。對 `QA-Defer` 按「10 分鐘後」，通知收起，約十分鐘後的 22:57:51 再次送達；點通知會打開同一天的手帳並顯示該筆待辦。另驗到 11 月 29 日 20:00 已排齋日前晚提醒。[兩筆通知](../../output/lotus-v2-ux-2026-11-28/screenshots/34-notifications-delivered.png) · [再次排程](../../output/lotus-v2-ux-2026-11-28/snooze-alarm.txt) · [再次送達](../../output/lotus-v2-ux-2026-11-28/screenshots/55-snoozed-notification-delivered.png) · [送達時間](../../output/lotus-v2-ux-2026-11-28/snoozed-delivery-event.txt) · [齋日前晚排程](../../output/lotus-v2-ux-2026-11-28/fast-eve-scheduled.txt) |
 | 桌面「今天」小工具 | 從 Pixel Launcher 加入正式包的小工具，能顯示當天安排，點日期會開啟同一天的抽屜。在桌面切換 `QA-Finish` 的勾選，從已完成變成未完成，再變回已完成，操作全程留在桌面。[未完成](../../output/lotus-v2-ux-2026-11-28/screenshots/38-widget-reopened-task.png) · [已完成](../../output/lotus-v2-ux-2026-11-28/screenshots/39-widget-checked-task.png) |
 | 計數與打卡 | 念珠三次點按到 3 聲，展開設定面板後撤銷到 2 聲。功課頁的打卡由 1 天變成 2 天，打卡月曆也顯示本月 2 天。測完把計數更正回 0。[撤銷結果](../../output/lotus-v2-ux-2026-11-28/screenshots/24-release-counter-undo.png) · [打卡月曆](../../output/lotus-v2-ux-2026-11-28/screenshots/26-release-check-in.png) |
 | 《嘉言錄》海報 | 在書頁點分享，預覽後存圖，Android 寫出 1080 × 1610 PNG。對原圖解碼成功，QR 內容為 `https://lotus.foyue.org/s?b=jy`。將該網址指定交給正式版開啟，畫面跳到《嘉言錄》書頁。[成品 PNG](../../output/lotus-v2-ux-2026-11-28/jia-yan-lu-book-poster.png) · [解碼結果](../../output/lotus-v2-ux-2026-11-28/poster-qr.txt) · [App 書頁](../../output/lotus-v2-ux-2026-11-28/screenshots/54-release-poster-link-book.png) |
@@ -34,6 +34,10 @@
 - 一次請蓮寶加兩筆待辦，兩列合用一張確認卡。按第一列的 ✕ 後只剩另一列等待確認，再點「不要」，兩列都顯示已取消。回手帳查看指定日期，當天仍是空的。[合併卡](../../output/lotus-v2-ux-2026-11-28/screenshots/50-worktree-assistant-group.png) · [取消單筆](../../output/lotus-v2-ux-2026-11-28/screenshots/51-worktree-assistant-one-left.png) · [手帳結果](../../output/lotus-v2-ux-2026-11-28/screenshots/53-worktree-journal-after-decline.png)
 - Gradle 驗證通過。Debug 打包和網站版 JVM 測試為最新輸出，後者的既有結果為 958 項、0 失敗。網站版與 Play 版的 Debug lint 這輪實際重跑，各為 0 errors、143 warnings、9 hints。[Gradle 紀錄](../../output/lotus-v2-ux-2026-11-28/worktree-gradle.log)
 
+測試後段的工作區版本號升為 **0.3.7（20）**。再次核對官網仍是 0.3.6，另將開發包原地更新到 0.3.7，核對裝置內 APK 與本機建置的雜湊，實測啟動、功課頁與手帳檢視選單。[0.3.7 安裝紀錄](../../output/lotus-v2-ux-2026-11-28/avd-worktree-0.3.7-installed.txt) · [功課頁](../../output/lotus-v2-ux-2026-11-28/screenshots/58-worktree-0.3.7-practice.png) · [手帳選單](../../output/lotus-v2-ux-2026-11-28/screenshots/59-worktree-0.3.7-journal-sheet.png)
+
 ## 範圍
 
 本輪在單臺 Android 15 模擬器執行。Android 事件記錄在抽測期間未出現兩包的當機或無回應事件。Google Play 商店更新與付款、真機音訊和震動、齋日前一晚提醒的內容、跨裝置同步、掌心餵魚及放生池跨日養成、音檔全程離線留待另測。
+
+測後刪除測試行程與待辦，計數恢復為 0。安裝來源、通知、準時鬧鐘及網路設定回到測前狀態。桌面小工具、海報、測試對話及續聽位置保留供查看。模擬器停在 0.3.7 開發包的功課頁。[待辦清理](../../output/lotus-v2-ux-2026-11-28/screenshots/57-release-final-reminder-removed.png) · [權限與網路](../../output/lotus-v2-ux-2026-11-28/permissions-and-network-restored.txt)

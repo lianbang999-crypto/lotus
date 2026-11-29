@@ -2,7 +2,7 @@
 # when it is ready to install (release.json's "notes"). Write them before tools/release/publish-app.sh;
 # lines starting with # are left out. Rewrite this file for every version.
 蓮寶更像可以聊天的朋友，回答更簡短；一次說好幾件事，只出一張卡片確認
-手帳更接近 Lifebear：切換檢視的面板、今天與節日的標示、週末的顏色、貼紙一頁一頁翻
+手帳更好用：切換檢視的面板、今天與節日的標示、週末的顏色、貼紙一頁一頁翻
 日記標題可以改日期；編輯時在底部選日程或待辦
 放生池的水和魚畫得更真實，七十二候裡水上看得到的景象會在它的日子出現
 放生池坐小船去其他水域；市場買東西改成一張結帳卡
