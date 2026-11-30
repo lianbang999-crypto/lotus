@@ -114,6 +114,7 @@
   var list = document.getElementById('list');
   var said = document.getElementById('said');
   var view = 'stats';
+  var communityReadId = 0;
   function key() { try { return localStorage.getItem('lotus.admin') || ''; } catch (e) { return ''; } }
   keyForm.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -123,6 +124,7 @@
   });
   document.getElementById('forget').addEventListener('click', function () {
     try { localStorage.removeItem('lotus.admin'); } catch (x) {}
+    communityReadId++;
     list.textContent = ''; said.textContent = '已忘記密鑰。';
   });
   document.querySelectorAll('[data-view]').forEach(function (b) {
@@ -141,7 +143,7 @@
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function when(ms) { return new Date(ms).toLocaleString('zh-TW', { hour12: false }); }
-  function postCard(p) {
+  function postCard(p, onSaved) {
     var c = el('div', 'admin-post');
     c.appendChild(el('div', 'meta', '#' + p.id + ' · ' + (KIND[p.kind] || p.kind) + ' · ' + p.who + ' · ' + when(p.at) + (p.wants ? ' · ' + p.wants + ' 人想要' : '')));
     c.appendChild(el('div', 'text', p.text));
@@ -163,6 +165,9 @@
       note.textContent = '儲存中…';
       api('/v1/admin/community', body).then(function () {
         note.textContent = state === 'shown' ? '已公開' : state === 'hidden' ? '已設為不公開' : '已儲存';
+        p.reply = body.reply.trim();
+        if (state) p.state = state;
+        if (onSaved) onSaved();
         if (state && state !== view) setTimeout(function () { c.remove(); }, 600);
       }).catch(function (e) { note.textContent = e.message; });
     }
@@ -173,6 +178,48 @@
     acts.appendChild(note);
     c.appendChild(acts);
     return c;
+  }
+  // Publication and answering are separate: this filter never changes the post's moderation state.
+  function showPublished(items) {
+    var filter = 'all';
+    var controls = el('div', 'filters');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', '公開留言的回覆篩選');
+    var note = el('p', 'board-said');
+    note.setAttribute('role', 'status');
+    var buttons = ['all', 'unanswered', 'answered'].map(function (id) {
+      var button = el('button', 'chip');
+      button.type = 'button';
+      button.addEventListener('click', function () { filter = id; refresh(); });
+      controls.appendChild(button);
+      return button;
+    });
+    list.appendChild(controls);
+    list.appendChild(note);
+    var rows = items.map(function (p) {
+      var card = postCard(p, refresh);
+      list.appendChild(card);
+      return { post: p, card: card };
+    });
+    function refresh() {
+      var total = 0, answered = 0, showing = 0;
+      rows.forEach(function (r) {
+        var shown = r.post.state === 'shown';
+        var hasReply = Boolean((r.post.reply || '').trim());
+        if (shown) { total++; if (hasReply) answered++; }
+        var visible = shown && (filter === 'all' || (filter === 'answered' ? hasReply : !hasReply));
+        r.card.style.display = visible ? '' : 'none';
+        if (visible) showing++;
+      });
+      var active = { all: 0, unanswered: 1, answered: 2 }[filter];
+      ['全部 (' + total + ')', '待回覆 (' + (total - answered) + ')', '已回覆 (' + answered + ')'].forEach(function (label, i) {
+        buttons[i].textContent = label;
+        buttons[i].setAttribute('aria-pressed', String(i === active));
+      });
+      note.textContent = (showing ? '顯示 ' + showing + ' 條。' : '這裡沒有留言。') +
+        (items.length >= 200 ? ' 回覆篩選只涵蓋這次載入的最新 200 條。' : '');
+    }
+    refresh();
   }
   var STATUS = [['', '（沒有狀態）'], ['heard', '收到了'], ['doing', '在做'], ['done', '做好了'], ['later', '暫時不做']];
   function select(options, value) {
@@ -651,9 +698,9 @@
       var change = b ? (a >= b ? '↑' : '↓') + Math.abs(Math.round(100 * (a - b) / b)) + '%' : '';
       tile(tiles, fmt(a), NOW_WORD[unit] + label, LAST_WORD[unit] + ' ' + fmt(b) + (change ? ' · ' + change : ''));
     };
-    cmp(reporting, '在用的手機');
-    cmp(of('new'), '新來的手機');
-    cmp(of('downloads'), '下載');
+    cmp(reporting, '活躍手機');
+    cmp(of('new'), '首次回報的手機');
+    cmp(of('downloads'), 'APK 下載請求');
     cmp(asked, '提問');
     cmp(revenue, '收入', yuan);
     cmp(of('accounts'), '新帳號');
@@ -662,13 +709,13 @@
     box.appendChild(tiles);
     box.appendChild(el('p', 'note', NOW_WORD[unit] + '還沒過完，跟' + LAST_WORD[unit] + '整段比只是個大概。「在用」以手機送來使用記錄算（0.3.2 起，念佛、手帳、讀經這些只在本機的也算在內）。'));
 
-    var growth = section(box, '來了多少人', '按' + UNIT_WORD[unit] + '。週、月、年的人數從這一版起才開始記下來，記錄還在的那段會補上：使用記錄留 180 天，其他 31 天。');
+    var growth = section(box, '下載與使用', '按' + UNIT_WORD[unit] + '。APK 下載請求可能含更新和重複下載，不等於安裝。首次回報和活躍手機以收到的使用記錄為準。週、月、年會補上仍保留的記錄：使用記錄留 180 天，其他 31 天。');
     var g = el('div', 'charts');
-    chart(g, '在用的手機', series(reporting), num, 'phones', unit, true);
-    chart(g, '新來的手機（第一次送使用記錄）', series(of('new')), num, null, unit, true);
+    chart(g, '活躍手機（期間內有回報）', series(reporting), num, 'phones', unit, true);
+    chart(g, '首次回報的手機', series(of('new')), num, null, unit, true);
     chart(g, '連上服務的手機（問、商店、放生池）', series(seen), num, 'phones', unit, true);
-    chart(g, '下載 APK', series(of('downloads')), num, null, unit, true);
-    chart(g, '新裝（第一次向服務要通行證）', series(of('installs')), num, null, unit, true);
+    chart(g, 'APK 下載請求', series(of('downloads')), num, null, unit, true);
+    chart(g, '首次申請服務通行證（非安裝）', series(of('installs')), num, null, unit, true);
     chart(g, '新帳號', series(of('accounts')), num, null, unit, true);
     growth.appendChild(g);
     // 下載渠道: the downloads of the whole range shown, by where they came from.
@@ -677,7 +724,7 @@
       return { label: SOURCE[id] || id, n: of(k).reduce(function (a, b) { return a + b; }, 0) };
     }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; });
     var gw = el('div', 'charts');
-    bars(gw, '下載從哪裡來（這段時間）', sources, sources.reduce(function (a, x) { return a + x.n; }, 0),
+    bars(gw, 'APK 下載請求來源（這段時間）', sources, sources.reduce(function (a, x) { return a + x.n; }, 0),
       '從這一版起記。分享時在連結後加 ?from=名字（英文字母、數字或 -，如 lotus.foyue.org/?from=qun1），就能在這裡分開看。', 10);
     growth.appendChild(gw);
 
@@ -869,6 +916,7 @@
   }
 
   function load() {
+    var readId = ++communityReadId;
     list.textContent = '';
     if (!key()) { said.textContent = '先填管理密鑰。'; return; }
     said.textContent = '讀取中…';
@@ -880,9 +928,16 @@
     if (view === 'users') { usersView(); return; }
     if (view === 'crashes') { crashesView(); return; }
     api('/v1/admin/community?state=' + view).then(function (b) {
-      (b.items || []).forEach(function (x) { list.appendChild(postCard(x)); });
-      said.textContent = (b.items || []).length ? '' : '這裡沒有。';
-    }).catch(function (e) { said.textContent = e.message; });
+      if (readId !== communityReadId) return;
+      var items = b.items || [];
+      if (view === 'shown') {
+        showPublished(items);
+        said.textContent = '';
+        return;
+      }
+      items.forEach(function (x) { list.appendChild(postCard(x)); });
+      said.textContent = items.length ? '' : '這裡沒有。';
+    }).catch(function (e) { if (readId === communityReadId) said.textContent = e.message; });
   }
   load();
 })();
