@@ -334,6 +334,34 @@ class AssistantEngineTest {
         assertTrue(tools.executed.isEmpty())
     }
 
+    private fun ask(id: String, source: String = "daan") = ToolCall(id, "ask", """{"source":"$source","question":"念佛"}""")
+
+    @Test
+    fun aQuestionAsksOneBookAndAFailureMayBeAskedAgain() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            // Both books in one answer: only the first is asked.
+            LlmMessage.Assistant("", listOf(ask("a1"), ask("a2", "wenchao"))),
+            // Nor in a later round of the same question.
+            LlmMessage.Assistant("", listOf(ask("a3", "wenchao"))),
+            LlmMessage.Assistant("依大安法師……"),
+            // A new question asks again; one that failed does not count.
+            LlmMessage.Assistant("", listOf(ask("a4", "fail"))),
+            LlmMessage.Assistant("", listOf(ask("a5"))),
+            LlmMessage.Assistant("依大安法師……"),
+        )
+        e.send(thread, "念佛怎麼攝心？")
+        advanceUntilIdle()
+        assertEquals(listOf("a1"), tools.executed)
+        assertEquals(Outcome.ERROR, outcomes()["a2"])
+        assertEquals(Outcome.ERROR, outcomes()["a3"])
+        assertTrue(model.seen[2].any { it is LlmMessage.Tool && it.callId == "a3" && it.result.contains("請教過一位法師") })
+
+        e.send(thread, "那要念多少？")
+        advanceUntilIdle()
+        assertEquals(listOf("a1", "a4", "a5"), tools.executed)
+        assertEquals("依大安法師……", dao.rows.last().text)
+    }
+
     @Test
     fun aRunawayLoopStops() = runTest(UnconfinedTestDispatcher()) {
         val turns = List(20) { LlmMessage.Assistant("", listOf(read("r$it"))) }
@@ -424,6 +452,8 @@ private class FakeTools : AssistantTools {
 
     override fun restrained(name: String) = name == "remember"
 
+    override fun oncePerQuestion(name: String) = name == "ask"
+
     override fun asksFor(name: String, userText: String) = userText.contains("記住")
 
     override fun smallTalk(text: String) = text == "謝謝"
@@ -447,6 +477,8 @@ private class FakeTools : AssistantTools {
         executed += call.id
         return when {
             call.name == "read" -> "R"
+            call.name == "ask" && call.arguments.contains("fail") -> Outcome.error("Network")
+            call.name == "ask" -> "A"
             call.name == "choose" && !call.arguments.contains("options") -> Outcome.error("options 需要 2–4 個")
             else -> Outcome.done("id" to "new")
         }

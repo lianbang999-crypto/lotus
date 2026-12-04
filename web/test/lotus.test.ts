@@ -213,6 +213,25 @@ test("reading tools run at once and see only what the user lets 蓮寶 read; the
   assert.equal(w.asked.length, 2);
 });
 
+test("a question asks one master's book, in one answer or across its rounds", async () => {
+  const w = world([
+    { calls: [{ name: "ask_scripture", args: { source: "daan", question: "念佛" } }, { name: "ask_scripture", args: { source: "wenchao", question: "念佛" } }] },
+    { calls: [{ name: "ask_scripture", args: { source: "wenchao", question: "念佛" } }] },
+    { text: "依大安法師[1]……" },
+    { calls: [{ name: "ask_scripture", args: { source: "wenchao", question: "因果" } }] },
+    { text: "依文鈔[1]……" },
+  ]);
+  const thread = await w.engine.mainThread();
+  await w.engine.send(thread, "念佛怎麼攝心");
+  const first = w.talk().messages(thread).filter((m) => m.toolCallId).map((m) => JSON.parse(m.text));
+  assert.equal(first.length, 3);
+  assert.ok(first[0].sources, "the first is asked");
+  assert.deepEqual(first.slice(1).map((o: any) => o.status), ["error", "error"]);
+  await w.engine.send(thread, "因果怎麼說");
+  const later = w.talk().messages(thread).filter((m) => m.toolCallId).map((m) => JSON.parse(m.text));
+  assert.ok(later[3].sources, "a new question asks again");
+});
+
 test("an unasked remember comes once, and not again after a no", async () => {
   const w = world([
     { calls: [{ name: "remember", args: { text: "早上六點做早課" } }, { name: "remember", args: { text: "住在台中" } }] },

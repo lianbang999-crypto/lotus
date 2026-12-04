@@ -143,6 +143,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -381,6 +383,9 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     val summaries: StateFlow<Map<LocalDate, DaySummary>> = shown
         .flatMapLatest { days -> c.agenda.summaries(days.first(), days.last()) }
+        // Every repeat laid out over three months or more, after every write: not on the main thread, where it
+        // was worked out once for each table that changed while the sheet that wrote it was still going down.
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
@@ -395,6 +400,7 @@ class JournalViewModel(private val c: AppContainer) : ViewModel() {
             val days = listOf(d.minusDays(1), d, d.plusDays(1))
             combine(days.map { day -> c.agenda.day(day).map { day to it } }) { it.toMap() }
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val categories: StateFlow<Map<String, Category>> = c.agenda.categories()
@@ -878,8 +884,10 @@ fun JournalScreen(
                     if (view == JournalView.Month) return@LaunchedEffect
                     val days = rows.week(rows.indexOf(weekDay))
                     vm.showing(YearMonth.from(days.first()), YearMonth.from(days.last()))
-                    val whole = monthInView(listOf(days)).takeIf { view == JournalView.Week }
-                    vm.showMonth(open?.let(YearMonth::from) ?: whole ?: YearMonth.from(weekDay))
+                    // A week is named by its first day's month, as Lifebear's is (29 November to 5 December is
+                    // 11月, 31 January to 6 February 1月), not by the month holding more of its days.
+                    val first = days.first().takeIf { view == JournalView.Week }
+                    vm.showMonth(YearMonth.from(open ?: first ?: weekDay))
                 }
                 // Today and a picked month: brought up from their first week.
                 LaunchedEffect(goto) {
@@ -1363,8 +1371,13 @@ private fun rememberCellLook(
     // 100dp row); nothing else takes a line, so a busy day shows all it can.
     val line = 14.dp * fontScale.coerceAtLeast(1f)
     val capacity = floor((rowHeight - 20.dp * fontScale.coerceAtLeast(1f) - 8.dp) / (line + 2.dp)).toInt().coerceAtLeast(0)
-    return remember(fastDays, lunarEveryDay, today, categories, summaries, capacity, line, stickers) {
-        CellLook(fastDays, lunarEveryDay, today, categories, summaries, capacity, line, stickers, spanLanes(summaries.values.flatMap { d -> d.occurrences.map { it.item } }), addOn)
+    // The lines of the stretches, kept as the same map while they come out the same, so that a write elsewhere
+    // does not draw every cell again for them.
+    val held = remember { arrayOfNulls<Map<String, Int>>(1) }
+    val lanes = remember(summaries) { spanLanes(summaries.values.flatMap { d -> d.occurrences.map { it.item } }) }
+        .let { now -> held[0]?.takeIf { it == now } ?: now.also { held[0] = it } }
+    return remember(fastDays, lunarEveryDay, today, categories, summaries, capacity, line, stickers, lanes) {
+        CellLook(fastDays, lunarEveryDay, today, categories, summaries, capacity, line, stickers, lanes, addOn)
     }
 }
 
@@ -1473,6 +1486,8 @@ private fun WeekRow(row: Int, rows: WeekRows, rowHeight: Dp, look: CellLook, sel
     val labels = remember(week, look.fastDays, look.lunarEveryDay, letter) {
         week.map { d -> look.fastDays?.let { lunarLabel(d, it, look.lunarEveryDay)?.let { l -> l.copy(text = l.text?.let(letter::invoke)) } } }
     }
+    // Taken out of the look, so that a cell's lambdas stay the same while its day does.
+    val addOn = look.addOn
     Row(Modifier.fillMaxWidth().height(rowHeight)) {
         week.forEachIndexed { col, d ->
             DayCell(
@@ -1490,7 +1505,7 @@ private fun WeekRow(row: Int, rows: WeekRows, rowHeight: Dp, look: CellLook, sel
                 onClick = { onDay(d) },
                 stickers = look.stickers,
                 lanes = look.lanes,
-                onLongClick = { look.addOn(d) },
+                onLongClick = { addOn(d) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }

@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import org.foyue.lotus.ui.beat
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -88,6 +89,9 @@ import org.foyue.lotus.ui.theme.outline
 
 /** Lifebear's: a day 1800dp tall, so 75dp to the hour, under a 40dp ruler. */
 private val HOUR = 75.dp
+
+/** How far under the band a tapped hour's block is brought, so a little of the hour before it shows. */
+private val ADDING_LEAD = 24.dp
 internal val RULER = 40.dp
 
 /** The band's height in a day's column when it holds more than one thing: two rows, the rest scrolling; half that otherwise. */
@@ -186,6 +190,17 @@ internal fun Timeline(
         val to = pageOf(weekDay)
         if (pager.settledPage == to) return@LaunchedEffect
         if (animate && abs(to - pager.currentPage) == 1) pager.animateScrollToPage(to) else pager.scrollToPage(to)
+    }
+    // An empty hour tapped: its pale block is brought up under the band, so that it stays in sight over the sheet
+    // that rises for it instead of lying under it. Where the hours then rest is left as it is when the sheet goes.
+    val density = LocalDensity.current
+    LaunchedEffect(adding) {
+        val minute = adding?.second ?: return@LaunchedEffect
+        val top = with(density) { (HOUR * minute / 60).roundToPx() }
+        val lead = with(density) { ADDING_LEAD.roundToPx() }
+        if (top - scroll.value in 0..lead * 2) return@LaunchedEffect
+        val to = (top - lead).coerceIn(0, scroll.maxValue)
+        if (animate) scroll.animateScrollTo(to, beat()) else scroll.scrollTo(to)
     }
     val now = rememberMinuteOfDay()
     HorizontalPager(state = pager, beyondViewportPageCount = 1, key = { it }, modifier = modifier) { page ->

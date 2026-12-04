@@ -325,8 +325,8 @@ export const POND_WAITING_MAX = 5;
 /** Pails and handfuls given each day. */
 export const POND_FREE = 3;
 /**
- * What a day's letting-go counts toward the places further off: the day's free three pails at most, so the places
- * open with the days and are never, even by the way, bought.
+ * A day's free three pails, five each: what a pond kept before the days were counted was given a day for (`withDays`).
+ * Since 11-28 every creature let go counts toward the places, bought or given alike (the user: 「買的魚算升級」).
  */
 export const POND_COUNTS_DAY = 15;
 /** The most creatures one op may say were let go: more than a pail's worth at once is not believed. */
@@ -339,9 +339,27 @@ export const POND_PLACE_DAYS = [0, 3, 8, 15, 24, 48];
 /** What opened each place before 11-21, by creatures let go: only to keep open what was open then. */
 export const POND_PLACE_LEGACY = [0, 30, 80, 150, 250, 400];
 
-/** How many places [days] of letting go open. */
+/** How many places [days] of letting go opened, as they did from 11-21 to 11-28. */
 export function placesOpenBy(days: number): number {
   return POND_PLACE_DAYS.filter((d) => days >= d).length;
+}
+
+/**
+ * How many each water holds, in the app's `Place` order (小池, 河, 湖, 江, 海, 七寶池, which keeps none): a place opens
+ * as the water before it is full (the user, 11-28: 「魚池的升級按放魚的數量…放滿後再升級」), so at the room of every
+ * water before it, let go all told (`Place.at`).
+ */
+export const POND_PLACE_ROOM = [360, 600, 900, 1200, 1800, 0];
+
+/** How many places [released], all told, open. */
+export function placesOpenByFish(released: number): number {
+  let at = 0;
+  let n = 0;
+  for (const room of POND_PLACE_ROOM) {
+    if (released >= at) n++;
+    at += room;
+  }
+  return n;
 }
 
 /**
@@ -412,13 +430,13 @@ export function pondStep(s: PondState, op: PondOp, w: Wallet, prices: { pail: nu
     case "released": {
       const n = Math.floor(Number(op.n));
       if (!(n >= 1 && n <= POND_MAX_RELEASED)) return same("bad");
-      // Counted toward the places only up to the day's free ones.
+      // Every one counted toward the places; the days are still kept, as an older app reads them.
       const before = s.countedToday ?? 0;
-      const counted = Math.max(0, Math.min(n, POND_COUNTS_DAY - before));
+      const counted = n;
       // The day's first whole pail makes it a day of letting go.
       const k = withDays(s);
       const days = (k.days ?? 0) + (before < POND_DAY_PAIL && before + counted >= POND_DAY_PAIL ? 1 : 0);
-      const opened = Math.max(k.opened ?? 1, placesOpenBy(days));
+      const opened = Math.max(k.opened ?? 1, placesOpenByFish(s.released + counted));
       return { state: { ...k, released: s.released + counted, countedToday: before + counted, days, opened }, wallet: w, result: "ok", charged: 0 };
     }
     default:

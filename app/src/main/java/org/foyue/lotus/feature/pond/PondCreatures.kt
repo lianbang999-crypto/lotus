@@ -13,9 +13,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -560,7 +560,11 @@ private fun DrawScope.patches(shape: FishShape, seed: Int, length: Float, color:
  * kept inside it; lit from where the hour's light is; no line round it but its own darker edge, faint. [ripe] deepens
  * its colours as its months in the water have; [depth] is how far down it is seen, through more of the water's colour.
  */
-internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, length: Float, t: FishTones, alpha: Float, ripe: Float = 0f, depth: Float = 0f) {
+internal fun DrawScope.drawFish(
+    shape: FishShape, look: FishLook, seed: Int, length: Float, t: FishTones, alpha: Float, ripe: Float = 0f, depth: Float = 0f,
+    /** Seen deep or among very many: its shape, colour and eyes only, which is all that shows of it there. */
+    plain: Boolean = false,
+) {
     val fin = t.fin(look)
     val dark = look == FishLook.Ink || look == FishLook.Showa || look == FishLook.Moor
     val line = if (dark) t.inkLine else t.line
@@ -569,6 +573,30 @@ internal fun DrawScope.drawFish(shape: FishShape, look: FishLook, seed: Int, len
     val body = if (deep > 0f) lerp(t.body(look), t.deepBody(look), deep) else t.body(look)
     val finEdge = lerp(fin, t.umber, 0.35f)
     val clear = if (look.kind == Kind.Goldfish) 0.5f else 0.58f
+    if (plain) {
+        drawPath(shape.tail, fin, alpha * clear)
+        drawPath(shape.body, if (depth > 0.05f) lerp(body, t.veil, depth * VEIL) else body, alpha)
+        // Its markings as a round or two down the middle of its back, within the body, so nothing need be clipped.
+        val mark = when (look) {
+            FishLook.Kohaku, FishLook.Tricolour, FishLook.Showa, FishLook.Tancho -> red
+            FishLook.Ryukin -> t.white
+            else -> null
+        }
+        if (mark != null) {
+            val r = shape.half * 0.62f
+            val a = alpha * (1f - depth * VEIL)
+            if (look == FishLook.Tancho) {
+                drawCircle(mark, r * 0.8f, shape.at(0.16f, 0f), a)
+            } else {
+                drawCircle(mark, r, shape.at(0.24f + 0.12f * chance(seed, 0), 0f), a)
+                drawCircle(mark, r * 0.8f, shape.at(0.5f + 0.1f * chance(seed, 1), 0f), a)
+            }
+            if (look == FishLook.Tricolour || look == FishLook.Showa) drawCircle(t.ink, r * 0.5f, shape.at(0.38f, 0f), a * 0.85f)
+        }
+        drawPath(shape.body, line, alpha * (1f - 0.5f * depth), style = THIN)
+        for (e in 0..1) drawCircle(t.eye, shape.eyeR, Offset(if (e == 0) shape.eyeAX else shape.eyeBX, if (e == 0) shape.eyeAY else shape.eyeBY), alpha)
+        return
+    }
     drawPath(shape.fins, fin, alpha * 0.5f)
     drawPath(shape.finRays, finEdge, alpha * 0.22f, style = RAY)
     drawPath(shape.tail, fin, alpha * clear)
@@ -833,20 +861,38 @@ internal fun DrawScope.drawSnail(x: Float, y: Float, heading: Float, length: Flo
  * water ([deep]) it is seen at its depth: near the top its shadow lies well apart from it on the bed and soft, near
  * the bed close under it; deeper, it is a little smaller and seen through more of the water.
  */
-internal fun DrawScope.drawCreature(f: Fish, shape: FishShape, t: FishTones, length: Float, x: Float, y: Float, alpha: Float, shadow: Float, deep: Boolean = true) {
+internal fun DrawScope.drawCreature(
+    f: Fish, shape: FishShape, t: FishTones, length: Float, x0: Float, y0: Float, alpha: Float, shadow: Float,
+    deep: Boolean = true, blend: Float = 1f, plain: Boolean = false,
+) {
+    // Drawn where it is between the last two steps; put somewhere rather than swum there, simply where it is.
+    val back = if (blend >= 1f || abs(f.x - f.wasX) + abs(f.y - f.wasY) > BLEND_JUMP) 0f else 1f - blend
+    val x = x0 - (f.x - f.wasX) * back
+    val y = y0 - (f.y - f.wasY) * back
+    val heading = f.heading - angleTo(f.wasHeading, f.heading) * back
+    val phase = f.phase - (f.phase - f.wasPhase) * back
+    val bend = f.bend - (f.bend - f.wasBend) * back
     val d = if (deep && f.kind != Kind.Snail) f.depth else 0f
     val len = length * (1f - 0.08f * d)
     when (f.kind) {
-        Kind.Turtle, Kind.SeaTurtle -> drawTurtle(x, y, f.heading, len, f.phase, f.rest <= 0f, t, alpha, shadow, sea = f.kind == Kind.SeaTurtle, moss = f.ripe, seed = f.seed, depth = d)
-        Kind.Snail -> drawSnail(x, y, f.heading, length, f.phase, f.tucked > 0f || f.where != Where.Water, t, alpha)
+        Kind.Turtle, Kind.SeaTurtle -> drawTurtle(x, y, heading, len, phase, f.rest <= 0f, t, alpha, shadow, sea = f.kind == Kind.SeaTurtle, moss = f.ripe, seed = f.seed, depth = d)
+        Kind.Snail -> drawSnail(x, y, heading, length, phase, f.tucked > 0f || f.where != Where.Water, t, alpha)
         else -> {
             val fan = if (f.where == Where.Water) (1f - f.speed / (f.kind.cruise * 1.1f)).coerceIn(0f, 1f) else 0f
-            shape.set(x, y, f.heading, len, f.phase, f.bend, f.look, fan, belly = smooth(f.full))
-            if (shadow > 0f) drawFishShadow(shape, t, if (deep) 9f - 6.5f * d else 5f, shadow * alpha * (if (deep) 0.7f + 0.5f * d else 1f))
-            drawFish(shape, f.look, f.seed, len, t, alpha, f.ripe, d)
+            shape.set(x, y, heading, len, phase, bend, f.look, fan, belly = smooth(f.full))
+            if (shadow > 0f) {
+                val off = if (deep) 9f - 6.5f * d else 5f
+                val dark = shadow * alpha * (if (deep) 0.7f + 0.5f * d else 1f)
+                // (Deep and plain, its shadow lies nearly under it, and is left out.)
+                if (!plain) drawFishShadow(shape, t, off, dark) else if (d < 0.6f) translate(off * 0.55f, off) { drawPath(shape.body, t.shadow, dark * 0.6f) }
+            }
+            drawFish(shape, f.look, f.seed, len, t, alpha, f.ripe, d, plain)
         }
     }
 }
+
+/** Moved further than this in a step, it was put there, and is drawn where it is. */
+private const val BLEND_JUMP = 12f
 
 /** How far a creature's months deepen its colours at most; how much of the water's colour is over one at the bed. */
 private const val RIPE_SHOWS = 0.7f

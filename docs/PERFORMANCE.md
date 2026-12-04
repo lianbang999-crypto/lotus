@@ -119,3 +119,46 @@ The UI thread was under 1 ms a frame throughout; all the cost was in drawing.
   painted once and laid down as pictures.
 - Strokes and small lists made anew every frame in the pond's drawing are made once.
 
+### A water of hundreds (11-29)
+
+The small pond now holds 360 and the sea 1,800 (docs/POND.md, 下一輪規劃). Same method, the throwaway emulator, the
+pond with a seed of fish written in for the check and taken out after:
+
+| | render thread a frame | UI thread a frame |
+|---|---|---|
+| 16 fish | 117 ms | 1.3 ms |
+| 360 fish, every one in sight drawn whole | 306 ms | 4.4 ms |
+| 360 fish, as shipped | 146 ms | 2.5 ms |
+
+- **At most 150 swim** (`PondStage.ACTIVE_MOST`); the rest are kept as written, out in the rest of the water, and one
+  comes back in place of one out of sight every few seconds. A JVM run of 360 took about 3 ms of steps a second, 11 ms
+  with food on the water: the stage is not the cost.
+- **Neighbours by grid** (`layGrid`): each looks at the cells round it, not at every other fish.
+- **The water goes on past the screen** (`side`), so about three dozen are in sight; those past the sides are not drawn.
+- **Plain fish** (`drawFish(plain = true)`): all but the 14 nearest the top are a body, a tail, eyes and a round or two
+  of their markings down the back, with no clip, scales, fins, light or deep shadow. This halved the crowd's frame.
+- **Drawn between steps** (`blend`): the stage steps at 120 a second; a 90 Hz frame holds one step or two in turn, and
+  drawn at the last step alone the fish judder. Each is drawn where it is between the last two steps.
+
+
+### Adding to the journal (11-29)
+
+The user felt the journal catch when an event or a to-do was added. Profiled on the debug build (`simpleperf record
+--app … -e cpu-clock -g`, the emulator `lotus-qa-20261121`), saving a line from quick add over the month:
+
+- **The tabs and the month were laid out again at every keyboard of the sheet.** `LotusRoot` hid the tabs whenever any
+  keyboard was up, and quick add is a window of its own whose keyboard the page sees too: opening the sheet, choosing a
+  kind (the menu took the focus and the keyboard went) and saving each took the tabs away or brought them back, and the
+  month under the dim, its rows sized by the room left, was composed and measured again, all 42 cells. `TabBar`,
+  `WeekRow` and `DayCell` stood in the profile of a save; after the change `TabBar` is gone from it. The tabs now step
+  aside only for a keyboard that came up while the page's own window had the focus (`pageKeyboard`).
+- **The kind menu dropped the keyboard**, and with it the sheet by the keyboard's height, and left it down once 日程 was
+  chosen. Quick add's menus now leave it up (`LotusMenu(keepsKeyboard = true)`).
+- **The month's summaries and the open day's pages were worked out on the main thread**, once for each table that
+  changed in a write (every repeat laid out over three months or more); they now run on `Dispatchers.Default`, and a
+  cell whose day is unchanged is skipped (`DaySummary` compared by what it holds, the stretches' lanes kept as the same
+  map while equal, no cell lambda holding the whole look).
+
+Frame times on that emulator are mostly its software drawing (the render thread's time is spent in the kernel's GPU
+pipe; Lifebear on the same kind of emulator showed 93% of frames late switching its own editor's kind), so no frame
+figure is given here; a release build on a phone is still to be measured.

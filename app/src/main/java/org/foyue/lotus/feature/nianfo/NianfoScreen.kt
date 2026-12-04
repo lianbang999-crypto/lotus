@@ -467,12 +467,13 @@ fun NianfoScreen(onBack: () -> Unit, onOpenArticle: (String) -> Unit, onCredits:
     val tap: () -> Unit = {
         counting = true
         counted++
-        // Quiet, nothing is drawn and nothing is left to catch up on: the page comes back at the number.
+        // Quiet, nothing is drawn and nothing is left to catch up on: the page comes back at the number. The sound goes
+        // on in the dark (the user, 11-28: 熄燈 is for the eyes, the wooden fish is still heard).
         if (!quiet) {
             stage.expectChange()
             stage.tap()
-            if (settings.sound) sound?.play(settings.soundVolume)
         }
+        if (settings.sound) sound?.play(settings.soundVolume)
         val counts = vm.tap()
         if (settings.haptics) {
             haptic.performHapticFeedback(

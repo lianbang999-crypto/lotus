@@ -135,6 +135,7 @@ class ToolBox(private val parts: List<AssistantTools>) : AssistantTools {
     override fun needsConfirmation(name: String) = of(name).needsConfirmation(name)
     override fun endsTurn(name: String) = of(name).endsTurn(name)
     override fun restrained(name: String) = of(name).restrained(name)
+    override fun oncePerQuestion(name: String) = of(name).oncePerQuestion(name)
     override fun asksFor(name: String, userText: String) = of(name).asksFor(name, userText)
     override fun sendsOut(name: String) = of(name).sendsOut(name)
     override fun readsPrivate(name: String) = of(name).readsPrivate(name)
@@ -169,6 +170,12 @@ interface AssistantTools {
     fun restrained(name: String): Boolean = false
 
     fun asksFor(name: String, userText: String): Boolean = false
+
+    /**
+     * A call made at most once a question, such as asking a book: one master a question (the user, 11-29), so an
+     * answer waits on one lookup. One that came back an error does not count, so a failure can be asked again.
+     */
+    fun oncePerQuestion(name: String): Boolean = false
 
     /**
      * A call that sends words out of the phone, such as a web search. It runs at once,

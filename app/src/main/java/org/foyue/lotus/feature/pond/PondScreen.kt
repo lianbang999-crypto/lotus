@@ -193,7 +193,7 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             // Fish let go into the 七寶池 before it kept none (11-13) go back to the small pond, the eldest giving way.
             val jewelFish = kept.fish[Place.Jewel.key].orEmpty()
             if (jewelFish.isNotBlank()) {
-                val back = (kept.fish[Place.Pond.key].orEmpty().split(',') + jewelFish.split(',')).filter { it.isNotBlank() }.takeLast(PondStage.HOLDS)
+                val back = (kept.fish[Place.Pond.key].orEmpty().split(',') + jewelFish.split(',')).filter { it.isNotBlank() }.takeLast(Place.Pond.room)
                 c.settings.setPondFish(Place.Pond.key, back.joinToString(","))
                 c.settings.setPondFish(Place.Jewel.key, "")
             }
@@ -257,8 +257,10 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             // A place opened just now: it comes up, small, at the top of the pond, and the first fish goes over to it.
             opened = Place.entries.lastOrNull { it.open(now) && !it.open(was) }
             opened?.let { _newPlace.value = it }
-            // The day's fifteen let go: once, the water's fish go round it one behind another.
-            if (was.countedToday < PondDay.COUNTS_DAY && now.countedToday >= PondDay.COUNTS_DAY && roundOn != now.day) {
+            // The day's fifteen let go, or the water full and the next opened: once, the water's fish go round it one
+            // behind another.
+            val dayRound = was.countedToday < PondDay.COUNTS_DAY && now.countedToday >= PondDay.COUNTS_DAY && roundOn != now.day
+            if (dayRound || opened != null) {
                 roundOn = now.day
                 viewModelScope.launch {
                     delay(ROUND_AFTER_MS)

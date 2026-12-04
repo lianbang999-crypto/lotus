@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { versionOf, daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, withDays, placesOpenBy, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, payPageLanguage, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
+import { versionOf, daanBody, centsOf, derOf, waffoHeaders, waffoSession, waffoSigned, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, payUnlock, pondStep, pondOn, emptyPond, withDays, placesOpenBy, placesOpenByFish, POND_FREE, POND_FISH_PRICES, POND_GOODS, feedbackOf, feedbackMail, isMail, FEEDBACK_MAX, whoOf, clientOf, postEdit, REPLY_MAX, refundTakes, shopItems, shopProducts, checkoutForm, payPageLanguage, stripeSigned, UNLOCKABLE, addMembership, smallTalkBody, bochaResults, noThinking, charsetOf, CODE_LENGTH, costMicro, MAX_RESULTS, pageText, publicUrl, searchBody, usageOf, dayOf, DEFAULT_MODEL, emptyWallet, MONTH_MS, newCode, normalizeCode, settle, spend, deviceOf, MAX_TOKENS, MEMORY_MAX_TOKENS, MEMORY_MODEL, memoryBody, newDevice, SCRIPTURE, scriptureBody, turnOf, upstreamBody, VISION_MODEL, MAX_IMAGES } from "../src/rules.ts";
 
 test("a token signed here names its install; any other does not", async () => {
   const { device, token } = await newDevice("secret");
@@ -511,18 +511,23 @@ test("what was let go is counted only in believable amounts", () => {
   assert.equal(pondStep(s, { id: "r", kind: "launch" }, w, { pail: 5, food: 1 }).result, "bad");
 });
 
-test("a day's letting-go counts toward the places only up to its free pails, so no place is bought", () => {
-  let s = emptyPond("2026-11-14");
+test("every creature let go counts toward the places, bought or given alike, and a place opens as the water before is full", () => {
+  let s = emptyPond("2026-11-28");
   const w = { free: 50, paid: 0, memberLeft: 0, memberNext: 0 } as any;
   const prices = { pail: 5, food: 1 };
   for (let k = 0; k < 4; k++) s = pondStep(s, { id: `r${k}`, kind: "released", n: 5 }, w, prices).state;
-  assert.equal(s.released, 15);
-  s = pondOn(s, "2026-11-15");
-  s = pondStep(s, { id: "r9", kind: "released", n: 5 }, w, prices).state;
   assert.equal(s.released, 20);
+  assert.equal(s.opened, 1);
+  // The small pond holds 360: the 河 opens with the 360th, the 湖 600 later.
+  s = { ...s, released: 355 };
+  s = pondStep(s, { id: "x", kind: "released", n: 5 }, w, prices).state;
+  assert.equal(s.opened, 2);
+  assert.equal(placesOpenByFish(959), 2);
+  assert.equal(placesOpenByFish(960), 3);
+  assert.equal(placesOpenByFish(4860), 6);
 });
 
-test("a day of letting go counts once, when its first whole pail is let go, and opens the places by days", () => {
+test("a day of letting go counts once, when its first whole pail is let go", () => {
   const w = { free: 50, paid: 0, memberLeft: 0, memberNext: 0 } as any;
   const prices = { pail: 5, food: 1 };
   let s = pondOn(emptyPond("2026-11-21"), "2026-11-21");
@@ -535,13 +540,13 @@ test("a day of letting go counts once, when its first whole pail is let go, and 
   assert.equal(s.days, 1);
   s = pondStep(s, { id: "c", kind: "released", n: 10 }, w, prices).state;
   assert.equal(s.days, 1);
-  // Days need not follow one another: three days of letting go open the 河.
+  // Days need not follow one another; since 11-28 they open nothing (the water filling does), but are still kept.
   for (const day of ["2026-11-23", "2026-11-30"]) {
     s = pondOn(s, day);
     s = pondStep(s, { id: `r${day}`, kind: "released", n: 5 }, w, prices).state;
   }
   assert.equal(s.days, 3);
-  assert.equal(s.opened, 2);
+  assert.equal(s.opened, 1);
   assert.equal(placesOpenBy(48), 6);
   assert.equal(placesOpenBy(47), 5);
 });

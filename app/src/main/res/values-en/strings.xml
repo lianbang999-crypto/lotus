@@ -240,6 +240,7 @@
     <string name="nianfo_timer_cancel">Cancel the timer</string>
     <string name="nianfo_timer_how">Light a stick; a bell rings when it burns out</string>
     <string name="nianfo_lamp_off">Lamp off</string>
+    <string name="nianfo_lamp_on">Hold to light</string>
     <string name="nianfo_sitting">This sitting %1$s %2$s</string>
     <string name="nianfo_sitting_minutes">This sitting %1$s %2$s · %3$d minutes</string>
     <string name="pocket_channel">Timed recitation</string>
@@ -1034,7 +1035,7 @@
     <string name="pond_release">Let a fish go into the water</string>
     <string name="pond_market">Market</string>
     <string name="pond_map">Places</string>
-    <string name="pond_map_closed">%1$s, %2$d more days on the way</string>
+    <string name="pond_map_closed">%1$s, reached once the water before it is full</string>
     <string name="pond_map_opened">%1$s is open. See the map</string>
     <string name="pond_buy_food_label">Pick a handful of fish food, %1$d credits, not paid yet</string>
     <string name="pond_market_food_left">%1$d handfuls of food left in the jar</string>
@@ -1042,7 +1043,7 @@
     <string name="pond_market_credits">You have %1$d credits</string>
     <string name="pond_market_to_shop">Go to the shop</string>
     <string name="pond_market_purse">You have %1$d credits. Tap to go to the shop</string>
-    <string name="pond_map_counts">A day on which you let go a whole pail counts as a day further along the way.</string>
+    <string name="pond_map_counts">Once a water is full, the way goes on to the next. Every fish let go counts.</string>
     <string name="shop_back_to_market">Back to the market</string>
     <string name="pond_market_failed">Couldn\'t connect. Please try again.</string>
     <string name="pond_note_paid">In: %1$s, for %2$d credits</string>

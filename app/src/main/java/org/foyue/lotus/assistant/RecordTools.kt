@@ -125,7 +125,7 @@ class RecordTools(
         ToolSpec(
             ASK,
             "請教經典：把問題交給" + agents.scripture.joinToString("、") { "${it.source} (${it.agent.id})" } +
-                " 的依書問答，返回依原文的回答和可核對的出處。",
+                " 之中的一部的依書問答，返回依原文的回答和可核對的出處。一個問題只請教一部，不兩部都問。",
             schema(
                 listOf("source", "question"),
                 "source" to string(agents.scripture.joinToString(" 或 ") { it.agent.id }, agents.scripture.map { it.agent.id }),
@@ -246,6 +246,8 @@ class RecordTools(
     override fun endsTurn(name: String): Boolean = name == CHOICES
 
     override fun restrained(name: String): Boolean = name == REMEMBER
+
+    override fun oncePerQuestion(name: String): Boolean = name == ASK
 
     override fun asksFor(name: String, userText: String): Boolean = name == REMEMBER && ASKS_TO_REMEMBER.containsMatchIn(userText)
 

@@ -596,7 +596,7 @@ export class Engine {
       const problems = new Map<string, string>();
       const offered = new Set<string>();
       const stored: StoredCall[] = calls.map((c) => {
-        const held = this.restraint(c.name, history, offered);
+        const held = this.restraint(c.name, history, offered) ?? this.once(c.name, history.slice(asked + 1), offered);
         if (held) {
           problems.set(c.id, held);
           return { call: c };
@@ -654,6 +654,16 @@ export class Engine {
     const saidNo = history.some((m) => m.toolCallId && ids.has(m.toolCallId) && statusOf(m.text) === "declined");
     const last = [...history].reverse().find((m) => m.fromUser);
     return saidNo && !(last && tools.asksFor(name, last.text)) ? "用戶在這段對話裡婉拒過，不要再提議；用戶自己要求時才可以" : null;
+  }
+
+  /** Why a book asked a second time in one question is held, as the app's `AssistantEngine.once`. */
+  private once(name: string, question: Message[], offered: Set<string>): string | null {
+    if (!tools.oncePerQuestion(name)) return null;
+    const ids = new Set(question.flatMap((m) => m.calls).filter((s) => s.call.name === name).map((s) => s.call.id));
+    const done = question.some((m) => m.toolCallId && ids.has(m.toolCallId) && statusOf(m.text) !== "error");
+    if (offered.has(name) || done) return tools.ONE_BOOK;
+    offered.add(name);
+    return null;
   }
 
   private async carryOut(threadId: string, call: ToolCall, journal: Journal, talk: Talk, signal: AbortSignal): Promise<tools.Done> {

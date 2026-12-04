@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.data.CounterSettings
+import androidx.compose.runtime.Immutable
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +41,11 @@ import java.util.UUID
 /** One day on which a to-do or event falls. */
 data class Occurrence(val item: Record, val day: LocalDate, val done: Boolean)
 
-/** What a calendar cell shows for one day. */
+/**
+ * What a calendar cell shows for one day. Made again whole after every write, so it is compared by what it holds
+ * ([Immutable]): a cell whose day did not change is left as it was rather than drawn again with the rest of the month.
+ */
+@Immutable
 data class DaySummary(
     val occurrences: List<Occurrence> = emptyList(),
     val stickers: List<Sticker> = emptyList(),

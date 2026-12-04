@@ -267,6 +267,12 @@ fun LotusMenu(
     press: MenuPress? = null,
     /** Drawn under the rows in place of the white card, for a page in a painted hand (the counter's, the 功過格's). */
     paper: (DrawScope.() -> Unit)? = null,
+    /**
+     * Opened over a box being written in (quick add's kind, repeat and category): the menu does not take the focus,
+     * so the keyboard stays up under it, as Lifebear's kinds at the editor's foot leave it, instead of going down
+     * with the sheet and staying down once a kind is chosen. Its Back is then the page's to give.
+     */
+    keepsKeyboard: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -288,7 +294,7 @@ fun LotusMenu(
             onPlaced = { origin = it },
         )
     }
-    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = !keepsKeyboard)) {
         val transition = rememberTransition(state, label = "menu")
         val open by transition.animateFloat(
             transitionSpec = {

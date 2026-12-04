@@ -99,7 +99,7 @@ export const SPECS: Spec[] = [
   },
   {
     name: ASK,
-    description: "請教經典：把問題交給" + BOOKS.map((b) => `${b.source} (${b.id})`).join("、") + " 的依書問答，返回依原文的回答和可核對的出處。",
+    description: "請教經典：把問題交給" + BOOKS.map((b) => `${b.source} (${b.id})`).join("、") + " 之中的一部的依書問答，返回依原文的回答和可核對的出處。一個問題只請教一部，不兩部都問。",
     parameters: schema(["source", "question"], {
       source: string(BOOKS.map((b) => b.id).join(" 或 "), BOOKS.map((b) => b.id)),
       question: string("要請教的問題，寫完整"),
@@ -196,6 +196,9 @@ export const SPECS: Spec[] = [
 export const needsConfirmation = (name: string) => WRITES.has(name);
 export const endsTurn = (name: string) => name === CHOICES;
 export const restrained = (name: string) => name === REMEMBER;
+/** Asked at most once a question, an error not counting: one master a question (the app's `oncePerQuestion`). */
+export const oncePerQuestion = (name: string) => name === ASK;
+export const ONE_BOOK = "這個問題已經請教過一位法師的書了：只依那一部的回答作答，不再請教另一部；那部書沒說到就如實說";
 export const asksFor = (name: string, text: string) => name === REMEMBER && ASKS_TO_REMEMBER.test(text);
 export const readsPrivate = (name: string) => name === QUERY || name === AGENDA;
 

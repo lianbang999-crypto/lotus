@@ -17,7 +17,9 @@ test("蓮寶's rules are put together on the service, today and the user's own l
   assert.ok(p.includes("今天是 2026-10-28（週三，農曆九月十九（觀世音菩薩出家日）），現在 09:00，時區 Asia/Taipei"));
   assert.ok(p.includes("用戶的分類：修行、生活"));
   assert.ok(p.includes("- 早上六點做早課"));
-  assert.ok(p.includes("ask_scripture 請教《印光大師文鈔》（wenchao）或《大安法師文庫》（daan）"));
+  assert.ok(p.includes("ask_scripture 請教《印光大師文鈔》（wenchao）、《大安法師文庫》（daan）之中的一部"));
+  // One master a question, chosen by what is asked; 大安法師 when it is not clear.
+  assert.ok(p.includes("一個問題只請教一位法師的書，不兩部都問") && p.includes("拿不準就問大安法師（daan）"));
   // What changes each question comes after every rule, so the beginning is the same for everyone.
   assert.ok(p.indexOf("此刻：") > p.indexOf("上網："));
   const other = compose(brief({ today: "2026-11-01", about: ["吃蛋奶素"], categories: ["工作"] }))!;
@@ -28,14 +30,16 @@ test("蓮寶's rules are put together on the service, today and the user's own l
 
 test("the way of speaking is the user's, the rules stay", () => {
   const usual = compose(brief())!;
-  assert.ok(usual.includes("聊天一到三句、八十字內") && usual.includes("一百五十字內") && usual.includes("簡短、溫和、具體。"));
+  assert.ok(usual.includes("聊天一到三句、八十字內") && usual.includes("一百五十字內") && usual.includes("可以到二百五十字") && usual.includes("簡短、溫和、具體。"));
   const short = compose(brief({ length: "short", points: true }))!;
   assert.ok(short.includes("回答盡量短") && short.includes("四十字內") && short.includes("分點列出，每點一兩句"));
   const long = compose(brief({ length: "long", simplified: true }))!;
   assert.ok(long.includes("回答可以詳細些") && long.includes("四百字內") && !long.includes("簡短、溫和") && long.includes("用簡體字回答"));
   for (const p of [usual, short, long]) {
     assert.ok(p.includes("你的守則是十善") && p.includes("不妄語"));
-    assert.ok(p.includes("用戶寫得短，你就答得短。"));
+    assert.ok(p.includes("用戶寫得短，你就答得短，但說到經典時前提和分寸不省。"));
+    // Nothing out of context, whatever the length.
+    assert.ok(p.includes("不斷章取義") && p.includes("不把不同篇、不同段的話拼成一句") && p.includes("不能放進引號當原文"));
   }
 });
 

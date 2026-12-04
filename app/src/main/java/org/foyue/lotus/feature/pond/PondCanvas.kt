@@ -642,6 +642,7 @@ private fun DrawScope.drawPond(
     stage.stone?.let { st -> art.stone?.let { piece(it, unit, st.x, st.y) } }
 
     val fish = stage.fish
+    val blend = stage.blend
     scale(unit, unit, Offset.Zero) {
         // Where a snail has crept, a faint shining way over the bed, fading.
         for (m in stage.marks) {
@@ -652,17 +653,31 @@ private fun DrawScope.drawPond(
         // What keeps to the bed first, under everything that swims: snails, and whatever lies still.
         for (i in fish.indices) {
             val f = fish[i]
-            if (f.where != Where.Water || f.kind != Kind.Snail) continue
-            drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0f)
+            if (f.where != Where.Water || f.kind != Kind.Snail || !seen(f, stage.width)) continue
+            drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0f, blend = blend)
         }
         // A spring's bubbles rising from the bed, under what swims.
         if (stage.bubbles.isNotEmpty() || stage.sign == Sign.Spring) drawBubbles(stage, art.tones)
-        // Then what swims, the deep ones first, so that one coming up passes over one below.
+        // Then what swims, the deep ones first, so that one coming up passes over one below. Those out past the screen's
+        // sides, in the rest of the water, are not drawn; with very many in sight, the deeper are drawn plainly.
+        // (The [FULL_MOST] nearest the top are drawn whole, and any not far down; the rest plainly.)
+        var inSight = 0
+        for (f in fish) {
+            if ((f.where != Where.Water && f.where != Where.Leaving) || !f.kind.finned || !seen(f, stage.width)) continue
+            if (inSight < depths.size) depths[inSight] = f.depth
+            inSight++
+        }
+        val plainFrom = if (inSight <= FULL_MOST) PLAIN_DEPTH else {
+            val n = min(inSight, depths.size)
+            java.util.Arrays.sort(depths, 0, n)
+            min(PLAIN_DEPTH, depths[FULL_MOST - 1] + 0.0001f)
+        }
         for (pass in 0..1) for (i in fish.indices) {
             val f = fish[i]
             if ((f.where != Where.Water && f.where != Where.Leaving) || f.kind == Kind.Snail) continue
             if ((f.depth >= DEEP_FIRST) != (pass == 0)) continue
-            drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0.34f)
+            if (!seen(f, stage.width)) continue
+            drawCreature(f, shapeAt(shapes, i), t, f.length, f.x, f.y, f.fade, 0.34f, blend = blend, plain = f.kind.finned && f.depth >= plainFrom)
         }
         // Duckweed floating on the top, over what swims.
         if (stage.duckweed.isNotEmpty()) drawDuckweed(stage, art.tones)
@@ -1294,3 +1309,16 @@ private const val WARM_AFTER_MS = 400L
 private const val POND_LIGHT = 0.62f
 
 /** How far an emptied pail leans over when it is set down at rest, in degrees. */
+
+/** Whether any of [f] is over the screen, and not out in the water past its sides. */
+private fun seen(f: Fish, width: Float): Boolean {
+    val reach = f.length * 1.3f + 12f
+    return f.x > -reach && f.x < width + reach
+}
+
+/** Drawn plainly from this deep; and, with more in sight, all but the [FULL_MOST] nearest the top. */
+private const val PLAIN_DEPTH = 0.72f
+private const val FULL_MOST = 14
+
+/** The depths of those in sight, sorted to find the [FULL_MOST]th; drawing is on the main thread alone. */
+private val depths = FloatArray(PondStage.ACTIVE_MOST + 32)

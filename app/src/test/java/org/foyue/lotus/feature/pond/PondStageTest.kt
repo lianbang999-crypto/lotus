@@ -4,6 +4,7 @@ import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,23 +73,23 @@ class PondStageTest {
     fun onceTheWaterIsFullThoseLetGoAreGuestsWhoGoOnToTheWideWater() {
         val p = pond()
         val first = ArrayList<Fish>()
-        repeat(PondStage.HOLDS + 3) { i ->
+        repeat(Place.Pond.room + 3) { i ->
             p.fillPail(1)
             val f = p.release()!!
             if (i < 4) first += f
             p.run(1f)
         }
         // Those who came first live there still; the last three are guests.
-        assertEquals(PondStage.HOLDS, p.living)
+        assertEquals(Place.Pond.room, p.living)
         assertEquals(3, p.guests)
         assertTrue(first.all { it.where == Where.Water && !it.guest })
         assertEquals(3, p.kept().split(',').count { it.endsWith(":g") })
         // A while, once round before the pail, out by the gate: they are gone, and those who live there stay.
         p.run(GUEST_STAYS * 1.2f + BOW_LONGEST + 40f)
         assertEquals(0, p.guests)
-        assertEquals(PondStage.HOLDS, p.fish.size)
+        assertEquals(Place.Pond.room, p.fish.size)
         assertTrue(first.all { it in p.fish })
-        assertEquals(PondStage.HOLDS, p.kept().split(',').size)
+        assertEquals(Place.Pond.room, p.kept().split(',').size)
         assertTrue(p.kept().split(',').none { it.endsWith(":g") })
         assertTrue(p.drainWentDown().isEmpty())
     }
@@ -97,14 +98,14 @@ class PondStageTest {
     fun noMoreThanSoManyGuestsAtOnceTheFirstGoingOnFirst() {
         val p = pond()
         p.setToday(100)
-        p.restore(List(PondStage.HOLDS) { "r:$it:100:90" }.joinToString(","))
+        p.restore(List(Place.Pond.room) { "r:$it:100:90" }.joinToString(","))
         repeat(MAX_GUESTS + 2) {
             p.fillPail(1)
             p.release()
             p.run(1f)
         }
         assertEquals(MAX_GUESTS, p.guests)
-        assertEquals(PondStage.HOLDS, p.living)
+        assertEquals(Place.Pond.room, p.living)
     }
 
     /** Feeds where [f] is until it has eaten, or [tries] pinches have gone by. */
@@ -120,7 +121,7 @@ class PondStageTest {
     fun aGuestWhoEatsFromTheHandStaysAndTheEldestGoesOnDownstream() {
         val p = pond(4)
         p.setToday(100)
-        p.restore(List(PondStage.HOLDS) { "r:$it:100:${60 + it}" }.joinToString(","))
+        p.restore(List(Place.Pond.room) { "r:$it:100:${60 + it}" }.joinToString(","))
         p.addToPail(FishLook.Vermilion)
         val guest = p.release()!!
         p.run(1f)
@@ -133,10 +134,10 @@ class PondStageTest {
         assertTrue(p.drainStayed())
         assertFalse(p.drainStayed())
         assertEquals(listOf("r:0:100:60"), p.drainWentDown())
-        assertEquals(PondStage.HOLDS, p.living)
+        assertEquals(Place.Pond.room, p.living)
         p.run(BOW_LONGEST + 30f)
         assertTrue(p.kept().split(',').none { it.startsWith("r:0:") })
-        assertEquals(PondStage.HOLDS, p.kept().split(',').size)
+        assertEquals(Place.Pond.room, p.kept().split(',').size)
 
         // One a day: the next guest fed today stays a guest.
         p.addToPail(FishLook.Vermilion)
@@ -152,7 +153,7 @@ class PondStageTest {
     fun aGoldfishKeepsToTheSmallPondAndAnotherGoesOnInsteadOfIt() {
         val p = pond(4)
         p.setToday(100)
-        p.restore((listOf("gr:1:100:10", "go:2:100:11") + List(PondStage.HOLDS - 2) { "r:$it:100:${60 + it}" }).joinToString(","))
+        p.restore((listOf("gr:1:100:10", "go:2:100:11") + List(Place.Pond.room - 2) { "r:$it:100:${60 + it}" }).joinToString(","))
         p.addToPail(FishLook.Vermilion)
         val guest = p.release()!!
         p.run(1f)
@@ -165,14 +166,14 @@ class PondStageTest {
     fun underRemoveAnimationsAGuestFedStaysAtOnce() {
         val p = pond()
         p.setToday(100)
-        p.restore(List(PondStage.HOLDS) { "r:$it:100:90" }.joinToString(","))
+        p.restore(List(Place.Pond.room) { "r:$it:100:90" }.joinToString(","))
         p.holdStill(true)
         p.addToPail(FishLook.Vermilion)
         val guest = p.release()!!
         assertTrue(guest.guest)
         p.feed(guest.x, guest.y)
         assertFalse(guest.guest)
-        assertEquals(PondStage.HOLDS, p.fish.count { it.where == Where.Water })
+        assertEquals(Place.Pond.room, p.living)
         assertEquals(1, p.drainWentDown().size)
     }
 
@@ -209,11 +210,11 @@ class PondStageTest {
 
     @Test
     fun aFullWaterBelowSendsItsOwnEldestOnInTurn() {
-        val stream = List(PondStage.HOLDS) { "s$it" }.mapIndexed { i, _ -> "sc:$i:100:${20 + i}" } + "k:9:100:99:g"
+        val stream = List(Place.Stream.room) { "s$it" }.mapIndexed { i, _ -> "sc:$i:100:${20 + i}" } + "k:9:100:99:g"
         val waters = mapOf("pond" to "", "stream" to stream.joinToString(","), "lake" to "")
         val out = flowDown(waters, Place.Pond, "r:1:100:5") { true }
         val now = out["stream"]!!.split(',')
-        assertEquals(PondStage.HOLDS + 1, now.size)
+        assertEquals(Place.Stream.room + 1, now.size)
         assertTrue("r:1:100:5:d" in now)
         assertFalse("sc:0:100:20" in now)
         // Its guest is not counted among those who live there, nor sent on.
@@ -388,7 +389,7 @@ class PondStageTest {
             p.run(0.25f)
             for (f in p.fish) {
                 if (f.where != Where.Water) continue
-                assertTrue("x ${f.x}", f.x in 0f..p.width)
+                assertTrue("x ${f.x}", f.x in p.farLeft..p.farRight)
                 assertTrue("y ${f.y}", f.y in 0f..p.waterFoot)
                 assertFalse(f.x.isNaN() || f.y.isNaN() || f.heading.isNaN())
             }
@@ -432,8 +433,11 @@ class PondStageTest {
         val p = pond()
         p.restore("r:1:100,zz:1:100,k:x:100,g:1:9999,nonsense,,a:2:90")
         assertEquals("r:1:100:-30,a:2:90:-30", p.kept())
-        p.restore(List(40) { "r:$it:100" }.joinToString(","))
-        assertEquals(PondStage.HOLDS, p.inWater)
+        p.restore(List(Place.Pond.room + 40) { "r:$it:100" }.joinToString(","))
+        assertEquals(Place.Pond.room, p.living)
+        // Of so many, no more than so many swim at once; the rest are out in the water, and kept all the same.
+        assertEquals(PondStage.ACTIVE_MOST, p.inWater)
+        assertEquals(Place.Pond.room, p.kept().split(',').size)
     }
 
     @Test
@@ -564,8 +568,9 @@ class PondStageTest {
         val p = PondStage(Random(2))
         p.restore("r:1:100,k:2:110,g:3:90")
         p.resize(411f, 890f, 190f)
+        p.run(0.1f)
         for (f in p.fish) {
-            assertTrue(f.x in 0f..411f)
+            assertTrue(f.x in p.farLeft..p.farRight)
             assertTrue(f.y in 0f..p.waterFoot)
         }
         assertEquals(4, p.leaves.size)
@@ -579,7 +584,7 @@ class PondStageTest {
         p.run(1f)
         p.feed(180f, 300f)
         val given = p.pellets.size
-        assertTrue(given in PINCH_FEWEST..PINCH_MOST)
+        assertEquals(PINCH, given)
         p.run(30f)
         assertTrue("left ${p.pellets.size} of $given", p.pellets.size < given)
         // Whatever is not eaten soaks away; no one goes hungry for want of it.
@@ -691,24 +696,83 @@ class PondStageTest {
     }
 
     @Test
-    fun aPinchIsAsMuchAsTheHungryNearWillEatSoLittleIsLeft() {
+    fun theWaterGoesOnPastTheScreenAndFishSwimOutOfSightAndBack() {
+        val p = pond(5)
+        p.setScene(Place.Pond, 7, 12)
+        p.setToday(200)
+        p.restore(List(100) { "r:$it:100:100" }.joinToString(","))
+        p.run(0.1f)
+        // A water of a hundred goes on past each side half as far again as the screen is wide.
+        assertEquals(p.width * SIDE_MOST, p.side, 0.01f)
+        val wentOut = HashSet<Int>()
+        val cameBack = HashSet<Int>()
+        repeat(240) {
+            p.run(0.5f)
+            for (f in p.fish) {
+                if (f.where != Where.Water) continue
+                assertTrue("x ${f.x}", f.x in p.farLeft..p.farRight)
+                if (f.x < 0f || f.x > p.width) wentOut += f.seed else if (f.seed in wentOut) cameBack += f.seed
+            }
+        }
+        assertTrue(wentOut.size > 20)
+        assertTrue(cameBack.size > 10)
+        // A few have only a little more water than the screen, so most are in sight.
+        assertEquals(SIDE_FEWEST, sideFor(4), 0f)
+    }
+
+    @Test
+    fun ofVeryManyOnlySoManySwimAtOnceAndTheRestComeAndGoUnseenNoneLost() {
         val p = pond(6)
         p.setScene(Place.Pond, 7, 12)
-        // No one in the water: still a few, as a hand lets go.
-        p.feed(180f, 300f)
-        assertEquals(PINCH_FEWEST, p.pellets.size)
-        p.pellets.clear()
-        // One hungry koi near: what fills it, and it eats it all.
         p.setToday(200)
+        val all = List(Place.Pond.room) { "r:$it:100:${it % 90}" }
+        p.restore(all.joinToString(","))
+        assertEquals(PondStage.ACTIVE_MOST, p.inWater)
+        val first = p.fish.map { it.seed }.toSet()
+        p.run(120f)
+        assertEquals(PondStage.ACTIVE_MOST, p.inWater)
+        assertNotEquals(first, p.fish.map { it.seed }.toSet())
+        // Every one is still kept, in the order they came, whoever is swimming now.
+        assertEquals(all, p.kept().split(','))
+    }
+
+    @Test
+    fun foodOrAFingerBringsThoseOutOfSightBack() {
+        val p = pond(7)
+        p.setScene(Place.Pond, 7, 12)
+        p.setToday(200)
+        p.restore((1..40).joinToString(",") { "r:$it:100:100" })
+        p.run(0.1f)
+        val far = p.fish.filter { (it.x < -60f || it.x > p.width + 60f) && chance(it.seed, 23) < 0.7f }
+        assertTrue(far.isNotEmpty())
+        p.feed(p.width / 2f, p.waterFoot / 2f)
+        p.run(8f)
+        assertTrue(far.count { it.x in 0f..p.width } >= far.size / 2)
+    }
+
+    @Test
+    fun aFrameBetweenTwoStepsIsDrawnBetweenThem() {
+        val p = pond(8)
+        p.setScene(Place.Pond, 7, 12)
         p.restore("r:1:100:100")
+        p.run(1f)
+        p.advance(1f / 240f)
+        assertTrue(p.blend in 0f..1f)
         val f = p.fish.single()
-        f.x = 160f
-        f.y = 330f
+        // Where it was a step ago is near where it is, never where it was put before it swam.
+        assertTrue(kotlin.math.hypot(f.x - f.wasX, f.y - f.wasY) < 2f)
+        // Its tail comes in line behind a straight swim, and bends as it turns.
+        assertTrue(kotlin.math.abs(f.bend) <= 1f)
+    }
+
+    @Test
+    fun aPinchIsAlwaysTheSameAndAFishEatsMostOfOneBeforeItIsFull() {
+        val p = pond(6)
+        p.setScene(Place.Pond, 7, 12)
+        // No one in the water, or many hungry near: the same pinch either way.
         p.feed(180f, 300f)
-        assertEquals(4, p.pellets.size)
-        p.run(30f)
-        assertTrue("left ${p.pellets.size}", p.pellets.isEmpty())
-        // Many hungry near: never more than a pinch.
+        assertEquals(PINCH, p.pellets.size)
+        p.pellets.clear()
         val q = pond(6)
         q.setScene(Place.Pond, 7, 12)
         q.restore((1..6).joinToString(",") { "r:$it:100" })
@@ -717,7 +781,21 @@ class PondStageTest {
             g.y = 300f
         }
         q.feed(180f, 300f)
-        assertEquals(PINCH_MOST, q.pellets.size)
+        assertEquals(PINCH, q.pellets.size)
+        // One hungry koi alone eats seven or eight before it is full, and leaves the rest.
+        val r = pond(6)
+        r.setScene(Place.Pond, 7, 12)
+        r.setToday(200)
+        r.restore("r:1:100:100")
+        val f = r.fish.single()
+        f.x = 160f
+        f.y = 330f
+        r.feed(180f, 300f)
+        r.run(30f)
+        val eaten = PINCH - r.pellets.size
+        assertTrue("ate $eaten", eaten in 7..8)
+        // (Full, and going off it again, slowly.)
+        assertTrue(f.full > 0.85f)
     }
 
     @Test
@@ -870,7 +948,7 @@ class PondStageTest {
         assertTrue(p.pellets.isEmpty() || p.pellets.map { it.x }.average() > x)
         p.run(60f)
         for (f in p.fish) {
-            assertTrue(f.x in 0f..p.width)
+            assertTrue(f.x in p.farLeft..p.farRight)
             assertTrue(f.y in 0f..p.waterFoot)
         }
         assertEquals(4, p.inWater)
@@ -995,12 +1073,12 @@ class PondStageTest {
     }
 
     @Test
-    fun placesOpenInTurnByTheDaysOfLettingGo() {
+    fun placesOpenInTurnAsTheWaterBeforeIsFull() {
         assertEquals(listOf(Place.Pond), Place.entries.filter { it.open(PondDay()) })
         assertEquals(Place.Stream, Place.next(PondDay()))
-        assertEquals(Place.Lake, Place.next(PondDay(days = Place.Stream.days)))
-        assertTrue(Place.entries.zipWithNext().all { (a, b) -> a.days < b.days })
-        assertNull(Place.next(PondDay(days = Place.Jewel.days)))
+        assertEquals(Place.Lake, Place.next(PondDay(released = Place.Stream.at)))
+        assertTrue(Place.entries.zipWithNext().all { (a, b) -> a.at < b.at })
+        assertNull(Place.next(PondDay(released = Place.Jewel.at)))
         // 四十八願.
         assertEquals(48, Place.Jewel.days)
         // Opened before stays open, whatever the days.
@@ -1211,7 +1289,7 @@ class PondStageTest {
     @Test
     fun oneGoingOnGoesRoundBeforeThePailAndStopsAtTheGateBeforeItGoesOut() {
         val p = pond()
-        p.restore((0 until PondStage.HOLDS).joinToString(",") { "r:$it:100" })
+        p.restore((0 until Place.Pond.room).joinToString(",") { "r:$it:100" })
         p.addToPail(FishLook.Vermilion)
         val leaving = p.release()!!
         p.run(1f)
@@ -1235,7 +1313,7 @@ class PondStageTest {
         assertTrue(before)
         assertTrue(stopped)
         assertTrue(gone)
-        assertEquals(PondStage.HOLDS, p.inWater)
+        assertEquals(Place.Pond.room, p.living)
     }
 
     @Test
@@ -1468,7 +1546,7 @@ class PondStageTest {
         f.y = 320f
         assertTrue(p.handOpen(180f, 300f))
         val given = p.handLeft
-        assertTrue(given >= PINCH_FEWEST)
+        assertEquals(PINCH, given)
         assertTrue(p.pellets.isEmpty())
         p.run(4f)
         // It came up and took from the hand, each bite felt under the finger.
@@ -1561,7 +1639,7 @@ class PondStageTest {
     fun oneGoingOnDownstreamBrushesAFingerRestingNearItsWayThenGoesOn() {
         val p = pond(4)
         p.setToday(100)
-        p.restore(List(PondStage.HOLDS) { "r:$it:100:${60 + it}" }.joinToString(","))
+        p.restore(List(Place.Pond.room) { "r:$it:100:${60 + it}" }.joinToString(","))
         p.addToPail(FishLook.Vermilion)
         val guest = p.release()!!
         p.run(1f)
@@ -1569,6 +1647,9 @@ class PondStageTest {
         assertEquals(listOf("r:0:100:60"), p.drainWentDown())
         val eldest = p.fish.first { it.seed == 0 && it.where == Where.Leaving }
         assertFalse(eldest.seenOff)
+        // (Of so many, it may be anywhere in the water; this one is going by in sight.)
+        eldest.x = p.width / 2f
+        eldest.y = p.waterFoot / 2f
         val hx = eldest.x + kotlin.math.cos(eldest.heading) * 80f
         val hy = eldest.y + kotlin.math.sin(eldest.heading) * 80f
         p.hold(hx.coerceIn(20f, p.width - 20f), hy.coerceIn(80f, p.waterFoot - 40f))

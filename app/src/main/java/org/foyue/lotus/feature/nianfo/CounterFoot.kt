@@ -209,8 +209,14 @@ internal fun DarkLamp(flame: Float, modifier: Modifier = Modifier) {
         Canvas(Modifier.size(56.dp).graphicsLayer { alpha = 0.32f + 0.68f * flame }) {
             scale(density, density, Offset.Zero) { translate(28f, 30f) { paintLamp(tones, flame) } }
         }
-        // The censer's line under it on the table, kept here empty so the lamp stands exactly where it stood.
-        Box(Modifier.heightIn(min = 20.dp))
+        // Where 熄燈 stood under it on the table, how to light it again stays said the whole time it is dark, barely lit.
+        Text(
+            stringResource(R.string.nianfo_lamp_on),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF6E6E6E),
+            maxLines = 1,
+            modifier = Modifier.heightIn(min = 20.dp).clearAndSetSemantics {},
+        )
     }
 }
 

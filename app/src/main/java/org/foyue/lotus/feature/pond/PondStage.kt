@@ -16,12 +16,13 @@ import kotlin.random.Random
  * the page, in plain arithmetic at a fixed step with no clock read, so that it can be tested on the JVM; the
  * page only draws it (`PondCanvas`).
  *
- * Each water has room for [PondStage.HOLDS] who live in it. Until it is full, all that are let go stay; once it is,
+ * Each water has room for its [Place.room] who live in it. Until it is full, all that are let go stay; once it is,
  * the rest are guests, who swim a while, go once round before the pail and out by the gate to the wide water, and
  * only the first of a day to come to the user's hand stays, the one who has lived there longest going on downstream
  * to make room (`flowDown`). Those at home come to meet the user, follow a slow finger and go round the water once a
- * day (`Doing`). What has been let go is counted only so that the places further off open in turn, by days
- * (`Place.days`); a day's pails and handfuls are the page's to give (`PondDay`).
+ * day (`Doing`). What has been let go is counted only so that the places further off open in turn, each as the water
+ * before it is full (`Place.at`); a day's pails and handfuls are the page's to give (`PondDay`). The water goes on past
+ * the screen's sides ([PondStage.side]): what swims there is out of sight, and comes back.
  *
  * Everything is in dp, the page's own size.
  */
@@ -113,21 +114,25 @@ enum class FishLook(val key: String, val kind: Kind = Kind.Koi, val set: String?
 }
 
 /**
- * Where the water is. The small pond is every pond's; the others open in turn after [days] days on which a whole pail
- * was let go (11-21), and are never sold; [legacyAt] is what opened one by creatures let go before, kept only so that
- * nothing once open closes. [flow] is how fast the water itself goes by, to the right, in dp a second. Saved under
- * [key], which never changes.
+ * Where the water is. The small pond is every pond's; each of the others opens as the water before it is full (the
+ * user, 11-28: 「魚池的升級按放魚的數量…放滿後再升級」): at [at] let go, all told, bought or given alike, the [room] of
+ * every water before it. [days] and [legacyAt] are what opened one before (by days of letting go, 11-21, and by
+ * creatures let go before that), kept only so that nothing once open closes. [flow] is how fast the water itself goes
+ * by, to the right, in dp a second. Saved under [key], which never changes.
  */
-enum class Place(val key: String, val days: Int, val legacyAt: Int, val flow: Float = 0f) {
-    Pond("pond", 0, 0),
-    Stream("stream", 3, 30, flow = 9f),
-    Lake("lake", 8, 80),
-    River("river", 15, 150, flow = 6f),
-    Sea("sea", 24, 250),
-    // 四十八願.
-    Jewel("jewel", 48, 400);
+enum class Place(val key: String, val days: Int, val legacyAt: Int, val room: Int, val flow: Float = 0f) {
+    Pond("pond", 0, 0, 360),
+    Stream("stream", 3, 30, 600, flow = 9f),
+    Lake("lake", 8, 80, 900),
+    River("river", 15, 150, 1200, flow = 6f),
+    Sea("sea", 24, 250, 1800),
+    // 四十八願: no creature is let go there, so it keeps no room, and it opens as the sea is full.
+    Jewel("jewel", 48, 400, 0);
 
-    /** Whether it is open, as the pond stands: by the days a whole pail was let go, or opened before. */
+    /** How many let go, all told, open it: the room of every water before it. */
+    val at: Int get() = entries.subList(0, ordinal).sumOf { it.room }
+
+    /** Whether it is open, as the pond stands: by how many have been let go, or opened before. */
     fun open(d: PondDay): Boolean = ordinal < d.openCount
 
     /**
@@ -151,8 +156,11 @@ enum class Place(val key: String, val days: Int, val legacyAt: Int, val flow: Fl
         /** The next place still to open, if any, as the pond stands. */
         fun next(d: PondDay): Place? = entries.firstOrNull { !it.open(d) }
 
-        /** How many places [days] of letting go open. */
+        /** How many places [days] of letting go opened, as they did from 11-21 to 11-28. */
         fun openBy(days: Int): Int = entries.count { days >= it.days }
+
+        /** How many places [released], all told, open. */
+        fun openByFish(released: Int): Int = entries.count { released >= it.at }
 
         /**
          * The way the water runs, each place to the one below it (小池 → 河 → 湖 → 江): where one that has lived
@@ -272,6 +280,33 @@ class Fish(val look: FishLook, val seed: Int, val size: Float, var born: Long = 
 
     /** How high over the water, while it is in the air. */
     var lift = 0f
+
+    /**
+     * Where it was at the step before the last, so that a frame falling between two steps draws it between them
+     * ([PondStage.blend]): at 90 Hz a frame holds one step or two in turn, and drawn at the last step alone it judders.
+     */
+    var wasX = 0f
+        internal set
+    var wasY = 0f
+        internal set
+    var wasHeading = -HALF_PI
+        internal set
+    var wasPhase = 0f
+        internal set
+    var wasBend = 0f
+        internal set
+
+    /**
+     * Which way its tail end points: it follows the head as a chain's last link follows the first, quicker the faster
+     * it swims, so a turn runs back along the body and a straight swim draws it out again ([bend] comes from it).
+     */
+    internal var tailHeading = -HALF_PI
+
+    /** How fast it is turning now, eased toward what it wants, so that no turn starts or stops all at once. */
+    internal var turnRate = 0f
+
+    /** The swimming fish at its place in the stage's neighbour grid, linked to the next in the same cell. */
+    internal var cellNext: Fish? = null
 
     /** 1, falling to nothing as it goes out by the gate. */
     var fade = 1f
@@ -421,7 +456,7 @@ fun flowDown(waters: Map<String, String>, from: Place, elder: String, open: (Pla
         val list = out[to.key].orEmpty().split(',').filter { it.isNotBlank() }.toMutableList()
         val living = list.filter { it.split(':').getOrNull(4) != GUEST_MARK }
         list += cameDown(moving)
-        if (living.size < PondStage.HOLDS) {
+        if (living.size < to.room) {
             out[to.key] = list.joinToString(",")
             break
         }
@@ -742,8 +777,8 @@ class PondStage(private val random: Random = Random.Default) {
     private val wentDown = ArrayList<String>()
     fun drainWentDown(): List<String> = ArrayList(wentDown).also { wentDown.clear() }
 
-    /** Those who live in the water, guests left out. */
-    val living: Int get() = fish.count { it.where == Where.Water && !it.guest }
+    /** Those who live in the water, guests left out, those out in the rest of it included. */
+    val living: Int get() = homes()
 
     /** Guests in the water now, for a test to read. */
     val guests: Int get() = fish.count { it.where == Where.Water && it.guest }
@@ -1635,65 +1670,135 @@ class PondStage(private val random: Random = Random.Default) {
 
     /**
      * The fish the water was keeping, as [kept] wrote them; anything unreadable is left out. A guest of an earlier day
-     * has gone on by now and is not brought back; one of today's swims a little while more.
+     * has gone on by now and is not brought back; one of today's swims a little while more. Past [ACTIVE_MOST] who live
+     * there, those who have lived there longest after the first [ELDERS] are out in the rest of the water ([away]),
+     * kept as they were written, and come and go in place of those swimming out of sight (`turnAbout`).
      */
     fun restore(saved: String) {
         fish.removeAll { it.where != Where.Pail }
+        away.clear()
         endTogether()
-        var homes = 0
-        var guests = 0
+        val homes = ArrayList<List<String>>()
+        val visiting = ArrayList<List<String>>()
         for (part in saved.split(',')) {
             val bits = part.split(':')
             if (bits.size !in 3..5) continue
-            val look = FishLook.of(bits[0])?.takeIf { place.holds(it) } ?: continue
-            val seed = bits[1].toIntOrNull() ?: continue
-            val size = bits[2].toIntOrNull()?.takeIf { it in 50..160 } ?: continue
+            FishLook.of(bits[0])?.takeIf { place.holds(it) } ?: continue
+            bits[1].toIntOrNull() ?: continue
+            bits[2].toIntOrNull()?.takeIf { it in 50..160 } ?: continue
             // Kept before the day was kept with it: a month in the water.
             val born = bits.getOrNull(3)?.toLongOrNull() ?: (today - KEPT_BEFORE_DAYS)
-            val guest = bits.getOrNull(4) == GUEST_MARK
-            if (guest && (born < today || guests >= MAX_GUESTS)) continue
-            if (!guest && homes >= HOLDS) continue
-            if (guest) guests++ else homes++
-            val f = Fish(look, seed, size / 100f, born)
-            f.cameDown = bits.getOrNull(4) == DOWN_MARK
-            if (guest) {
-                f.guest = true
-                f.stays = GUEST_AGAIN * (0.6f + random.nextFloat() * 0.8f)
+            if (bits.getOrNull(4) == GUEST_MARK) {
+                if (born >= today && visiting.size < MAX_GUESTS) visiting += bits
+            } else if (homes.size < place.room) {
+                homes += bits
             }
-            mature(f)
-            f.where = Where.Water
-            f.depth = 0.2f + chance(seed, 7) * 0.6f
-            f.deepTo = f.depth
-            f.x = MARGIN + random.nextFloat() * max(1f, width - 2 * MARGIN)
-            f.y = TOP + random.nextFloat() * max(1f, waterFoot - FOOT_MARGIN - TOP)
-            f.heading = random.nextFloat() * TAU
-            f.cruise = f.kind.cruise * (0.7f + random.nextFloat() * 0.6f)
-            f.speed = f.cruise
-            f.phase = random.nextFloat() * TAU
-            f.entered = ++entered
-            fish += f
+        }
+        side = width * sideFor(homes.size)
+        val n = homes.size
+        for ((k, bits) in homes.withIndex()) {
+            val order = ++entered
+            if (n <= ACTIVE_MOST || k < ELDERS || k >= n - (ACTIVE_MOST - ELDERS)) {
+                fish += fishOf(bits, order)
+            } else {
+                away += Away(order, bits.take(3).joinToString(":") + ":" + (bits.getOrNull(3) ?: (today - KEPT_BEFORE_DAYS)), bits.getOrNull(4) == DOWN_MARK)
+            }
+        }
+        for (bits in visiting) fish += fishOf(bits, ++entered).also {
+            it.guest = true
+            it.stays = GUEST_AGAIN * (0.6f + random.nextFloat() * 0.8f)
         }
         changed = false
     }
+
+    /** One creature as [kept] wrote it ([bits], already found good), swimming somewhere in the water. */
+    private fun fishOf(bits: List<String>, order: Long): Fish {
+        val seed = bits[1].toInt()
+        val born = bits.getOrNull(3)?.toLongOrNull() ?: (today - KEPT_BEFORE_DAYS)
+        val f = Fish(FishLook.of(bits[0])!!, seed, bits[2].toInt() / 100f, born)
+        f.cameDown = bits.getOrNull(4) == DOWN_MARK
+        mature(f)
+        f.where = Where.Water
+        f.depth = 0.2f + chance(seed, 7) * 0.6f
+        f.deepTo = f.depth
+        f.x = farLeft + MARGIN + random.nextFloat() * max(1f, farRight - farLeft - 2 * MARGIN)
+        f.y = TOP + random.nextFloat() * max(1f, waterFoot - FOOT_MARGIN - TOP)
+        f.heading = random.nextFloat() * TAU
+        f.cruise = f.kind.cruise * (0.7f + random.nextFloat() * 0.6f)
+        f.speed = f.cruise
+        f.phase = random.nextFloat() * TAU
+        f.entered = order
+        placed(f)
+        return f
+    }
+
+    /**
+     * One who lives in the water and is out in the rest of it, past the screen's sides, beyond the [ACTIVE_MOST] who
+     * swim: only as [kept] writes it ([entry]: look, seed, size, day), in its place among the others ([entered]).
+     */
+    private class Away(val entered: Long, val entry: String, val down: Boolean)
+
+    private val away = ArrayList<Away>()
+
+    /**
+     * Now and then one swimming out of sight past the screen's side goes on into the rest of the water and one from
+     * there comes back in its place, so that every one of very many is seen in time, while no more than [ACTIVE_MOST]
+     * cost anything a step.
+     */
+    private fun turnAbout(h: Float) {
+        if (away.isEmpty()) return
+        turnIn -= h
+        if (turnIn > 0f) return
+        turnIn = TURN_ABOUT_EVERY
+        val from = random.nextInt(max(1, fish.size))
+        for (k in fish.indices) {
+            val i = (from + k) % fish.size
+            val f = fish[i]
+            if (f.where != Where.Water || f.guest || f.bask != 0 || f.goingDown || line.contains(f)) continue
+            val reach = f.length * 1.3f + 20f
+            if (f.x > -reach && f.x < width + reach) continue
+            val a = away.removeAt(random.nextInt(away.size))
+            away += Away(f.entered, entryOf(f), f.cameDown)
+            val bits = a.entry.split(':') + (if (a.down) listOf(DOWN_MARK) else emptyList())
+            val g = fishOf(bits, a.entered)
+            g.x = f.x
+            g.y = f.y
+            g.heading = f.heading
+            placed(g)
+            fish[i] = g
+            return
+        }
+    }
+
+    private var turnIn = TURN_ABOUT_EVERY
+
+    /** Those who live here, swimming or out in the rest of the water, [except] one. */
+    private fun homes(except: Fish? = null): Int = fish.count { it !== except && it.where == Where.Water && !it.guest } + away.size
 
     /**
      * The fish in the water, those who have been there longest first, each with the day it was let go and a guest
      * marked as one ([GUEST_MARK]); never how many were ever let go.
      */
-    fun kept(): String = fish
-        .filter { it.where == Where.Water || it.where == Where.Air }
-        .sortedBy { if (it.where == Where.Air) Long.MAX_VALUE else it.entered }
-        // One still in the air over water already full is a guest, as it will be when it lands.
-        .joinToString(",") {
-            entryOf(it) + when {
-                it.guest || (it.where == Where.Air && living >= HOLDS) -> ":$GUEST_MARK"
-                it.cameDown -> ":$DOWN_MARK"
+    fun kept(): String {
+        val rows = ArrayList<Pair<Long, String>>(fish.size + away.size)
+        val full = homes() >= place.room
+        for (f in fish) {
+            if (f.where != Where.Water && f.where != Where.Air) continue
+            // One still in the air over water already full is a guest, as it will be when it lands.
+            val mark = when {
+                f.guest || (f.where == Where.Air && full) -> ":$GUEST_MARK"
+                f.cameDown -> ":$DOWN_MARK"
                 else -> ""
             }
+            rows += (if (f.where == Where.Air) Long.MAX_VALUE else f.entered) to entryOf(f) + mark
         }
+        for (a in away) rows += a.entered to a.entry + (if (a.down) ":$DOWN_MARK" else "")
+        rows.sortBy { it.first }
+        return rows.joinToString(",") { it.second }
+    }
 
     /** Whether one who came down from above is here and not yet met: the page has them come to meet the user. */
-    val meets: Boolean get() = fish.any { it.cameDown && it.where == Where.Water }
+    val meets: Boolean get() = fish.any { it.cameDown && it.where == Where.Water } || away.any { it.down }
 
     private fun entryOf(f: Fish): String =
         "${f.look.key}:${f.seed}:${kotlin.math.round(f.size * 100).toInt()}:${if (f.born == Fish.UNBORN) today else f.born}"
@@ -1726,7 +1831,14 @@ class PondStage(private val random: Random = Random.Default) {
      * to be the first of a water just opened below. Whether it was here.
      */
     fun sendOn(entry: String): Boolean {
-        val f = fish.firstOrNull { it.where == Where.Water && !it.guest && entryOf(it) == entry } ?: return false
+        val f = fish.firstOrNull { it.where == Where.Water && !it.guest && entryOf(it) == entry }
+        if (f == null) {
+            // Out of sight in the rest of the water, it simply goes on from there.
+            val a = away.firstOrNull { it.entry == entry } ?: return false
+            away.remove(a)
+            changed = true
+            return true
+        }
         goOn(f)
         return true
     }
@@ -1759,13 +1871,11 @@ class PondStage(private val random: Random = Random.Default) {
     }
 
     /**
-     * How many pellets a pinch at ([x], [y]) holds: as much as the hungry ones near will eat, so that little is left to
-     * soak away (three or four fill a fish). With none hungry near it is still a few, as a hand lets go.
+     * How many pellets a pinch holds: always the same (the user, 11-28: 「魚食固定不要把魚的數量來定」), so that with
+     * many fish they crowd and jostle for it, and another pinch is the hand's own choice.
      */
-    private fun pinchFor(x: Float, y: Float): Int = fish.sumOf { f ->
-        if (f.where != Where.Water || !f.kind.eats || hypot(f.x - x, f.y - y) >= FOOD_REACH) 0
-        else kotlin.math.ceil((FULL_ENOUGH - f.full).coerceAtLeast(0f) / FULL_BITE).toInt()
-    }.coerceIn(PINCH_FEWEST, PINCH_MOST)
+    @Suppress("UNUSED_PARAMETER")
+    private fun pinchFor(x: Float, y: Float): Int = PINCH
 
     /** [k] pellets let go at ([x], [y]), falling one after another. */
     private fun drop(x: Float, y: Float, k: Int) {
@@ -1983,7 +2093,10 @@ class PondStage(private val random: Random = Random.Default) {
      */
     fun welcome() {
         if (still || !place.keepsCreatures) return
+        // (Of very many, those nearest the pail come, and any come down from above.)
         val come = fish.filter { it.where == Where.Water && !it.guest && it.kind != Kind.Snail && it.bask != 2 && (it.tame >= WELCOME_TAME || it.cameDown) }
+            .sortedBy { if (it.cameDown) -1f else hypot(it.x - pailX, it.y - pailY) }
+            .take(WELCOME_MOST)
         if (come.isEmpty()) return
         endTogether()
         // Up to eight to a row, the rows further out from the bank; each takes the place nearest its own side.
@@ -2030,7 +2143,10 @@ class PondStage(private val random: Random = Random.Default) {
      */
     fun circleRound() {
         if (still || !place.keepsCreatures) return
-        val all = fish.filter { it.where == Where.Water && it.kind != Kind.Snail && it.bask != 2 }.sortedBy { it.entered }
+        // (Of very many, the eldest of those in sight or near it.)
+        val all = fish.filter { it.where == Where.Water && it.kind != Kind.Snail && it.bask != 2 && it.x > -ROUND_NEAR && it.x < width + ROUND_NEAR }
+            .sortedBy { it.entered }
+            .take(ROUND_MOST)
         if (all.size < 2) return
         val st = stone
         val top = max(TOP + 30f, if (st != null) st.y + st.ry + 34f else 0f)
@@ -2294,6 +2410,12 @@ class PondStage(private val random: Random = Random.Default) {
         trailN++
     }
 
+    /**
+     * How far the frame being drawn lies between the last two steps, 0 to 1: what is drawn is drawn there (`wasX` …),
+     * so that motion is even whatever the screen's rate.
+     */
+    val blend: Float get() = if (still) 1f else (left / STEP).coerceIn(0f, 1f)
+
     fun advance(seconds: Float) {
         if (still) return
         left += min(seconds, 0.1f)
@@ -2305,6 +2427,13 @@ class PondStage(private val random: Random = Random.Default) {
 
     private fun step(h: Float) {
         time += h
+        for (f in fish) {
+            f.wasX = f.x
+            f.wasY = f.y
+            f.wasHeading = f.heading
+            f.wasPhase = f.phase
+            f.wasBend = f.bend
+        }
         if (jarNudge > 0f) jarNudge = max(0f, jarNudge - h * 0.9f)
         if (boatNudge > 0f) boatNudge = max(0f, boatNudge - h * 0.7f)
         if (stallNudge > 0f) stallNudge = max(0f, stallNudge - h * 0.55f)
@@ -2372,6 +2501,8 @@ class PondStage(private val random: Random = Random.Default) {
             }
         }
         together(h)
+        turnAbout(h)
+        layGrid()
         var i = 0
         while (i < fish.size) {
             val f = fish[i]
@@ -2594,6 +2725,8 @@ class PondStage(private val random: Random = Random.Default) {
         mature(f)
         f.depth = 0.1f
         f.deepTo = 0.5f
+        f.tailHeading = f.heading
+        f.turnRate = 0f
         // A turtle stops a moment and looks back at the pail before it goes.
         f.linger = if (f.kind.shelled && !still) TURTLE_LOOKS_BACK else 0f
         splashes++
@@ -2604,7 +2737,7 @@ class PondStage(private val random: Random = Random.Default) {
             ripples += Ripple(x, y, 34f, -0.16f)
         }
         // Water already full of those who live there: it is a guest, swims a while and goes on to the wide water.
-        if (fish.count { it !== f && it.where == Where.Water && !it.guest } >= HOLDS) {
+        if (homes(except = f) >= place.room) {
             f.guest = true
             f.stays = GUEST_STAYS * (0.85f + random.nextFloat() * 0.3f)
             // So many guests at once, and the first of them goes on first.
@@ -2650,8 +2783,16 @@ class PondStage(private val random: Random = Random.Default) {
      */
     private fun bond(f: Fish) {
         if (!f.guest || stayedToday || f.where != Where.Water) return
-        val living = fish.filter { it !== f && it.where == Where.Water && !it.guest }
-        val eldest = if (living.size < HOLDS) null else living.filter { it.kind != Kind.Goldfish }.minByOrNull { it.entered } ?: return
+        // The eldest, swimming or out in the rest of the water, who is not a goldfish.
+        var eldest: Fish? = null
+        var eldestAway: Away? = null
+        if (homes(except = f) >= place.room) {
+            eldest = fish.filter { it !== f && it.where == Where.Water && !it.guest && it.kind != Kind.Goldfish }.minByOrNull { it.entered }
+            eldestAway = away.filter { FishLook.of(it.entry.substringBefore(':'))?.kind != Kind.Goldfish }.minByOrNull { it.entered }
+            if (eldestAway != null && eldest != null && eldest.entered < eldestAway.entered) eldestAway = null
+            if (eldestAway != null) eldest = null
+            if (eldest == null && eldestAway == null) return
+        }
         f.guest = false
         f.stays = 0f
         stayedToday = true
@@ -2661,6 +2802,11 @@ class PondStage(private val random: Random = Random.Default) {
         f.twirlWay = if (random.nextBoolean()) 1f else -1f
         ring(f.x, f.y, 20f)
         eldest?.let { goOn(it, down = true) }
+        // Out of sight, it goes on downstream from where it is.
+        eldestAway?.let {
+            away.remove(it)
+            wentDown += it.entry
+        }
     }
 
     private fun swim(f: Fish, h: Float) {
@@ -2779,7 +2925,8 @@ class PondStage(private val random: Random = Random.Default) {
             val hx = f.x + cos(f.heading) * f.length * 0.45f
             val hy = f.y + sin(f.heading) * f.length * 0.45f
             var best: Pellet? = null
-            var near = FOOD_REACH
+            // Out of sight in the rest of the water, most come back for food however far it lies, at their own pace.
+            var near = if (outOfSight(f) && comesBack(f)) Float.MAX_VALUE else FOOD_REACH
             for (p in pellets) {
                 if (!p.shown) continue
                 val d = hypot(p.x - hx, p.y - hy)
@@ -2802,6 +2949,9 @@ class PondStage(private val random: Random = Random.Default) {
                     f.full = min(1f, f.full + FULL_BITE)
                     f.fedAgo = 0f
                     bond(f)
+                } else if (near > FOOD_REACH) {
+                    want = angleTo(f.heading, atan2(best.y - hy, best.x - hx)) * 1.6f
+                    pace = max(pace, kind.cruise * 1.5f)
                 } else {
                     val off = angleTo(f.heading, atan2(best.y - hy, best.x - hx))
                     want = off * 2.6f
@@ -2882,7 +3032,7 @@ class PondStage(private val random: Random = Random.Default) {
         // (Making for the stone, which stands near the far side, it is not turned back from that side; nor one making
         // for its place among the others, which is always in the water; nor one going after food, which floats to the
         // edges and the bank as well, and is gone right up to there: the water's own sides keep it in.)
-        if (f.bask != 1 && ahead < 0 && (!eating || comingRound) && (aheadX < MARGIN || aheadX > width - MARGIN || aheadY < TOP || aheadY > bottom)) {
+        if (f.bask != 1 && ahead < 0 && (!eating || comingRound) && (aheadX < farLeft + MARGIN || aheadX > farRight - MARGIN || aheadY < TOP || aheadY > bottom)) {
             want = angleTo(f.heading, atan2((TOP + bottom) / 2f - f.y, width / 2f - f.x)) * 2.4f
         }
         // The stone stands out of the water: what swims goes round it, unless what it is after lies by it.
@@ -2894,7 +3044,11 @@ class PondStage(private val random: Random = Random.Default) {
         // One new to the water keeps a little off and comes slowly; one at home comes close, and quickly.
         if (holding && f.dart <= 0f && !eating && kind != Kind.Snail && ahead < 0) {
             val d = hypot(holdX - f.x, holdY - f.y)
-            if (d < GATHER_REACH * (0.7f + 0.3f * bold)) {
+            if (outOfSight(f) && comesBack(f) && d >= GATHER_REACH) {
+                // Out of sight, it comes back toward the finger slowly, and is let do the rest once in sight.
+                want = angleTo(f.heading, atan2(holdY - f.y, holdX - f.x)) * 1.4f
+                pace = max(pace, kind.cruise * 1.2f)
+            } else if (d < GATHER_REACH * (0.7f + 0.3f * bold)) {
                 val to = angleTo(f.heading, atan2(holdY - f.y, holdX - f.x))
                 f.deepTo = 0.1f
                 if (d > GATHER_RING * (1.7f - 0.7f * bold)) {
@@ -2930,17 +3084,27 @@ class PondStage(private val random: Random = Random.Default) {
         var asideX = 0f
         var asideY = 0f
         // A snail keeps to the bed, under whatever swims over it, and makes no room nor is made room for.
-        if (kind != Kind.Snail) for (o in fish) {
-            if (o === f || o.where != Where.Water || o.kind == Kind.Snail) continue
-            val dx = f.x - o.x
-            val dy = f.y - o.y
-            val d = hypot(dx, dy)
-            val apart = if (ahead >= 0 && line.contains(o)) APART * LINE_APART else APART
-            if (d < apart && d > 0.01f) {
-                val near = 1f - d / apart
-                want += angleTo(f.heading, atan2(dy, dx)) * near * 1.6f
-                asideX += dx / d * near
-                asideY += dy / d * near
+        // (Only those in the cells round it are looked at, so that a water of hundreds costs what a few do.)
+        if (kind != Kind.Snail && gridCols > 0) {
+            val gx = ((f.x - gridLeft) / CELL).toInt().coerceIn(0, gridCols - 1)
+            val gy = (f.y / CELL).toInt().coerceIn(0, gridRows - 1)
+            for (cy in max(0, gy - 1)..min(gridRows - 1, gy + 1)) for (cx in max(0, gx - 1)..min(gridCols - 1, gx + 1)) {
+                var o = grid[cy * gridCols + cx]
+                while (o != null) {
+                    if (o !== f && o.where == Where.Water) {
+                        val dx = f.x - o.x
+                        val dy = f.y - o.y
+                        val d = hypot(dx, dy)
+                        val apart = if (ahead >= 0 && line.contains(o)) APART * LINE_APART else APART
+                        if (d < apart && d > 0.01f) {
+                            val near = 1f - d / apart
+                            want += angleTo(f.heading, atan2(dy, dx)) * near * 1.6f
+                            asideX += dx / d * near
+                            asideY += dy / d * near
+                        }
+                    }
+                    o = o.cellNext
+                }
             }
         }
 
@@ -3007,9 +3171,11 @@ class PondStage(private val random: Random = Random.Default) {
         }
 
         val turning = want.coerceIn(-limit, limit)
-        f.heading = wrap(f.heading + turning * h)
-        f.bend += (turning / MAX_TURN - f.bend).coerceIn(-1f, 1f) * min(1f, 6f * h)
-        f.bend = f.bend.coerceIn(-1f, 1f)
+        // Eased: a turn comes on and lets go over a moment, quicker in a fright or a twirl.
+        val ease = if (f.dart > 0f || f.twirl > 0f) TURN_EASE_QUICK else TURN_EASE
+        f.turnRate += (turning - f.turnRate) * min(1f, ease * h)
+        f.heading = wrap(f.heading + f.turnRate * h)
+        trail(f, h)
         f.speed += (pace - f.speed) * min(1f, (if (pace > f.speed || braking) 5f else 1.6f) * h)
         // What lies on the bed is not carried, what swims is a little, and by the water's lean as the phone is tipped.
         val carried = if (f.rest > 0f || kind == Kind.Snail) 0f else place.flow * 0.5f
@@ -3132,8 +3298,7 @@ class PondStage(private val random: Random = Random.Default) {
             } else if (d < SEE_OFF_REACH) {
                 val turning = (angleTo(f.heading, atan2(holdY - hy, holdX - hx)) * 2.6f).coerceIn(-MAX_TURN * 1.6f, MAX_TURN * 1.6f)
                 f.heading = wrap(f.heading + turning * h)
-                f.bend += (turning / MAX_TURN - f.bend).coerceIn(-1f, 1f) * min(1f, 6f * h)
-                f.bend = f.bend.coerceIn(-1f, 1f)
+                trail(f, h)
                 val pace = (d * 0.9f).coerceIn(4f, max(f.cruise * 1.3f, 16f))
                 f.speed += (pace - f.speed) * min(1f, 4f * h)
                 f.x += cos(f.heading) * f.speed * h
@@ -3164,8 +3329,7 @@ class PondStage(private val random: Random = Random.Default) {
                 val ay = cy + sin(a + f.bowWay * BOW_LEAD) * BOW_RADIUS
                 val turning = (angleTo(f.heading, atan2(ay - f.y, ax - f.x)) * 2.6f).coerceIn(-MAX_TURN * 1.4f, MAX_TURN * 1.4f)
                 f.heading = wrap(f.heading + turning * h)
-                f.bend += (turning / MAX_TURN - f.bend).coerceIn(-1f, 1f) * min(1f, 6f * h)
-                f.bend = f.bend.coerceIn(-1f, 1f)
+                trail(f, h)
                 val pace = max(f.cruise * 1.3f, 16f)
                 f.speed += (pace - f.speed) * min(1f, 2f * h)
                 f.x += cos(f.heading) * f.speed * h
@@ -3193,7 +3357,7 @@ class PondStage(private val random: Random = Random.Default) {
         val to = angleTo(f.heading, aim)
         val turning = (to * 2.4f).coerceIn(-MAX_TURN, MAX_TURN) * (if (pausing) 0.55f else 1f)
         f.heading = wrap(f.heading + turning * h)
-        f.bend += (turning / MAX_TURN - f.bend) * min(1f, 6f * h)
+        trail(f, h)
         val pace = if (pausing) 2f else max(f.cruise * (if (f.t >= 0f) 2f else 1.3f), 14f)
         f.speed += (pace - f.speed) * min(1f, 2f * h)
         f.x += cos(f.heading) * f.speed * h
@@ -3206,8 +3370,79 @@ class PondStage(private val random: Random = Random.Default) {
         return f.y < -f.length
     }
 
+    /**
+     * The body after the head: the tail end turns toward where the head points as a chain's last link follows the
+     * first, the sooner the faster it swims, so a turn runs back along it, a fright bends it at once (the head goes,
+     * the tail is still where it was) and a straight swim draws it out again.
+     */
+    private fun trail(f: Fish, h: Float) {
+        val follows = TAIL_FOLLOWS + f.speed / max(8f, f.length * 0.55f)
+        f.tailHeading = wrap(f.tailHeading + angleTo(f.tailHeading, f.heading) * min(1f, follows * h))
+        val to = (angleTo(f.tailHeading, f.heading) / BEND_ANGLE).coerceIn(-1f, 1f)
+        f.bend += (to - f.bend) * min(1f, 12f * h)
+    }
+
+    /**
+     * Every swimming one into its cell of the grid (each cell [CELL] wide, the width of the room one keeps from the next),
+     * across the whole water, the part past the screen's sides included; snails are left out, as they make no room.
+     */
+    private fun layGrid() {
+        var n = 0
+        for (f in fish) if (f.where == Where.Water && !f.guest) n++
+        homesInWater = n
+        side = width * sideFor(n + away.size)
+        gridLeft = -side - CELL
+        val cols = ((width + 2f * side + 2f * CELL) / CELL).toInt() + 1
+        val rows = (max(waterFoot, 1f) / CELL).toInt() + 2
+        if (cols * rows != grid.size) grid = arrayOfNulls(cols * rows) else grid.fill(null)
+        gridCols = cols
+        gridRows = rows
+        for (f in fish) {
+            f.cellNext = null
+            if (f.where != Where.Water || f.kind == Kind.Snail) continue
+            val c = ((f.y / CELL).toInt().coerceIn(0, rows - 1)) * cols + ((f.x - gridLeft) / CELL).toInt().coerceIn(0, cols - 1)
+            f.cellNext = grid[c]
+            grid[c] = f
+        }
+    }
+
+    private var grid = arrayOfNulls<Fish>(0)
+    private var gridCols = 0
+    private var gridRows = 0
+    private var gridLeft = 0f
+    private var homesInWater = 0
+
+    /**
+     * How far the water goes on past each side of the screen (the user, 11-28: 「魚也可以遊到屏幕外，還有從屏幕外遊回來」):
+     * a little for a few, so that one now and then swims out of sight and back, and half as far again as the screen is
+     * wide for a water of very many, so that those in sight are never packed and some are always out in the rest of it.
+     */
+    var side = 0f
+        private set
+
+    /** Where the water ends, left and right, the part past the screen included. */
+    val farLeft: Float get() = -side
+    val farRight: Float get() = width + side
+
+    /** Past the screen's side, out in the rest of the water. */
+    private fun outOfSight(f: Fish): Boolean = f.x < 0f || f.x > width
+
+    /** Whether one out of sight comes back for food or a finger: most do, the same ones each time. */
+    private fun comesBack(f: Fish): Boolean = chance(f.seed, 23) < COMES_BACK
+
+    /** Where it is now is where it was a step ago as well, as when it is put somewhere rather than swimming there. */
+    private fun placed(f: Fish) {
+        f.wasX = f.x
+        f.wasY = f.y
+        f.wasHeading = f.heading
+        f.wasPhase = f.phase
+        f.wasBend = f.bend
+        f.tailHeading = f.heading
+        f.turnRate = 0f
+    }
+
     private fun keepInside(f: Fish) {
-        f.x = f.x.coerceIn(EDGE, max(EDGE, width - EDGE))
+        f.x = f.x.coerceIn(farLeft + EDGE, max(farLeft + EDGE, farRight - EDGE))
         f.y = f.y.coerceIn(EDGE, max(EDGE, waterFoot - FOOT_MARGIN * 0.6f))
     }
 
@@ -3262,8 +3497,12 @@ class PondStage(private val random: Random = Random.Default) {
     }
 
     companion object {
-        /** How many live in a water; once it is full, those let go are guests, and one a day stays. */
-        const val HOLDS = 16
+        /**
+         * At most so many swim at once; past that those who have lived there longest after the first [ELDERS] are out
+         * in the rest of the water, and come and go in place of those out of sight.
+         */
+        const val ACTIVE_MOST = 150
+        const val ELDERS = 16
 
         /** What a pail brings. */
         const val PAIL_HOLDS = 5
@@ -3297,6 +3536,9 @@ internal const val GUEST_STAYS = 90f
 internal const val GUEST_AGAIN = 45f
 internal const val MAX_GUESTS = 8
 
+/** How often one out of sight goes on into the rest of the water and another comes back, in seconds. */
+private const val TURN_ABOUT_EVERY = 2.5f
+
 /** The small turn of one that stays. */
 internal const val TWIRL_SECONDS = 1.6f
 
@@ -3306,8 +3548,8 @@ private const val BOW_RADIUS = 38f
 private const val BOW_LEAD = 0.8f
 internal const val BOW_LONGEST = 16f
 
-/** Full: what a pellet fills, from when it eats no more, how long it takes to go off it, how much it slows a fish. */
-internal const val FULL_BITE = 0.28f
+/** Full (eight pellets or so fill a fish; the user, 11-28: 「食量可以再增加」): what a pellet fills, from when it eats no more, how long it takes to go off it, how much it slows a fish. */
+internal const val FULL_BITE = 0.12f
 internal const val FULL_ENOUGH = 0.95f
 internal const val FULL_FADES = 1200f
 private const val FULL_SLOWS = 0.3f
@@ -3371,6 +3613,12 @@ private const val ENTER_SPEED = 120f
 private const val DART_SPEED = 170f
 private const val DART_SECONDS = 0.9f
 private const val MAX_TURN = 2.2f
+/** How quickly a turn comes on and lets go, a second; and in a fright or a twirl. */
+private const val TURN_EASE = 7f
+private const val TURN_EASE_QUICK = 30f
+/** How quickly a tail comes in line of itself, a second, beside what swimming does; how far round it is at its most bent. */
+private const val TAIL_FOLLOWS = 0.6f
+private const val BEND_ANGLE = 0.75f
 private const val WANDER = 0.7f
 private const val LOOK_AHEAD = 46f
 private const val MARGIN = 30f
@@ -3378,6 +3626,8 @@ private const val EDGE = 14f
 private const val TOP = 34f
 private const val FOOT_MARGIN = 30f
 private const val APART = 34f
+/** The grid's cells, as wide as the room one keeps from the next. */
+private const val CELL = APART
 private const val ASIDE = 26f
 /** How near a finger must land to a creature to have landed on it. */
 private const val TOUCH_REACH = 22f
@@ -3446,12 +3696,19 @@ private const val EASY_REST_SECONDS = 4f
 /** How near its way a resting finger must be for one going downstream to come and brush it. */
 private const val SEE_OFF_REACH = 170f
 
-/** A pinch: at least so many pellets, and at most so many, however many are hungry near. */
-internal const val PINCH_FEWEST = 2
-internal const val PINCH_MOST = 8
+/** A pinch, always so many pellets. */
+internal const val PINCH = 8
 
 /** How far off a fish notices food on the water (most of a phone's pond, so that a pinch is seldom left alone). */
 private const val FOOD_REACH = 260f
+
+/** How many of those out of sight come back for food or a resting finger. */
+private const val COMES_BACK = 0.7f
+
+/** The welcome and going round, of very many: at most so many, and from so far past the screen's side. */
+private const val WELCOME_MOST = 24
+private const val ROUND_MOST = 28
+private const val ROUND_NEAR = 80f
 
 /**
  * Food is kept this far inside the water's sides, where even a small fish's mouth reaches with its body at the side;
@@ -3569,3 +3826,14 @@ private fun wrap(a: Float): Float {
 }
 
 private fun turnToward(from: Float, to: Float, share: Float): Float = wrap(from + angleTo(from, to) * share)
+
+/**
+ * How far past each side of the screen the water goes, beside the screen's width, for a water of [n] who live in it:
+ * [SIDE_FEWEST] for a few, growing from [SIDE_FROM] to [SIDE_MOST] by [SIDE_FULL]: about three dozen are then in sight.
+ */
+internal fun sideFor(n: Int): Float = SIDE_FEWEST + (SIDE_MOST - SIDE_FEWEST) * ((n - SIDE_FROM) / (SIDE_FULL - SIDE_FROM).toFloat()).coerceIn(0f, 1f)
+
+internal const val SIDE_FEWEST = 0.22f
+internal const val SIDE_MOST = 1.5f
+internal const val SIDE_FROM = 24
+internal const val SIDE_FULL = 96

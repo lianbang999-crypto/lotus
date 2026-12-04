@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -368,6 +369,11 @@ fun QuickAddSheet(
         LaunchedEffect(imeShown) {
             if (imeShown) {
                 imeSeen = true
+            } else if (imeSeen && (kinds || repeats || sorts)) {
+                // A menu that left the keyboard up: the Back that took the keyboard down was meant for it.
+                kinds = false
+                repeats = false
+                sorts = false
             } else if (imeSeen && !elsewhere) {
                 leaving.launch {
                     try {
@@ -377,6 +383,12 @@ fun QuickAddSheet(
                     }
                 }
             }
+        }
+        // The kind, repeat and category menus leave the keyboard up and so take no Back of their own: it closes them here.
+        BackHandler(enabled = kinds || repeats || sorts) {
+            kinds = false
+            repeats = false
+            sorts = false
         }
         Column(Modifier.fillMaxWidth().imePadding()) {
             // Room for two lines from the start, as a line written here is often longer than it looks; the button keeps to the foot, as the composer's does.
@@ -536,7 +548,7 @@ fun QuickAddSheet(
             ) {
                 Box {
                     Chip(kindIcon(kind), stringResource(kindName(kind)), label = stringResource(R.string.quick_kinds), trailing = true) { kinds = true }
-                    LotusMenu(expanded = kinds, onDismissRequest = { kinds = false }) {
+                    LotusMenu(expanded = kinds, onDismissRequest = { kinds = false }, keepsKeyboard = true) {
                         listOf(RecordType.Todo, RecordType.Event, RecordType.Diary).forEach { k ->
                             LotusMenuItem(
                                 text = { Text(stringResource(kindName(k)), fontWeight = if (k == kind) FontWeight.Bold else FontWeight.Normal) },
@@ -568,7 +580,7 @@ fun QuickAddSheet(
                     // A repeat said in words, in plain sight and changed in place; one never said is chosen in the editor.
                     if (repeat != Repeat.None) Box {
                         Chip(LotusIcons.Repeat, repeatText(repeat, date), label = stringResource(R.string.item_repeat), trailing = true) { repeats = true }
-                        LotusMenu(expanded = repeats, onDismissRequest = { repeats = false }) {
+                        LotusMenu(expanded = repeats, onDismissRequest = { repeats = false }, keepsKeyboard = true) {
                             Repeat.entries.forEach { r ->
                                 LotusMenuItem(
                                     text = { Text(repeatText(r, date), fontWeight = if (r == repeat) FontWeight.Bold else FontWeight.Normal) },
@@ -597,7 +609,7 @@ fun QuickAddSheet(
                             chosen?.name,
                             label = stringResource(R.string.item_category),
                         ) { sorts = true }
-                        LotusMenu(expanded = sorts, onDismissRequest = { sorts = false }) {
+                        LotusMenu(expanded = sorts, onDismissRequest = { sorts = false }, keepsKeyboard = true) {
                             categories.forEach { k ->
                                 LotusMenuItem(
                                     text = { Text(k.name, fontWeight = if (k.id == category) FontWeight.Bold else FontWeight.Normal) },

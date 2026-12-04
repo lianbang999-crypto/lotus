@@ -260,6 +260,7 @@
     <string name="nianfo_timer_cancel">取消定时</string>
     <string name="nianfo_timer_how">点一支香，香尽时引磬一响</string>
     <string name="nianfo_lamp_off">熄灯</string>
+    <string name="nianfo_lamp_on">长按开灯</string>
     <string name="nianfo_sitting">这一座 %1$s %2$s</string>
     <string name="nianfo_sitting_minutes">这一座 %1$s %2$s · %3$d 分钟</string>
     <string name="pocket_channel">定时念佛</string>
@@ -1077,7 +1078,7 @@
     <string name="pond_release">放一条鱼到水里</string>
     <string name="pond_market">市场</string>
     <string name="pond_map">地方</string>
-    <string name="pond_map_closed">%1$s，再走 %2$d 天就到</string>
+    <string name="pond_map_closed">%1$s，前面的水放满了就到</string>
     <string name="pond_map_opened">%1$s开了，看地图</string>
     <string name="pond_buy_food_label">拣一把鱼食，%1$d 积分，还没付</string>
     <string name="pond_market_food_left">罐里还有 %1$d 把鱼食</string>
@@ -1085,7 +1086,7 @@
     <string name="pond_market_credits">你有 %1$d 积分</string>
     <string name="pond_market_to_shop">去商店</string>
     <string name="pond_market_purse">你有 %1$d 积分，点一下去商店</string>
-    <string name="pond_map_counts">放完一桶的那天，算作走一天的路。</string>
+    <string name="pond_map_counts">一片水放满了，路就走到下一片，放的鱼都算。</string>
     <string name="shop_back_to_market">回到市场</string>
     <string name="pond_market_failed">没有连上，请再试一次。</string>
     <string name="pond_note_paid">放好了：%1$s，用了 %2$d 积分</string>

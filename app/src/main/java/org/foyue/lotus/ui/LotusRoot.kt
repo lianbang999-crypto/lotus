@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import org.foyue.lotus.feature.chat.SidePanel
@@ -109,6 +110,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -506,8 +508,9 @@ fun LotusRoot(
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (composer) 76.dp else 8.dp))
                     }
                     // As in Muse, the keyboard comes up over the tabs and the box sits right on it: while it is up
-                    // the tabs are not there (and come back at once, not growing, as it goes).
-                    if (!WindowInsets.isImeVisible) AnimatedVisibility(
+                    // the tabs are not there (and come back at once, not growing, as it goes). Only the page's own:
+                    // one raised over a sheet or a dialog (quick add) leaves the tabs and the page under it as they were.
+                    if (!pageKeyboard()) AnimatedVisibility(
                         entry.route.showsTabBar && !tabBarHidden,
                         enter = expandVertically(tween(200), expandFrom = Alignment.Top),
                         exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Top),
@@ -783,6 +786,29 @@ private fun Screen(
         Route.JournalTodos -> TodosScreen(onOpen = open, onBack = { nav.back() }, onAdd = onAddUndated)
     }
 }
+
+/**
+ * Whether the keyboard is up for this window's own page. A sheet or a dialog with a box (quick add) is a window
+ * of its own, yet the keyboard it raises is seen here too: taken as the page's, the tabs went and came back with
+ * every keyboard of the sheet, and the whole month under it was laid out again each time, which is what was felt
+ * as the journal catching when an event or a to-do was added. So the keyboard counts as the page's only when it
+ * came up while this window had the focus, and stays so until it goes.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun pageKeyboard(): Boolean {
+    val up = WindowInsets.isImeVisible
+    val window = LocalWindowInfo.current
+    // Worked out as the keyboard comes or goes, in the same frame; the focus is looked at then, not followed.
+    val seen = remember { KeyboardSeen() }
+    if (up != seen.up) {
+        seen.up = up
+        seen.ours = up && Snapshot.withoutReadObservation { window.isWindowFocused }
+    }
+    return up && seen.ours
+}
+
+private class KeyboardSeen(var up: Boolean = false, var ours: Boolean = false)
 
 /**
  * Four icons and no words, as in Muse: 蓮寶 (a speech bubble), 功課 (a mala), 手帳 (a calendar page)

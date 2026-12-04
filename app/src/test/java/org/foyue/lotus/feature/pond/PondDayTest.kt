@@ -43,13 +43,18 @@ class PondDayTest {
     }
 
     @Test
-    fun aDaysLettingGoCountsTowardThePlacesOnlyUpToItsFreePails() {
-        var d = PondDay("2026-11-13", released = 10)
+    fun everyOneLetGoCountsTowardThePlacesBoughtOrGivenAndAPlaceOpensAsTheWaterBeforeIsFull() {
+        var d = PondDay("2026-11-28", released = 10)
         repeat(4) { d = d.letGo(5) }
-        assertEquals(10 + PondDay.COUNTS_DAY, d.released)
-        d = d.on("2026-11-14").letGo(5)
-        assertEquals(10 + PondDay.COUNTS_DAY + 5, d.released)
+        assertEquals(30, d.released)
+        d = d.on("2026-11-29").letGo(5)
+        assertEquals(35, d.released)
         assertEquals(5, d.countedToday)
+        // The small pond holds 360: the 河 opens with the 360th, and the 湖 as the 河's 600 are in.
+        assertFalse(Place.Stream.open(PondDay(released = Place.Pond.room - 1)))
+        assertTrue(Place.Stream.open(PondDay(released = 355).letGo(5)))
+        assertEquals(Place.Pond.room + Place.Stream.room, Place.Lake.at)
+        assertTrue(Place.entries.zipWithNext().all { (a, b) -> a.at < b.at })
     }
 
     @Test
@@ -68,8 +73,8 @@ class PondDayTest {
         assertEquals(2, d.days)
         d = d.on("2026-11-21").letGo(5)
         assertEquals(3, d.days)
-        assertTrue(Place.Stream.open(d))
-        assertEquals(2, d.opened)
+        // Since 11-28 the days open nothing: the water filling does.
+        assertFalse(Place.Stream.open(d))
     }
 
     @Test

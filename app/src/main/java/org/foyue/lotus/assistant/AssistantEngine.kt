@@ -300,7 +300,7 @@ class AssistantEngine(
             // Once this question has read the user's records, anything sent out waits for a yes.
             val readPrivate = history.drop(asked + 1).flatMap { it.calls() }.any { tools.readsPrivate(it.call.name) }
             val stored = calls.map { c ->
-                val held = restraint(c.name, history, offered)
+                val held = restraint(c.name, history, offered) ?: once(c.name, history.drop(asked + 1), offered)
                 if (held != null) {
                     problems[c.id] = held
                     StoredCall(c)
@@ -392,6 +392,17 @@ class AssistantEngine(
         return if (saidNo && !asked) "用戶在這段對話裡婉拒過，不要再提議；用戶自己要求時才可以" else null
     }
 
+    /**
+     * Why a call made once a question is held: asked already in this question (an error not counting), or twice in
+     * one answer. [offered] is the answer's own set, shared with [restraint], whose names never overlap these.
+     */
+    private fun once(name: String, question: List<ChatMessage>, offered: MutableSet<String>): String? {
+        if (!tools.oncePerQuestion(name)) return null
+        val ids = question.flatMap { it.calls() }.filter { it.call.name == name }.map { it.call.id }.toSet()
+        val done = question.any { it.toolCallId in ids && Outcome.statusOf(it.text) != Outcome.ERROR }
+        return if (!offered.add(name) || done) ONE_BOOK else null
+    }
+
     /** A call shown as a card: every change, and words held back from going out. */
     private fun waitsForYes(s: StoredCall): Boolean = tools.needsConfirmation(s.call.name) || s.preview != null
 
@@ -470,6 +481,9 @@ class AssistantEngine(
         /** The few words after a card made on the phone, kept or not. */
         private const val KEPT = "記好了。"
         private const val NOT_KEPT = "好，不記。"
+
+        /** Told to the model when it asks a second book in one question (the web's `ONE_BOOK` says the same). */
+        const val ONE_BOOK = "這個問題已經請教過一位法師的書了：只依那一部的回答作答，不再請教另一部；那部書沒說到就如實說"
 
 
         /** The questions the model is sent at most, the current one included. */

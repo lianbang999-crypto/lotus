@@ -111,7 +111,6 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
     // The places as they are at this hour and season: mist at dawn, the moon at night. Read when the page opens.
     val now = remember { java.time.LocalDateTime.now() }
     val day = s.day
-    val days = day.days
     val opened = Place.entries.count { it.open(day) }
     val here = Place.of(s.place).takeIf { it.open(day) } ?: Place.Pond
     // Places opened since the map was last seen: their mist lifts once.
@@ -150,15 +149,16 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
                             val a = at(i)
                             val b = at(i + 1)
                             val path = curve(a, Offset(a.x, a.y + STEP * 0.55f), Offset(b.x, b.y - STEP * 0.55f), b, 40)
-                            // A path of trodden earth, and on it a bead for each day of letting go between the two
-                            // waters, filling as the days come (a place opened before keeps its path full).
+                            // A path of trodden earth, and on it beads that fill as the water before is filled, the
+                            // last as it is full and the next opens (a place opened before keeps its path full).
                             brush(path, 14f, tones.clay(0xFFE9DCC4), taper = 60f, breath = 3f)
                             brush(path, 1.2f, tones.line, alpha = 0.3f, taper = 8f, phase = i.toFloat())
                             val from = Place.entries[i]
                             val to = Place.entries[i + 1]
-                            val beads = to.days - from.days
-                            val walked = if (to.open(day)) beads else (days - from.days).coerceIn(0, beads)
-                            val r = if (beads > 12) 2.8f else 4.2f
+                            val beads = PATH_BEADS
+                            val walked = if (to.open(day)) beads else if (!from.open(day) || from.room == 0) 0 else
+                                ((day.released - from.at) * beads / from.room).coerceIn(0, beads - 1)
+                            val r = 3.6f
                             for (k in 0 until beads) {
                                 val u = 0.14f + 0.72f * k / (beads - 1).coerceAtLeast(1)
                                 val p = path[(u * (path.size - 1)).toInt()]
@@ -173,8 +173,7 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
                     val c = at(p.ordinal)
                     val open = p.open(day)
                     val name = stringResource(placeName(p))
-                    val left = (p.days - days).coerceAtLeast(1)
-                    val said = if (open) name else stringResource(R.string.pond_map_closed, name, left)
+                    val said = if (open) name else stringResource(R.string.pond_map_closed, name)
                     Column(
                         Modifier
                             .offset { IntOffset(((c.x - VIGNETTE / 2f) * density + if (shaking == p) shake.value * density else 0f).toInt(), ((c.y - VIGNETTE / 2f) * density).toInt()) }
@@ -215,13 +214,9 @@ fun PondMapScreen(onBack: () -> Unit, onMarket: () -> Unit, onOpenArticle: (Stri
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(name, style = MaterialTheme.typography.titleSmall, color = if (open) Lotus.colors.ink else Lotus.colors.inkFaint)
-                        // The next to open: a pail and how many more days of letting go.
+                        // The next to open: a pail, and no number; the beads on the way say how far.
                         if (p == Place.next(day)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Canvas(Modifier.size(18.dp)) { scale(density * 0.19f, density * 0.19f, Offset.Zero) { translate(47f, 47f) { paintPail(tones) } } }
-                                Spacer(Modifier.width(4.dp))
-                                Text(left.toString(), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-                            }
+                            Canvas(Modifier.size(18.dp)) { scale(density * 0.19f, density * 0.19f, Offset.Zero) { translate(47f, 47f) { paintPail(tones) } } }
                         }
                     }
                     // Who lives there, at the place's upper outer side, going round in its own round of water: pale
@@ -330,3 +325,6 @@ private const val VIGNETTE = 136f
 
 /** How long a chosen place's water may take to be painted before the map folds back anyway. */
 private const val WARM_WAIT_MS = 450L
+
+/** Beads on the way from each water to the next, filling as it is filled. */
+private const val PATH_BEADS = 12
