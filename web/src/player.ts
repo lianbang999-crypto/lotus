@@ -475,6 +475,9 @@ function wallView(host: ListenHost, all: Series[]): HTMLElement {
   return h("section", { class: "listen" }, ...rows);
 }
 
+/** Each watch's painting of the birds of 晝夜六時, in the order of WATCHES (the app's `listen_mural_*`). */
+const WATCH_MURALS = ["dawn", "noon", "dusk", "evening", "midnight", "late"];
+
 /** 晝夜六時, the channel that is always on: which watch of the day it is and what is on; a tap tunes in. */
 function liveCard(host: ListenHost): HTMLElement | null {
   const spot = catalog.schedule?.at(Date.now());
@@ -485,6 +488,8 @@ function liveCard(host: ListenHost): HTMLElement | null {
     if (on) host.go({ at: "player", series: null });
     else void player.playLive().then(() => { if (player.live) host.go({ at: "player", series: null }); });
   } },
+    // The watch's own painting, as the app's channel has it (ListenDaily's WATCH_MURALS): behind the words, faded to them.
+    h("img", { class: "liveMural", src: `murals/listen_${WATCH_MURALS[spot.watch]}.jpg`, alt: "", decoding: "async" }),
     disc(LIVE_RECORD, 72, "live:card", on && player.playing),
     h("span", { class: "words" }, h("small", {}, "晝夜六時 · 24 小時"), h("strong", {}, WATCHES[spot.watch]), now));
   return card;

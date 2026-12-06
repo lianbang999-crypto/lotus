@@ -16,6 +16,10 @@
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
   /* The brush's brown, for words written on the counter's page. */
   --brush: #8a5233;
+  /* The shelf's pale wood. */
+  --wood: #e6d9c4;
+  --wood-top: #f1e8da;
+  --wood-shade: rgba(110, 80, 40, 0.35);
   /* The frame (shell.ts): the rail down the side on a computer, the tab bar at the foot on a phone. */
   --rail: 0px;
   --below: 0px;
@@ -37,6 +41,9 @@
     --saturday: #8fb6d6;
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
     --brush: #c79a68;
+    --wood: #3a3129;
+    --wood-top: #4a3f35;
+    --wood-shade: rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
 }
@@ -52,6 +59,9 @@ body {
   line-break: strict;
   -webkit-font-smoothing: antialiased;
 }
+
+/* The simplified interface (src/hans.ts) in the faces its letters are drawn for. */
+html[lang="zh-Hans"] body { font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
 
 button, input { font: inherit; color: inherit; }
 
@@ -133,7 +143,10 @@ button { cursor: pointer; }
 
 .icon {
   width: 40px; height: 40px; border: 0; border-radius: 20px; background: none; font-size: 22px; line-height: 1; color: var(--ink-soft);
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; flex: none;
 }
+.icon > .glyph { width: 22px; height: 22px; }
+.icon.small > .glyph { width: 18px; height: 18px; }
 .icon:hover { background: var(--quiet); }
 
 .pill {
@@ -210,7 +223,8 @@ button { cursor: pointer; }
 .mark.bar { width: 4px; height: 22px; border-radius: 2px; }
 .mark.ring { width: 14px; height: 14px; border: 2px solid; border-radius: 50%; position: relative; }
 .mark.ring.ticked::after { content: ""; position: absolute; left: 3px; top: 0; width: 4px; height: 7px; border: solid var(--ink-faint); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
-.mark.page { width: 12px; height: 15px; border: 1.6px solid var(--ink-faint); border-radius: 2px; }
+.mark.page { position: relative; width: 13px; height: 16px; border: 1.6px solid var(--ink-faint); border-radius: 2px 5px 2px 2px; }
+.mark.page::after { content: ""; position: absolute; left: 2px; right: 2px; top: 3.5px; height: 4px; border-top: 1.4px solid var(--ink-faint); border-bottom: 1.4px solid var(--ink-faint); }
 .mark.bean { width: 12px; height: 9px; border-radius: 50%; border: 1.6px solid var(--ink-faint); }
 
 .time { flex: none; min-width: 3.2em; font-size: 13px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
@@ -488,6 +502,10 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .msg.lotus { align-items: flex-start; }
 .bubble { max-width: 88%; padding: 10px 16px; border-radius: 22px; background: var(--quiet); overflow-wrap: anywhere; }
 .bubble p { margin: 0 0 8px; }
+.bubble ul, .bubble ol { margin: 0 0 8px; padding-left: 1.4em; }
+.bubble ul:last-child, .bubble ol:last-child { margin-bottom: 0; }
+.bubble li { margin: 2px 0; }
+.bubble li::marker { color: var(--ink-faint); }
 .bubble p:last-child { margin-bottom: 0; }
 .bubble .heading { font-weight: 600; }
 .bubble .trouble { font-size: 14px; }
@@ -500,11 +518,13 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .pill.small { min-height: 32px; padding: 0 12px; font-size: 13px; }
 
 .thinking { display: flex; align-items: center; gap: 10px; color: var(--ink-faint); font-size: 14px; margin: 4px 4px; }
-.thinking .ink {
-  width: 16px; height: 16px; border-radius: 50%; border: 1.8px solid var(--ink-faint); border-right-color: transparent; animation: turn 1.2s linear infinite;
-}
+.thinking .ink { display: inline-flex; gap: 4px; }
+.thinking .ink i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-faint); animation: breathe 1.4s ease-in-out infinite; }
+.thinking .ink i:nth-child(2) { animation-delay: 0.2s; }
+.thinking .ink i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes breathe { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 @keyframes turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .thinking .ink { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .thinking .ink i { animation: none; opacity: 0.6; } }
 
 .cards { display: flex; flex-direction: column; gap: 8px; max-width: 88%; width: 420px; }
 .card { border: 1px solid var(--hairline); border-radius: 16px; padding: 12px 14px; background: var(--paper); }
@@ -562,8 +582,12 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .set h2 { font-size: 18px; font-weight: 600; margin: 0 0 12px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .set h2 small { font-size: 12px; font-weight: 400; color: var(--ink-faint); }
 .plank {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 14px; padding-bottom: 14px;
-  border-bottom: 6px solid var(--soft); border-radius: 0 0 2px 2px;
+  position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 14px; padding-bottom: 22px;
+  align-items: end;
+}
+.plank::after {
+  content: ""; position: absolute; left: -6px; right: -6px; bottom: 0; height: 9px; border-radius: 2px 2px 4px 4px;
+  background: linear-gradient(to bottom, var(--wood-top) 0 2px, var(--wood) 2px); box-shadow: 0 7px 10px -6px var(--wood-shade);
 }
 .bookFace { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--ink-soft); }
 .bookFace .name { font-size: 12px; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
@@ -575,6 +599,8 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
   position: absolute; left: 5.8%; top: 5%; width: 37.4%; height: 65.8%; writing-mode: vertical-rl; display: flex; justify-content: center;
   align-items: flex-start; gap: 1px; padding: 6% 0; color: #3f2c1c; font-family: "Kaiti TC", "STKaiti", "Songti TC", "Noto Serif TC", serif;
   font-size: 11px; line-height: 1.15; letter-spacing: 0.02em; overflow: hidden;
+  /* The cover's own printed slip shows through: none of the 功過格's paper slip (.slip below), which in the dark is dark. */
+  background: none; box-shadow: none; border-radius: 0; flex-wrap: nowrap; max-width: none;
 }
 .cover.big .slip { font-size: 13px; }
 
@@ -648,6 +674,19 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
   display: flex; align-items: center; gap: 16px; width: 100%; margin: 0 0 12px; padding: 16px; text-align: left;
   border: 1px solid var(--hairline); border-radius: 22px; background: var(--paper); color: var(--ink);
 }
+.liveCard { position: relative; overflow: hidden; isolation: isolate; min-height: 112px; }
+.liveCard > .disc, .liveCard > .words { position: relative; z-index: 1; }
+.liveMural {
+  position: absolute; inset: 0 0 0 auto; width: 70%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 55%); mask-image: linear-gradient(to right, transparent, #000 55%);
+  transition: transform 600ms ease;
+}
+.liveCard:hover .liveMural { transform: scale(1.03); }
+@media (prefers-reduced-motion: reduce) { .liveCard:hover .liveMural { transform: none; } }
+@media (prefers-color-scheme: dark) { .liveMural { opacity: 0.55; } }
+@media (max-width: 600px) {
+  .liveMural { width: 58%; -webkit-mask-image: linear-gradient(to right, transparent, #000 75%); mask-image: linear-gradient(to right, transparent, #000 75%); }
+}
 .liveCard:hover, .goOn:hover { background: var(--quiet); }
 .goOn { padding: 10px 16px; border-radius: 18px; }
 .liveCard .words, .goOn .words, .episode .words, .listenBar .words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -689,14 +728,15 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 .timetable li small:empty { display: none; }
 
 .player .albumHead { padding-top: 0; }
-.timeline { margin: 8px 0 0; }
-.timeline .place { width: 100%; accent-color: var(--ink); }
+/* The player's own: the journal's week is a .timeline too, and 蓮寶's offered choices are .choices. */
+.player .timeline { margin: 8px 0 0; border-right: 0; }
+.player .timeline .place { width: 100%; accent-color: var(--ink); }
 .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .controls { display: flex; justify-content: center; align-items: center; gap: 24px; margin: 8px 0 4px; }
 .controls .icon:disabled { opacity: 0.3; }
 .play { width: 64px; height: 64px; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 20px; }
-.choices { display: flex; justify-content: center; margin: 10px 0 0; }
-.choices .views { flex-wrap: wrap; justify-content: center; }
+.player .choices { display: flex; justify-content: center; margin: 10px 0 0; }
+.player .choices .views { flex-wrap: wrap; justify-content: center; }
 
 .listenBar {
   position: sticky; bottom: var(--below); z-index: 2; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px;
@@ -768,7 +808,13 @@ button.mark.ring.ticked::after { left: 4px; top: 1px; }
 /* 功課: a string of 108 beads with today's count in its middle. */
 .practice { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .practiceHead { display: flex; align-items: center; gap: 8px; max-width: 100%; }
-.practiceName { font: inherit; font-size: 18px; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--paper); color: var(--ink); min-width: 0; max-width: calc(100vw - 196px); }
+.practiceName {
+  font: inherit; font-size: 18px; padding: 6px 34px 6px 14px; border: 1px solid var(--hairline); border-radius: 20px; background: var(--paper); color: var(--ink);
+  min-width: 0; max-width: calc(100vw - 196px); appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23767676' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
+}
+.practiceName:hover { background-color: var(--quiet); }
 /* The two ways it is told on, each its own small painting. */
 .modes { display: flex; gap: 4px; }
 .modeTile { width: 44px; height: 44px; padding: 3px; border: 1px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
@@ -877,9 +923,11 @@ input.words:focus { outline: none; background-size: 100% 2px; }
 .listFoot { display: flex; align-items: center; margin-top: 12px; }
 .listFoot .grow { flex: 1; }
 .talks { list-style: none; margin: 4px 0 0; padding: 0; }
-.talk { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none; padding: 10px 4px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); border-bottom: 1px solid var(--slip-line); }
-.talk span { font-family: "Songti TC", "Noto Serif TC", serif; }
-.talk small { color: var(--ink-faint); font-size: 12px; }
+/* 開示's rows, within their own list only: 蓮寶's conversation is a .talk too, and these once reached it (its words in
+   serif, one's own messages squeezed to the left). */
+.talks .talk { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none; padding: 10px 4px; cursor: pointer; text-align: left; font: inherit; color: var(--ink); border-bottom: 1px solid var(--slip-line); }
+.talks .talk span { font-family: "Songti TC", "Noto Serif TC", serif; }
+.talks .talk small { color: var(--ink-faint); font-size: 12px; }
 .beanCalendar { margin: 4px auto 8px; max-width: 320px; }
 .calHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--brush); }
 .calDays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
@@ -1067,3 +1115,72 @@ dialog.panel.closing::backdrop { animation: fadeOut 160ms linear forwards; }
   .part, .tabMark, .tabMark .ink, .tabMark .bead, .switch, .switch .knob { transition: none !important; }
   .menu, .menu.folding, dialog.panel, dialog.panel.closing, dialog.panel::backdrop { animation: none !important; }
 }
+
+/* ── The way in, with 蓮寶 (gate.ts) ───────────────────────────────────────────────────────────── */
+
+.gate { display: flex; flex-direction: column; align-items: stretch; max-width: 420px; padding-top: 6vh; }
+.gateArt { display: flex; flex-direction: column; align-items: center; margin: 0 0 8px; }
+.gateLotus { width: 132px; height: auto; display: block; }
+.gateHolds { display: none; }
+.gateForm h1 { font-size: 28px; letter-spacing: 0.2em; margin: 8px 0 8px; }
+@media (max-width: 860px) {
+  .gateForm > h1, .gateForm > h2, .gateForm > .lede { text-align: center; }
+}
+.gate .primary { transition: opacity 150ms; }
+.gate .primary:disabled { animation: waiting 1.6s ease-in-out infinite; }
+@keyframes waiting { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .gate .primary:disabled { animation: none; } }
+
+@media (min-width: 861px) {
+  .gate {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 0 72px; align-items: center;
+    max-width: 960px; min-height: 100vh; padding: 48px 40px;
+  }
+  .gateArt {
+    align-self: stretch; justify-content: center; margin: 0; padding: 40px 24px; border-radius: 28px; background: var(--quiet);
+  }
+  .gateLotus { width: min(300px, 70%); }
+  .gateHolds {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; list-style: none; margin: 28px 0 0; padding: 0; max-width: 360px;
+  }
+  .gateHolds li { padding: 4px 14px; border-radius: 16px; background: var(--paper); color: var(--ink-soft); font-size: 13px; letter-spacing: 0.04em; }
+  .gateForm { padding: 24px 0; }
+}
+
+/* ── 蓮寶's page: its face, the first word (chat.ts) ─────────────────────────────────────────────── */
+
+.talkEmpty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6vh 8px 16px; color: var(--ink-faint); }
+.talkEmpty p { margin: 4px 0 16px; }
+.talkLotus { width: 140px; height: auto; display: block; margin-bottom: 8px; }
+.starters { justify-content: center; max-width: 520px; }
+.starters .pill { min-height: 40px; color: var(--ink-soft); }
+
+.lotusLine { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; }
+.lotusLine > .bubble, .lotusLine > .thinking { min-width: 0; }
+.lotusLine > .bubble { max-width: calc(88% - 36px); }
+.lotusFace { width: 30px; height: 30px; border-radius: 50%; flex: none; margin-top: 4px; background: var(--quiet); }
+.msg.lotus > .answerTools { margin-left: 42px; }
+.thinking { margin: 9px 4px; }
+
+@media (max-width: 860px) {
+  .lotusLine > .bubble { max-width: calc(100% - 38px); }
+  .talkLotus { width: 112px; }
+}
+
+/* ── The month's painting at the day's foot (main.ts) ────────────────────────────────────────────── */
+
+.monthPainting { display: none; }
+@media (min-width: 861px) {
+  .monthPainting { display: block; margin: 36px 4px 0; text-align: center; }
+  .monthPainting img {
+    display: block; width: 100%; height: auto; aspect-ratio: 900 / 572; object-fit: contain;
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; opacity: 0.92;
+  }
+  .monthPainting figcaption { margin-top: 6px; color: var(--ink-faint); font-size: 12px; letter-spacing: 0.1em; }
+}
+@media (prefers-color-scheme: dark) { .monthPainting img { opacity: 0.7; } }
+
+/* ── The quiet line's ↶, drawn in the pen ────────────────────────────────────────────────────────── */
+
+.undo { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.undo > .glyph { width: 20px; height: 20px; }

@@ -7,6 +7,7 @@
 // Every step is kept in the vault's rows as it happens, so the phone shows the same conversation; leaving the page
 // loses at most the words still streaming.
 
+import { HANS } from "./hans.ts";
 import type { Library } from "./books.ts";
 import { type Day, holyDayOn, isoOf, lunarDayName, lunarMonthName, lunarOf, today, weekday } from "./days.ts";
 import type { Journal } from "./journal.ts";
@@ -80,7 +81,8 @@ export function briefOf(j: Journal, talk: Talk, latest: string, now = new Date()
     scripture: tools.BOOKS,
     length: length === "Short" ? "short" : length === "Long" ? "long" : "usual",
     points: j.settings.get("assistant.answerPoints") === true,
-    simplified: false,
+    // 蓮寶 answers in simplified to a simplified interface, as the app tells it (src/hans.ts).
+    simplified: HANS,
     closing: false,
     web: true,
   };

@@ -1,6 +1,7 @@
 // What every page of the web version is made with: elements by textContent alone (the CSP parses no markup or style
 // attribute from the data), one question asked in the page's own words, and one quiet line that goes by itself.
 
+import { INK } from "./icons.ts";
 import { Refused, Unreachable } from "./service.ts";
 import { Stop } from "./vault.ts";
 
@@ -17,8 +18,31 @@ export function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLEle
     else if (v === true) el.setAttribute(k, "");
     else el.setAttribute(k, v);
   }
+  const glyph = tag === "button" && children.length === 1 && typeof children[0] === "string" ? GLYPHS[children[0]] : undefined;
+  if (glyph) {
+    el.append(inked(glyph));
+    return el;
+  }
   for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
   return el;
+}
+
+/**
+ * The few buttons once written as a letter (✕ ‹ › ✎ ↶), drawn in the app's own pen instead, as every other mark of the
+ * page is: a letter's shape is the font's and differs from one computer to the next. Their names stay as they were.
+ */
+const GLYPHS: { [letter: string]: string } = { "✕": "Close", "‹": "ChevronLeft", "›": "ChevronRight", "✎": "Pencil", "↶": "Undo" };
+
+function inked(name: string): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "glyph");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", INK[name] ?? "");
+  svg.append(path);
+  return svg;
 }
 
 const root = () => document.getElementById("app")!;

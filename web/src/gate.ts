@@ -12,9 +12,21 @@ export type Way = {
   enter(): Promise<void>;
 };
 
+/**
+ * Every page of the way in: 蓮寶 itself on its lotus, palms together, beside the words on a computer and over them on a
+ * phone, with the few things the web holds said once; then the page's own form.
+ */
 function page(title: string, lede: string | null, ...body: Node[]): void {
-  show(h("main", { class: "gate" }, h("h1", {}, "蓮寶"), title ? h("h2", {}, title) : null, lede ? h("p", { class: "lede" }, lede) : null, ...body));
+  show(h("main", { class: "gate" },
+    h("aside", { class: "gateArt", "aria-hidden": "true" },
+      h("img", { class: "gateLotus", src: "art/lotus-palms.png", alt: "", width: "396", height: "396", decoding: "async" }),
+      h("ul", { class: "gateHolds" }, ...GATE_HOLDS.map((w) => h("li", {}, w)))),
+    h("div", { class: "gateForm" },
+      h("h1", {}, "蓮寶"), title ? h("h2", {}, title) : null, lede ? h("p", { class: "lede" }, lede) : null, ...body)));
 }
+
+/** What the web holds, in the words of the tabs: one quiet line each, never a promise of what it does for one. */
+const GATE_HOLDS = ["手帳與日記", "念佛計數與功過格", "讀經、聽經", "和蓮寶說話"];
 
 function borrowedBox(): { box: HTMLElement; input: HTMLInputElement } {
   const input = h("input", { type: "checkbox", id: "borrowed", "aria-describedby": "borrowed-words" }) as HTMLInputElement;
