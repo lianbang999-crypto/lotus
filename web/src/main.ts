@@ -2,6 +2,8 @@
 // What is written here is kept in this browser first, sealed, then sent, as the phone does; on a computer that is not
 // the user's, nothing is kept, so a change is said to be kept only once the service has it.
 
+// First of all: the simplified interface, where it is the browser's, turns the page before anything is drawn.
+import "./hans.ts";
 import { accountView } from "./account.ts";
 import { Library } from "./books.ts";
 import { fold } from "./fold.ts";
@@ -11,7 +13,7 @@ import { ledgerOn, moduleChanges } from "./ledger.ts";
 import { type LedgerHost, leaveLedger, ledgerPage, ledgerToday, openLedgerOn } from "./ledgerPage.ts";
 import { Counter, sittingsOf } from "./practice.ts";
 import { type Plan, defaultRemind, deleting, rawRecord, restoring, saved, takeBack } from "./agenda.ts";
-import { type Day, buddhistYear, dayFrom, dayOf, isoOf, monthLength, today, weekday, ymd } from "./days.ts";
+import { type Day, buddhistYear, dayFrom, dayOf, isoOf, lunarMonthName, lunarOf, monthLength, today, weekday, ymd } from "./days.ts";
 import { openDiary, photosOf } from "./diary.ts";
 import { type Preset, REPEATS, openEditor, remindLabel } from "./editor.ts";
 import { signInPage, type Way } from "./gate.ts";
@@ -858,7 +860,26 @@ function dayPanel(j: Journal, d: Day): HTMLElement {
     state.tray ? stickerTray(d) : null,
     rows.length ? h("ul", { class: "rows" }, ...rows) : h("p", { class: "empty" }, "這天沒有記下什麼。"),
     quickAdd(d),
+    monthPainting(d),
   );
+}
+
+/** The flower of each lunar month, as the painting's caption (the app's MONTH_FLOWERS). */
+const MONTH_FLOWERS = ["梅花", "杏花", "桃花", "牡丹", "石榴", "荷花", "蜀葵", "桂花", "菊花", "芙蓉", "山茶", "水仙"];
+
+/**
+ * The day's lunar month in one fragment of a wall (the app's MonthPainting, 十二月花: its flower and one everyday scene,
+ * lifted off its paper by its mask), quiet at the foot of the day on a computer, where the panel has room; a leap month
+ * keeps the painting of the month it follows. Nothing moves and nothing is counted.
+ */
+function monthPainting(d: Day): HTMLElement | null {
+  const l = lunarOf(d);
+  if (!l) return null;
+  const n = String(l.month).padStart(2, "0");
+  const mask = `url(murals/month_${n}_mask.png)`;
+  return h("figure", { class: "monthPainting", "aria-hidden": "true" },
+    h("img", { src: `murals/month_${n}.jpg`, alt: "", loading: "lazy", decoding: "async", style: `-webkit-mask-image:${mask};mask-image:${mask}` }),
+    h("figcaption", {}, `${lunarMonthName(l)} · ${MONTH_FLOWERS[l.month - 1]}`));
 }
 
 /**
@@ -1210,6 +1231,20 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 document.addEventListener("lotus:redraw", () => render());
+
+/**
+ * The calendar from the keyboard on a computer, as its arrows and 今天 do: ← and → the month, week or day before and
+ * after, T today. Only on the calendar itself: never while typing, in a dialog or a menu, or with a modifier held.
+ */
+document.addEventListener("keydown", (e) => {
+  if (!CALENDARS.includes(state.view) || !state.journal || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const at = e.target as HTMLElement | null;
+  if (at?.closest("input, textarea, select, [contenteditable], dialog, [role=menu]") || document.querySelector("dialog[open]")) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") move(e.key === "ArrowLeft" ? -1 : 1);
+  else if ((e.key === "t" || e.key === "T") && awayFromToday()) backToToday();
+  else return;
+  e.preventDefault();
+});
 
 (async () => {
   try {

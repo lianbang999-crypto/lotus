@@ -5,6 +5,7 @@
 // the sources an answer points at fold under 「依 N 篇原文」, each found in the books this site serves (`books.ts`) and
 // opened there lit by 打開原文; one whose words are not found in the book says it was not checked against the text.
 
+import { HANS, said } from "./hans.ts";
 import { type Day, dayOf, isoOf, today, weekday, ymd } from "./days.ts";
 import { REPEATS, remindLabel } from "./editor.ts";
 import type { Journal } from "./journal.ts";
@@ -94,12 +95,31 @@ export function chatPage(c: ChatContext): HTMLElement {
   } },
   ...chain,
   h("div", { class: "tToday" }, h("span", {}, `今天 · ${shortDate(now)} 週${WEEKDAYS[weekday(now) - 1]}`)),
-  todays.length || c.engine.isRunning(c.thread) ? null : h("p", { class: "empty" }, "想記下什麼、想問什麼，寫在下面就好。"),
+  todays.length || c.engine.isRunning(c.thread) ? null : emptyDay(c, all.length === 0),
   ...messagesOf(c, todays, all),
   working(c),
   );
   return h("section", { class: "lotusPage" }, list, composer(c), h("p", { class: "aiNote" }, "AI 可能出錯，經文以原文為準"));
 }
+
+/**
+ * A day with nothing said yet: 蓮寶 on its lotus and the one line. On a conversation never begun, a few things one
+ * might say as well, each sent as it reads when chosen, so the first word need not be found alone; never again after.
+ */
+function emptyDay(c: ChatContext, never: boolean): HTMLElement {
+  return h("div", { class: "talkEmpty" },
+    h("img", { class: "talkLotus", src: "art/lotus-palms.png", alt: "", width: "396", height: "396", decoding: "async" }),
+    h("p", {}, "想記下什麼、想問什麼，寫在下面就好。"),
+    never ? h("div", { class: "choices starters" },
+      // Sent as shown: on the simplified interface, in simplified.
+      ...STARTERS.map((w) => h("button", { type: "button", class: "pill", onclick: () => void send(c, said(w)) }, w))) : null);
+}
+
+/** What a first word might be: one for the journal, one for the teaching, one for the calendar. */
+const STARTERS = ["明天早上六點提醒我做早課", "念佛時妄念很多，怎麼辦？", "這個月的齋日是哪幾天？"];
+
+/** 蓮寶's face beside what it says, as on the phone's page. */
+const face = () => h("img", { class: "lotusFace", src: "art/lotus-bust.png", alt: "", width: "120", height: "120", decoding: "async" });
 
 /** After the page is drawn: the list stays where the reader left it, or follows the newest words. */
 export function afterChatDraw(): void {
@@ -234,7 +254,7 @@ function answer(c: ChatContext, m: Message, sources: Source[], newest: boolean):
     m.text.trim() && "speechSynthesis" in window ? h("button", { class: "pill small", onclick: () => readAloud(m.text) }, speaking ? "停止朗讀" : "朗讀") : null,
     m.status !== "Done" && !c.engine.isRunning(c.thread) ? h("button", { class: "pill small", onclick: () => void c.engine.resume(c.thread) }, "重試") : null,
   ) : null;
-  return h("div", { class: "msg lotus" }, body, tools);
+  return h("div", { class: "msg lotus" }, h("div", { class: "lotusLine" }, face(), body), tools);
 }
 
 function failureWords(error: string | null): string {
@@ -250,26 +270,50 @@ function failureWords(error: string | null): string {
   }
 }
 
+/** A line that begins a point of a list: "- ", "• ", or "1. " / "1、" / "1）". */
+const BULLET = /^\s*[-*•・]\s+(.*)$/;
+const NUMBERED = /^\s*(\d{1,2})[.、．)）]\s*(.+)$/;
+
+/**
+ * 蓮寶's words as paragraphs: a heading's marks taken off, **bold** kept, [n] drawn where it names a source, and the
+ * points of a list set as a list (a blank line between two points does not end it).
+ */
 function prose(text: string, known: Set<number>, id: string): HTMLElement[] {
   const out: HTMLElement[] = [];
+  let list: HTMLElement | null = null;
   for (const raw of text.replace(/\n{3,}/g, "\n\n").split(/\n/)) {
-    const line = raw.replace(/^#{1,6}\s+/, "");
-    if (!line.trim()) continue;
-    const p = h(raw.match(/^#{1,6}\s/) ? "p" : "p", raw.match(/^#{1,6}\s/) ? { class: "heading" } : {});
-    for (const part of line.split(/(\*\*[^*]+\*\*|\[\d{1,2}])/)) {
-      if (!part) continue;
-      const bold = part.match(/^\*\*([^*]+)\*\*$/);
-      const mark = part.match(/^\[(\d{1,2})]$/);
-      if (bold) p.append(h("strong", {}, bold[1]));
-      else if (mark) {
-        const n = Number(mark[1]);
-        // A mark naming no source is not drawn at all.
-        if (known.has(n)) p.append(h("button", { class: "cite", "aria-label": `出處 ${n}`, onclick: () => openSource(id, n) }, String(n)));
-      } else p.append(part);
+    if (!raw.trim()) continue;
+    const bullet = raw.match(BULLET);
+    const numbered = bullet ? null : raw.match(NUMBERED);
+    if (bullet || numbered) {
+      const tag = bullet ? "UL" : "OL";
+      if (!list || list.tagName !== tag) {
+        list = h(tag.toLowerCase(), numbered && numbered[1] !== "1" ? { start: numbered[1] } : {});
+        out.push(list);
+      }
+      list.append(inline(h("li", {}), bullet ? bullet[1] : numbered![2], known, id));
+      continue;
     }
-    out.push(p);
+    list = null;
+    const heading = /^#{1,6}\s/.test(raw);
+    out.push(inline(h("p", heading ? { class: "heading" } : {}), raw.replace(/^#{1,6}\s+/, ""), known, id));
   }
   return out;
+}
+
+function inline(el: HTMLElement, line: string, known: Set<number>, id: string): HTMLElement {
+  for (const part of line.split(/(\*\*[^*]+\*\*|\[\d{1,2}])/)) {
+    if (!part) continue;
+    const bold = part.match(/^\*\*([^*]+)\*\*$/);
+    const mark = part.match(/^\[(\d{1,2})]$/);
+    if (bold) el.append(h("strong", {}, bold[1]));
+    else if (mark) {
+      const n = Number(mark[1]);
+      // A mark naming no source is not drawn at all.
+      if (known.has(n)) el.append(h("button", { class: "cite", "aria-label": `出處 ${n}`, onclick: () => openSource(id, n) }, String(n)));
+    } else el.append(part);
+  }
+  return el;
 }
 
 function openSource(id: string, n: number): void {
@@ -304,8 +348,8 @@ function readAloud(text: string): void {
     document.dispatchEvent(new Event("lotus:redraw"));
     return;
   }
-  const u = new SpeechSynthesisUtterance(text.replace(/\[\d{1,2}]/g, "").replace(/\*\*/g, ""));
-  u.lang = "zh-TW";
+  const u = new SpeechSynthesisUtterance(text.replace(/\[\d{1,2}]/g, "").replace(/\*\*/g, "").replace(/^\s*(?:[-*•・]|#{1,6})\s+/gm, ""));
+  u.lang = HANS ? "zh-CN" : "zh-TW";
   const zh = voice.getVoices().find((v) => v.lang.startsWith("zh"));
   if (zh) u.voice = zh;
   else if (voice.getVoices().length) {
@@ -325,9 +369,10 @@ function working(c: ChatContext): HTMLElement | null {
   const history = c.talk.messages(c.thread);
   const busy = history.flatMap((m) => m.calls).filter((s) => c.engine.busy.has(s.call.id));
   const live = [...c.engine.live.values()].pop();
-  if (live) return h("div", { class: "msg lotus" }, h("div", { class: "bubble" }, ...prose(live, new Set(), "live")));
+  if (live) return h("div", { class: "msg lotus" }, h("div", { class: "lotusLine" }, face(), h("div", { class: "bubble" }, ...prose(live, new Set(), "live"))));
   const doing = busy.length ? lookupWords(busy[0]) : afterLookup(history);
-  return h("div", { class: "msg lotus" }, h("p", { class: "thinking", role: "status" }, h("span", { class: "ink", "aria-hidden": "true" }), doing));
+  return h("div", { class: "msg lotus" }, h("div", { class: "lotusLine" }, face(),
+    h("p", { class: "thinking", role: "status" }, h("span", { class: "ink", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {})), doing)));
 }
 
 function lookupWords(s: StoredCall): string {

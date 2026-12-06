@@ -47,6 +47,9 @@ const script = {
   t2s: merged("t2s", ["TSCharacters.txt", "TSPhrases.txt"]),
 };
 copyFileSync(join(scriptDir, "OpenCC-LICENSE.txt"), join(out, "script/OpenCC-LICENSE.txt"));
+// The simplified interface (src/hans.ts), turned as tools/script/hans_strings.py turns the app's: the mainland's own words,
+// then the same t2s table. In the page itself, not fetched, so a simplified page is never painted traditional first.
+const hans = { terms: readFileSync(join(here, "../tools/script/hans_terms.txt"), "utf8"), t2s: readFileSync(join(out, script.t2s), "utf8") };
 
 // Which source it was built from, said quietly at the foot of 設定: the commit's own date and name, so that the same
 // commit still builds the same bytes.
@@ -59,7 +62,7 @@ try {
 
 const bundle = join(out, "app.js");
 execFileSync("npx", ["--yes", "esbuild@0.24.0", join(here, "src/main.ts"), "--bundle", "--format=esm", "--target=es2022", "--minify",
-  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--define:LOTUS_SCRIPT=${JSON.stringify(script)}`, `--define:LOTUS_BUILD=${JSON.stringify(build)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
+  `--define:LOTUS_SERVICE=${JSON.stringify(service)}`, `--define:LOTUS_SCRIPT=${JSON.stringify(script)}`, `--define:LOTUS_BUILD=${JSON.stringify(build)}`, `--define:LOTUS_HANS=${JSON.stringify(hans)}`, `--outfile=${bundle}`, "--legal-comments=none"], { stdio: "inherit" });
 
 const named = (path, ext) => {
   const bytes = readFileSync(path);
@@ -83,6 +86,21 @@ mkdirSync(join(out, "stickers"));
 const drawables = join(here, "../app/src/main/res/drawable-nodpi");
 for (const f of readdirSync(drawables)) {
   if (f.startsWith("sticker_") && f.endsWith(".png")) copyFileSync(join(drawables, f), join(out, "stickers", f.slice("sticker_".length)));
+}
+
+// 蓮寶 itself, as the site draws it (its lotus, palms together; its face beside what it says), for the way in and the
+// conversation.
+mkdirSync(join(out, "art"));
+for (const f of ["lotus-palms.png", "lotus-bust.png"]) copyFileSync(join(here, "../site/assets/lotus", f), join(out, "art", f));
+
+// The app's paintings: each watch of 晝夜六時 (ListenDaily's WATCH_MURALS) and each lunar month's flower with the mask
+// that lifts it off its paper (MonthPainting's MONTH_MURALS), by names that never change.
+mkdirSync(join(out, "murals"));
+for (const f of readdirSync(drawables)) {
+  const watch = f.match(/^listen_mural_([a-z]+)\.jpg$/);
+  const month = f.match(/^daily_mural_(\d\d)(_mask)?\.(jpg|png)$/);
+  if (watch) copyFileSync(join(drawables, f), join(out, "murals", `listen_${watch[1]}.jpg`));
+  else if (month) copyFileSync(join(drawables, f), join(out, "murals", `month_${month[1]}${month[2] ?? ""}.${month[3]}`));
 }
 
 // 聽's records: the painted labels, one to each kind of series and to each sutra lecture (the app's `record_label_*`).
@@ -163,6 +181,10 @@ writeFileSync(join(out, "_headers"), `/*
 /covers/*
   Cache-Control: public, max-age=86400
 /labels/*
+  Cache-Control: public, max-age=86400
+/art/*
+  Cache-Control: public, max-age=86400
+/murals/*
   Cache-Control: public, max-age=86400
 /books/*
   Cache-Control: public, max-age=31536000, immutable
