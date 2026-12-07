@@ -278,6 +278,27 @@ class Fish(val look: FishLook, val seed: Int, val size: Float, var born: Long = 
     /** Where the tail is in its beat. */
     var phase = 0f
 
+    /**
+     * How hard the tail is working now, 0 to 1: a fish swims in bursts and then glides, so this is near 1 while it
+     * beats and falls away as it coasts with its body all but straight. The drawing takes the sweep of the tail from
+     * it ([PondCreatures] `FishShape.set`), so a gliding fish is seen to be gliding.
+     */
+    var sweep = 1f
+        internal set
+
+    /** Whether the tail is working this moment: it begins a burst when it has slowed, and coasts when it has speed. */
+    internal var beating = false
+
+    /**
+     * The pace it was last given, which is what it is making for rather than what it is going this moment: swimming in
+     * bursts, its speed is always a little over or under it. One behind it in a line keeps this, so that two of them
+     * going the same pace hold their room (keeping its momentary speed, a line slowly stretched out).
+     */
+    internal var paced = 0f
+
+    /** How far back along the way the line follows this one keeps, its own room and the bodies before it counted in. */
+    internal var lineBack = 0f
+
     /** How high over the water, while it is in the air. */
     var lift = 0f
 
@@ -294,6 +315,8 @@ class Fish(val look: FishLook, val seed: Int, val size: Float, var born: Long = 
     var wasPhase = 0f
         internal set
     var wasBend = 0f
+        internal set
+    var wasSweep = 1f
         internal set
 
     /**
@@ -360,10 +383,14 @@ class Fish(val look: FishLook, val seed: Int, val size: Float, var born: Long = 
     internal var bowAt = Float.NaN
     internal var bowFor = 0f
 
-    /** Where it is to be in the welcome's arc, and whether it has come there. */
-    internal var spotX = 0f
-    internal var spotY = 0f
+    /** Whether it has come to its place among those meeting the user at the bank. */
     internal var arrived = false
+
+    /** Which way it whips round at a fright: a startled fish turns with its whole body, over a moment, not at once. */
+    internal var dartTo = Float.NaN
+
+    /** Seconds left of coasting down from a burst: having fled, it glides to a stop rather than braking. */
+    internal var glideFor = 0f
 
     /** How long it is, nose to the root of the tail, as grown as it is. */
     val length: Float get() = kind.length * size * growth
@@ -798,7 +825,12 @@ class PondStage(private val random: Random = Random.Default) {
     private var roundWay = 1f
     private var roundGone = 0f
     private var roundPace = ROUND_SPEED
-    private var roundGap = ROUND_GAP
+
+    /** The room each in a line keeps behind the one ahead of it, whatever they are doing together. */
+    private var chainGap = ROUND_GAP
+
+    /** How fast the finger leading them is going now, as the stage's own time reckons it. */
+    private var ledPace = 0f
 
     /** A finger leading through the water: where it has been, oldest first, and how its way has turned. */
     private val trail = FloatArray(TRAIL_MOST * 2)
@@ -2099,42 +2131,13 @@ class PondStage(private val random: Random = Random.Default) {
             .take(WELCOME_MOST)
         if (come.isEmpty()) return
         endTogether()
-        // Up to eight to a row, the rows further out from the bank; each takes the place nearest its own side.
-        val n = come.size
-        val rows = (n + WELCOME_ROW - 1) / WELCOME_ROW
-        val spots = ArrayList<FloatArray>(n)
-        for (k in 0 until n) {
-            val row = k % rows
-            val inRow = (n - row + rows - 1) / rows
-            val j = k / rows
-            val r = (WELCOME_RADIUS + row * WELCOME_ROW_GAP).coerceAtMost(width * 0.47f)
-            val a = PI.toFloat() + WELCOME_SPREAD + (PI.toFloat() - 2f * WELCOME_SPREAD) * (j + 0.5f) / inRow
-            spots += floatArrayOf(
-                (pailX + cos(a) * r).coerceIn(MARGIN, width - MARGIN),
-                min(waterFoot + WELCOME_BANK + sin(a) * r, waterFoot - FOOT_MARGIN - 8f).coerceAtLeast(TOP + 20f),
-            )
-        }
-        spots.sortBy { it[0] }
-        val byX = come.sortedBy { it.x }
-        for ((k, f) in byX.withIndex()) {
-            f.spotX = spots[k][0]
-            f.spotY = spots[k][1]
-            f.arrived = false
-        }
-        // One come down from the water above, meeting the user here for the first time, takes the place nearest the
-        // pail, where the user stands: it knows them.
-        for (f in byX) {
-            if (!f.cameDown) continue
-            val other = byX.filter { !it.cameDown }.minByOrNull { hypot(it.spotX - pailX, it.spotY - waterFoot) } ?: break
-            if (hypot(other.spotX - pailX, other.spotY - waterFoot) >= hypot(f.spotX - pailX, f.spotY - waterFoot)) continue
-            val x = f.spotX
-            val y = f.spotY
-            f.spotX = other.spotX
-            f.spotY = other.spotY
-            other.spotX = x
-            other.spotY = y
-        }
-        begin(Doing.Welcome, byX)
+        // No one is given a place to be: each comes in to the fan of water before the pail, keeping its own side of
+        // it, and settles where it finds room (`aimAt`), the room they keep from one another laying them out in rows
+        // as the fan fills. One come down from the water above keeps to the middle, nearest the pail where the user
+        // stands: it knows them, so it comes in first and the rest make room.
+        val order = come.sortedWith(compareBy({ if (it.cameDown) 0 else 1 }, { hypot(it.x - pailX, it.y - waterFoot) }))
+        for (f in order) f.arrived = false
+        begin(Doing.Welcome, order)
     }
 
     /**
@@ -2182,8 +2185,20 @@ class PondStage(private val random: Random = Random.Default) {
         // The slowest sets the pace of a round, hurrying a little, so that none falls out of it; and however many there
         // are, they fill at most three quarters of the way round, so that the line never closes on itself.
         roundPace = ((who.minOfOrNull { it.kind.cruise } ?: ROUND_SPEED) * 3.2f).coerceIn(ROUND_SLOWEST, ROUND_SPEED)
+        // The room each keeps behind the one ahead of it, counting its own body in: going round, however many there
+        // are, the line fills at most three quarters of the way round, so that it never closes on itself.
         val way = TAU * sqrt((roundRx * roundRx + roundRy * roundRy) / 2f)
-        roundGap = min(ROUND_GAP, ROUND_FILLS * way / who.size.coerceAtLeast(1))
+        val bodies = who.map { it.length }.average().toFloat() * 0.5f
+        chainGap = if (what == Doing.Round) (ROUND_FILLS * way / who.size.coerceAtLeast(1) - bodies).coerceIn(CHAIN_LEAST, ROUND_GAP) else FOLLOW_GAP
+        // How far back along that way each of them keeps: the room it leaves, with the bodies before it counted in.
+        // They follow the way itself and not one another's noses: each aiming at a point behind the one ahead, along
+        // the way that one happened to be facing, the line cut every corner wide and the room between them never
+        // closed (measured 12-06: a round settled at two bodies apart and swung like an accordion).
+        var back = 0f
+        for ((i, f) in who.withIndex()) {
+            if (i > 0) back += chainGap + (who[i - 1].length + f.length) * 0.5f
+            f.lineBack = back
+        }
         for (f in who) {
             f.rest = 0f
             f.linger = 0f
@@ -2243,46 +2258,95 @@ class PondStage(private val random: Random = Random.Default) {
         }
     }
 
-    /** Where the [i]th in the line is to be now, into [aimX] and [aimY]. */
+    /**
+     * What the [i]th in the line is making for now, into [aimX] and [aimY], and how fast that is itself going, into
+     * [aimPace]. One behind another, each keeps to the water just behind the one ahead of it (`behind`) rather than to
+     * a place worked out for it, so that a line of them holds together by swimming: it stretches when the one ahead
+     * hurries and closes up when it slows, as a line of carp behind a hand does.
+     */
     private var aimX = 0f
     private var aimY = 0f
+    private var aimPace = 0f
+
+    /** How much faster than what it follows it may swim to close a gap: a line closes steadily, it does not lurch. */
+    private var aimCatch = Float.MAX_VALUE
 
     private fun aimAt(i: Int) {
         when (doing) {
             Doing.Welcome -> {
+                // The fan of water before the pail: it comes in along the way it already lies from the pail, keeping
+                // its own side, and stops at the fan's own distance; the rows further out as the fan fills. Those
+                // nearest came in first, so they are the inner row, and the room they keep from one another spreads
+                // them along it.
                 val f = line[i]
-                aimX = f.spotX
-                aimY = f.spotY
+                val cy = waterFoot + WELCOME_BANK
+                val mid = -HALF_PI
+                // Above the bank only, and not along it: the fan's own spread, with the one come down in its middle.
+                val a = if (f.cameDown) mid else atan2(f.y - cy, f.x - pailX)
+                    .coerceIn(-PI.toFloat() + WELCOME_SPREAD, -WELCOME_SPREAD)
+                // One come down from the water above comes in closer than the fan: right up before the user.
+                val r = if (f.cameDown) WELCOME_RADIUS * WELCOME_KNOWN else WELCOME_RADIUS + (i / WELCOME_ROW) * WELCOME_ROW_GAP
+                aimX = (pailX + cos(a) * r).coerceIn(MARGIN, max(MARGIN, width - MARGIN))
+                aimY = (cy + sin(a) * r).coerceIn(TOP + 20f, max(TOP + 20f, waterFoot - FOOT_MARGIN - 8f))
+                aimPace = 0f
+                aimCatch = Float.MAX_VALUE
             }
             Doing.Round -> {
+                // The way round itself, which goes on at its own pace: the one at the head where it has got to, and
+                // each of the others its own room back along the same oval, so the line keeps to the way.
                 val r = sqrt((roundRx * roundRx + roundRy * roundRy) / 2f)
-                val a = roundA - roundWay * i * roundGap / r
+                val a = roundA - roundWay * line[i].lineBack / max(r, 1f)
                 aimX = roundX + cos(a) * roundRx
                 aimY = roundY + sin(a) * roundRy
+                aimPace = roundPace
+                aimCatch = if (i == 0) Float.MAX_VALUE else CHAIN_CATCH
             }
             Doing.Follow -> {
-                // So far back along where the finger has been.
-                var back = FOLLOW_NEAR + i * FOLLOW_GAP
-                var k = trailN - 1
-                aimX = trail[k * 2]
-                aimY = trail[k * 2 + 1]
-                while (k > 0) {
-                    val px = trail[(k - 1) * 2]
-                    val py = trail[(k - 1) * 2 + 1]
-                    val seg = hypot(aimX - px, aimY - py)
-                    if (seg >= back) {
-                        aimX += (px - aimX) * back / seg
-                        aimY += (py - aimY) * back / seg
-                        return
-                    }
-                    back -= seg
-                    aimX = px
-                    aimY = py
-                    k--
-                }
+                // So far back along where the finger has been, at the pace the finger is going; where it has not been
+                // that far yet, the ones at the end of the line follow the one ahead of them until it has.
+                aimPace = ledPace
+                aimCatch = if (i == 0) Float.MAX_VALUE else CHAIN_CATCH
+                if (!backAlong(FOLLOW_NEAR + line[i].lineBack) && i > 0) behind(i)
             }
             Doing.None -> Unit
         }
+    }
+
+    /**
+     * The water so far back along where the finger has been; false where the finger has not been that far, the aim
+     * then standing at the oldest of its way.
+     */
+    private fun backAlong(from: Float): Boolean {
+        if (trailN <= 0) return false
+        var back = from
+        var k = trailN - 1
+        aimX = trail[k * 2]
+        aimY = trail[k * 2 + 1]
+        while (k > 0) {
+            val px = trail[(k - 1) * 2]
+            val py = trail[(k - 1) * 2 + 1]
+            val seg = hypot(aimX - px, aimY - py)
+            if (seg >= back) {
+                aimX += (px - aimX) * back / seg
+                aimY += (py - aimY) * back / seg
+                return true
+            }
+            back -= seg
+            aimX = px
+            aimY = py
+            k--
+        }
+        return false
+    }
+
+    /** The water just behind the one ahead of it in the line, and the pace that one is going. */
+    private fun behind(i: Int) {
+        val ahead = line[i - 1]
+        val back = ahead.length * 0.5f + chainGap
+        aimX = ahead.x - cos(ahead.heading) * back
+        aimY = ahead.y - sin(ahead.heading) * back
+        aimPace = if (ahead.paced > 0f) ahead.paced else ahead.speed
+        aimCatch = CHAIN_CATCH
     }
 
     /** Whether [f] follows a finger: at home in the water, or bold for a while after eating from the hand. */
@@ -2314,6 +2378,7 @@ class PondStage(private val random: Random = Random.Default) {
             strokeX = x
             strokeY = y
             strokeT = time
+            ledPace = 0f
             wakeX = x
             wakeY = y
             looped = false
@@ -2321,8 +2386,12 @@ class PondStage(private val random: Random = Random.Default) {
         }
         val dt = time - strokeT
         if (dt >= SPEED_SAMPLE) {
-            strokeFast = hypot(x - strokeX, y - strokeY) / dt > LEAD_FASTEST
+            val went = hypot(x - strokeX, y - strokeY) / dt
+            strokeFast = went > LEAD_FASTEST
             strokeKnown = true
+            // How fast it is drawn: the one at the head of the line swims at that pace and so keeps its distance
+            // behind it, instead of being pulled along by how far behind it has fallen.
+            ledPace += (went - ledPace) * 0.5f
             strokeX = x
             strokeY = y
             strokeT = time
@@ -2346,6 +2415,7 @@ class PondStage(private val random: Random = Random.Default) {
 
     fun strokeEnd() {
         strokeOn = false
+        ledPace = 0f
         if (doing == Doing.Follow && leading) {
             leading = false
             ledOff = doingFor
@@ -2433,6 +2503,7 @@ class PondStage(private val random: Random = Random.Default) {
             f.wasHeading = f.heading
             f.wasPhase = f.phase
             f.wasBend = f.bend
+            f.wasSweep = f.sweep
         }
         if (jarNudge > 0f) jarNudge = max(0f, jarNudge - h * 0.9f)
         if (boatNudge > 0f) boatNudge = max(0f, boatNudge - h * 0.7f)
@@ -2735,6 +2806,21 @@ class PondStage(private val random: Random = Random.Default) {
         if (!still) {
             ring(x, y, 52f)
             ripples += Ripple(x, y, 34f, -0.16f)
+            // One let go is met: a few of those who live here and are near enough come over to look at the newcomer
+            // and then go about again, as fish in a pond do (nothing is counted or said of it).
+            if (doing == Doing.None) {
+                var met = 0
+                for (o in fish) {
+                    if (met >= MEET_MOST) break
+                    if (o === f || o.where != Where.Water || o.kind == Kind.Snail || o.bask != 0) continue
+                    if (o.temper == Temper.Shy || o.lookFor > 0f || o.dart > 0f) continue
+                    if (hypot(o.x - x, o.y - y) > MEET_REACH || boldOf(o) < MEET_BOLD) continue
+                    o.lookX = x
+                    o.lookY = y
+                    o.lookFor = MEET_LOOKS
+                    met++
+                }
+            }
         }
         // Water already full of those who live there: it is a guest, swims a while and goes on to the wide water.
         if (homes(except = f) >= place.room) {
@@ -2837,6 +2923,7 @@ class PondStage(private val random: Random = Random.Default) {
         }
         f.think -= h
         if (f.tucked > 0f) f.tucked = max(0f, f.tucked - h)
+        if (f.glideFor > 0f) f.glideFor = max(0f, f.glideFor - h)
         if (f.rest > 0f) f.rest -= h
         if (f.think <= 0f) {
             f.turn = (random.nextFloat() * 2f - 1f) * WANDER
@@ -3112,9 +3199,20 @@ class PondStage(private val random: Random = Random.Default) {
             f.dart -= h
             pace = max(pace, DART_SPEED * kind.fleet * (f.dart / DART_SECONDS).coerceIn(0f, 1f))
             limit = MAX_TURN * 2.5f
+            // The first of the fright is the turn away: it is made with the body, as quickly as a body can, and the
+            // tail's own beat carries it off from there.
+            if (!f.dartTo.isNaN()) {
+                val off = angleTo(f.heading, f.dartTo)
+                if (abs(off) < FLICK_DONE) f.dartTo = Float.NaN
+                else {
+                    want = off * 8f
+                    limit = FLICK_TURN
+                }
+            }
         }
 
-        // Its place in what the fish are doing together: it makes for it, ahead of the wandering, the food and the finger.
+        // What the fish are doing together comes before the wandering, the food and the finger: the water it is making
+        // for now (`aimAt`), which for all but the one at the head is just behind the one ahead of it.
         if (ahead >= 0 && f.dart <= 0f && f.bask == 0) {
             aimAt(ahead)
             val dx = aimX - f.x
@@ -3125,11 +3223,14 @@ class PondStage(private val random: Random = Random.Default) {
             limit = MAX_TURN * 1.6f
             // (A bold one, and one who knows the user from the water above, comes a little quicker.)
             val keen = if (f.temper == Temper.Bold || f.cameDown) 1.2f else 1f
-            val most = max(kind.cruise * (if (doing == Doing.Follow) 4.5f else 3f), if (doing == Doing.Follow) 60f else 44f) * keen
-            want = angleTo(f.heading, atan2(dy, dx)) * 2.6f
-            pace = (d * 1.6f).coerceIn(0f, most)
-            if (doing == Doing.Welcome && d < SPOT_NEAR) {
-                // Come to its place in the arc: it faces the user at the bank, and its mouth comes up once.
+            val most = (if (doing == Doing.Follow) max(kind.cruise * FOLLOW_SPRINT, FOLLOW_FASTEST) else max(kind.cruise * LINE_SPRINT, LINE_FASTEST)) * keen
+            want = angleTo(f.heading, atan2(dy, dx)) * (if (ahead == 0) 2.6f else 2.1f)
+            // It keeps the pace of what it follows and makes up what it is behind, rather than being pulled along to
+            // a place: so the line stretches and closes as they swim, and none of them ever flies.
+            val closing = (d - CHAIN_SLACK) * CHAIN_CLOSES - (f.speed - aimPace) * CHAIN_DAMPS
+            pace = (aimPace * CHAIN_KEEPS + min(closing, aimCatch)).coerceIn(0f, most)
+            if (doing == Doing.Welcome && d < WELCOME_NEAR) {
+                // Come into the fan: it turns to face the user at the bank and lies there, moving only a little.
                 if (!f.arrived) {
                     f.arrived = true
                     ring(f.x + cos(f.heading) * f.length * 0.5f, f.y + sin(f.heading) * f.length * 0.5f, 10f)
@@ -3176,14 +3277,16 @@ class PondStage(private val random: Random = Random.Default) {
         f.turnRate += (turning - f.turnRate) * min(1f, ease * h)
         f.heading = wrap(f.heading + f.turnRate * h)
         trail(f, h)
-        f.speed += (pace - f.speed) * min(1f, (if (pace > f.speed || braking) 5f else 1.6f) * h)
+        // A hard turn costs a fish some of its speed: it comes out of the turn slower and takes it up again.
+        if (kind.finned) pace *= 1f - TURN_COSTS * (abs(f.turnRate) / MAX_TURN).coerceAtMost(1f)
+        drive(f, pace, braking, eating, h)
         // What lies on the bed is not carried, what swims is a little, and by the water's lean as the phone is tipped.
         val carried = if (f.rest > 0f || kind == Kind.Snail) 0f else place.flow * 0.5f
         val leant = if (f.rest > 0f || kind == Kind.Snail) 0f else TILT_DRIFT
         f.x += (cos(f.heading) * f.speed + asideX * ASIDE + carried + tiltX * leant) * h
         f.y += (sin(f.heading) * f.speed + asideY * ASIDE + tiltY * leant) * h
-        f.depth += (f.deepTo - f.depth).coerceIn(-DEPTH_RATE * h, DEPTH_RATE * h)
-        f.phase += (if (f.rest > 0f && !eating) 0.6f else 2.4f + f.speed * 0.13f) * h
+        // Up and down eased, so that a rise or a dive comes to its depth rather than stopping at it.
+        f.depth += ((f.deepTo - f.depth) * DEPTH_EASE * h).coerceIn(-DEPTH_RATE * h, DEPTH_RATE * h)
         // Never in the stone, whatever has pushed it there.
         // (Kept off it by its own size, so that nothing lies over its rim.)
         val room = 4f + f.length * 0.45f
@@ -3226,6 +3329,61 @@ class PondStage(private val random: Random = Random.Default) {
             }
         }
         keepInside(f)
+    }
+
+    /**
+     * How it comes by its speed, and what its tail is doing: a fish swims in bursts and glides (the user, 12-06:
+     * 「動畫…要更自然」). It beats its tail to take up speed, goes a little past what it wanted, then holds the tail
+     * nearly still and coasts as the water slows it, and beats again once it has slowed. [PondCreatures] takes the
+     * sweep of the tail from [Fish.sweep], so that a gliding fish is seen to be gliding and a hurrying one to be
+     * working. A turtle or a snail is not a fish: it goes on at one pace, paddling or creeping as it always did.
+     */
+    private fun drive(f: Fish, pace: Float, braking: Boolean, eating: Boolean, h: Float) {
+        f.paced = pace
+        if (!f.kind.finned) {
+            f.sweep = 1f
+            f.beating = pace > 0.01f
+            f.speed += (pace - f.speed) * min(1f, (if (pace > f.speed || braking) 5f else 1.6f) * h)
+            f.phase += (if (f.rest > 0f && !eating) 0.6f else 2.4f + f.speed * 0.13f) * h
+            return
+        }
+        when {
+            // Held where it is by its fins alone: it comes to rest and the tail stops.
+            pace <= 0.01f -> {
+                f.beating = false
+                f.speed += (0f - f.speed) * min(1f, 3f * h)
+            }
+            // Slowing onto food, or holding at a fingertip: the fins stop it, the tail does not drive it.
+            braking -> {
+                f.beating = false
+                f.speed += (pace - f.speed) * min(1f, 5f * h)
+            }
+            // Going much faster than it now wants to: it spreads its fins and stops itself, rather than drifting on.
+            // (Having fled, it coasts down from its burst instead, as a fish does: the fright carries it on a while.)
+            f.speed > pace * BRAKE_OVER && f.glideFor <= 0f -> {
+                f.beating = false
+                f.speed += (pace - f.speed) * min(1f, BRAKE_RATE * h)
+            }
+            else -> {
+                if (f.beating) {
+                    if (f.speed >= pace) f.beating = false
+                } else if (f.speed < pace * BURST_FROM) {
+                    f.beating = true
+                }
+                if (f.beating) f.speed += (pace * BURST_OVER - f.speed) * min(1f, TAKE_UP * h)
+                else f.speed -= f.speed * GLIDE_DRAG * h
+            }
+        }
+        // The sweep of the tail: full while it works, and more again while it is far behind what it wants or in a
+        // fright; a breath of it while it glides, so that the body lies all but straight.
+        val sweep = when {
+            !f.beating -> GLIDE_SWEEP
+            f.dart > 0f -> 1f
+            else -> (0.62f + 0.38f * ((pace - f.speed) / max(pace, 1f)).coerceIn(0f, 1f))
+        }
+        f.sweep += (sweep - f.sweep) * min(1f, SWEEP_EASE * h)
+        // The beat itself: a quick stroke while the tail works, a slow ripple while it glides.
+        f.phase += (if (f.rest > 0f && !eating) 0.6f else BEAT_IDLE + (BEAT_RATE + f.speed * BEAT_BY_SPEED) * f.sweep) * h
     }
 
     /** Whether a pond turtle may make for the stone now: by day, dry, not in winter, and no other turtle on it or making for it. */
@@ -3437,6 +3595,7 @@ class PondStage(private val random: Random = Random.Default) {
         f.wasHeading = f.heading
         f.wasPhase = f.phase
         f.wasBend = f.bend
+        f.wasSweep = f.sweep
         f.tailHeading = f.heading
         f.turnRate = 0f
     }
@@ -3480,8 +3639,13 @@ class PondStage(private val random: Random = Random.Default) {
             f.linger = 0f
             val calm = 1f - 0.45f * f.tame
             f.dart = DART_SECONDS * strength * calm
-            f.heading = turnToward(f.heading, atan2(f.y - y, f.x - x), 0.8f)
+            // It whips round away from it with its whole body and goes (a fish's C-start), over a moment rather than
+            // facing the other way between one step and the next.
+            f.dartTo = atan2(f.y - y, f.x - x)
             f.speed = max(f.speed, (DART_SPEED * (1f - d / near) + 40f) * strength * calm * f.kind.fleet)
+            f.glideFor = DART_GLIDE
+            f.beating = true
+            f.sweep = 1f
             f.deepTo = 0.8f
             f.think = 0.5f
         }
@@ -3567,7 +3731,37 @@ private const val WELCOME_SPREAD = 0.42f
 private const val WELCOME_BANK = 8f
 private const val WELCOME_HOLD = 3.5f
 internal const val WELCOME_LONGEST = 16f
-private const val SPOT_NEAR = 9f
+
+/** How near the fan one must have come to be there, where it turns and faces the user. */
+private const val WELCOME_NEAR = 22f
+
+/** How far out one come down from the water above stops, beside the fan's own distance: nearer, before the user. */
+private const val WELCOME_KNOWN = 0.6f
+
+/**
+ * A line of them, one behind another: each keeps the pace of the one it follows ([CHAIN_KEEPS] of it) and makes up
+ * what it is behind at [CHAIN_CLOSES] a second, leaving [CHAIN_SLACK] of room so that it settles rather than nosing
+ * the one ahead; and none of them ever goes faster than [LINE_SPRINT] of its own cruising, or [LINE_FASTEST].
+ */
+private const val CHAIN_KEEPS = 1f
+private const val CHAIN_CLOSES = 1.3f
+private const val CHAIN_SLACK = 3f
+
+/**
+ * How much of its closing it gives back for already going faster than what it follows: without it the line swings
+ * like an accordion, each one overshooting the room it was making up and falling back again.
+ */
+private const val CHAIN_DAMPS = 1.1f
+
+/** How much faster than the one ahead of it one may swim while it closes a gap, and the least room it keeps. */
+private const val CHAIN_CATCH = 26f
+private const val CHAIN_LEAST = 12f
+private const val LINE_SPRINT = 3.4f
+private const val LINE_FASTEST = 52f
+
+/** Following a finger it may go faster still, as a carp keeping up with a hand does, but no faster. */
+private const val FOLLOW_SPRINT = 5f
+private const val FOLLOW_FASTEST = 92f
 
 /** Those in a line keep this much less apart than others do. */
 private const val LINE_APART = 0.45f
@@ -3612,7 +3806,39 @@ private const val HALF_PI = (PI / 2).toFloat()
 private const val ENTER_SPEED = 120f
 private const val DART_SPEED = 170f
 private const val DART_SECONDS = 0.9f
+
+/** How long a fish coasts down from a fright's burst before it holds itself back again. */
+private const val DART_GLIDE = 2.5f
 private const val MAX_TURN = 2.2f
+
+/** The turn away at a fright: as fast as a body turns, and over once it is within this of the way it wants to go. */
+private const val FLICK_TURN = 17f
+private const val FLICK_DONE = 0.12f
+
+/**
+ * Swimming in bursts and gliding (the user, 12-06: 「要更自然」): it begins a burst once it has fallen to [BURST_FROM]
+ * of the speed it wants, takes it up toward [BURST_OVER] of it at [TAKE_UP] a second, and coasts at [GLIDE_DRAG] a
+ * second while the tail rests. One burst and one glide come to about a second and a half, and its speed over them
+ * all is a little under what it wanted, as a fish's is.
+ */
+private const val BURST_FROM = 0.85f
+private const val BURST_OVER = 1.18f
+private const val TAKE_UP = 1f
+private const val GLIDE_DRAG = 0.22f
+
+/** Going this much faster than it wants to, it does not wait for the water: it brakes, at [BRAKE_RATE] a second. */
+private const val BRAKE_OVER = 1.3f
+private const val BRAKE_RATE = 2.2f
+
+/** How much of its stroke a gliding fish keeps, how quickly the sweep of the tail changes, and the beat's own rate. */
+private const val GLIDE_SWEEP = 0.14f
+private const val SWEEP_EASE = 5f
+private const val BEAT_IDLE = 0.6f
+private const val BEAT_RATE = 3.4f
+private const val BEAT_BY_SPEED = 0.17f
+
+/** How much of its speed a fish loses in its hardest turn. */
+private const val TURN_COSTS = 0.3f
 /** How quickly a turn comes on and lets go, a second; and in a fright or a twirl. */
 private const val TURN_EASE = 7f
 private const val TURN_EASE_QUICK = 30f
@@ -3693,6 +3919,15 @@ private const val EASY_PACE = 0.8f
 private const val EASY_RESTS = 0.2f
 private const val EASY_REST_SECONDS = 4f
 
+/**
+ * One just let go is met: at most so many of those at home come over to look at it, from this far off, if they are at
+ * least this ready to come to the user, and for this long. Nothing is counted, nothing is said.
+ */
+private const val MEET_MOST = 3
+private const val MEET_REACH = 200f
+private const val MEET_BOLD = 0.3f
+private const val MEET_LOOKS = 5f
+
 /** How near its way a resting finger must be for one going downstream to come and brush it. */
 private const val SEE_OFF_REACH = 170f
 
@@ -3749,6 +3984,8 @@ private const val WINTER_PACE = 0.55f
 private const val WINTER_HUDDLE = 70f
 /** How far up and down it goes a second, of the whole depth; and how near the top one must be to come up to it. */
 private const val DEPTH_RATE = 0.22f
+/** How a rise or a dive eases into its depth, rather than stopping at it. */
+private const val DEPTH_EASE = 3f
 private const val RISES_FROM = 0.5f
 /** The phone's lean, in m/s² from how it is usually held: felt past [TILT_FELT] of [TILT_FULL]; how far the water runs. */
 internal const val TILT_FULL = 3f

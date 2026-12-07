@@ -297,9 +297,13 @@ internal class FishShape {
 
     /**
      * The fish as it is this frame. [fan] is how slowly it is going beside its cruising, 0 to 1: holding still, its
-     * shoulder fins scull quicker to keep it there.
+     * shoulder fins scull quicker to keep it there. [sweep] is how hard its tail is working, 0 to 1 ([Fish.sweep]):
+     * beating, the whole body travels its wave and the tail fin spreads; gliding, the body lies all but straight.
      */
-    fun set(x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float, look: FishLook = FishLook.Vermilion, fan: Float = 0f, belly: Float = 0f) {
+    fun set(
+        x: Float, y: Float, heading: Float, length: Float, phase: Float, bend: Float,
+        look: FishLook = FishLook.Vermilion, fan: Float = 0f, belly: Float = 0f, sweep: Float = 1f,
+    ) {
         val kind = look.kind
         val p = profileOf(look)
         profile = p
@@ -315,7 +319,7 @@ internal class FishShape {
         for (i in 0..JOINTS) {
             val u = i / JOINTS.toFloat()
             val along = length * (0.5f - u)
-            val side = length * (p.amp * u.pow(1.6f) * sin(phase - p.waves * u) + bend * 0.3f * u * u)
+            val side = length * (p.amp * sweep * u.pow(1.6f) * sin(phase - p.waves * u) + bend * 0.3f * u * u)
             sx[i] = x + along * c - side * s
             sy[i] = y + along * s + side * c
         }
@@ -371,11 +375,12 @@ internal class FishShape {
         val tx = sx[JOINTS]
         val ty = sy[JOINTS]
         val backward = kotlin.math.atan2(sy[JOINTS] - sy[JOINTS - 1], sx[JOINTS] - sx[JOINTS - 1])
-        val swing = backward + p.swing * sin(phase - 6.1f) + bend * 0.45f
+        val swing = backward + p.swing * sweep * sin(phase - 6.1f) + bend * 0.45f
         val fx = cos(swing)
         val fy = sin(swing)
         val reach = length * p.reach
-        val spread = length * p.spread
+        // The tail fin spreads as it thrusts and folds as it glides, as a fish's does.
+        val spread = length * p.spread * (0.84f + 0.16f * sweep)
         // Across the fin, toward the fish's right.
         val px = fy
         val py = -fx
@@ -453,6 +458,14 @@ internal class FishShape {
 
 /** How much rounder a full fish's belly is at most, and where along it: from just behind the head to before the tail. */
 private const val BELLY = 0.16f
+
+/**
+ * The head's two lines: where the edge of the gill covers runs (from behind the eyes out to the shoulders), and how
+ * far back the mouth is set from the nose. They are quantized to the body's joints, so they move with its bending.
+ */
+private const val GILL_FROM = 0.17f
+private const val GILL_TO = 0.26f
+private const val MOUTH_AT = 0.09f
 
 private fun bellyAt(u: Float): Float = if (u <= 0.15f || u >= 0.7f) 0f else sin(PI.toFloat() * (u - 0.15f) / 0.55f)
 
@@ -674,6 +687,18 @@ internal fun DrawScope.drawFish(
             drawPath(shape.dorsal, fin, alpha * 0.75f)
             drawPath(shape.dorsal, finEdge, alpha * 0.3f, style = THIN)
         }
+        // The head: the edge of the gill covers, a faint line from the back of the head out and back to each side, and
+        // the mouth, a short line across the snout. Both a breath of the line's colour: enough to read as a head.
+        if (look.kind != Kind.Loach) {
+            for (side in SIDES) {
+                drawLine(line, shape.at(GILL_FROM, side * 0.26f), shape.at(GILL_TO, side * 0.95f), 0.9f, StrokeCap.Round, alpha = alpha * 0.18f)
+            }
+            val nose = shape.at(0f, 0f)
+            val behind = shape.at(MOUTH_AT, 0f)
+            val lips = Offset(nose.x + (behind.x - nose.x) * 0.3f, nose.y + (behind.y - nose.y) * 0.3f)
+            val across = shape.across(MOUTH_AT) * (length * 0.028f)
+            drawLine(line, lips - across, lips + across, 1f, StrokeCap.Round, alpha = alpha * 0.3f)
+        }
         // A body, not a cut-out: the light from where the page's light is this hour, so the side away from it is a
         // little shaded and the side toward it a little lit, whichever way the fish is turned (as the beans are).
         val d = shape.half * 0.42f
@@ -872,6 +897,8 @@ internal fun DrawScope.drawCreature(
     val heading = f.heading - angleTo(f.wasHeading, f.heading) * back
     val phase = f.phase - (f.phase - f.wasPhase) * back
     val bend = f.bend - (f.bend - f.wasBend) * back
+    // Out of the water (in the pail, in the air, carried, on its way out) its tail works fully, as it always did.
+    val sweep = if (f.where == Where.Water) f.sweep - (f.sweep - f.wasSweep) * back else 1f
     val d = if (deep && f.kind != Kind.Snail) f.depth else 0f
     val len = length * (1f - 0.08f * d)
     when (f.kind) {
@@ -879,7 +906,7 @@ internal fun DrawScope.drawCreature(
         Kind.Snail -> drawSnail(x, y, heading, length, phase, f.tucked > 0f || f.where != Where.Water, t, alpha)
         else -> {
             val fan = if (f.where == Where.Water) (1f - f.speed / (f.kind.cruise * 1.1f)).coerceIn(0f, 1f) else 0f
-            shape.set(x, y, heading, len, phase, bend, f.look, fan, belly = smooth(f.full))
+            shape.set(x, y, heading, len, phase, bend, f.look, fan, belly = smooth(f.full), sweep = sweep)
             if (shadow > 0f) {
                 val off = if (deep) 9f - 6.5f * d else 5f
                 val dark = shadow * alpha * (if (deep) 0.7f + 0.5f * d else 1f)

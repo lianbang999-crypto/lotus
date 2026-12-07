@@ -1079,7 +1079,6 @@
     <string name="pond_market">市场</string>
     <string name="pond_map">地方</string>
     <string name="pond_map_closed">%1$s，前面的水放满了就到</string>
-    <string name="pond_map_opened">%1$s开了，看地图</string>
     <string name="pond_buy_food_label">拣一把鱼食，%1$d 积分，还没付</string>
     <string name="pond_market_food_left">罐里还有 %1$d 把鱼食</string>
     <string name="pond_times">×%1$d</string>

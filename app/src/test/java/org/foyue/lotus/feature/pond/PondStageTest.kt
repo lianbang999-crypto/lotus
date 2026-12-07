@@ -1673,12 +1673,135 @@ class PondStageTest {
         assertEquals(Doing.Welcome, p.together)
         val down = p.fish.first { it.seed == 1 }
         assertTrue(down in p.inLine)
-        val nearest = p.inLine.minBy { kotlin.math.hypot(it.spotX - p.pailX, it.spotY - p.waterFoot) }
+        // It comes in to the middle of the fan, nearest the pail where the user stands.
+        p.run(6f)
+        val nearest = p.inLine.minBy { kotlin.math.hypot(it.x - p.pailX, it.y - p.waterFoot) }
         assertEquals(down, nearest)
         p.run(WELCOME_LONGEST + 4f)
         assertFalse(down.cameDown)
         assertFalse(p.meets)
         assertTrue("r:1:100:99" in p.kept().split(','))
+    }
+
+    @Test
+    fun aFishSwimsInBurstsAndGlidesWithItsTailStillBetweenThem() {
+        val p = pond(7)
+        p.atHome(1)
+        p.run(3f)
+        val f = p.fish.first()
+        var slowest = Float.MAX_VALUE
+        var quickest = 0f
+        var glided = false
+        var worked = false
+        repeat(60 * 40) {
+            p.advance(1f / 60f)
+            // Only while it is going about: at rest, frightened or basking it is another thing.
+            if (f.rest > 0f || f.dart > 0f || f.bask != 0 || f.speed < 1f) return@repeat
+            slowest = kotlin.math.min(slowest, f.speed)
+            quickest = kotlin.math.max(quickest, f.speed)
+            if (!f.beating && f.sweep < 0.4f) glided = true
+            if (f.beating && f.sweep > 0.55f) worked = true
+        }
+        // Its speed is not one number held: it beats up to a speed and then coasts down from it.
+        assertTrue("$slowest to $quickest", quickest > slowest * 1.3f)
+        assertTrue("glided", glided)
+        assertTrue("worked", worked)
+    }
+
+    @Test
+    fun aFrightWhipsItRoundOverAFewStepsAndThenItCoastsDown() {
+        val p = pond(11)
+        p.atHome(1)
+        p.run(3f)
+        val f = p.fish.first()
+        f.x = 180f
+        f.y = 300f
+        f.heading = 0f
+        f.dart = 0f
+        f.speed = f.cruise
+        assertEquals(Touched.Water, p.tap(f.x + 24f, f.y))
+        // It whips round over a few steps, never in one.
+        var step = 0f
+        var was = f.heading
+        var turned = 0f
+        repeat(36) {
+            p.advance(1f / 60f)
+            var d = f.heading - was
+            while (d > Math.PI) d -= (2 * Math.PI).toFloat()
+            while (d < -Math.PI) d += (2 * Math.PI).toFloat()
+            step = kotlin.math.max(step, kotlin.math.abs(d))
+            turned += d
+            was = f.heading
+        }
+        assertTrue("step $step", step < 0.35f)
+        assertTrue("turned $turned", kotlin.math.abs(turned) > 2f)
+        // Away from the finger, and the tail works for it.
+        assertTrue("heading ${f.heading}", kotlin.math.cos(f.heading) < -0.4f)
+        val fled = f.speed
+        assertTrue("fled $fled", fled > f.cruise * 1.5f)
+        // Having fled, it glides to a stop rather than braking: slower, and the tail quiet.
+        p.run(1.5f)
+        assertTrue("${f.speed} after $fled", f.speed < fled * 0.8f)
+    }
+
+    @Test
+    fun aLineOfThemFallsInAlongTheWayRoundAndThenKeepsItsRoom() {
+        val p = pond(3)
+        p.atHome(8)
+        p.run(1f)
+        p.circleRound()
+        val line = p.inLine.toList()
+        assertTrue("${line.size}", line.size >= 4)
+        fun gaps() = (1 until line.size).map { i -> kotlin.math.hypot(line[i - 1].x - line[i].x, line[i - 1].y - line[i].y) }
+        // Scattered over the water, they come in from wherever they were, so the line is long at first.
+        p.run(1f)
+        val scattered = gaps().max()
+        // Once they have fallen in it keeps its room: each a body and its own gap behind the one ahead, no accordion.
+        p.run(10f)
+        var widest = 0f
+        var closest = Float.MAX_VALUE
+        var took = 0f
+        while (took < 4f) {
+            p.advance(1f / 60f)
+            took += 1f / 60f
+            if (p.together != Doing.Round) break
+            for (d in gaps()) {
+                widest = kotlin.math.max(widest, d)
+                closest = kotlin.math.min(closest, d)
+            }
+        }
+        assertTrue("widest $widest of $scattered", widest < 150f && widest < scattered)
+        assertTrue("closest $closest", closest > 20f)
+    }
+
+    @Test
+    fun oneLetGoIsComeOverToByAFewOfThoseAtHomeAndThenTheyGoAboutAgain() {
+        val p = pond(2)
+        p.atHome(6)
+        p.run(3f)
+        assertEquals(Doing.None, p.together)
+        for ((i, f) in p.fish.withIndex()) {
+            f.x = 120f + (i % 3) * 36f
+            f.y = 250f + (i / 3) * 36f
+        }
+        p.fillPail(1)
+        val one = p.carry(p.pailX, p.pailY)!!
+        p.carryTo(one, 170f, 290f)
+        assertTrue(p.carryEnd(one))
+        val came = p.fish.filter { it !== one && it.lookFor > 0f }
+        assertTrue("${came.size}", came.isNotEmpty())
+        assertTrue("${came.size}", came.size <= 3)
+        val was = came.map { kotlin.math.hypot(it.x - one.x, it.y - one.y) }
+        // They come over to look at it.
+        var near = false
+        repeat(60 * 5) {
+            p.advance(1f / 60f)
+            if (came.withIndex().any { (i, f) -> kotlin.math.hypot(f.x - one.x, f.y - one.y) < was[i] - 20f }) near = true
+        }
+        assertTrue("came over", near)
+        // And then go about again: nothing holds them there.
+        p.run(8f)
+        assertTrue(p.fish.none { it.lookFor > 0f })
     }
 }
 

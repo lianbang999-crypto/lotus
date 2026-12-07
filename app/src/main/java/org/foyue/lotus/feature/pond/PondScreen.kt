@@ -1,8 +1,6 @@
 package org.foyue.lotus.feature.pond
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +9,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,17 +22,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,8 +46,6 @@ import org.foyue.lotus.ui.nav.SceneOrigin
 import org.foyue.lotus.core.TapSound
 import org.foyue.lotus.data.PondSettings
 import org.foyue.lotus.feature.nianfo.VowSheet
-import org.foyue.lotus.feature.nianfo.brush
-import org.foyue.lotus.feature.nianfo.oval
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.components.rememberAnimationsOff
 import org.foyue.lotus.ui.theme.Lotus
@@ -151,12 +138,6 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
     private val _market = MutableStateFlow(false)
     val market: StateFlow<Boolean> = _market
 
-    /** A place opened that the map has not yet shown: it waits, small, at the top of the pond. */
-    /** The last of today's pails just let go: said once, in one quiet line, that today's are done. Nothing more. */
-
-    private val _newPlace = MutableStateFlow<Place?>(null)
-    val newPlace: StateFlow<Place?> = _newPlace
-
     /**
      * Something bought at the market is waiting and cannot go into the pail yet: said once, in one quiet line, so
      * that a creature paid for is never simply nowhere. It names the water when that is what keeps it away.
@@ -227,7 +208,6 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
                 if (_day.value.boughtPails > was.boughtPails && stage.inPail == 0) takePail()
                 // The map took the water elsewhere.
                 Place.of(s.place).takeIf { it != _place.value && it.open(_day.value) }?.let(::moveTo)
-                _newPlace.value = Place.entries.lastOrNull { it.open(_day.value) }?.takeIf { it.ordinal >= s.seenOpen }
             }
         }
         // The service's word for the pond: what was bought elsewhere, and the day as it reckons it.
@@ -254,9 +234,9 @@ class PondViewModel(private val c: AppContainer) : ViewModel() {
             val was = _day.value.on(today)
             val now = was.letGo(let)
             _day.value = now
-            // A place opened just now: it comes up, small, at the top of the pond, and the first fish goes over to it.
+            // A place opened just now: the first fish goes over to it, and the map's mist lifts when it is opened.
+            // Nothing is put on the pond's page for it (the user, 12-06: the circle at the top is not wanted).
             opened = Place.entries.lastOrNull { it.open(now) && !it.open(was) }
-            opened?.let { _newPlace.value = it }
             // The day's fifteen let go, or the water full and the next opened: once, the water's fish go round it one
             // behind another.
             val dayRound = was.countedToday < PondDay.COUNTS_DAY && now.countedToday >= PondDay.COUNTS_DAY && roundOn != now.day
@@ -507,7 +487,6 @@ fun PondScreen(
     val day by vm.day.collectAsStateWithLifecycle()
     val place by vm.place.collectAsStateWithLifecycle()
     val market by vm.market.collectAsStateWithLifecycle()
-    val newPlace by vm.newPlace.collectAsStateWithLifecycle()
     val waitingAt by vm.waiting.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     // The hour gets on while the page stands open: the light over the water, dusk and night follow it, as does
@@ -655,10 +634,6 @@ fun PondScreen(
             onTap = { houOpen = houSaid }, tapLabel = stringResource(R.string.pond_hou_open),
             onGone = vm::houDone,
         )
-        // A place just opened: its water, small and round, comes up under the bar; a tap shows it on the map.
-        newPlace?.let { p ->
-            NewPlace(p, still, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 70.dp), onMap)
-        }
     }
     // What is said over the fish, and the masters' words, grow out of the pail as the market's cards out of a basin.
     val pailAt = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(vm.stage.pailX.dp.toPx(), vm.stage.pailY.dp.toPx()) }
@@ -767,37 +742,6 @@ private fun HouCard(sign: Sign?, from: Offset, onDismiss: () -> Unit) {
 /** Where ([x], [y]) on the water lies on the page, as a page's scale origin. */
 private fun PondStage.originOf(x: Float, y: Float) =
     androidx.compose.ui.graphics.TransformOrigin((x / width).coerceIn(0f, 1f), (y / height).coerceIn(0f, 1f))
-
-/** A place opened and not yet seen on the map, rising into sight once: its own water in a round, nothing written. */
-@Composable
-private fun NewPlace(place: Place, still: Boolean, modifier: Modifier, onMap: () -> Unit) {
-    val rise = remember(place) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(place) { rise.animateTo(1f, androidx.compose.animation.core.tween(900)) }
-    val dark = Lotus.colors.paper.luminance() < 0.5f
-    val tones = remember(dark) { org.foyue.lotus.feature.nianfo.Tones(dark) }
-    val name = stringResource(R.string.pond_map_opened, stringResource(placeName(place)))
-    Box(
-        modifier
-            .graphicsLayer {
-                alpha = rise.value
-                translationY = (1f - rise.value) * 24f * density
-            }
-            .size(72.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = name, onClick = onMap)
-            .semantics { contentDescription = name },
-    ) {
-        PondStill(Modifier.fillMaxSize(), place = place, fish = stillFishOf(place))
-        Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2f / density
-            scale(density, density, Offset.Zero) {
-                translate(r, r) {
-                    brush(oval(0f, 0f, r - 1.5f, r - 1.5f, n = 60, wob = 0.4f, p = 2f), 2.2f, tones.line, closed = true, breath = 7f)
-                }
-            }
-        }
-    }
-}
 
 /** How many let go before the pail's wood is as handled as it gets. */
 private const val PAIL_WEARS = 400f
