@@ -91,8 +91,11 @@ sealed interface Unlocked {
 sealed interface Redeemed {
     data class Done(val credits: Int, val months: Int) : Redeemed
 
-    /** The service's own words: wrong code, used already, too many tries. */
-    data class Refused(val message: String) : Redeemed
+    /**
+     * Why it was refused: [code] is the service's own ("unknown", "used", "too_many_tries"), which the shop
+     * says in the app's own words, and [message] is the service's wording, kept for a code it does not know.
+     */
+    data class Refused(val message: String, val code: String? = null) : Redeemed
 }
 
 /** What goes with a feedback message, said on the page before it is sent. */
@@ -282,8 +285,10 @@ class LotusService(
                 if (r.isSuccessful) {
                     Redeemed.Done(o?.get("credits")?.jsonPrimitive?.intOrNull ?: 0, o?.get("months")?.jsonPrimitive?.intOrNull ?: 0)
                 } else {
-                    val message = ((o?.get("error") as? JsonObject)?.get("message") as? JsonPrimitive)?.content
-                    if (r.code == 400 || r.code == 429) Redeemed.Refused(message.orEmpty()) else throw failureFor(r)
+                    val error = o?.get("error") as? JsonObject
+                    val message = (error?.get("message") as? JsonPrimitive)?.content
+                    val why = (error?.get("code") as? JsonPrimitive)?.content
+                    if (r.code == 400 || r.code == 429) Redeemed.Refused(message.orEmpty(), why) else throw failureFor(r)
                 }
             }
         }

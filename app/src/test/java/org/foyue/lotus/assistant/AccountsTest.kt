@@ -48,6 +48,7 @@ class AccountsTest {
         // Few rounds, so the tests are quick; the app asks for at least 600,000.
         return Accounts(
             http, service, session, secrets, offline = "offline", unavailable = "unavailable", say = { "say:$it" },
+            sayWith = { id, value -> "say:$id($value)" },
             dataKey = { _, _ -> dataKey }, iterations = 1000, minIterations = 1000, io = Dispatchers.IO, work = Dispatchers.IO,
         ) to session
     }
@@ -118,11 +119,11 @@ class AccountsTest {
     }
 
     @Test
-    fun aRefusalIsInTheServicesWordsAndKeepsNothing() = runBlocking {
+    fun aRefusalIsSaidInTheAppsOwnWordsAndKeepsNothing() = runBlocking {
         val (a, session) = accounts()
         server.enqueue(keyed())
         server.enqueue(MockResponse.Builder().code(401).body("""{"error":{"code":"wrong_password","message":"帳號或密碼不對"}}""").build())
-        assertEquals(AccountResult.Refused("帳號或密碼不對"), a.login("a@b.org", "nope-nope"))
+        assertEquals(AccountResult.Refused("say:${R.string.account_err_wrong_login}"), a.login("a@b.org", "nope-nope"))
         assertTrue(kept.isEmpty())
         assertNull(session.token)
         assertNull(a.account.value)
@@ -269,8 +270,43 @@ class AccountsTest {
         a.restore()
         server.enqueue(keyed())
         server.enqueue(MockResponse.Builder().code(401).body("""{"error":{"code":"wrong_password","message":"密碼不對"}}""").build())
-        assertEquals(AccountResult.Refused("密碼不對"), a.delete("password2"))
+        assertEquals(AccountResult.Refused("say:${R.string.account_err_wrong_password}"), a.delete("password2"))
         assertEquals("s1", kept[SecretStore.ACCOUNT_SESSION])
         assertEquals("a@b.org", a.account.value?.name)
+    }
+
+    private fun no(status: Int, code: String, message: String, reason: String? = null): MockResponse {
+        val said = if (reason == null) "" else ",\"reason\":\"" + reason + "\""
+        return MockResponse.Builder().code(status).body("""{"error":{"code":"$code","message":"$message"$said}}""").build()
+    }
+
+    @Test
+    fun aNameAlreadyRegisteredIsSaidByWhatItIs() = runBlocking {
+        val (a, _) = accounts()
+        server.enqueue(keyed())
+        server.enqueue(no(409, "taken", "這個郵箱已經註冊過了，請直接登入。"))
+        assertEquals(AccountResult.Refused("say:${R.string.account_err_email_registered}"), a.register("a@b.org", "password1"))
+
+        server.enqueue(keyed())
+        server.enqueue(no(409, "taken", "這個手機號已經註冊過了，請直接登入。"))
+        assertEquals(AccountResult.Refused("say:${R.string.account_err_phone_registered}"), a.register("13800138000", "password1"))
+    }
+
+    /** Better the service's words than silence: a code added to the service after this version still says something. */
+    @Test
+    fun aCodeThisVersionDoesNotKnowKeepsTheServicesWords() = runBlocking {
+        val (a, _) = accounts()
+        server.enqueue(keyed())
+        server.enqueue(no(400, "some_later_code", "服務說了一句新的話"))
+        assertEquals(AccountResult.Refused("服務說了一句新的話"), a.login("a@b.org", "password1"))
+    }
+
+    /** A suspended account: the line is the app's, and only the reason, written by hand for that account, is the service's. */
+    @Test
+    fun aSuspendedAccountKeepsOnlyItsReason() = runBlocking {
+        val (a, _) = accounts()
+        server.enqueue(keyed())
+        server.enqueue(no(403, "disabled", "這個帳號已停用：刷兌換碼。", reason = "刷兌換碼"))
+        assertEquals(AccountResult.Refused("say:${R.string.account_err_disabled}(刷兌換碼)"), a.login("a@b.org", "password1"))
     }
 }

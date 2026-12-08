@@ -324,7 +324,7 @@ class AssistantEngine(
                 _live.update { it - answer.id }
                 throw e
             } catch (e: AskFailure) {
-                dao.save(answer.copy(text = text.toString(), status = MessageStatus.Failed, error = e.kind.name + (e.message?.let { ":$it" } ?: "")))
+                dao.save(answer.copy(text = text.toString(), status = MessageStatus.Failed, error = e.kept()))
                 _live.update { it - answer.id }
                 return
             } catch (e: Exception) {

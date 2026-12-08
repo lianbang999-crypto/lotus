@@ -954,6 +954,9 @@
     <string name="chat_err_needs_key">問文鈔需要接入密鑰。請在「設定」中填寫。</string>
     <string name="chat_err_unauthorized">密鑰未被接受，請檢查設定中的密鑰。</string>
     <string name="chat_err_rate">提問太頻繁了，請稍候再試。</string>
+    <string name="chat_err_quota_used">今天的免費積分用完了，午夜會再補上。也可以在「設定」輸入兌換碼，或到商店看看。</string>
+    <string name="chat_err_busy">今天用的人很多，免費額度暫時用完了，請明天再來。</string>
+    <string name="chat_err_too_many_rounds">這個問題查了太多步，先停在這裡。可以換個問法再問一次。</string>
     <string name="chat_err_unavailable">服務暫時不可用，請稍後再試。</string>
     <string name="chat_err_network">網絡連接失敗，請檢查網絡後重試。</string>
     <string name="chat_err_protocol">回答出了點問題，請重試。</string>
@@ -1213,6 +1216,9 @@
     <string name="redeem_done_credits">已加入 %1$d 積分</string>
     <string name="redeem_done_months">已開通 %1$d 個月會員</string>
     <string name="redeem_failed">兌換沒有成功，請檢查網路後再試。</string>
+    <string name="redeem_err_unknown">兌換碼不對，請再核對一次。</string>
+    <string name="redeem_err_used">這個兌換碼已經用過了。</string>
+    <string name="redeem_err_too_many_tries">今天試錯太多次了，明天再試。</string>
     <string name="settings_get_key">去硅基流動申請自己的密鑰</string>
     <string name="settings_invite_note">經這個連結註冊硅基流動，並完成實名認證（要填身份證、做人臉核驗）之後，你會得到硅基流動的代金券（目前是 16 元，以硅基流動的活動頁為準），可以拿來支付在蓮寶裡的使用。專案也會得到一份，全部用來支付大家每天的免費積分。</string>
     <string name="quota_used_up">積分用完了，每天送的積分午夜會補足。</string>
@@ -1286,6 +1292,32 @@
     <string name="account_delete_text">帳號會從服務上刪掉，連同帳號裡的積分、兌換過的東西、放生池，和服務上加密存的那份同步資料，不能復原。這台手機上的手帳、筆記、念佛數目和備份都留著。付款記錄照付款服務的規定留著。請輸入密碼確認。</string>
     <string name="account_delete_action">永久刪除</string>
     <string name="account_deleted">帳號已經刪了。這台手機上的資料都還在。</string>
+    <!-- What the service refused an account request with, in the app's own words: it writes its own
+         messages in 繁體 only, so an English interface read Chinese. The app goes by the code beside
+         them (Accounts.said), and keeps the service's words only for a code this version does not know. -->
+    <string name="account_err_bad_login">請填寫正確的手機號或郵箱</string>
+    <string name="account_err_bad_login_password">請填寫手機號或郵箱和密碼</string>
+    <string name="account_err_bad_email">請填寫正確的郵箱</string>
+    <string name="account_err_update_app">登入的資料不完整，請更新蓮寶後再試。</string>
+    <string name="account_err_email_registered">這個郵箱已經註冊過了，請直接登入。</string>
+    <string name="account_err_phone_registered">這個手機號已經註冊過了，請直接登入。</string>
+    <string name="account_err_email_taken">這個郵箱已經綁定了別的帳號</string>
+    <string name="account_err_too_many_tries">密碼錯太多次了，請明天再試，或用郵箱重設密碼。</string>
+    <string name="account_err_update_to_sign_in">這個帳號要用新版蓮寶登入，請先更新。</string>
+    <string name="account_err_update_to_delete">請先更新蓮寶再刪除帳號。</string>
+    <string name="account_err_update_to_change">請先更新蓮寶再改密碼。</string>
+    <string name="account_err_wrong_login">帳號或密碼不對</string>
+    <string name="account_err_wrong_password">密碼不對</string>
+    <string name="account_err_wrong_old_password">原來的密碼不對</string>
+    <string name="account_err_wrong_code">驗證碼不對或已過期</string>
+    <string name="account_err_needs_wrap">改密碼時要一起重新鎖好同步的資料，請再試一次。</string>
+    <string name="account_err_signed_out">請重新登入</string>
+    <string name="account_err_sign_in_first">請先登入</string>
+    <string name="account_err_mail_too_soon">請等一分鐘再寄一次。</string>
+    <string name="account_err_mail_too_many">這個郵箱今天收的驗證碼太多了，明天再試。</string>
+    <string name="account_err_mail_failed">郵件寄不出去，請稍後再試。</string>
+    <string name="account_err_mail_not_ready">暫時無法寄送郵件</string>
+    <string name="account_err_disabled">這個帳號已停用：%1$s。有疑問請到蓮友園地告訴我們。</string>
     <string name="sync_title">同步</string>
     <string name="sync_off">只在這台手機</string>
     <string name="sync_busy">正在同步…</string>

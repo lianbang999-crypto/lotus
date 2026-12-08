@@ -62,13 +62,17 @@ internal fun failureFor(response: Response): AskFailure {
             ?: (o?.get("error") as? JsonObject)?.get("message")?.jsonPrimitive?.content
             ?: o?.get("message")?.jsonPrimitive?.content
     }.getOrNull() ?: body.takeIf { it.isNotBlank() && it.length < 200 && !it.trimStart().startsWith("<") }
+    // Its own name for the refusal, so the app can say it in the user's language (AskFailure.code).
+    val code = runCatching {
+        ((LenientJson.parseToJsonElement(body) as? JsonObject)?.get("error") as? JsonObject)?.get("code")?.jsonPrimitive?.content
+    }.getOrNull()?.takeIf { it.isNotBlank() }
     val kind = when (response.code) {
         401, 403 -> AskFailure.Kind.Unauthorized
         429 -> AskFailure.Kind.RateLimited
         in 500..599 -> AskFailure.Kind.Unavailable
         else -> AskFailure.Kind.Protocol
     }
-    return AskFailure(kind, message)
+    return AskFailure(kind, message, code = code)
 }
 
 /** Server-Sent Events: calls [onEvent] with each event name and its joined data lines. */

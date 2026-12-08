@@ -1192,7 +1192,16 @@ private fun AnswerMessage(
 
         when (m.status) {
             MessageStatus.Failed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited }?.let(LocalInterfaceScript.current::invoke) ?: stringResource(m.failure.messageRes(agent)), Lotus.colors.fault)
+                val why = m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited }
+                val said = why?.let(::quotaRefusal)
+                Caption(
+                    when {
+                        said != null -> stringResource(said)
+                        why != null -> LocalInterfaceScript.current(why)
+                        else -> stringResource(m.failure.messageRes(agent))
+                    },
+                    Lotus.colors.fault,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Out of today's allowance, asking again will not help; the shop is the way on.
                     val toSettings = m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized ||
@@ -1694,6 +1703,18 @@ private const val DRAFT_SAVE_MS = 400L
 
 @Composable
 private fun Agent.thinking(): String = LocalAppContainer.current.agents.of(this).thinking.text()
+
+/**
+ * Why the service would not answer, as a string of the app's. The service's own words are 繁體 alone, so what is
+ * kept on a refused answer is its code; a row kept by a version before this one holds those words there instead,
+ * and null leaves them to be shown as they were.
+ */
+internal fun quotaRefusal(code: String): Int? = when (code) {
+    "daily_quota" -> R.string.chat_err_quota_used
+    "busy" -> R.string.chat_err_busy
+    "too_many_rounds" -> R.string.chat_err_too_many_rounds
+    else -> null
+}
 
 private fun AskFailure.Kind?.messageRes(agent: Agent): Int = when (this) {
     AskFailure.Kind.NeedsKey -> if (agent == Agent.Lotus) R.string.chat_err_needs_model_key else R.string.chat_err_needs_key

@@ -156,7 +156,7 @@ class ChatEngine(
             answer = answer.copy(
                 text = text.toString(),
                 status = MessageStatus.Failed,
-                error = e.kind.name + (e.message?.let { ":$it" } ?: ""),
+                error = e.kept(),
             )
         } catch (e: Exception) {
             answer = answer.copy(text = text.toString(), status = MessageStatus.Failed, error = AskFailure.Kind.Protocol.name)

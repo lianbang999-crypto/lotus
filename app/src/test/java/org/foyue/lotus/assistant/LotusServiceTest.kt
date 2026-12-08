@@ -131,11 +131,12 @@ class LotusServiceTest {
     }
 
     @Test
-    fun aRefusedCodeIsSaidInTheServicesWords() = runBlocking {
+    fun aRefusedCodeKeepsTheServicesOwnNameForIt() = runBlocking {
         saved = "abc.sig"
         server.enqueue(MockResponse.Builder().code(400).body("""{"error":{"message":"這個兌換碼已經用過了。","code":"used"}}""").build())
         server.enqueue(MockResponse.Builder().body("""{"used":0,"limit":10}""").build())
-        assertEquals(Redeemed.Refused("這個兌換碼已經用過了。"), service().redeem("ABCD-EFGH-JKMN-PQRS"))
+        // The shop says it in the app's own words by the code; the service's own are kept for one it does not know.
+        assertEquals(Redeemed.Refused("這個兌換碼已經用過了。", "used"), service().redeem("ABCD-EFGH-JKMN-PQRS"))
     }
 
     @Test

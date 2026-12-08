@@ -38,7 +38,17 @@ sealed interface AskEvent {
     data class Done(val faithful: Boolean?) : AskEvent
 }
 
-class AskFailure(val kind: Kind, message: String? = null, cause: Throwable? = null) : Exception(message, cause) {
+/**
+ * [code] is the service's own name for the refusal ("daily_quota", "busy", "too_many_rounds"), when it gave one:
+ * the chat says those in the app's own words rather than showing the service's, which are written in 繁體 alone.
+ */
+class AskFailure(val kind: Kind, message: String? = null, cause: Throwable? = null, val code: String? = null) : Exception(message, cause) {
+    /**
+     * What is kept on a failed answer, read back by the chat: the kind, and after it the code when there is one,
+     * else the service's words. A row kept by an older version holds those words here, and still reads.
+     */
+    fun kept(): String = kind.name + ((code ?: message)?.let { ":$it" } ?: "")
+
     enum class Kind {
         /** The service needs an access key and none is configured. */
         NeedsKey,

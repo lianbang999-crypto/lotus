@@ -372,3 +372,21 @@ test("a session in use is renewed, at most once a day; one left unused runs out"
     s.close();
   }
 });
+
+test("a suspended account's reason is given on its own, so the app says the rest in the user's own language", async () => {
+  const s = service();
+  try {
+    const { token: phone } = await newDevice(SECRET);
+    assert.equal((await s.call("/v1/account/register", { install: phone, body: { login: "lotus@example.org", key: keyOne, kdf } })).status, 200);
+    const user = s.quota.userBy("email", "lotus@example.org").id;
+    s.quota.disable(user, true, "刷兌換碼");
+    const no = await s.call("/v1/account/login", { install: phone, body: { login: "lotus@example.org", key: keyOne } });
+    assert.equal(no.status, 403);
+    assert.equal(no.data.error.code, "disabled");
+    // The app writes the line itself; only this reason, written by hand for this one account, is the service's.
+    assert.equal(no.data.error.reason, "刷兌換碼");
+    assert.match(no.data.error.message, /已停用/);
+  } finally {
+    s.close();
+  }
+});

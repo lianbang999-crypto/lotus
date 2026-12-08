@@ -391,6 +391,7 @@ class AppContainer(context: Context) {
             offline = appContext.getString(R.string.account_offline),
             unavailable = appContext.getString(R.string.account_unavailable),
             say = appContext::getString,
+            sayWith = { id, value -> appContext.getString(id, value) },
             dataKey = { login, old -> sync.dataKeyFor(login, old) },
         )
     }

@@ -954,6 +954,9 @@
     <string name="chat_err_needs_key">问文钞需要接入密钥。请在「设置」中填写。</string>
     <string name="chat_err_unauthorized">密钥未被接受，请检查设置中的密钥。</string>
     <string name="chat_err_rate">提问太频繁了，请稍候再试。</string>
+    <string name="chat_err_quota_used">今天的免费积分用完了，午夜会再补上。也可以在「设置」输入兑换码，或到商店看看。</string>
+    <string name="chat_err_busy">今天用的人很多，免费额度暂时用完了，请明天再来。</string>
+    <string name="chat_err_too_many_rounds">这个问题查了太多步，先停在这里。可以换个问法再问一次。</string>
     <string name="chat_err_unavailable">服务暂时不可用，请稍后再试。</string>
     <string name="chat_err_network">网络连接失败，请检查网络后重试。</string>
     <string name="chat_err_protocol">回答出了点问题，请重试。</string>
@@ -1213,6 +1216,9 @@
     <string name="redeem_done_credits">已加入 %1$d 积分</string>
     <string name="redeem_done_months">已开通 %1$d 个月会员</string>
     <string name="redeem_failed">兑换没有成功，请检查网络后再试。</string>
+    <string name="redeem_err_unknown">兑换码不对，请再核对一次。</string>
+    <string name="redeem_err_used">这个兑换码已经用过了。</string>
+    <string name="redeem_err_too_many_tries">今天试错太多次了，明天再试。</string>
     <string name="settings_get_key">去硅基流动申请自己的密钥</string>
     <string name="settings_invite_note">经这个链接注册硅基流动，并完成实名认证（要填身份证、做人脸核验）之后，你会得到硅基流动的代金券（目前是 16 元，以硅基流动的活动页为准），可以拿来支付在莲宝里的使用。项目也会得到一份，全部用来支付大家每天的免费积分。</string>
     <string name="quota_used_up">积分用完了，每天送的积分午夜会补足。</string>
@@ -1286,6 +1292,32 @@
     <string name="account_delete_text">账号会从服务上删掉，连同账号里的积分、兑换过的东西、放生池，和服务上加密存的那份同步数据，不能复原。这台手机上的手帐、笔记、念佛数目和备份都留着。付款记录照付款服务的规定留着。请输入密码确认。</string>
     <string name="account_delete_action">永久删除</string>
     <string name="account_deleted">账号已经删了。这台手机上的数据都还在。</string>
+    <!-- What the service refused an account request with, in the app's own words: it writes its own
+         messages in 繁体 only, so an English interface read Chinese. The app goes by the code beside
+         them (Accounts.said), and keeps the service's words only for a code this version does not know. -->
+    <string name="account_err_bad_login">请填写正确的手机号或邮箱</string>
+    <string name="account_err_bad_login_password">请填写手机号或邮箱和密码</string>
+    <string name="account_err_bad_email">请填写正确的邮箱</string>
+    <string name="account_err_update_app">登录的数据不完整，请更新莲宝后再试。</string>
+    <string name="account_err_email_registered">这个邮箱已经注册过了，请直接登录。</string>
+    <string name="account_err_phone_registered">这个手机号已经注册过了，请直接登录。</string>
+    <string name="account_err_email_taken">这个邮箱已经绑定了别的账号</string>
+    <string name="account_err_too_many_tries">密码错太多次了，请明天再试，或用邮箱重置密码。</string>
+    <string name="account_err_update_to_sign_in">这个账号要用新版莲宝登录，请先更新。</string>
+    <string name="account_err_update_to_delete">请先更新莲宝再删除账号。</string>
+    <string name="account_err_update_to_change">请先更新莲宝再改密码。</string>
+    <string name="account_err_wrong_login">账号或密码不对</string>
+    <string name="account_err_wrong_password">密码不对</string>
+    <string name="account_err_wrong_old_password">原来的密码不对</string>
+    <string name="account_err_wrong_code">验证码不对或已过期</string>
+    <string name="account_err_needs_wrap">改密码时要一起重新锁好同步的数据，请再试一次。</string>
+    <string name="account_err_signed_out">请重新登录</string>
+    <string name="account_err_sign_in_first">请先登录</string>
+    <string name="account_err_mail_too_soon">请等一分钟再寄一次。</string>
+    <string name="account_err_mail_too_many">这个邮箱今天收的验证码太多了，明天再试。</string>
+    <string name="account_err_mail_failed">邮件寄不出去，请稍后再试。</string>
+    <string name="account_err_mail_not_ready">暂时无法发送邮件</string>
+    <string name="account_err_disabled">这个账号已停用：%1$s。有疑问请到莲友园地告诉我们。</string>
     <string name="sync_title">同步</string>
     <string name="sync_off">只在这台手机</string>
     <string name="sync_busy">正在同步…</string>

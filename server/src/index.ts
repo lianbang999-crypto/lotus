@@ -136,8 +136,8 @@ function creditRules(env: Env): CreditRules {
   return { dailyFree: Number(env.DAILY_FREE_CREDITS ?? "50"), memberMonthly: Number(env.MEMBER_MONTHLY_CREDITS ?? "900") };
 }
 
-const QUOTA_USED = "今天的免費積分用完了，午夜會再補上。也可以在「設定」輸入兌換碼，或填寫自己的硅基流動密鑰。";
-const BUSY = "今天用的人很多，免費額度暫時用完了，請明天再來；也可以在「設定」中填寫自己的密鑰。";
+const QUOTA_USED = "今天的免費積分用完了，午夜會再補上。也可以在「設定」輸入兌換碼，或到商店看看。";
+const BUSY = "今天用的人很多，免費額度暫時用完了，請明天再來。";
 const TOO_MANY_ROUNDS = "這個問題查了太多步，先停在這裡。可以換個問法再問一次。";
 const TOO_MANY_INSTALLS = "這個網絡今天新開的裝置太多了，請明天再試。";
 
@@ -2348,7 +2348,11 @@ async function codeMatches(env: Env, email: string, purpose: CodePurpose, code: 
 /** Signs this install in to [user]: a new session, and its bought credits moved over once. */
 async function signedIn(env: Env, device: string, user: string, extra: Record<string, unknown> = {}): Promise<Response> {
   const stopped = await quotaOf(env).disabledWhy(user);
-  if (stopped !== null) return failure(403, "disabled", `這個帳號已停用：${stopped}。有疑問請到蓮友園地告訴我們。`);
+  // The reason is given on its own as well: the app says the rest of the line in the user's own language, and
+  // only this reason, written by hand for this one account, stays as it was written.
+  if (stopped !== null) {
+    return json({ error: { code: "disabled", type: "disabled", message: `這個帳號已停用：${stopped}。有疑問請到蓮友園地告訴我們。`, reason: stopped } }, 403);
+  }
   const token = newSessionToken();
   const now = Date.now();
   await quotaOf(env).startSession(user, await sha256(token), now);

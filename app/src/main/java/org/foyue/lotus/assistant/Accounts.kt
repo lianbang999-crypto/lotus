@@ -100,6 +100,8 @@ class Accounts(
     private val unavailable: String,
     /** A string of the app's, by its id. */
     private val say: (Int) -> String,
+    /** A string of the app's with one value filled in; only a suspended account's reason needs it. */
+    private val sayWith: (Int, String) -> String = { id, _ -> say(id) },
     /**
      * Sync's data key, to be sealed with a new password as it is set: the one this phone holds for the account named, or
      * the vault's opened with [old], the key the password being changed made. Null when neither is had.
@@ -241,7 +243,7 @@ class Accounts(
         val r = call(path, body).also { keep(it, wrap) }
         val mailed = r is Reply.Ok && (r.body?.get("mailed") as? JsonPrimitive)?.booleanOrNull == true
         val email = (body["login"] as? JsonPrimitive)?.content
-        return if (mailed && email != null) AccountResult.Mailed(email) else r.result()
+        return if (mailed && email != null) AccountResult.Mailed(email) else r.result(email?.contains('@') == true)
     }
 
     /**
@@ -307,7 +309,7 @@ class Accounts(
                 Pre.Legacy
             } else {
                 // A salt or rounds that would make the key weak are not used, whoever says so.
-                (body?.get("kdf") as? JsonObject)?.let(::kdfOf)?.let { Pre.Keyed(it) } ?: Pre.No(Reply.No(unavailable, null, 0))
+                (body?.get("kdf") as? JsonObject)?.let(::kdfOf)?.let { Pre.Keyed(it) } ?: Pre.No(Reply.No(unavailable, null, 0, "prelogin"))
             }
         }
     }
@@ -337,12 +339,62 @@ class Accounts(
 
     private sealed interface Reply {
         data class Ok(val session: String?, val account: AccountInfo?, val body: JsonObject?) : Reply
-        data class No(val message: String, val code: String?, val status: Int) : Reply
+        /**
+         * [path] is the request this refused: one code is worded differently from one request to the next
+         * ("wrong_password" is the account's at login and the old one at a change). [reason] is why a
+         * suspended account was suspended, written by hand for that one account.
+         */
+        data class No(val message: String, val code: String?, val status: Int, val path: String = "", val reason: String? = null) : Reply
     }
 
-    private fun Reply.result(): AccountResult = when (this) {
+    /** [email] : whether the name being registered is an email, for the one code that is worded by it. */
+    private fun Reply.result(email: Boolean = false): AccountResult = when (this) {
         is Reply.Ok -> AccountResult.Done
-        is Reply.No -> AccountResult.Refused(message)
+        is Reply.No -> AccountResult.Refused(said(email) ?: message)
+    }
+
+    /**
+     * What a refusal says, in the app's own words. The service writes its messages in 繁體 alone, so an English
+     * interface read Chinese and a 簡體 one read 繁體 until it was turned; the `code` beside them is what the app
+     * goes by. Null keeps the service's words, which is better than saying nothing: a code this version does not
+     * know, a password the service judged (only an app before login keys asks it to; this one judges it in
+     * [PasswordRule]), and a suspended account whose reason did not come separately.
+     */
+    private fun Reply.No.said(email: Boolean): String? = when (code) {
+        "bad_login" -> say(if (path == "login") R.string.account_err_bad_login_password else R.string.account_err_bad_login)
+        "bad_email" -> say(R.string.account_err_bad_email)
+        "bad_key", "bad_keys" -> say(R.string.account_err_update_app)
+        "taken" -> say(
+            when {
+                path == "email/verify" -> R.string.account_err_email_taken
+                email -> R.string.account_err_email_registered
+                else -> R.string.account_err_phone_registered
+            },
+        )
+        "too_many_tries" -> say(R.string.account_err_too_many_tries)
+        "update_app" -> say(
+            when (path) {
+                "delete" -> R.string.account_err_update_to_delete
+                "password/change" -> R.string.account_err_update_to_change
+                else -> R.string.account_err_update_to_sign_in
+            },
+        )
+        "wrong_password" -> say(
+            when (path) {
+                "login" -> R.string.account_err_wrong_login
+                "password/change" -> R.string.account_err_wrong_old_password
+                else -> R.string.account_err_wrong_password
+            },
+        )
+        "wrong_code" -> say(R.string.account_err_wrong_code)
+        "needs_wrap" -> say(R.string.account_err_needs_wrap)
+        "signed_out" -> say(if (path == "delete" || path == "me") R.string.account_err_signed_out else R.string.account_err_sign_in_first)
+        "too_soon" -> say(R.string.account_err_mail_too_soon)
+        "too_many" -> say(R.string.account_err_mail_too_many)
+        "mail_failed" -> say(R.string.account_err_mail_failed)
+        "not_ready" -> say(R.string.account_err_mail_not_ready)
+        "disabled" -> reason?.let { sayWith(R.string.account_err_disabled, it) }
+        else -> null
     }
 
     /** A POST to `/v1/account/[path]` as this install (and the session, by [AccountSession]). */
@@ -350,7 +402,7 @@ class Accounts(
         val install = try {
             service.token()
         } catch (e: AskFailure) {
-            return Reply.No(offline, null, 0)
+            return Reply.No(offline, null, 0, path)
         }
         return withContext(io) {
             val request = Request.Builder()
@@ -359,14 +411,14 @@ class Accounts(
                 .post(body.toString().toRequestBody("application/json".toMediaType()))
                 .build()
             try {
-                http.newCall(request).execute().use(::reply)
+                http.newCall(request).execute().use { reply(path, it) }
             } catch (e: IOException) {
-                Reply.No(offline, null, 0)
+                Reply.No(offline, null, 0, path)
             }
         }
     }
 
-    private fun reply(r: Response): Reply {
+    private fun reply(path: String, r: Response): Reply {
         val o = runCatching { LenientJson.parseToJsonElement(r.body.string()) as? JsonObject }.getOrNull()
         if (r.isSuccessful) {
             return Reply.Ok((o?.get("session") as? JsonPrimitive)?.content, (o?.get("account") as? JsonObject)?.let(::accountOf), o)
@@ -374,7 +426,8 @@ class Accounts(
         val error = o?.get("error") as? JsonObject
         val code = (error?.get("code") as? JsonPrimitive)?.content
         val message = (error?.get("message") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: unavailable
-        return Reply.No(if (r.code == 404) unavailable else message, code, r.code)
+        val reason = (error?.get("reason") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        return Reply.No(if (r.code == 404) unavailable else message, code, r.code, path, reason)
     }
 
     private fun accountOf(o: JsonObject): AccountInfo? {

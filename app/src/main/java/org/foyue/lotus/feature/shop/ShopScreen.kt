@@ -141,6 +141,17 @@ internal fun goodsOf(shop: Shop?, lotusOwned: Boolean): List<Goods> {
 private const val PAYMENT_LOOKS = 10
 private const val PAYMENT_LOOK_MS = 3_000L
 
+/**
+ * Why the service refused a redeem code, as a string of the app's; null for a code this version does not know,
+ * whose own words (繁體 alone) are shown instead.
+ */
+internal fun redeemRefusal(code: String?): Int? = when (code) {
+    "unknown" -> R.string.redeem_err_unknown
+    "used" -> R.string.redeem_err_used
+    "too_many_tries" -> R.string.redeem_err_too_many_tries
+    else -> null
+}
+
 class ShopViewModel(private val c: AppContainer) : ViewModel() {
     /** Credits as the service last said; a key of one's own does not take away what was bought. */
     val quota: StateFlow<Quota?> get() = c.service.quota
@@ -162,8 +173,11 @@ class ShopViewModel(private val c: AppContainer) : ViewModel() {
                             r.months.takeIf { it > 0 }?.let { c.appContext.getString(R.string.redeem_done_months, it) },
                         ).joinToString("，")
                     }
-                    // The service words it in traditional characters; a simplified interface reads it simplified.
-                    is Redeemed.Refused -> r.message.takeIf { it.isNotBlank() }?.let(c.interfaceScript()::invoke) ?: c.appContext.getString(R.string.redeem_failed)
+                    // Said in the app's own words by the code; the service's own (繁體 alone, so turned for a
+                    // simplified interface) only for a code this version does not know.
+                    is Redeemed.Refused -> redeemRefusal(r.code)?.let(c.appContext::getString)
+                        ?: r.message.takeIf { it.isNotBlank() }?.let(c.interfaceScript()::invoke)
+                        ?: c.appContext.getString(R.string.redeem_failed)
                 }
             } catch (e: AskFailure) {
                 c.appContext.getString(R.string.redeem_failed)

@@ -913,6 +913,9 @@
     <string name="chat_err_needs_key">Asking the Collected Letters needs an access key. Please enter it in Settings.</string>
     <string name="chat_err_unauthorized">The key was not accepted. Please check the key in Settings.</string>
     <string name="chat_err_rate">Too many questions at once. Please wait a little and try again.</string>
+    <string name="chat_err_quota_used">Today\'s free credits are used up; they come back at midnight. You can also enter a redeem code in Settings, or look in the shop.</string>
+    <string name="chat_err_busy">Many people are using Lotus today and the free allowance is spent. Please come back tomorrow.</string>
+    <string name="chat_err_too_many_rounds">This question took too many steps, so it stops here. Try asking it another way.</string>
     <string name="chat_err_unavailable">The service is unavailable for now. Please try again later.</string>
     <string name="chat_err_network">Could not connect. Please check the network and try again.</string>
     <string name="chat_err_protocol">Something went wrong with the answer. Please try again.</string>
@@ -1165,6 +1168,9 @@
     <string name="redeem_done_credits">%1$d credits added</string>
     <string name="redeem_done_months">%1$d months of membership started</string>
     <string name="redeem_failed">Not redeemed. Please check the network and try again.</string>
+    <string name="redeem_err_unknown">That code is not right. Please check it once more.</string>
+    <string name="redeem_err_used">That code has already been used.</string>
+    <string name="redeem_err_too_many_tries">Too many wrong codes today. Please try again tomorrow.</string>
     <string name="settings_get_key">Get a key of your own from SiliconFlow</string>
     <string name="settings_invite_note">Sign up to SiliconFlow through this link and complete their identity check (an ID card and a face check), and SiliconFlow gives you a voucher (16 yuan for now; their offer page is what counts) that pays for your use of Lotus. The project receives one too, all of it spent on everyone\'s free daily credits.</string>
     <string name="quota_used_up">Credits used up; the daily credits are topped up at midnight.</string>
@@ -1237,6 +1243,32 @@
     <string name="account_delete_text">The account is deleted from the service, with its credits, what was exchanged, the release pond, and the encrypted sync copy on the service; this can\'t be undone. The journal, notes, recitation counts and backups on this phone stay. Payment records are kept as the payment services require. Please enter your password to confirm.</string>
     <string name="account_delete_action">Delete for good</string>
     <string name="account_deleted">The account is deleted. All the data on this phone is still here.</string>
+    <!-- What the service refused an account request with, in the app's own words: it writes its own
+         messages in 繁體 only, so an English interface read Chinese. The app goes by the code beside
+         them (Accounts.said), and keeps the service's words only for a code this version does not know. -->
+    <string name="account_err_bad_login">Please enter a valid phone number or email address</string>
+    <string name="account_err_bad_login_password">Please enter your phone number or email address and your password</string>
+    <string name="account_err_bad_email">Please enter a valid email address</string>
+    <string name="account_err_update_app">The sign-in request was incomplete. Please update Lotus and try again.</string>
+    <string name="account_err_email_registered">That email address already has an account. Please sign in instead.</string>
+    <string name="account_err_phone_registered">That phone number already has an account. Please sign in instead.</string>
+    <string name="account_err_email_taken">That email address is already bound to another account</string>
+    <string name="account_err_too_many_tries">Too many wrong passwords. Please try again tomorrow, or reset your password by email.</string>
+    <string name="account_err_update_to_sign_in">This account needs a newer Lotus to sign in. Please update first.</string>
+    <string name="account_err_update_to_delete">Please update Lotus before deleting the account.</string>
+    <string name="account_err_update_to_change">Please update Lotus before changing the password.</string>
+    <string name="account_err_wrong_login">That account or password is not right</string>
+    <string name="account_err_wrong_password">That password is not right</string>
+    <string name="account_err_wrong_old_password">The old password is not right</string>
+    <string name="account_err_wrong_code">That code is wrong or has expired</string>
+    <string name="account_err_needs_wrap">A new password has to seal the synced data again. Please try once more.</string>
+    <string name="account_err_signed_out">Please sign in again</string>
+    <string name="account_err_sign_in_first">Please sign in first</string>
+    <string name="account_err_mail_too_soon">Please wait a minute before sending another code.</string>
+    <string name="account_err_mail_too_many">That mailbox has had too many codes today. Please try again tomorrow.</string>
+    <string name="account_err_mail_failed">The email could not be sent. Please try again later.</string>
+    <string name="account_err_mail_not_ready">Email cannot be sent at the moment</string>
+    <string name="account_err_disabled">This account has been suspended: %1$s. Please tell us in Community if you think this is wrong.</string>
     <string name="sync_title">Sync</string>
     <string name="sync_off">This phone only</string>
     <string name="sync_busy">Syncing…</string>
