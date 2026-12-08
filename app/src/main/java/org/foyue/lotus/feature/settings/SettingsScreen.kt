@@ -4,6 +4,8 @@ import org.foyue.lotus.sync.Opening
 import org.foyue.lotus.sync.SyncProblem
 import org.foyue.lotus.sync.SyncStatus
 import org.foyue.lotus.ui.theme.AppLook
+import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.ui.components.rememberAllowNotifications
 import android.Manifest
 import android.app.TimePickerDialog
 import android.app.role.RoleManager
@@ -597,6 +599,7 @@ private fun AssistantRoleRow() {
 @Composable
 private fun TimedNoteRow(title: Int, on: Int, off: Int, default: Int, at: Int?, onChange: (Int?) -> Unit) {
     val context = LocalContext.current
+    val container = LocalAppContainer.current
     val clock = at?.let { "%02d:%02d".format(it / 60, it % 60) }
     // Turning it on is the moment to ask for notifications, as saving a reminder does.
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -608,7 +611,11 @@ private fun TimedNoteRow(title: Int, on: Int, off: Int, default: Int, at: Int?, 
                 onChange(if (checked) default else null)
                 val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                if (checked && !allowed) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                if (checked && !allowed) {
+                    // The question, once put, is remembered for good, so nothing offers to put it twice.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) container.appScope.launch { container.settings.setNotifyAsked() }
+                    askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -786,6 +793,23 @@ private fun RemindersPage(notifications: Boolean, exact: Boolean, vm: SettingsVi
     TimedNoteRow(R.string.settings_briefing, R.string.settings_briefing_on, R.string.settings_briefing_off, Briefing.DEFAULT_AT, briefingAt, vm::setBriefingAt)
     val fastEveAt by vm.fastEveAt.collectAsStateWithLifecycle()
     TimedNoteRow(R.string.settings_fast_eve, R.string.settings_fast_eve_on, R.string.settings_fast_eve_off, Briefing.DEFAULT_EVE_AT, fastEveAt, vm::setFastEveAt)
+    // 齋日提醒 is on unasked, so beside it stand the words said before Android's question (`NotifyAsk`)
+    // and the same button, for whoever chose 稍後 then: allowing notifications is what lets the note
+    // through, and a banner on the home screen is Android's own 齋日提醒 category to turn on.
+    if (!notifications) {
+        val allow = rememberAllowNotifications()
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.notify_eve_ask),
+                style = MaterialTheme.typography.bodySmall,
+                color = Lotus.colors.inkSoft,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            TextButton(onClick = allow) {
+                Text(stringResource(R.string.tool_allow_notifications), color = Lotus.colors.accent)
+            }
+        }
+    }
     // What the system holds back, only while it does; each row opens the place to change it.
     if (!notifications || !exact) Hairline(Modifier.padding(vertical = 8.dp))
     if (!notifications) {

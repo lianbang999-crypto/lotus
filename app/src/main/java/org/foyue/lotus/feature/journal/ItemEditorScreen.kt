@@ -1,5 +1,6 @@
 package org.foyue.lotus.feature.journal
 
+import org.foyue.lotus.ui.components.ReminderOff
 import org.foyue.lotus.ui.components.LotusSheet
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.TipIconButton
@@ -778,13 +779,10 @@ private fun ReminderHints(vm: ItemEditorViewModel) {
             modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 8.dp),
         )
     }
-    if (!vm.notificationsAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Text(
-            stringResource(R.string.item_notifications_off),
-            style = MaterialTheme.typography.bodySmall,
-            color = Lotus.colors.fault,
-            modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 8.dp),
-        )
+    // Before Android 13 there is no question for saving to put, so the line says it here, in the one
+    // wording 蓮寶's card and quick add use, with the way to turn them on.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        ReminderOff(Modifier.padding(start = 52.dp, end = 8.dp, bottom = 4.dp))
     }
     if (!vm.exactReminders && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val context = LocalContext.current

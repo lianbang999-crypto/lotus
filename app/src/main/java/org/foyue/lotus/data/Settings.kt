@@ -688,6 +688,11 @@ class Settings(context: Context) {
 
     suspend fun setNotifyAsked() = store.edit { it[NOTIFY_ASKED] = true }
 
+    /** Whether what 齋日提醒 will do has been said once before Android's question (`NotifyAsk`). */
+    val notifyExplained: Flow<Boolean> = store.data.map { it[NOTIFY_EXPLAINED] ?: false }.distinctUntilChanged()
+
+    suspend fun setNotifyExplained() = store.edit { it[NOTIFY_EXPLAINED] = true }
+
     /** 齋日提醒's lines of one kind (齋, 觀世音, …) read in this cycle, so each comes once before any comes again. */
     suspend fun eveRead(kind: String): Set<String> = store.data.first()[stringSetPreferencesKey("eve.read.$kind")].orEmpty()
 
@@ -1056,6 +1061,7 @@ class Settings(context: Context) {
         val APP_LOOK = stringPreferencesKey("app.look")
         val FAST_EVE = intPreferencesKey("journal.fastEveAt")
         val NOTIFY_ASKED = booleanPreferencesKey("notify.asked")
+        val NOTIFY_EXPLAINED = booleanPreferencesKey("notify.explained")
     }
 }
 

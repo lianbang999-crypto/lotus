@@ -19,6 +19,7 @@ import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordDone
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.RecitationSession
+import org.foyue.lotus.data.RecordSkip
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.data.Virtue
 import org.foyue.lotus.data.VirtueState
@@ -289,6 +290,31 @@ class AgendaTest {
         agenda.setDoneNow(item.copy(date = "2026-11-08"), d("2026-11-08"), false)
         assertTrue(db.records().doneDays("once").isEmpty())
         assertEquals(listOf("once"), agenda.undoneTodos().first().map { it.item.id })
+    }
+
+    /**
+     * 待辦 holds a repeating to-do as its next day still to do, and only that one: not every day it
+     * ever missed, and nothing once the repeat has run out.
+     */
+    @Test
+    fun repeatingTodoIsNextDayStillToDo() = runTest {
+        val agenda = agenda()
+        // Today is Sunday 2026-10-25; this one repeats weekly from Wednesday the 21st.
+        val weekly = todo("rubbish", "2026-10-21", repeat = Repeat.Weekly)
+        agenda.save(weekly)
+        assertEquals(listOf("2026-10-28"), agenda.undoneTodos().first().map { it.day.toString() })
+
+        // Ticked on that day, the one after it takes its place; the days it missed never show.
+        agenda.setDoneNow(weekly, d("2026-10-28"), true)
+        assertEquals(listOf("2026-11-04"), agenda.undoneTodos().first().map { it.day.toString() })
+
+        // One occurrence skipped is passed over in the same way.
+        db.records().skip(RecordSkip("rubbish", "2026-11-04"))
+        assertEquals(listOf("2026-11-11"), agenda.undoneTodos().first().map { it.day.toString() })
+
+        // Its last day gone by, it is not in 待辦 at all.
+        agenda.save(weekly.copy(repeatUntil = "2026-10-28"))
+        assertTrue(agenda.undoneTodos().first().isEmpty())
     }
 
     @Test

@@ -537,7 +537,6 @@
     <string name="item_remind">提醒</string>
     <string name="item_remind_none">不提醒</string>
     <string name="item_remind_on_time">提前提醒的時間已過，這次會準時提醒。</string>
-    <string name="item_notifications_off">通知已關閉，提醒無法顯示。請在系統設定中允許蓮寶發送通知。</string>
     <string name="item_inexact">系統可能把提醒延後，最長約一小時。允許「鬧鐘與提醒」後會準時送達。</string>
     <string name="item_allow_exact">去允許</string>
     <string name="item_note">備註</string>
@@ -884,6 +883,8 @@
     <string name="tool_open_day">在手帳中查看</string>
     <string name="tool_reminder_off">通知關著，這個提醒不會響</string>
     <string name="tool_allow_notifications">開啟通知</string>
+    <string name="notify_eve_ask">開啟通知後，蓮寶會在齋日和佛菩薩聖誕的前一晚提醒你。預設晚上 8 點，時間可在設定更改。</string>
+    <string name="notify_later">稍後</string>
     <string name="tool_leave_out">不要這件</string>
     <string name="agent_wenchao">印光法師文鈔</string>
     <string name="agent_wenchao_hint">依《印光大師文鈔》作答，句句附出處</string>

@@ -1,5 +1,7 @@
 package org.foyue.lotus.feature.journal
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.foyue.lotus.ui.components.ReminderOff
 import org.foyue.lotus.ui.components.HoldToTalk
 import android.Manifest
 import android.os.Build
@@ -312,6 +314,10 @@ fun QuickAddSheet(
         }
     }
 
+    // Android's notification question, once put, is remembered for good (`notifyAsked`), so a line that
+    // says the reminder will not sound is not forgotten the next time the sheet is opened.
+    val notifyAsked by c.settings.notifyAsked.collectAsStateWithLifecycle(false)
+
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Saved either way, as in the editor; without the permission the reminder simply cannot be shown.
         asking = false
@@ -328,6 +334,7 @@ fun QuickAddSheet(
         if (needsPermission) {
             keepAfterAsking = keep
             asking = true
+            c.appScope.launch { c.settings.setNotifyAsked() }
             askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             write(keep)
@@ -515,6 +522,16 @@ fun QuickAddSheet(
                     color = Lotus.colors.inkSoft,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 )
+            }
+
+            // A reminder written by hand says, as 蓮寶's card does, that the phone would show nothing while
+            // notifications are off, with the way to turn them on. Only once the user has had Android's own
+            // question and notifications are still off, or before Android 13, where there is no question to
+            // put: until then saving puts it, and saying it first would be saying it twice. It goes as soon
+            // as they are on (ReminderOff reads that at every return).
+            val willNotAsk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notifyAsked
+            if (time != null && remind != null && !diary && !undated && willNotAsk) {
+                ReminderOff(Modifier.padding(start = 16.dp, end = 4.dp))
             }
 
             // What it was taken to be, and when, in one plain line: what will happen is never a guess.

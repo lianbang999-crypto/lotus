@@ -235,6 +235,10 @@ interface RecordDao {
     )
     fun undoneTodos(): Flow<List<Record>>
 
+    /** Repeating to-dos: no one day of one is left undone, so 待辦 works out the next day still to do. */
+    @Query("SELECT * FROM record WHERE type = 'todo' AND repeat <> 'None'")
+    fun repeatingTodos(): Flow<List<Record>>
+
     /** One-off to-dos done, the latest ticked first, as Lifebear's 完了タスク: where a tick can be taken back later. */
     @Query(
         "SELECT record.* FROM record JOIN record_done ON record_done.recordId = record.id " +

@@ -21,10 +21,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.activity.compose.BackHandler
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
 import android.os.Build
-import android.Manifest
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
@@ -48,6 +45,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import org.foyue.lotus.feature.chat.SidePanel
 import org.foyue.lotus.ui.components.LocalShell
+import org.foyue.lotus.ui.components.NotifyAsk
 import org.foyue.lotus.ui.components.Shell
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.selected
@@ -348,9 +346,11 @@ fun LotusRoot(
         }
         onSharedOpened()
     }
-    // 齋日提醒 is on unasked, so Android 13's notification question is put once on its own: at a start
-    // after the first (never over 蓮寶's birth), only while the note is on and the answer not yet given.
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // 齋日提醒 is on unasked, so before Android 13's notification question the app says in its own
+    // words what will be reminded and when (`NotifyAsk`), and only 開啟通知 puts Android's question:
+    // at a start after the first (never over 蓮寶's birth), only while the note is on and notifications
+    // are off, and only once; 稍後 leaves it, and 設定 › 提醒 keeps the same words for later.
+    var explainNotify by remember { mutableStateOf(false) }
     // A start, not a turn of the phone or a change of theme: those make the page again, and the question
     // then came up over whatever was being read.
     var startLooked by rememberSaveable { mutableStateOf(false) }
@@ -359,10 +359,11 @@ fun LotusRoot(
         startLooked = true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
         val s = container.settings
-        if (!s.born.first() || s.notifyAsked.first() || s.fastEveAt.first() == null) return@LaunchedEffect
+        if (!s.born.first() || s.notifyAsked.first() || s.notifyExplained.first()) return@LaunchedEffect
+        if (s.fastEveAt.first() == null) return@LaunchedEffect
         if (container.reminders.notificationsAllowed) return@LaunchedEffect
-        s.setNotifyAsked()
-        askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        s.setNotifyExplained()
+        explainNotify = true
     }
     // The app icon's long press: the counter, on the 功課 page so Back lands there.
     LaunchedEffect(openCounter) {
@@ -437,6 +438,8 @@ fun LotusRoot(
         // Before the first recording leaves the phone: who it goes to. Any screen's microphone waits on this.
         val consent = container.recordingConsent
         val consentAsked by consent.asking.collectAsStateWithLifecycle()
+        // What 齋日提醒 will do, before Android's own question is put.
+        if (explainNotify) NotifyAsk { explainNotify = false }
         if (consentAsked != null) {
             AlertDialog(
                 onDismissRequest = { consent.answer(false) },

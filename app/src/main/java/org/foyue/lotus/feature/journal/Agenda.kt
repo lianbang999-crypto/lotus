@@ -126,14 +126,36 @@ class Agenda(
     }
 
     /**
-     * One-off to-dos not yet done: what is still to come, soonest first, then those with no day, the latest
-     * written first, then what has passed, latest first.
+     * To-dos not yet done: what is still to come, soonest first, then those with no day, the latest written
+     * first, then what has passed, latest first.
+     *
+     * A repeating one is here as its next day still to do, from today on, and only that one: it has no single
+     * day to be left undone, and every day it ever missed would fill the page with the same line. Once that
+     * day is ticked (or skipped) the one after it stands here, and when the repeat has run out it is gone.
      */
-    fun undoneTodos(): Flow<List<Occurrence>> = dao.undoneTodos().map { list ->
-        val today = time.now().toLocalDate()
-        val (undated, dated) = list.map { Occurrence(it, LocalDate.parse(it.date), false) }.partition { it.item.undated }
-        val (coming, past) = dated.partition { it.day >= today }
-        coming + undated.sortedByDescending { it.item.createdAt } + past.sortedByDescending { it.day }
+    fun undoneTodos(): Flow<List<Occurrence>> {
+        val from = time.now().toLocalDate()
+        val to = from.plusDays(NEXT_WITHIN_DAYS)
+        return combine(
+            dao.undoneTodos(),
+            dao.repeatingTodos(),
+            dao.doneInRange(from.toString(), to.toString()),
+            dao.skipsInRange(from.toString(), to.toString()),
+        ) { once, repeating, done, skips ->
+            val today = time.now().toLocalDate()
+            val doneKeys = done.mapTo(HashSet()) { it.recordId to it.day }
+            val skipped = skips.mapTo(HashSet()) { it.recordId to it.day }
+            val next = repeating.mapNotNull { item ->
+                daysOf(item, maxOf(today, from), to).firstOrNull { d ->
+                    (item.id to d.toString()) !in doneKeys && (item.id to d.toString()) !in skipped
+                }?.let { Occurrence(item, it, false) }
+            }
+            val (undated, dated) = once.map { Occurrence(it, LocalDate.parse(it.date), false) }.partition { it.item.undated }
+            val (coming, past) = dated.partition { it.day >= today }
+            (coming + next).sortedWith(compareBy({ it.day }, { it.item.time ?: -1 }, { it.item.createdAt })) +
+                undated.sortedByDescending { it.item.createdAt } +
+                past.sortedByDescending { it.day }
+        }
     }
 
     /** To-dos done, the latest first, each on its own day (or written day, for one on no day). */
@@ -513,6 +535,9 @@ class Agenda(
 
     companion object {
         private const val TAG = "Agenda"
+
+        /** How far ahead 待辦 looks for a repeating to-do's next day: far enough for a yearly one. */
+        private const val NEXT_WITHIN_DAYS = 400L
         private val json = Json { ignoreUnknownKeys = true }
 
         fun marksOf(reflection: Record?): Map<Virtue, VirtueState> =

@@ -510,7 +510,6 @@
     <string name="item_remind">Reminder</string>
     <string name="item_remind_none">No reminder</string>
     <string name="item_remind_on_time">The time to remind ahead has passed, so this one comes on time.</string>
-    <string name="item_notifications_off">Notifications are off, so reminders can\'t show. Please allow Lotus to send notifications in the phone\'s settings.</string>
     <string name="item_inexact">The phone may delay reminders by up to about an hour. Allowing “Alarms and reminders” makes them come on time.</string>
     <string name="item_allow_exact">Allow</string>
     <string name="item_note">Note</string>
@@ -843,6 +842,8 @@
     <string name="tool_open_day">See it in the journal</string>
     <string name="tool_reminder_off">Notifications are off, so this reminder won\'t sound</string>
     <string name="tool_allow_notifications">Turn on notifications</string>
+    <string name="notify_eve_ask">With notifications on, Lotus reminds you the evening before a fast day or holy day. At 8 pm by default; the time can be changed in settings.</string>
+    <string name="notify_later">Later</string>
     <string name="tool_leave_out">Leave this one out</string>
     <string name="agent_wenchao">Master Yinguang\'s Collected Letters</string>
     <string name="agent_wenchao_hint">Answers from Master Yinguang\'s Collected Letters, with the source of every line</string>

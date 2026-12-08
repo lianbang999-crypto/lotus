@@ -11,6 +11,7 @@ import org.foyue.lotus.ask.Agent
 
 import org.foyue.lotus.LocalAppContainer
 
+import org.foyue.lotus.ui.components.ReminderOff
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.InkRing
 import org.foyue.lotus.ui.components.TipIconButton
@@ -277,35 +278,6 @@ private fun writesReminder(p: Preview?): Boolean =
     p != null && p.remindBefore != null && p.date != null && !p.undated &&
         (p.action == Preview.Action.Create || p.action == Preview.Action.Update)
 
-/**
- * The reminder is written, but notifications are off, so the phone would show nothing: said once
- * under the card, with the way to turn them on. Read again at every return, as the user may have
- * just turned them on there; it then simply goes.
- */
-@Composable
-private fun ReminderOff(modifier: Modifier = Modifier) {
-    val reminders = LocalAppContainer.current.reminders
-    var resumed by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        resumed++
-        onPauseOrDispose {}
-    }
-    if (remember(resumed) { reminders.notificationsAllowed }) return
-    val context = LocalContext.current
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.tool_reminder_off),
-            style = MaterialTheme.typography.bodySmall,
-            color = Lotus.colors.fault,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = {
-            context.startActivity(
-                Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
-            )
-        }) { Text(stringResource(R.string.tool_allow_notifications), color = Lotus.colors.accent) }
-    }
-}
 
 /**
  * Words about to leave the phone (a web search, a page to read), held because this question

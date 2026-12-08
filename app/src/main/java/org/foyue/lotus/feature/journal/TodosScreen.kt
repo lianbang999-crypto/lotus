@@ -65,9 +65,9 @@ class TodosViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 /**
- * Every one-off to-do not yet done, whatever its day: what is coming, then what has passed. A plain list with
- * no count and no word for lateness. Ticked, a to-do leaves the list, and the ↶ brings it back. What repeats
- * has no one day to be left undone, so it is not here.
+ * Every to-do not yet done, whatever its day: what is coming, then what has passed. A plain list with no
+ * count and no word for lateness. Ticked, a to-do leaves the list, and the ↶ brings it back. One that repeats
+ * stands here as its next day still to do, and only that one; ticked, the day after it takes its place.
  */
 @Composable
 fun TodosScreen(onOpen: (Route) -> Unit, onBack: () -> Unit, onAdd: () -> Unit = {}) {

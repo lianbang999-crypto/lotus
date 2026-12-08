@@ -537,7 +537,6 @@
     <string name="item_remind">提醒</string>
     <string name="item_remind_none">不提醒</string>
     <string name="item_remind_on_time">提前提醒的时间已过，这次会准时提醒。</string>
-    <string name="item_notifications_off">通知已关闭，提醒无法显示。请在系统设置中允许莲宝发送通知。</string>
     <string name="item_inexact">系统可能把提醒延后，最长约一小时。允许「闹钟与提醒」后会准时送达。</string>
     <string name="item_allow_exact">去允许</string>
     <string name="item_note">备注</string>
@@ -884,6 +883,8 @@
     <string name="tool_open_day">在手帐中查看</string>
     <string name="tool_reminder_off">通知关着，这个提醒不会响</string>
     <string name="tool_allow_notifications">开启通知</string>
+    <string name="notify_eve_ask">开启通知后，莲宝会在斋日和佛菩萨圣诞的前一晚提醒你。默认晚上 8 点，时间可在设置更改。</string>
+    <string name="notify_later">稍后</string>
     <string name="tool_leave_out">不要这件</string>
     <string name="agent_wenchao">印光法师文钞</string>
     <string name="agent_wenchao_hint">依《印光大师文钞》作答，句句附出处</string>

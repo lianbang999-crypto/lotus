@@ -95,12 +95,16 @@ class StretchAndUndoTest {
     }
 
     @Test
-    fun theListHoldsWhatIsNotDoneAndNotWhatRepeats() = runBlocking {
+    fun theListHoldsWhatIsNotDoneAndARepeatOnlyOnItsNextDay() = runBlocking {
         val open = stored(RecordType.Todo, "ListOne")
-        stored(RecordType.Todo, "ListTwo") { it.copy(repeat = Repeat.Daily) }
-        val titles = { runBlocking { c.agenda.undoneTodos().first().map { it.item.title } } }
+        val every = stored(RecordType.Todo, "ListTwo") { it.copy(repeat = Repeat.Daily) }
+        val listed = { runBlocking { c.agenda.undoneTodos().first() } }
+        val titles = { listed().map { it.item.title } }
         assertTrue("ListOne" in titles())
-        assertFalse("ListTwo" in titles())
+        // A daily to-do is here once, on its first day still to do, not on every day it will ever fall.
+        assertEquals(listOf(from), listed().filter { it.item.title == "ListTwo" }.map { it.day })
+        c.agenda.setDoneNow(every, from, true)
+        assertEquals(listOf(from.plusDays(1)), listed().filter { it.item.title == "ListTwo" }.map { it.day })
         c.agenda.setDoneNow(open, from, true)
         assertFalse("ListOne" in titles())
     }
