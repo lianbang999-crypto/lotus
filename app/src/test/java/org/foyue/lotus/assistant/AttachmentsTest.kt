@@ -58,15 +58,6 @@ class AttachmentsTest {
     }
 
     @Test
-    fun ownKeyOnSiliconFlowSwitchesToTheModelThatSees() {
-        val pictured = listOf(LlmMessage.User("看", listOf("data:x")))
-        val own = ModelEndpoint(OpenAiCompatModel.SILICONFLOW, "deepseek-ai/DeepSeek-V3", "k")
-        assertEquals(OpenAiCompatModel.VISION_MODEL, OpenAiCompatModel.modelFor(own, pictured))
-        assertEquals("deepseek-ai/DeepSeek-V3", OpenAiCompatModel.modelFor(own, listOf(LlmMessage.User("看"))))
-        assertEquals("gpt-x", OpenAiCompatModel.modelFor(ModelEndpoint("https://other.example/v1", "gpt-x", "k"), pictured))
-    }
-
-    @Test
     fun aKeptFileIsReadBackByItsName() {
         val a = AttachmentStore.read(File(tmp.root, "00-收據 · 1.jpg"))!!
         assertEquals(AttachmentKind.Image, a.kind)

@@ -163,7 +163,7 @@ private fun SignedIn(vm: SettingsViewModel, account: AccountInfo, busy: Boolean)
         Secret(old, { old = it }, stringResource(R.string.account_password_old), ContentType.Password, ImeAction.Next)
         Secret(password, { password = it }, stringResource(R.string.account_password_new), ContentType.NewPassword, onDone = change)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Act(vm, AccountPart.Password, stringResource(R.string.settings_key_save), ready, change)
+            Act(vm, AccountPart.Password, stringResource(R.string.item_save), ready, change)
             TextButton(onClick = { changing = false }) { Text(stringResource(R.string.cancel), color = Lotus.colors.inkSoft) }
         }
     }

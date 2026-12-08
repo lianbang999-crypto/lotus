@@ -92,6 +92,7 @@ import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.feature.journal.Occurrence
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.nav.Route
+import org.foyue.lotus.ui.nav.routeOf
 import org.foyue.lotus.ui.nav.Tab
 import org.foyue.lotus.ui.components.GREETING_MS
 import org.foyue.lotus.ui.lotus.LotusArt
@@ -221,6 +222,7 @@ fun HomeScreen(
     LaunchedEffect(Unit) { launched() }
 
     val agents = LocalAppContainer.current.agents
+    val thisDay = LocalAppContainer.current.time.now().toLocalDate()
     val lunarOn by LocalAppContainer.current.settings.calendarLunar.collectAsStateWithLifecycle(initialValue = true)
     val lotusName = stringResource(R.string.agent_lotus)
     if (opening == Opening.Birth) LotusBirth { opening = Opening.None }
@@ -235,7 +237,9 @@ fun HomeScreen(
         onOpenSource = { id, p -> onOpen(Route.Reader(id, p, tab = Tab.Home)) },
         onLibrary = { onOpen(Route.Library) },
         onSettings = { onOpen(Route.Settings()) },
+        onShop = { onOpen(Route.Shop()) },
         onOpenDay = { onOpen(Route.JournalDay(it)) },
+        onOpenPage = { door -> onOpen(routeOf(door, Tab.Home, thisDay)) },
         onEditDraft = onEditDraft,
         onAboutMe = { onOpen(Route.AboutMe()) },
         openPanel = openPanel,

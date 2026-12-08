@@ -83,6 +83,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -92,6 +94,7 @@ import org.foyue.lotus.R
 import org.foyue.lotus.assistant.AssistantDraft
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.lastDay
+import org.foyue.lotus.core.leadHasPassed
 import org.foyue.lotus.core.schedule
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
@@ -142,6 +145,12 @@ class ItemEditorViewModel(
     /** A to-do on no day; it keeps [date] as the day it was written. */
     var undated by mutableStateOf(false)
     var repeat by mutableStateOf(Repeat.None)
+
+    /**
+     * The last day a repeat holds, that day included; null repeats with no end. It is what a 佛七, a
+     * 七七四十九天 or a 百日念佛 needs: every day, but only over that stretch.
+     */
+    var repeatUntil by mutableStateOf<LocalDate?>(null)
     var remindBefore by mutableStateOf<Int?>(null)
     var tags by mutableStateOf<List<String>>(emptyList())
     var suggestions by mutableStateOf<List<String>>(emptyList())
@@ -160,7 +169,7 @@ class ItemEditorViewModel(
 
     /** Everything the page holds, to tell whether anything was changed since it opened. */
     private fun snapshot(): List<Any?> =
-        listOf(kind, title.trim(), note.trim(), date, time, endTime, endDate, undated, repeat, remindBefore, tags, category)
+        listOf(kind, title.trim(), note.trim(), date, time, endTime, endDate, undated, repeat, repeatUntil, remindBefore, tags, category)
 
     private var opened: List<Any?>? = null
 
@@ -193,7 +202,8 @@ class ItemEditorViewModel(
         val moved = date != shownStart
         if (moved && date < day) return false
         return moved || kind != o.kind || title.trim() != o.title || note.trim() != o.body || time != o.time || endTime != o.endTime ||
-            repeat != o.repeat || remindBefore.takeIf { time != null } != o.remindBefore || category != o.category || tags != originalTags
+            repeat != o.repeat || repeatUntil?.toString() != o.repeatUntil ||
+            remindBefore.takeIf { time != null } != o.remindBefore || category != o.category || tags != originalTags
     }
 
     init {
@@ -219,6 +229,7 @@ class ItemEditorViewModel(
                     endDate = item.lastDay
                     undated = item.undated
                     repeat = item.repeat
+                    repeatUntil = item.repeatUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                     remindBefore = item.remindBefore
                     category = item.category
                 }
@@ -232,14 +243,8 @@ class ItemEditorViewModel(
         }
     }
 
-    /** The repeat and its end as proposed, so the end survives adjusting other fields. */
-    private var proposedRepeat: Repeat? = null
-    private var proposedUntil: String? = null
-
     /** What 蓮寶 proposed (or the quick-add sheet held), for the user to adjust. */
     private fun apply(p: Preview) {
-        proposedRepeat = p.repeat
-        proposedUntil = p.repeatUntil
         RecordType.of(p.type.orEmpty())?.takeIf { it.scheduled }?.let { kind = it }
         title = p.title
         note = p.body
@@ -249,6 +254,7 @@ class ItemEditorViewModel(
         endDate = p.endDate?.let(LocalDate::parse)
         undated = p.undated
         repeat = p.repeat
+        repeatUntil = p.repeatUntil?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         remindBefore = p.remindBefore
         remindChosen = true
         tags = p.tags
@@ -278,14 +284,29 @@ class ItemEditorViewModel(
         endDate = last?.takeIf { it > date }
         if (endDate != null) {
             pickTime(null)
-            repeat = Repeat.None
+            pickRepeat(Repeat.None)
         }
     }
 
-    /** A new first day; a stretch keeps its number of days. */
+    /** How it repeats; stopping the repeat takes its last day away with it. */
+    fun pickRepeat(every: Repeat) {
+        repeat = every
+        if (every == Repeat.None) repeatUntil = null
+    }
+
+    /**
+     * The last day the repeat holds, or none; the first day itself is allowed (one occurrence), as the
+     * web's editor allows it, so a row written in the browser keeps its end when it is saved here.
+     */
+    fun pickRepeatUntil(last: LocalDate?) {
+        repeatUntil = last?.takeIf { it >= date }
+    }
+
+    /** A new first day; a stretch keeps its number of days, and an end left behind by it goes. */
     fun pickDate(first: LocalDate) {
         endDate = keptLastDay(date, endDate, first)
         date = first
+        repeatUntil = repeatUntil?.takeIf { it >= first }
         pickNoDay(false)
     }
 
@@ -294,7 +315,7 @@ class ItemEditorViewModel(
         undated = none
         if (none) {
             pickTime(null)
-            repeat = Repeat.None
+            pickRepeat(Repeat.None)
         }
     }
 
@@ -311,6 +332,7 @@ class ItemEditorViewModel(
         val none = noDay
         // Opened on a later day and saved for the whole of it (nothing moved), it keeps its own first day.
         val date = if (!split && base != null && date == shownStart) LocalDate.parse(base.date) else date
+        val repeating = if (none) Repeat.None else repeat
         val item = (base ?: created ?: c.agenda.create(kind, date).also { created = it }).copy(
             type = kind.id,
             title = title.trim(),
@@ -320,13 +342,12 @@ class ItemEditorViewModel(
             time = time.takeUnless { none },
             endTime = endTime.takeIf { kind == RecordType.Event && time != null && it != null && it > time!! },
             endDate = endDate?.takeIf { kind == RecordType.Event && time == null && repeat == Repeat.None && it > date }?.toString(),
-            repeat = if (none) Repeat.None else repeat,
-            // Changing how an item repeats starts its rule afresh; an end 蓮寶 proposed holds while the rule does.
-            repeatUntil = proposedUntil?.takeIf { repeat == proposedRepeat && it >= date.toString() }
-                ?: if (base != null && base.repeat == repeat && base.date == date.toString()) base.repeatUntil else null,
+            repeat = repeating,
+            // Only a repeat has an end, and only one on or after its first day.
+            repeatUntil = repeatUntil.takeIf { repeating != Repeat.None && it != null && it >= date }?.toString(),
             remindBefore = remindBefore.takeIf { time != null && !none },
             category = category,
-        ).let { if (none) it.copy(repeatUntil = null) else it }
+        )
         val tagList = tags
         viewModelScope.launch {
             try {
@@ -361,7 +382,7 @@ class ItemEditorViewModel(
             id = fresh.id,
             date = start.toString(),
             createdAt = fresh.createdAt,
-            repeatUntil = base.repeatUntil?.takeIf { repeat == base.repeat && it >= start.toString() },
+            repeatUntil = item.repeatUntil?.takeIf { it >= start.toString() },
         )
     }
 
@@ -389,6 +410,19 @@ class ItemEditorViewModel(
 
     val notificationsAllowed: Boolean get() = c.reminders.notificationsAllowed
     val exactReminders: Boolean get() = c.reminders.exact
+
+    /**
+     * Whether the minutes ahead have already run out for the day on the page, so that this
+     * reminder comes on time ([leadHasPassed]); the page says so under the reminder's line.
+     */
+    val remindsOnTime: Boolean
+        get() {
+            val minutes = time ?: return false
+            val before = remindBefore ?: return false
+            if (noDay) return false
+            val now = c.time.now()
+            return leadHasPassed(ZonedDateTime.of(date, LocalTime.of(minutes / 60, minutes % 60), now.zone), before, now)
+        }
 }
 
 /**
@@ -539,7 +573,20 @@ fun ItemEditorScreen(
             Hairline()
             // What is set has its line; what is not is one small mark, since most things never need it and 蓮寶 can be told.
             if (vm.repeat != Repeat.None) {
-                EditorRow(LotusIcons.Repeat, repeatText(vm.repeat, vm.date)) { sheet = EditorSheet.Repeat }
+                EditorRow(
+                    LotusIcons.Repeat,
+                    repeatText(vm.repeat, vm.date),
+                    // How far it goes, beside how often: 佛七 and 四十九天 are a repeat with a last day.
+                    trailing = {
+                        EndChip(
+                            vm.repeatUntil?.let { stringResource(R.string.item_until, shortDate(it)) },
+                            stringResource(R.string.item_add_repeat_until),
+                            onClick = { sheet = EditorSheet.RepeatUntil },
+                            onClear = { vm.pickRepeatUntil(null) },
+                            clearLabel = stringResource(R.string.item_clear_repeat_until),
+                        )
+                    },
+                ) { sheet = EditorSheet.Repeat }
             }
             if (vm.time != null && vm.remindBefore != null) {
                 EditorRow(LotusIcons.Bell, remindLabel(vm.remindBefore!!)) { sheet = EditorSheet.Remind }
@@ -647,8 +694,15 @@ fun ItemEditorScreen(
             stringResource(R.string.item_repeat),
             Repeat.entries.map { it to repeatText(it, vm.date) },
             vm.repeat,
-            onPick = { vm.repeat = it; sheet = null },
+            onPick = { vm.pickRepeat(it); sheet = null },
             onDismiss = { sheet = null },
+        )
+        EditorSheet.RepeatUntil -> DateDialog(
+            vm.repeatUntil ?: vm.date,
+            onPick = { vm.pickRepeatUntil(it); sheet = null },
+            onDismiss = { sheet = null },
+            earliest = vm.date,
+            title = stringResource(R.string.item_repeat_until),
         )
         EditorSheet.Remind -> OptionSheet(
             stringResource(R.string.item_remind),
@@ -688,11 +742,17 @@ fun ItemEditorScreen(
     }
 }
 
-private enum class EditorSheet { Date, EndDate, Time, EndTime, Repeat, Remind, Category, Tags }
+private enum class EditorSheet { Date, EndDate, Time, EndTime, Repeat, RepeatUntil, Remind, Category, Tags }
 
 /** "到 11:00" beside a start, or a faint "到…" to add one; a tap picks it, and its ✕ takes it away. */
 @Composable
-private fun EndChip(said: String?, addLabel: String, onClick: () -> Unit, onClear: () -> Unit) {
+private fun EndChip(
+    said: String?,
+    addLabel: String,
+    onClick: () -> Unit,
+    onClear: () -> Unit,
+    clearLabel: String? = null,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             said ?: stringResource(R.string.item_add_end),
@@ -703,13 +763,21 @@ private fun EndChip(said: String?, addLabel: String, onClick: () -> Unit, onClea
                 .clickable(role = Role.Button, onClickLabel = addLabel, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 14.dp),
         )
-        if (said != null) TipIconButton(LotusIcons.Close, stringResource(R.string.item_clear_end), onClear, tint = Lotus.colors.inkFaint)
+        if (said != null) TipIconButton(LotusIcons.Close, clearLabel ?: stringResource(R.string.item_clear_end), onClear, tint = Lotus.colors.inkFaint)
     }
 }
 
-/** Why a reminder may not show, right under the reminder line. */
+/** Why a reminder may not show, or may not come as far ahead as it says, right under the reminder line. */
 @Composable
 private fun ReminderHints(vm: ItemEditorViewModel) {
+    if (vm.remindsOnTime) {
+        Text(
+            stringResource(R.string.item_remind_on_time),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.inkFaint,
+            modifier = Modifier.padding(start = 52.dp, end = 16.dp, bottom = 8.dp),
+        )
+    }
     if (!vm.notificationsAllowed && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Text(
             stringResource(R.string.item_notifications_off),

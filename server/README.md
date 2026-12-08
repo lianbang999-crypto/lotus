@@ -1,7 +1,7 @@
 # lotus-v2-api — 蓮寶's model proxy
 
-A Cloudflare Worker at `https://lotus-api.foyue.org`. The app uses it when the user has no model key of
-their own; the project's keys live only here. Models are SiliconFlow's (`UPSTREAM`, `MODEL`, `MEMORY_MODEL` in
+A Cloudflare Worker at `https://lotus-api.foyue.org`. Every question goes through it — there is no key of
+the user's own any more (2026-12-08) — and the project's keys live only here. Models are SiliconFlow's (`UPSTREAM`, `MODEL`, `MEMORY_MODEL` in
 `wrangler.toml`, key `MODEL_KEY`); web search is Bocha's (key `SEARCH_KEY`).
 
 - `POST /v1/install` → `{ token }`, signed with `DEVICE_SECRET`. At most `INSTALLS_PER_IP` new installs per
@@ -14,11 +14,11 @@ their own; the project's keys live only here. Models are SiliconFlow's (`UPSTREA
   go to `MEMORY_MODEL`, free, each within its own daily allowance.
 - `GET /v1/models`, `GET /v1/quota` (Bearer token).
 - `POST /v1/ask/wenchao` (Bearer token) → `https://wenchao.foyue.org/api/ai` with the project's `WENCHAO_KEY`, so no user
-  needs a key of their own. Only `messages` (user and assistant text, last six) and `articleId` go on; the ndjson answer
+  needs a key of their own. Only `messages` (user and assistant text, last six, begun at a question) and `articleId` go on; the ndjson answer
   streams back unchanged. `PRICE_SCRIPTURE` credits a question, from the same wallet as 蓮寶's; the wenchao key's own daily
   limit (`limit` in its `API_KEYS`) must be above what all users ask.
 - `POST /v1/ask/daan` (Bearer token) → foyue.org's 問法 (`/api/ask`, through the service binding `FOYUE` to its Worker
-  `bojingtai`): only `q` (300 characters) and the last six turns of `history` go on, with the user's address so foyue.org
+  `bojingtai`): only `q` (300 characters) and the last six turns of `history`, begun at a question, go on, with the user's address so foyue.org
   limits each person as before; the event stream comes back unchanged, at `PRICE_SCRIPTURE` a question.
 - `POST /v1/web/search` (Bearer token) → Bocha with the project's `SEARCH_KEY`: only `query`, `freshness` and a count
   go out; `PRICE_SEARCH` credits a search, paid back when Bocha fails. `POST /v1/web/read` reads one public page

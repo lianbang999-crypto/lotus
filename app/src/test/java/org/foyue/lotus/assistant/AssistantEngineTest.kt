@@ -1,6 +1,7 @@
 package org.foyue.lotus.assistant
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -33,8 +34,8 @@ class AssistantEngineTest {
     private val time = TimeSource { ZonedDateTime.of(2026, 10, 25, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")) }
     private val thread = "t"
 
-    private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null, small: ChatModel? = null): Pair<AssistantEngine, ScriptedModel> {
-        val model = ScriptedModel(turns.toList(), fail)
+    private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null, small: ChatModel? = null, cut: Set<Int> = emptySet()): Pair<AssistantEngine, ScriptedModel> {
+        val model = ScriptedModel(turns.toList(), fail, cut)
         return AssistantEngine(dao, model, tools, { _ -> PromptBrief() }, backgroundScope, time, small = small) to model
     }
 
@@ -162,6 +163,67 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun stoppingWhileTheSmallModelGreetsLeavesTheAnswerStopped() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("好"), small = HangingModel("不客"))
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        assertEquals(MessageStatus.Streaming, dao.rows.last().status)
+
+        e.stop(thread)
+        advanceUntilIdle()
+        // Left streaming, the page would wait for words that never come and the thread would be stuck.
+        assertEquals(MessageStatus.Stopped, dao.rows.last().status)
+        assertFalse(e.isRunning(thread))
+        assertEquals(0, model.seen.size)
+
+        // And the next question is answered as usual.
+        e.send(thread, "這週有什麼安排？")
+        advanceUntilIdle()
+        assertEquals("好", dao.rows.last().text)
+    }
+
+    @Test
+    fun aMessageSentWhileItIsStillWorkingIsNotTaken() = runTest(UnconfinedTestDispatcher()) {
+        val e = AssistantEngine(dao, HangingModel("我想"), tools, { _ -> PromptBrief() }, backgroundScope, time)
+        assertTrue(e.send(thread, "問題一"))
+        advanceUntilIdle()
+        assertTrue(e.isRunning(thread))
+
+        // Not taken, and it says so, so the screen can leave the words in the box.
+        assertFalse(e.send(thread, "問題二"))
+        advanceUntilIdle()
+        assertTrue(dao.rows.none { it.text == "問題二" })
+
+        e.stop(thread)
+        advanceUntilIdle()
+        assertTrue(e.send(thread, "問題二"))
+        advanceUntilIdle()
+        assertTrue(dao.rows.any { it.fromUser && it.text == "問題二" })
+    }
+
+    @Test
+    fun aLookupTheUserStoppedDoesNotBlockAskingAgain() = runTest(UnconfinedTestDispatcher()) {
+        tools.holds = true
+        val (e, model) = engine(
+            LlmMessage.Assistant("我查一下", listOf(read("r1"))),
+            LlmMessage.Assistant("查到了"),
+        )
+        e.send(thread, "這週有什麼安排？")
+        advanceUntilIdle()
+        e.stop(thread)
+        advanceUntilIdle()
+        // The step is left open: the loop waits for every call to be answered.
+        assertTrue("r1" !in outcomes())
+
+        tools.holds = false
+        e.resume(thread)
+        advanceUntilIdle()
+        assertEquals(Outcome.ERROR, outcomes()["r1"])
+        assertEquals(2, model.seen.size)
+        assertEquals("查到了", dao.rows.last().text)
+    }
+
+    @Test
     fun aDeclinedChangeIsNeverMade() = runTest(UnconfinedTestDispatcher()) {
         val (e, model) = engine(LlmMessage.Assistant("", listOf(write("w1"))), LlmMessage.Assistant("好的，不記"))
         e.send(thread, "記一下")
@@ -271,6 +333,20 @@ class AssistantEngineTest {
         val answer = dao.rows.last()
         assertEquals(MessageStatus.Failed, answer.status)
         assertEquals("NeedsKey", answer.error)
+    }
+
+    @Test
+    fun anAnswerWithNothingInItIsAFailure() = runTest(UnconfinedTestDispatcher()) {
+        // A model that said nothing and asked for nothing: the question is not left in silence.
+        val (e, model) = engine(LlmMessage.Assistant("   "))
+        e.send(thread, "念佛要注意什麼")
+        advanceUntilIdle()
+
+        val answer = dao.rows.last()
+        assertEquals(MessageStatus.Failed, answer.status)
+        assertEquals("Protocol", answer.error)
+        // One round only: nothing went back to the model.
+        assertEquals(1, model.seen.size)
     }
 
     @Test
@@ -404,23 +480,145 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun theModelSeesOnlyRecentQuestionsAndOldResultsShortened() {
+    fun anAnswerCutAtTheCeilingSaysSoAndIsWrittenOnFromWhereItStopped() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(
+            LlmMessage.Assistant("念佛的方法，第一是"),
+            LlmMessage.Assistant("實相念佛，第二是觀想念佛。"),
+            cut = setOf(0),
+        )
+        e.send(thread, "念佛有哪幾種方法？")
+        advanceUntilIdle()
+
+        val half = dao.rows.last()
+        assertEquals(MessageStatus.Done, half.status)
+        assertTrue(half.cut)
+
+        e.carryOn(thread)
+        advanceUntilIdle()
+        // The rest is an answer of its own; the half answer is left as it stands.
+        assertEquals("實相念佛，第二是觀想念佛。", dao.rows.last().text)
+        assertFalse(dao.rows.last().cut)
+        assertEquals("念佛的方法，第一是", dao.rows.first { !it.fromUser }.text)
+        // Writing on offers no tools, says so in the brief, and shows the model its own half answer last.
+        assertEquals(0, model.offered.last())
+        assertTrue(model.seen.last().filterIsInstance<LlmMessage.Brief>().single().brief.resume)
+        assertEquals("念佛的方法，第一是", (model.seen.last().last() as LlmMessage.Assistant).text)
+    }
+
+    @Test
+    fun aWholeAnswerIsNotWrittenOn() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("兩種"))
+        e.send(thread, "念佛有哪幾種方法？")
+        advanceUntilIdle()
+        assertFalse(dao.rows.last().cut)
+
+        e.carryOn(thread)
+        advanceUntilIdle()
+        assertEquals(1, model.seen.size)
+        assertEquals("兩種", dao.rows.last().text)
+    }
+
+    @Test
+    fun anAnswerCutWhileAskingForAToolIsNotMarked() = runTest(UnconfinedTestDispatcher()) {
+        val (e, _) = engine(LlmMessage.Assistant("我幫你記下", listOf(write("w1"))), cut = setOf(0))
+        e.send(thread, "明天早課提醒我")
+        advanceUntilIdle()
+        // The card is what the user answers; nothing says the words are unfinished.
+        assertFalse(dao.rows.last { !it.fromUser && it.toolCallId == null }.cut)
+    }
+
+    @Test
+    fun theModelSeesTheRecentQuestionsOldResultsShortenedAndWhatFellOutAsTheUsersOwnWords() {
         var at = 0L
         fun m(user: Boolean, text: String, call: String? = null) = ChatMessage("${at}", "t", user, text, createdAt = at++, toolCallId = call)
         val long = "很".repeat(2_000)
-        val rows = (0 until 20).flatMap { i -> listOf(m(true, "問$i"), m(false, long, call = "c$i"), m(false, "答$i")) }
-        val sent = with(AssistantEngine) { rows.window() }
+        val rows = (0 until 40).flatMap { i -> listOf(m(true, "問$i"), m(false, long, call = "c$i"), m(false, "答$i")) }
+        val window = with(AssistantEngine) { rows.window() }
+        val sent = window.sent
         assertTrue(sent.first().fromUser)
         assertTrue(sent.count { it.fromUser } <= AssistantEngine.WINDOW_TURNS)
-        assertEquals("問19", sent.last { it.fromUser }.text)
+        assertEquals("問39", sent.last { it.fromUser }.text)
         // The current question's result is whole; earlier ones are cut.
         assertEquals(long, sent.last { it.toolCallId != null }.text)
         assertTrue(sent.filter { it.toolCallId != null }.dropLast(1).all { it.text.length < 100 })
+        // What fell out leaves the user's own words behind, oldest first, and none of 蓮寶's.
+        assertTrue(window.earlier.size <= AssistantEngine.EARLIER_LINES)
+        assertTrue(window.earlier.all { it.startsWith("問") })
+        assertEquals(window.earlier, window.earlier.sortedBy { it.removePrefix("問").toInt() })
+        val first = sent.first { it.fromUser }.text.removePrefix("問").toInt()
+        assertEquals("問${first - 1}", window.earlier.last())
+    }
+
+    @Test
+    fun aLongResultOfAnEarlierDayNoLongerPushesTodaysQuestionsOut() {
+        var at = 0L
+        fun m(user: Boolean, text: String, call: String? = null) = ChatMessage("${at}", "t", user, text, createdAt = at++, toolCallId = call)
+        // Ten questions, each having read a whole passage: 30,000 characters, over the window's budget.
+        val read = "文".repeat(3_000)
+        val rows = (0 until 10).flatMap { i -> listOf(m(true, "問$i"), m(false, read, call = "c$i"), m(false, "答$i")) }
+        val window = with(AssistantEngine) { rows.window() }
+        // Shortened first, so all ten turns still fit and nothing of the talk is lost.
+        assertEquals(10, window.sent.count { it.fromUser })
+        assertEquals(emptyList<String>(), window.earlier)
+    }
+
+    @Test
+    fun anEarlierPasteIsCutAndTheQuestionBeingAnsweredIsWhole() {
+        var at = 0L
+        fun m(user: Boolean, text: String) = ChatMessage("${at}", "t", user, text, createdAt = at++)
+        val paste = "字".repeat(5_000)
+        val rows = listOf(m(true, paste), m(false, paste), m(true, paste))
+        val sent = with(AssistantEngine) { rows.window() }.sent
+        assertEquals(paste, sent.last().text)
+        assertTrue(sent.first().text.length < 1_400 && sent.first().text.endsWith("……"))
+        assertTrue(sent[1].text.length < 1_400)
+    }
+
+    @Test
+    fun eachEarlierDaysFirstQuestionCarriesItsDateAndTodaysDoesNot() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        var n = 0
+        fun on(day: String, hour: Int, user: Boolean, text: String) = ChatMessage(
+            "m${n++}", "t", user, text,
+            createdAt = java.time.LocalDate.parse(day).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+        val rows = listOf(
+            on("2026-12-05", 9, true, "初一是哪天"),
+            on("2026-12-05", 9, false, "是 12 月 9 日"),
+            on("2026-12-05", 20, true, "幫我記下"),
+            on("2026-12-05", 20, false, "記好了"),
+            on("2026-12-07", 8, true, "今天呢"),
+        )
+        val llm = with(AssistantEngine) { rows.toLlm(zone = zone) }
+        val said = llm.filterIsInstance<LlmMessage.User>().map { it.text }
+        // One date for the day, on its first question only; today's words stand as they are.
+        assertEquals(listOf("（2026-12-05）\n\n初一是哪天", "幫我記下", "今天呢"), said)
+    }
+
+    @Test
+    fun anEarlierQuestionsFileGoesAsItsOpeningAndTheNewestWhole() {
+        var at = 0L
+        fun m(user: Boolean, text: String) = ChatMessage("f${at}", "t", user, text, createdAt = at++)
+        val words = "字".repeat(2_000)
+        val files = object : AttachmentSource {
+            override fun of(id: String) = emptyList<Attachment>()
+            override fun keep(id: String, staged: List<Attachment>) = Unit
+            override fun attached(id: String, pictures: Boolean) = Attached(words, emptyList())
+        }
+        val rows = listOf(m(true, "這個檔案說什麼"), m(false, "說的是…"), m(true, "再說細一點"))
+        val said = with(AssistantEngine) { rows.toLlm(files) }.filterIsInstance<LlmMessage.User>().map { it.text }
+        assertTrue(said.first().length < 600)
+        assertTrue(said.last().startsWith(words))
     }
 }
 
 /** Replays [turns] in order; records every conversation it was shown. */
-private class ScriptedModel(private val turns: List<LlmMessage.Assistant>, private val fail: AskFailure?) : ChatModel {
+private class ScriptedModel(
+    private val turns: List<LlmMessage.Assistant>,
+    private val fail: AskFailure?,
+    /** Which turns come back cut at the model’s length ceiling. */
+    private val cut: Set<Int> = emptySet(),
+) : ChatModel {
     val seen = mutableListOf<List<LlmMessage>>()
     val offered = mutableListOf<Int>()
     val turnIds = mutableListOf<String?>()
@@ -433,13 +631,24 @@ private class ScriptedModel(private val turns: List<LlmMessage.Assistant>, priva
         turnIds += turn
         val turn = reply
         if (turn.text.isNotEmpty()) emit(LlmEvent.Text(turn.text))
-        emit(LlmEvent.Done(turn))
+        emit(LlmEvent.Done(turn, cut = seen.size - 1 in cut))
+    }
+}
+
+/** Begins to answer and then waits, so a run can be stopped in the middle of it. */
+private class HangingModel(private val said: String = "") : ChatModel {
+    override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent> = flow {
+        if (said.isNotEmpty()) emit(LlmEvent.Text(said))
+        awaitCancellation()
     }
 }
 
 /** "read" answers "R" at once; "write" needs a title and confirmation. */
 private class FakeTools : AssistantTools {
     val executed = mutableListOf<String>()
+
+    /** A reading tool that does not come back, so a run can be stopped while it works. */
+    var holds = false
 
     override val specs = listOf(
         ToolSpec("read", "", buildJsonObject {}),
@@ -476,7 +685,7 @@ private class FakeTools : AssistantTools {
     override suspend fun execute(call: ToolCall): String {
         executed += call.id
         return when {
-            call.name == "read" -> "R"
+            call.name == "read" -> if (holds) awaitCancellation() else "R"
             call.name == "ask" && call.arguments.contains("fail") -> Outcome.error("Network")
             call.name == "ask" -> "A"
             call.name == "choose" && !call.arguments.contains("options") -> Outcome.error("options 需要 2–4 個")

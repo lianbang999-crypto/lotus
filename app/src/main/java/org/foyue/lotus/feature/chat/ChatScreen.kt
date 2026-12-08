@@ -161,12 +161,12 @@ import androidx.compose.ui.unit.sp
 import java.time.YearMonth
 import org.foyue.lotus.feature.reader.BookCover
 import org.foyue.lotus.R
-import org.foyue.lotus.feature.settings.OwnKeySheet
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.ask.Citation
 import org.foyue.lotus.ask.Quote
 import org.foyue.lotus.assistant.AssistantDraft
+import org.foyue.lotus.assistant.OpenPage
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.data.MessageStatus
@@ -206,7 +206,11 @@ fun ChatScreen(
     /** 下載經書: a source from a book not on the phone is checked once it is downloaded. */
     onLibrary: () -> Unit = {},
     onSettings: () -> Unit,
+    /** 商店: where credits are bought, for the one case where they have run out. */
+    onShop: () -> Unit = {},
     onOpenDay: (String) -> Unit = {},
+    /** A door 蓮寶 left under an answer, tapped by the user ([OpenPage]). */
+    onOpenPage: (OpenPage) -> Unit = {},
     onEditDraft: (AssistantDraft) -> Unit = {},
     onAboutMe: () -> Unit = {},
     /** Open 蓮寶's panel on arrival: its avatar was tapped on another tab. */
@@ -240,9 +244,8 @@ fun ChatScreen(
         attachNotice?.let { android.widget.Toast.makeText(toastContext, it, android.widget.Toast.LENGTH_SHORT).show(); vm.clearAttachNotice() }
     }
     val quotaNotice by vm.quotaNotice.collectAsStateWithLifecycle()
+    val outOfCredits by vm.outOfCredits.collectAsStateWithLifecycle()
     // A key of one's own, filled in over the conversation rather than in 設定.
-    var ownKey by rememberSaveable { mutableStateOf(false) }
-    if (ownKey) OwnKeySheet(onDismiss = { ownKey = false })
     val thread by vm.thread.collectAsStateWithLifecycle()
     val speaking by vm.speaking.collectAsStateWithLifecycle()
     // Reading aloud ends when the conversation is left.
@@ -282,10 +285,12 @@ fun ChatScreen(
     val choose = { option: String -> follow = true; vm.send(option, defaultQuestion) }
     val calls = messages.flatMap { it.calls }
     val pendingCalls = calls.count { it.state == CallState.Pending }
+    // 蓮寶 is at work while it writes and while a lookup runs: the end of the box is then stop, not send.
+    val working = streaming || calls.any { it.state == CallState.Running }
     val lastAnswer by rememberUpdatedState(messages.lastOrNull { !it.fromUser })
     val settled = rememberLotusMood(
         pendingCalls,
-        working = streaming || calls.any { it.state == CallState.Running },
+        working = working,
         // Changes the user confirmed and that are now in the journal.
         written = calls.count { it.state == CallState.Done && it.preview != null },
     ) {
@@ -512,7 +517,7 @@ fun ChatScreen(
                                 // What the user said next answers any choices in this message.
                                 val next = if (m.fromUser) null else messages.part(i + 1, messages.size).firstOrNull { it.fromUser }?.text
                                 // Taken back by the user, never while an answer is still being written.
-                                val delete = if (streaming) null else { { vm.delete(m) } }
+                                val delete = if (working) null else { { vm.delete(m) } }
                                 if (m.fromUser) {
                                     // After hours of quiet, or on a new day, the talk shows when it began again.
                                     Column {
@@ -525,14 +530,16 @@ fun ChatScreen(
                                     agent = currentAgent,
                                     onCite = { n -> openCitation = m.citations.firstOrNull { it.n == n } },
                                     onRetry = { vm.retry(m.id) },
+                                    onCarryOn = { vm.carryOn(m.id) },
                                     onSettings = onSettings,
-                                    onOwnKey = { ownKey = true },
+                                    onShop = onShop.takeIf { outOfCredits },
                                     onRespond = vm::respond,
                                     onOpenDay = onOpenDay,
+                                    onOpenPage = onOpenPage,
                                     onEdit = editCall,
                                     onReply = reply,
                                     answered = next,
-                                    onChoose = if (next == null && !streaming) choose else null,
+                                    onChoose = if (next == null && !working) choose else null,
                                     speaking = speaking == m.id,
                                     onReadAloud = { vm.readAloud(m) },
                                     onSaveNote = { done -> vm.saveNote(m, done) },
@@ -639,14 +646,17 @@ fun ChatScreen(
 
             // After each answer, see how much of today's allowance is left.
             LaunchedEffect(streaming) { if (!streaming) vm.refreshQuota() }
-            quotaNotice?.let { q -> QuotaNotice(q, onOwnKey = { ownKey = true }, onDismiss = vm::dismissQuotaNotice) }
+            quotaNotice?.let { q ->
+                // Out of credits, the shop is a way on; merely running low is not a reason to mention it.
+                QuotaNotice(q, onShop = onShop.takeIf { q.usedUp }, onDismiss = vm::dismissQuotaNotice)
+            }
 
             if (talking) {
                 VoiceBar(
                     speaker = LocalAppContainer.current.speaker,
                     mood = mood,
                     messages = messages,
-                    streaming = streaming,
+                    answering = working,
                     onSay = { said -> follow = true; vm.send(said, defaultQuestion) },
                     onStopAnswer = vm::stop,
                     onEnd = { talking = false },
@@ -658,12 +668,15 @@ fun ChatScreen(
                 onClearQuote = vm::clearQuote,
                 attachments = staged,
                 onUnattach = vm::unattach,
-                streaming = streaming,
+                working = working,
                 onSend = {
                     follow = true
                     // Sent as it stands: no words of this take come after it into the empty box.
                     dictation.cancel()
-                    vm.send(draft, defaultQuestion, replacing = editing)
+                    // Nothing sent after all (an answer ended in that very moment): the words come back.
+                    vm.send(draft, defaultQuestion, replacing = editing) { back ->
+                        if (draft.isBlank()) draft = back
+                    }
                     if (editing == null) container.appScope.launch(Dispatchers.IO) { container.chatDrafts.write(draftKey, "") }
                     editing = null
                     draft = heldDraft
@@ -685,7 +698,7 @@ fun ChatScreen(
         if (home) {
             LotusPanel(
                 calls = calls,
-                working = streaming || calls.any { it.state == CallState.Running },
+                working = working,
                 from = homeFrom,
                 mood = mood,
                 onRespond = vm::respond,
@@ -693,6 +706,9 @@ fun ChatScreen(
                 onEdit = { home = false; editCall(it) },
                 onOpenDay = { home = false; onOpenDay(it) },
                 onAboutMe = { home = false; onAboutMe() },
+                // 蓮寶's own box takes it, unsent. A book's conversation answers for its own book,
+                // so there the panel offers nothing to say.
+                onIdea = if (currentAgent == Agent.Lotus) ({ line -> home = false; draft = line }) else null,
                 onDismiss = { home = false },
             )
         }
@@ -808,7 +824,7 @@ internal fun topClear(agent: Agent) = LotusSlotBelow + if (agent == Agent.Lotus)
 
 /** One quiet line above the input when today's free allowance is nearly or wholly used. */
 @Composable
-private fun QuotaNotice(quota: Quota, onOwnKey: () -> Unit, onDismiss: () -> Unit) {
+private fun QuotaNotice(quota: Quota, onShop: (() -> Unit)?, onDismiss: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -819,7 +835,7 @@ private fun QuotaNotice(quota: Quota, onOwnKey: () -> Unit, onDismiss: () -> Uni
             color = Lotus.colors.inkSoft,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onOwnKey) { Text(stringResource(R.string.quota_own_key), color = Lotus.colors.accent) }
+        onShop?.let { shop -> TextButton(onClick = shop) { Text(stringResource(R.string.quota_shop), color = Lotus.colors.accent) } }
         IconButton(onClick = onDismiss) {
             Icon(LotusIcons.Close, stringResource(R.string.quota_dismiss), tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
         }
@@ -1093,10 +1109,14 @@ private fun AnswerMessage(
     agent: Agent,
     onCite: (Int) -> Unit,
     onRetry: () -> Unit,
+    /** 繼續 under an answer the length ceiling cut off. */
+    onCarryOn: () -> Unit,
     onSettings: () -> Unit,
-    onOwnKey: () -> Unit,
+    /** 商店, only where today's credits have actually run out; null otherwise. */
+    onShop: (() -> Unit)?,
     onRespond: (callId: String, accept: Boolean) -> Unit,
     onOpenDay: (String) -> Unit,
+    onOpenPage: (OpenPage) -> Unit,
     onEdit: (CallUi) -> Unit,
     onReply: (String) -> Unit,
     answered: String?,
@@ -1108,8 +1128,6 @@ private fun AnswerMessage(
     onDelete: (() -> Unit)?,
     onReport: (suspend (note: String) -> Boolean)? = null,
 ) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     // No name over an answer, as in Muse: who is speaking is the one at the top of the page.
     // The answer lies on the page, at the page's own margin; only a verified quote is set in the reading face.
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1153,10 +1171,17 @@ private fun AnswerMessage(
         // Several things said at once are one card with one yes (`ChangeGroup`); one alone keeps its own card.
         val changes = m.calls.filter { it.isChange() }
         val grouped = changes.size >= 2
-        m.calls.filter { it.name != RecordTools.CHOICES && !(grouped && it.isChange()) }.forEach { call ->
+        m.calls.filter { it.name != RecordTools.CHOICES && it.name != RecordTools.OPEN && !(grouped && it.isChange()) }.forEach { call ->
             ToolCard(call, onRespond = { accept -> onRespond(call.id, accept) }, onOpenDay = onOpenDay, onEdit = { onEdit(call) })
         }
         if (grouped) ChangeGroup(changes, onRespond, onOpenDay, onEdit)
+        // A door 蓮寶 left: the page it goes to is said on the phone, and the tap is the user's.
+        m.calls.filter { it.name == RecordTools.OPEN && it.state == CallState.Done }
+            .mapNotNull { OpenPage.of(it.arguments) }
+            .distinct()
+            // One door to an answer, as the service's words say: a row of them would be a menu.
+            .take(1)
+            .forEach { door -> OpenDoor(door, onOpen = { onOpenPage(door) }) }
 
         // In 蓮寶's tool rounds the sources belong to the answer that ends the turn, not to a step
         // along the way, and not only to one that ends with no card of its own.
@@ -1169,12 +1194,11 @@ private fun AnswerMessage(
             MessageStatus.Failed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Caption(m.failureText?.takeIf { m.failure == AskFailure.Kind.RateLimited }?.let(LocalInterfaceScript.current::invoke) ?: stringResource(m.failure.messageRes(agent)), Lotus.colors.fault)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Out of today's allowance, asking again will not help; a key of one's own will.
+                    // Out of today's allowance, asking again will not help; the shop is the way on.
                     val toSettings = m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized ||
                         (m.failure == AskFailure.Kind.RateLimited && agent == Agent.Lotus)
                     if (toSettings && agent == Agent.Lotus) {
-                        // 蓮寶's key is filled in right here; a book's own access key stays in 設定.
-                        FilledTonalButton(onClick = onOwnKey) { Text(stringResource(R.string.quota_own_key)) }
+                        onShop?.let { shop -> FilledTonalButton(onClick = shop) { Text(stringResource(R.string.quota_shop)) } }
                     } else if (toSettings) {
                         FilledTonalButton(onClick = onSettings) { Text(stringResource(R.string.chat_go_settings)) }
                     } else if (latest) {
@@ -1195,34 +1219,72 @@ private fun AnswerMessage(
             // "記好了。" after a card made on the phone: nothing to copy or read, and no model to warn of.
             // Only under the newest answer, as in Muse: an earlier one is copied, read or shared from its long press.
             // The icons' own margin hangs out, so the first one lines up with the words above.
-            MessageStatus.Done -> if (latest && m.text.isNotBlank() && m.calls.isEmpty() && !m.byPhone) Row(Modifier.offset(x = (-15).dp), verticalAlignment = Alignment.CenterVertically) {
-                AnswerAction(LotusIcons.Copy, stringResource(R.string.copy)) {
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
+            MessageStatus.Done -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Written to the model's length ceiling: the words stop mid-sentence, so say so rather
+                // than leave half a thought, and offer to write on where it stopped (the newest only,
+                // as the rest of the answer goes under it).
+                if (m.cut) {
+                    Caption(stringResource(R.string.chat_cut), Lotus.colors.inkFaint)
+                    if (latest) FilledTonalButton(onClick = onCarryOn) {
+                        Icon(LotusIcons.ChevronRight, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.chat_carry_on))
+                    }
                 }
-                AnswerAction(
-                    if (speaking) LotusIcons.StopFilled else LotusIcons.Volume,
-                    stringResource(if (speaking) R.string.chat_stop_reading else R.string.chat_read_aloud),
-                    onClick = onReadAloud,
-                )
-                // An answer from the books can be kept as a reading note, linked to its passage.
-                if (m.citations.isNotEmpty()) {
-                    var saved by rememberSaveable(m.id) { mutableStateOf(false) }
-                    AnswerAction(
-                        if (saved) LotusIcons.Check else LotusIcons.Bookmark,
-                        stringResource(if (saved) R.string.chat_note_saved else R.string.chat_save_note),
-                        enabled = !saved,
-                    ) { onSaveNote { saved = true } }
+                // A lookup stopped or failed under these words: half an answer, so there is a way on.
+                if (latest && m.calls.any { it.state == CallState.Failed }) {
+                    TipIconButton(LotusIcons.Refresh, stringResource(R.string.chat_retry), onRetry, tint = Lotus.colors.inkSoft)
                 }
-                // Said once, under the newest answer, not under every one.
-                Text(
-                    stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Lotus.colors.inkFaint,
-                    modifier = Modifier.weight(1f),
-                )
+                AnswerActions(m, agent, latest, speaking, onReadAloud, onSaveNote)
             }
             MessageStatus.Streaming -> Unit
         }
+    }
+}
+
+/**
+ * The few icons under the newest answer, as in Muse: copy, 朗讀, 存成筆記, and the one line saying
+ * it is AI's. An earlier answer has them in its long-press menu. An answer that carries a card
+ * has them too: the words are the AI's whether or not it asked for something at the end of them.
+ * Not while a lookup of its own still runs, as more words come under it (`turnEnd`).
+ */
+@Composable
+private fun AnswerActions(
+    m: MessageUi,
+    agent: Agent,
+    latest: Boolean,
+    speaking: Boolean,
+    onReadAloud: () -> Unit,
+    onSaveNote: (onSaved: () -> Unit) -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val onItsWay = m.calls.any { it.state == CallState.Running } || (agent == Agent.Lotus && !m.turnEnd)
+    if (latest && m.text.isNotBlank() && !m.byPhone && !onItsWay) Row(Modifier.offset(x = (-15).dp), verticalAlignment = Alignment.CenterVertically) {
+        AnswerAction(LotusIcons.Copy, stringResource(R.string.copy)) {
+            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("answer", AnswerFormat.plain(m.text, m.citations)))) }
+        }
+        AnswerAction(
+            if (speaking) LotusIcons.StopFilled else LotusIcons.Volume,
+            stringResource(if (speaking) R.string.chat_stop_reading else R.string.chat_read_aloud),
+            onClick = onReadAloud,
+        )
+        // An answer from the books can be kept as a reading note, linked to its passage.
+        if (m.citations.isNotEmpty()) {
+            var saved by rememberSaveable(m.id) { mutableStateOf(false) }
+            AnswerAction(
+                if (saved) LotusIcons.Check else LotusIcons.Bookmark,
+                stringResource(if (saved) R.string.chat_note_saved else R.string.chat_save_note),
+                enabled = !saved,
+            ) { onSaveNote { saved = true } }
+        }
+        // Said once, under the newest answer, not under every one.
+        Text(
+            stringResource(if (agent == Agent.Lotus) R.string.chat_disclaimer_lotus else R.string.chat_disclaimer),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.inkFaint,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -1245,6 +1307,40 @@ private fun AnswerAction(icon: ImageVector, label: String, enabled: Boolean = tr
         IconButton(onClick = onClick, enabled = enabled) {
             Icon(icon, label, tint = Lotus.colors.inkFaint, modifier = Modifier.size(18.dp))
         }
+    }
+}
+
+/**
+ * A door 蓮寶 left under its answer (`open_page`): one row the user taps to go there. Its words are
+ * the page's own, written here and never by the model, so a door cannot say it goes somewhere else;
+ * and nothing moves until the user taps it, as the page they are reading is theirs.
+ */
+@Composable
+private fun OpenDoor(door: OpenPage, onOpen: () -> Unit) {
+    val today = LocalAppContainer.current.time.now().toLocalDate()
+    val icon = when (door.page) {
+        OpenPage.Page.JournalDay -> LotusIcons.Calendar
+        OpenPage.Page.Todos -> LotusIcons.CircleCheck
+        OpenPage.Page.Counter -> LotusIcons.Mala
+        OpenPage.Page.PracticeRecords -> LotusIcons.History
+        OpenPage.Page.Library -> LotusIcons.BookDownload
+        OpenPage.Page.AboutMe -> LotusIcons.User
+    }
+    val words = when (door.page) {
+        OpenPage.Page.JournalDay -> when (val day = door.date ?: today) {
+            today -> stringResource(R.string.chat_open_today)
+            else -> stringResource(R.string.chat_open_day, dayTitle(day))
+        }
+        OpenPage.Page.Todos -> stringResource(R.string.chat_open_todos)
+        OpenPage.Page.Counter -> stringResource(R.string.chat_open_counter)
+        OpenPage.Page.PracticeRecords -> stringResource(R.string.chat_open_practice_records)
+        OpenPage.Page.Library -> stringResource(R.string.chat_open_library)
+        OpenPage.Page.AboutMe -> stringResource(R.string.chat_open_about_me)
+    }
+    FilledTonalButton(onClick = onOpen) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Spacer(Modifier.size(6.dp))
+        Text(words)
     }
 }
 
@@ -1330,7 +1426,7 @@ private fun Composer(
     onClearQuote: () -> Unit,
     attachments: List<Attachment>,
     onUnattach: (Attachment) -> Unit,
-    streaming: Boolean,
+    working: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
     /** A sent line taken up again to be put right: said over the box, with ✕ to let it go. */
@@ -1465,7 +1561,7 @@ private fun Composer(
             // the round ink arrow once there is, the stop square while 蓮寶 answers. Never a pale button that does nothing.
             // The one microphone of every box: a tap dictates, a hold listens and letting go sends.
             // The voice conversation is a long press on who is being talked to, at the top.
-            val speak = listening || (!streaming && !canSend)
+            val speak = listening || (!working && !canSend)
             if (speak) {
                 HoldToTalk(
                     listening = listening,
@@ -1490,7 +1586,7 @@ private fun Composer(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button) { if (streaming) onStop() else onSend() },
+                        .clickable(role = Role.Button) { if (working) onStop() else onSend() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -1501,10 +1597,10 @@ private fun Composer(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            if (streaming) LotusIcons.StopFilled else LotusIcons.ArrowUp,
-                            contentDescription = stringResource(if (streaming) R.string.chat_stop else R.string.chat_send),
+                            if (working) LotusIcons.StopFilled else LotusIcons.ArrowUp,
+                            contentDescription = stringResource(if (working) R.string.chat_stop else R.string.chat_send),
                             tint = Lotus.colors.paper,
-                            modifier = Modifier.size(if (streaming) 16.dp else 20.dp),
+                            modifier = Modifier.size(if (working) 16.dp else 20.dp),
                         )
                     }
                 }

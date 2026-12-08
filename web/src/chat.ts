@@ -10,7 +10,7 @@ import { REPEATS, remindLabel } from "./editor.ts";
 import type { Journal } from "./journal.ts";
 import type { Engine } from "./lotus.ts";
 import { letteringFor } from "./script.ts";
-import { type Message, type Preview, type StoredCall, type Talk, outcomeOf, statusOf } from "./talk.ts";
+import { type Message, type Preview, type StoredCall, type Talk, isCut, outcomeOf, statusOf } from "./talk.ts";
 import * as tools from "./tools.ts";
 import { ask, h, say } from "./ui.ts";
 import { memoryRow } from "./rows.ts";
@@ -229,10 +229,12 @@ function answer(c: ChatContext, m: Message, sources: Source[], newest: boolean):
   const body = h("div", { class: "bubble" }, ...prose(m.text, known, m.id));
   if (m.status === "Failed") body.append(h("p", { class: "trouble" }, failureWords(m.error)));
   if (m.status === "Stopped") body.append(h("p", { class: "hint" }, "已停止"));
+  if (isCut(m)) body.append(h("p", { class: "hint" }, "這一則寫到長度上限，還沒說完"));
   const tools = newest ? h("div", { class: "answerTools" },
     m.text.trim() ? h("button", { class: "pill small", onclick: () => void copy(m.text) }, "複製") : null,
     m.text.trim() && "speechSynthesis" in window ? h("button", { class: "pill small", onclick: () => readAloud(m.text) }, speaking ? "停止朗讀" : "朗讀") : null,
     m.status !== "Done" && !c.engine.isRunning(c.thread) ? h("button", { class: "pill small", onclick: () => void c.engine.resume(c.thread) }, "重試") : null,
+    isCut(m) && !c.engine.isRunning(c.thread) ? h("button", { class: "pill small", onclick: () => void c.engine.carryOn(c.thread) }, "接著寫") : null,
   ) : null;
   return h("div", { class: "msg lotus" }, body, tools);
 }

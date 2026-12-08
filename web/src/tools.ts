@@ -43,7 +43,8 @@ const SCHEDULED = new Set(["todo", "event"]);
 const TYPES = ["todo", "event", "diary", "note", "reflection", "merit", "fault"];
 const LEDGER = new Set(["reflection", "merit", "fault"]);
 const REPEATS: { [id: string]: string } = {
-  none: "None", daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", lunar_monthly: "LunarMonthly", lunar_yearly: "LunarYearly",
+  none: "None", daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly",
+  lunar_monthly: "LunarMonthly", lunar_twice_monthly: "LunarTwiceMonthly", lunar_yearly: "LunarYearly",
 };
 const ASKS_TO_REMEMBER = /記住|记住|記下|记下|別忘|别忘/;
 
@@ -108,7 +109,7 @@ export const SPECS: Spec[] = [
   {
     name: READ_PASSAGE,
     description: "讀出經書裡的一整段原文（和白話，如果那一篇有）。ask_scripture 的出處只給短短的片段，" +
-      "用戶要看或要念整段原文、你要逐字引用時，用它把那一段讀出來；不扣積分。",
+      "用戶要看或要念整段原文、你要逐字引用時，用它把那一段讀出來。",
     parameters: schema(["article_id"], {
       article_id: string("篇的 id，來自 ask_scripture 出處的 articleId"),
       paragraph: integer("從第幾段起，來自出處的 paragraph；不填從頭讀"),

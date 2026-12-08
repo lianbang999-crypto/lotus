@@ -4,7 +4,7 @@
  * reads and checks that; the words are in prompts/, which is not published.
  */
 import { answerV1 } from "./prompts/baolian.ts";
-import { KEEP_V1, TIDY_V1 } from "./prompts/memory.ts";
+import { keepWords, tidyWords } from "./prompts/memory.ts";
 
 export type Task = "answer" | "small_talk" | "memory_keep" | "memory_tidy";
 export type Length = "short" | "usual" | "long";
@@ -29,23 +29,35 @@ export interface Brief {
   simplified: boolean;
   /** The interface is in English: answers in English, every quote still in the books' own Chinese. */
   english: boolean;
+  /**
+   * The user's own words from earlier in this talk that no longer fit in the messages sent: context
+   * only, each cut short, oldest first.
+   */
+  earlier: string[];
   /** The question's last round, offered no tools. */
   closing: boolean;
+  /** This round goes on with the answer before it, which the model's length ceiling cut off. */
+  resume: boolean;
   /**
    * Asked from the web version (app.foyue.org), which carries the books whole and has no search of them, no
-   * recitation counts, no recordings to play and no web search: the words speak of what is there.
+   * writing of recitation counts, no recordings to play and no web search: the words speak of what is there.
    */
   web: boolean;
 }
 
-/** The versions the service has words for. 2 added read_passage. */
-export const PROMPT_VERSIONS = [1, 2];
+/**
+ * The versions the service has words for. 2 added read_passage, 3 count_recitation, 4 初一十五 as one
+ * repeat, 5 open_page.
+ */
+export const PROMPT_VERSIONS = [1, 2, 3, 4, 5];
 
 const TASKS: Task[] = ["answer", "small_talk", "memory_keep", "memory_tidy"];
 const LENGTHS: Length[] = ["short", "usual", "long"];
 
 const MAX_ITEMS = 40;
 const MAX_ABOUT = 20;
+const MAX_EARLIER = 8;
+const MAX_EARLIER_LINE = 80;
 const MAX_ITEM = 200;
 const MAX_LINE = 40;
 
@@ -87,12 +99,14 @@ export function briefOf(raw: unknown): Brief | null {
     categories: lines(o.categories, MAX_ITEMS, MAX_LINE),
     tags: lines(o.tags, MAX_ITEMS, MAX_LINE),
     about: lines(o.about, MAX_ABOUT),
+    earlier: lines(o.earlier, MAX_EARLIER, MAX_EARLIER_LINE),
     scripture,
     length: LENGTHS.includes(o.length as Length) ? (o.length as Length) : "usual",
     points: o.points === true,
     simplified: o.simplified === true,
     english: o.english === true,
     closing: o.closing === true,
+    resume: o.resume === true,
     web: o.web === true,
   };
 }
@@ -101,8 +115,8 @@ export function briefOf(raw: unknown): Brief | null {
 export function compose(b: Brief): string | null {
   if (!PROMPT_VERSIONS.includes(b.v)) return null;
   switch (b.task) {
-    case "memory_keep": return KEEP_V1;
-    case "memory_tidy": return TIDY_V1;
+    case "memory_keep": return keepWords(b);
+    case "memory_tidy": return tidyWords(b);
     default: return answerV1(b);
   }
 }
@@ -121,48 +135,6 @@ export function purposeOf(task: Task): "memory" | "chat" | null {
 export function withInstructions(messages: unknown[], system: string): unknown[] {
   const rest = messages.filter((m) => !(m && typeof m === "object" && (m as { role?: unknown }).role === "system"));
   return [{ role: "system", content: system }, ...rest];
-}
-
-/**
- * The services a key of the user's own is passed on to: those the app's KeyFinder knows, at their
- * own addresses. A typed address is not passed on, or anyone could have the instructions sent to
- * a server of their own.
- */
-export const OWN_BASES = [
-  "https://api.siliconflow.cn/v1",
-  "https://api.deepseek.com/v1",
-  "https://dashscope.aliyuncs.com/compatible-mode/v1",
-  "https://api.moonshot.cn/v1",
-  "https://openrouter.ai/api/v1",
-  "https://api.openai.com/v1",
-  "https://api.anthropic.com/v1",
-  "https://generativelanguage.googleapis.com/v1beta/openai",
-  "https://api.groq.com/openai/v1",
-  "https://api.x.ai/v1",
-];
-
-/** [raw] when it is one of [OWN_BASES], trailing slash aside; otherwise null. */
-export function ownBase(raw: string | null): string | null {
-  const base = raw?.trim().replace(/\/+$/, "") ?? "";
-  return OWN_BASES.includes(base) ? base : null;
-}
-
-export const OWN_MAX_TOKENS = 4096;
-
-/**
- * What goes to the user's own service: the fields a chat needs, with the model they chose and
- * our instructions in place of none.
- */
-export function ownBody(body: Record<string, unknown>, messages: unknown[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {
-    model: typeof body.model === "string" ? body.model.slice(0, 120) : "",
-    messages,
-    stream: body.stream === true,
-  };
-  if (typeof body.temperature === "number") out.temperature = Math.max(0, Math.min(body.temperature, 1.5));
-  if (typeof body.max_tokens === "number") out.max_tokens = Math.max(1, Math.min(body.max_tokens, OWN_MAX_TOKENS));
-  if (Array.isArray(body.tools) && body.tools.length > 0) out.tools = body.tools;
-  return out;
 }
 
 export type Net = "wifi" | "mobile" | "other";

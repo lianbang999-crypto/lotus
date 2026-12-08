@@ -92,6 +92,9 @@ import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
 import org.foyue.lotus.ui.theme.ReadingFont
 
+/** A page as it stands, watched together so that a draft keeps the day as well as the words. */
+private data class Written(val title: String, val body: String, val photos: List<File>, val date: LocalDate)
+
 /** How long the hand rests before the words are kept as a draft. */
 private const val DRAFT_PAUSE_MS = 800L
 
@@ -171,6 +174,7 @@ class DiaryEditorViewModel(
     private var startTitle = ""
     private var startBody = ""
     private var startPhotos = emptyList<File>()
+    private var startDate = day
 
     /** Saved, deleted or let go: no draft is kept after that, though a pause in typing was still being waited out. */
     @Volatile private var settled = false
@@ -183,12 +187,19 @@ class DiaryEditorViewModel(
         startTitle = title
         startBody = body
         startPhotos = photos
+        startDate = date
         if (draft != null) return
-        drafts.read(draftKey)?.takeIf { it.title != title || it.body != body || it.photos != photos.map(File::getName) }?.let {
+        drafts.read(draftKey)?.takeIf {
+            it.title != title || it.body != body || it.photos != photos.map(File::getName) ||
+                (it.day != null && it.day != date.toString())
+        }?.let {
             title = it.title
             body = it.body
             // A photo the page had, or one picked last time and still waiting; any gone since is simply not there.
             photos = it.photos.mapNotNull { name -> startPhotos.firstOrNull { f -> f.name == name } ?: c.photos.staged(name) }
+            // The day the title was set to, so that saving the words brought back does not put them
+            // on the day the page opens on; an older draft kept none and keeps that day.
+            it.day?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { parsed -> date = parsed } }
             restored = true
         }
     }
@@ -198,6 +209,7 @@ class DiaryEditorViewModel(
         title = startTitle
         body = startBody
         photos = startPhotos
+        date = startDate
         restored = false
         drafts.clear(draftKey)
     }
@@ -206,15 +218,17 @@ class DiaryEditorViewModel(
     private fun keepDrafts() {
         if (draft != null) return
         viewModelScope.launch {
-            snapshotFlow { Triple(title, body, photos) }
+            // The day is watched along with the words: a page moved to another day and then lost
+            // would otherwise come back on the day it was opened on.
+            snapshotFlow { Written(title, body, photos, date) }
                 .drop(1)
                 .debounce(DRAFT_PAUSE_MS)
-                .collect { (t, b, p) ->
+                .collect { (t, b, p, d) ->
                     if (settled) return@collect
                     withContext(Dispatchers.IO) {
                         val empty = b.isBlank() && p.isEmpty()
-                        if (empty || (t == startTitle && b == startBody && p == startPhotos)) drafts.clear(draftKey)
-                        else drafts.write(DiaryDraft(draftKey, t, b, p.map(File::getName)))
+                        if (empty || (t == startTitle && b == startBody && p == startPhotos && d == startDate)) drafts.clear(draftKey)
+                        else drafts.write(DiaryDraft(draftKey, t, b, p.map(File::getName), d.toString()))
                     }
                 }
         }
@@ -307,7 +321,7 @@ class DiaryEditorViewModel(
             // Words brought from quick add, unless last time's unsaved page is already here; kept as a draft at once.
             if (!restored && draft == null && !text.isNullOrBlank()) {
                 body = text
-                viewModelScope.launch(Dispatchers.IO) { drafts.write(DiaryDraft(draftKey, title, text)) }
+                viewModelScope.launch(Dispatchers.IO) { drafts.write(DiaryDraft(draftKey, title, text, day = date.toString())) }
             }
             keepDrafts()
         }

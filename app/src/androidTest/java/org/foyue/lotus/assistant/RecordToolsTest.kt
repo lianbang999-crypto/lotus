@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -22,11 +23,14 @@ import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.data.DefaultCategories
 import org.foyue.lotus.data.LotusDatabase
 import org.foyue.lotus.data.Memory
+import org.foyue.lotus.data.CounterSettings
 import org.foyue.lotus.data.PracticeId
+import org.foyue.lotus.data.PracticeUnit
 import org.foyue.lotus.data.RecitationSession
 import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.journal.Agenda
+import org.foyue.lotus.feature.nianfo.RecitationCounter
 import org.foyue.lotus.reminder.Reminders
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -55,10 +59,14 @@ class RecordToolsTest {
     @After
     fun close() = db.close()
 
-    private fun TestScope.setup(): Pair<RecordTools, Agenda> {
+    private fun TestScope.setup(counts: RecitationCounter? = null, settings: CounterSettings = CounterSettings()): Pair<RecordTools, Agenda> {
         val corpus = CorpusStore(context)
         val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
-        return RecordTools(agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time) to agenda
+        val tools = RecordTools(
+            agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time,
+            counter = flowOf(settings), counts = counts,
+        )
+        return tools to agenda
     }
 
     private fun call(name: String, args: String) = ToolCall("c", name, args)
@@ -307,7 +315,7 @@ class RecordToolsTest {
     }
 
     @Test
-    fun recitationIsReadNeverWritten() = runTest {
+    fun recitationIsReadAndCountedOnlyThroughTheCounter() = runTest {
         val (tools, _) = setup()
         db.recitation().insert(RecitationSession("s1", "2026-10-24", PracticeId.of("南無阿彌陀佛"), 1080, 1, 2))
         db.recitation().insert(RecitationSession("s2", "2026-10-25", PracticeId.of("南無阿彌陀佛"), 540, 3, 4))
@@ -323,7 +331,48 @@ class RecordToolsTest {
         assertEquals(108, oct25["phrases"]!!.jsonObject["南無觀世音菩薩"]!!.jsonPrimitive.int)
         assertNull(stats["days"]!!.jsonArray.first().jsonObject["phrases"])
         assertFalse(tools.needsConfirmation(RecordTools.STATS))
-        assertTrue(tools.specs.none { it.name.contains("recitation") && tools.needsConfirmation(it.name) })
+        // With no counter to write through there is no counting tool at all: the model is never told of one.
+        assertTrue(tools.specs.none { it.name == RecordTools.COUNT })
+        // Where there is one, a count is a card first, as every write is.
+        assertTrue(tools.needsConfirmation(RecordTools.COUNT))
+    }
+
+    @Test
+    fun aCountTheUserSaidGoesInThroughTheCounter() = runTest {
+        val counter = RecitationCounter(db.recitation(), backgroundScope, time)
+        val own = PracticeId.of("大悲咒")
+        val settings = CounterSettings(own = listOf(own), names = mapOf(own to "大悲咒"), units = mapOf(own to PracticeUnit.Bian))
+        val (tools, _) = setup(counts = counter, settings = settings)
+        assertTrue(tools.specs.any { it.name == RecordTools.COUNT })
+
+        // The card says the 功課, the number and the unit it is counted in, and the day it goes on.
+        val c = call(RecordTools.COUNT, """{"phrase":"大悲咒","count":7}""")
+        val p = tools.propose(c)
+        assertEquals(Preview.Action.Count, p.action)
+        assertEquals("大悲咒", p.title)
+        assertEquals(7, p.count)
+        assertEquals("bian", p.unit)
+        assertEquals("2026-10-25", p.date)
+
+        // Written only through the counter: it lands under the 功課's id, on today.
+        assertEquals("done", obj(tools.execute(c))["status"]!!.jsonPrimitive.content)
+        assertEquals(listOf(own to 7), db.recitation().practiceTotals("2026-10-25", "2026-10-25").map { it.practice to it.total })
+
+        // An earlier day is a 補記.
+        assertEquals("done", obj(tools.execute(call(RecordTools.COUNT, """{"phrase":"大悲咒","count":3,"date":"2026-10-24"}""")))["status"]!!.jsonPrimitive.content)
+        assertEquals(3, db.recitation().practiceTotals("2026-10-24", "2026-10-24").single().total)
+
+        // A day still to come, one too far back, a 功課 the user does not keep and no number are refused.
+        for (args in listOf(
+            """{"phrase":"大悲咒","count":1,"date":"2026-10-26"}""",
+            """{"phrase":"大悲咒","count":1,"date":"2026-10-01"}""",
+            """{"phrase":"金剛經","count":1}""",
+            """{"phrase":"大悲咒","count":0}""",
+        )) {
+            assertEquals("error", obj(tools.execute(call(RecordTools.COUNT, args)))["status"]!!.jsonPrimitive.content)
+        }
+        // Nothing of the refused ones was written.
+        assertEquals(10L, db.recitation().practiceTotals("2026-10-01", "2026-10-26").sumOf { it.total.toLong() })
     }
 
     @Test
@@ -367,6 +416,20 @@ class RecordToolsTest {
         val next = days.first { it.jsonObject["id"]!!.jsonPrimitive.content == id }.jsonObject
         assertEquals("lunar_monthly", next["repeat"]!!.jsonPrimitive.content)
         assertEquals("2026-12-09", next["date"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun theFirstAndFifteenthAreOneRecordNotTwo() = runTest {
+        val (tools, agenda) = setup()
+        val c = call(RecordTools.CREATE, """{"type":"todo","title":"吃素","date":"2026-11-09","time":"06:00","repeat":"lunar_twice_monthly","remind_before_minutes":0}""")
+        assertEquals(Repeat.LunarTwiceMonthly, tools.propose(c).repeat)
+        val id = obj(tools.execute(c))["id"]!!.jsonPrimitive.content
+        assertEquals(Repeat.LunarTwiceMonthly, agenda.get(id)!!.repeat)
+        // 2026-11-09 is 十一月初一: the next is its 十五, then the month after's 初一, two a month and no more.
+        val days = arr(tools.execute(call(RecordTools.AGENDA, """{"from":"2026-11-10","to":"2026-12-31"}""")))
+            .filter { it.jsonObject["id"]!!.jsonPrimitive.content == id }
+        assertEquals(listOf("2026-11-23", "2026-12-09", "2026-12-23"), days.map { it.jsonObject["date"]!!.jsonPrimitive.content })
+        assertEquals("lunar_twice_monthly", days.first().jsonObject["repeat"]!!.jsonPrimitive.content)
     }
 
     @Test

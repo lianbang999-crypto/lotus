@@ -151,6 +151,17 @@ test("what repeats plainly is heard", () => {
   assert.equal(p("每逢十五放生").date, nextLunar(15));
   assert.equal(p("農曆每月廿三 誦經").repeat, "LunarMonthly");
 
+  // 初一十五 is one repeat of its own, however it is said, and begins on whichever of the two comes first.
+  const fast = p("初一十五吃素");
+  assert.equal(fast.repeat, "LunarTwiceMonthly");
+  assert.equal(fast.date, Math.min(nextLunar(1), nextLunar(15)));
+  assert.equal(fast.title, "吃素");
+  assert.equal(fast.unsure, false);
+  for (const line of ["每逢初一十五吃素", "每月初一十五吃素", "農曆初一、十五吃素", "初一和十五吃素"]) {
+    assert.equal(p(line).repeat, "LunarTwiceMonthly", line);
+    assert.equal(p(line).title, "吃素", line);
+  }
+
   const birthday = p("每年三月八日 媽媽生日");
   assert.equal(birthday.repeat, "Yearly");
   assert.equal(birthday.date, d("2027-03-08"));
@@ -168,7 +179,7 @@ test("what repeats plainly is heard", () => {
 });
 
 test("a repeat the page cannot place keeps its words", () => {
-  for (const line of ["每週一三五運動", "每週一到週五早課", "每逢初一十五吃素", "每兩週回診", "每月底繳房租", "每週末去放生", "每天三次吃藥", "每年九月", "每月初 對帳"]) {
+  for (const line of ["每週一三五運動", "每週一到週五早課", "每兩週回診", "每月底繳房租", "每週末去放生", "每天三次吃藥", "每年九月", "每月初 對帳"]) {
     const g = p(line);
     assert.equal(g.repeat, "None", line);
     assert.equal(g.unsure, true, line);
@@ -232,7 +243,6 @@ test("a to-do for no day is on none", () => {
 test("what the page cannot place is said", () => {
   assert.equal(p("每週三共修").unsure, false);
   assert.equal(p("每週一三五共修").unsure, true);
-  assert.equal(p("初一十五吃素").unsure, true);
   assert.equal(p("隔週六去放生").unsure, true);
   assert.equal(p("月底繳房租").unsure, true);
   assert.equal(p("明天下午三點開會").unsure, false);

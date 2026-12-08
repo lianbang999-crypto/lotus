@@ -19,7 +19,7 @@ import {
   grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
   cohorts, frequency, periodsTo, periodsWithin, rangeOf, sourceOf, SOURCES_MAX, phonesBy, SPAN, startOf, stayedFeatures, sumBy, type Unit, unitOf,
 } from "./insight";
-import { briefOf, compose, ownBase, ownBody, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
+import { briefOf, compose, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
 import { accessToken, buyerOf, consume, lookUp, playProducts, playVerdict, serviceAccountOf, sessionOfVoided, voidedSince } from "./play";
 
 export { Vault };
@@ -61,8 +61,6 @@ export interface Env {
   MEMORY_MODEL?: string;
   /** Greetings and thanks answered by that small model, per install per day, free. */
   DAILY_SMALL_TALK: string;
-  /** Questions passed on with a key of the user's own, per install per day; 400 unless set. */
-  DAILY_OWN_KEY?: string;
   /** Free credits each day, topped up, not added up. */
   DAILY_FREE_CREDITS: string;
   /** Credits a membership pays in each month. */
@@ -1368,7 +1366,8 @@ async function chat(request: Request, env: Env, device: string, ctx: ExecutionCo
 
 /**
  * 蓮寶's question as the app sends it now (docs/PROMPTS.md): what is true in `lotus`, the
- * instructions put together here. With a key of the user's own it goes to their service.
+ * instructions put together here, the model paid for with the project's key. There is no other
+ * way in: the words are not in the app, so an app with no door to here has no rules to answer by.
  */
 async function lotusChat(request: Request, env: Env, device: string, ctx: ExecutionContext): Promise<Response> {
   const body = await request.json<Record<string, unknown>>().catch(() => null);
@@ -1379,44 +1378,7 @@ async function lotusChat(request: Request, env: Env, device: string, ctx: Execut
   if (system === null) return failure(400, "prompt_version", "請更新蓮寶");
   const { lotus: _brief, ...rest } = body;
   const sent = { ...rest, messages: withInstructions(body.messages, system) };
-  const own = request.headers.get("x-lotus-own-key");
-  if (own) return ownChat(request, env, device, sent, own);
   return forward(request, env, device, ctx, sent, purposeOf(brief.task));
-}
-
-/**
- * A question with the user's own key: our instructions, their service and their bill. Only to the
- * services the app knows (OWN_BASES), with an allowance of its own so this is no open proxy;
- * nothing of it is kept.
- */
-async function ownChat(request: Request, env: Env, device: string, body: Record<string, unknown>, key: string): Promise<Response> {
-  const base = ownBase(request.headers.get("x-lotus-own-base"));
-  if (!base) return failure(400, "own_base", "這個地址不經蓮寶的服務");
-  if (key.length > 400 || /[\s]/.test(key)) return failure(400, "bad_request", "密鑰格式不對");
-  const turn = await turnOf(body.messages as unknown[], request.headers.get("x-lotus-turn"));
-  if (!turn) return failure(400, "bad_request", "沒有提問");
-  const verdict = await quotaOf(env).count(
-    `o:${device}`, dayOf(Date.now()), turn, Number(env.DAILY_OWN_KEY ?? "400"), Number(env.MAX_ROUNDS) + 2, Number.MAX_SAFE_INTEGER,
-  );
-  if (verdict !== "ok") return failure(429, verdict, REFUSALS[verdict]);
-  const wait = untilBegun(UPSTREAM_BEGINS_MS);
-  const upstream = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${key}`,
-      "content-type": "application/json",
-      accept: request.headers.get("accept") ?? "application/json",
-    },
-    body: JSON.stringify(ownBody(body, body.messages as unknown[])),
-    signal: wait.signal,
-  }).catch(() => null);
-  wait.begun();
-  if (!upstream) return failure(502, "upstream", "連不上你的模型服務，請稍後再試");
-  // Their service's own answer, refusals included, so the app can say the key was refused.
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
-  });
 }
 
 /** The times the app could not reach us, told now that it can (docs/PROMPTS.md). */

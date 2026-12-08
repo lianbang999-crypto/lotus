@@ -182,27 +182,39 @@ export const SCRIPTURE: Record<string, string> = {
   daan: "https://foyue.org/api/ask",
 };
 
-/** What may go on to foyue.org's 問法: one question of at most 300 characters and the last six turns, each cut to 800. */
+/**
+ * The history kept, beginning at a question: both books keep only the last six messages they are
+ * sent, so one spent on an answer whose question they cannot see is both wasted and read out of
+ * context. The app sends whole exchanges (`AskHistory`); an older one, or anything else, is cut
+ * here to the same shape — never more than it sent, only without the half it began on.
+ */
+function fromAQuestion(list: Message[]): Message[] {
+  let i = 0;
+  while (i < list.length && list[i].role !== "user") i += 1;
+  return list.slice(i);
+}
+
+/** What may go on to foyue.org's 問法: one question of at most 300 characters and the last six turns from a question, each cut to 800. */
 export function daanBody(body: Record<string, unknown> | null): { q: string; history: { role: string; content: string }[] } | null {
   const q = typeof body?.q === "string" ? body.q.trim().slice(0, 300) : "";
   if (!q) return null;
   const history = (Array.isArray(body?.history) ? body!.history as Message[] : [])
     .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
-    .slice(-6)
-    .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 800) }));
-  return { q, history };
+    .slice(-6);
+  return { q, history: fromAQuestion(history).map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 800) })) };
 }
 
 /**
- * The scripture request sent on: the last six messages as plain role and text, and the
- * article a passage came from; null when there is no question. Nothing else is passed.
+ * The scripture request sent on: the last six messages as plain role and text, from a question
+ * (see [fromAQuestion]), and the article a passage came from; null when there is no question.
+ * Nothing else is passed.
  */
 export function scriptureBody(body: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!body || !Array.isArray(body.messages)) return null;
-  const messages = (body.messages as Message[])
+  const kept = (body.messages as Message[])
     .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string")
-    .slice(-6)
-    .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 4000) }));
+    .slice(-6);
+  const messages = fromAQuestion(kept).map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 4000) }));
   if (!messages.some((m) => m.role === "user" && m.content.trim())) return null;
   const out: Record<string, unknown> = { messages };
   if (typeof body.articleId === "string" && /^[\w.-]{1,120}$/.test(body.articleId)) out.articleId = body.articleId;

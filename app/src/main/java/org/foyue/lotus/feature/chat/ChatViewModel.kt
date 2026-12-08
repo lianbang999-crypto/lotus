@@ -27,7 +27,6 @@ import org.foyue.lotus.AppContainer
 import org.foyue.lotus.R
 import kotlinx.coroutines.flow.first
 import org.foyue.lotus.assistant.Quota
-import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.ask.Agent
 import org.foyue.lotus.ask.AskFailure
 import org.foyue.lotus.core.Clip
@@ -85,6 +84,8 @@ data class MessageUi(
     val turnEnd: Boolean = false,
     /** The last tool that only read something earlier in this turn, so that an answer being begun says what it is reading. */
     val after: String? = null,
+    /** Whole as far as it goes, but stopped at the model's length ceiling: the chat says so and offers to write on. */
+    val cut: Boolean = false,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -106,6 +107,8 @@ private fun ChatMessage.toUi(live: String?, calls: List<CallUi> = emptyList(), s
         faithful = faithful,
         calls = calls,
         at = createdAt,
+        // While the words are still streaming there is nothing to carry on from.
+        cut = cut && live == null,
     )
 }
 
@@ -176,7 +179,9 @@ private fun lotusUi(
         val byPhone = phoneTurn && stored.isEmpty() && m.status == MessageStatus.Done
         if (stored.isNotEmpty()) phoneTurn = stored.all { it.onPhone }
         out.add(m.toUi(live[m.id], calls, turnSources).copy(byPhone = byPhone, faithful = m.faithful ?: turnFaithful, after = read))
-        stored.lastOrNull { it.preview == null && it.call.name != RecordTools.CHOICES }?.let { read = it.call.name }
+        // A door read nothing, so it never becomes what the next answer is said to be reading.
+        stored.lastOrNull { it.preview == null && it.call.name != RecordTools.CHOICES && it.call.name != RecordTools.OPEN }
+            ?.let { read = it.call.name }
     }
     return turnEnds(out)
 }
@@ -496,7 +501,12 @@ class ChatViewModel(
      * [replacing]: the user's line being put right. It and everything after it go from the
      * conversation in the same step as the new line is sent, so the answer is written afresh.
      */
-    fun send(text: String, defaultQuestion: String, replacing: String? = null) {
+    /**
+     * [onNotSent]: nothing was sent because 蓮寶 was still working on this thread, with the
+     * words handed back for the box. The screen offers stop while it works, so this is the
+     * tap that lands on the very moment an answer ends; the words are never simply dropped.
+     */
+    fun send(text: String, defaultQuestion: String, replacing: String? = null, onNotSent: (String) -> Unit = {}) {
         val replaced = replacing?.let { r -> messages.value.firstOrNull { it.id == r } }?.takeIf { it.id == editableLine(messages.value) }
         beforeEdit = null
         val q = _quote.value
@@ -511,6 +521,11 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             finding?.join()
+            // Still writing an answer or carrying out a tool: the words go back to the box.
+            if (_agent.value == Agent.Lotus && _thread.value?.let { c.assistant.isRunning(it) } == true) {
+                onNotSent(text)
+                return@launch
+            }
             val id = _thread.value ?: run {
                 val title = if (main) c.appContext.getString(R.string.chat_main_title)
                 else q?.let { "《${it.title}》" + question } ?: question.ifEmpty { staged.first().name }
@@ -529,7 +544,12 @@ class ChatViewModel(
             if (_agent.value == Agent.Lotus) {
                 // 蓮寶 reads the passage as part of the message, and sees what was attached.
                 val about = q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n" }
-                c.assistant.send(id, about.orEmpty() + question, staged)
+                if (!c.assistant.send(id, about.orEmpty() + question, staged)) {
+                    // A run began in the moment between: put back what was taken out of the box.
+                    _quote.value = q
+                    _staged.value = staged
+                    onNotSent(text)
+                }
             } else {
                 c.chat.send(id, _agent.value, question, q)
             }
@@ -550,6 +570,17 @@ class ChatViewModel(
         if (list.lastOrNull()?.id != answerId) return
         val id = _thread.value ?: return
         if (_agent.value == Agent.Lotus) c.assistant.resume(id) else c.chat.retry(id, _agent.value)
+    }
+
+    /**
+     * 繼續 under an answer the model's length ceiling cut off: it writes on from where it stopped.
+     * Only the newest, as the words go on under it; only 蓮寶, whose rounds the engine keeps.
+     */
+    fun carryOn(answerId: String) {
+        val list = messages.value
+        if (list.lastOrNull()?.id != answerId || !list.last().cut) return
+        val id = _thread.value ?: return
+        if (_agent.value == Agent.Lotus) c.assistant.carryOn(id)
     }
 
     /** Who is reading an answer aloud, by its message id. */
@@ -640,9 +671,17 @@ class ChatViewModel(
      * Today's allowance, for the line above the input: only for 蓮寶 on the
      * project's service, once four fifths are gone, until put away for the day.
      */
-    val quotaNotice: StateFlow<Quota?> = combine(c.service.quota, c.secrets.present, c.settings.quotaNoticeDismissed, _agent) { q, keys, dismissed, a ->
-        q?.takeIf { a == Agent.Lotus && SecretStore.MODEL_KEY !in keys && it.nearlyUsed && dismissed != c.time.today().toString() }
+    val quotaNotice: StateFlow<Quota?> = combine(c.service.quota, c.settings.quotaNoticeDismissed, _agent) { q, dismissed, a ->
+        q?.takeIf { a == Agent.Lotus && it.nearlyUsed && dismissed != c.time.today().toString() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Whether 蓮寶's credits have run out on the project's service: asking again will not help, so
+     * the shop is the way on.
+     */
+    val outOfCredits: StateFlow<Boolean> = combine(c.service.quota, _agent) { q, a ->
+        a == Agent.Lotus && q?.usedUp == true
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun refreshQuota() {
         if (_agent.value == Agent.Lotus) viewModelScope.launch { c.service.refreshQuota() }

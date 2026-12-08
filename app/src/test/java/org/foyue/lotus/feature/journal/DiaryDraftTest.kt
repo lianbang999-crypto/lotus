@@ -31,6 +31,20 @@ class DiaryDraftTest {
     }
 
     @Test
+    fun aDraftKeepsTheDayItsTitleWasSetTo() {
+        val file = dir.root.resolve("d.json")
+        val drafts = DiaryDrafts(file)
+        // Opened on 11/30, the title moved to 11/29: the day goes with the words.
+        val key = DiaryDraft.keyOf(null, "2026-11-30", "diary")
+        drafts.write(DiaryDraft(key, "", "今天念佛一千聲", day = "2026-11-29"))
+        assertEquals("2026-11-29", drafts.read(key)?.day)
+        // An older draft kept no day, and its page keeps the day it opens on.
+        file.writeText("""{"key":"$key","title":"","body":"今天念佛一千聲"}""")
+        assertEquals("今天念佛一千聲", drafts.read(key)?.body)
+        assertNull(drafts.read(key)?.day)
+    }
+
+    @Test
     fun anEmptyOrBrokenFileIsNoDraft() {
         val file = dir.root.resolve("d.json")
         val drafts = DiaryDrafts(file)

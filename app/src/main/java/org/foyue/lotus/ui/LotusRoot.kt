@@ -170,6 +170,7 @@ import org.foyue.lotus.feature.shop.ShopScreen
 import org.foyue.lotus.feature.settings.SettingsScreen
 import org.foyue.lotus.ui.nav.NavEntry
 import org.foyue.lotus.ui.nav.Navigator
+import org.foyue.lotus.ui.nav.routeOf
 import org.foyue.lotus.ui.nav.Route
 import org.foyue.lotus.ui.nav.usageKeys
 import org.foyue.lotus.feature.listen.ListenMeteredDialog
@@ -705,7 +706,9 @@ private fun Screen(
             onRecite = { id, on -> nav.replace(Route.Reader(id, tab = r.tab, recite = on)) },
             onAsk = { quote, agent -> nav.push(Route.Chat(null, agent, quote, tab = r.tab)) },
         )
-        is Route.Chat -> ChatScreen(
+        is Route.Chat -> {
+        val thisDay = LocalAppContainer.current.time.now().toLocalDate()
+        ChatScreen(
             threadId = r.threadId,
             agent = r.agent,
             quote = r.quote,
@@ -715,10 +718,13 @@ private fun Screen(
             onOpenSource = { id, p -> nav.push(Route.Reader(id, p, tab = r.tab, paired = true)) },
             onLibrary = { open(Route.Library) },
             onSettings = { nav.push(Route.Settings(r.tab)) },
+            onShop = { nav.push(Route.Shop(r.tab)) },
             onAboutMe = { nav.push(Route.AboutMe(r.tab)) },
             onOpenDay = { open(Route.JournalDay(it)) },
+            onOpenPage = { door -> open(routeOf(door, r.tab, thisDay)) },
             onEditDraft = { nav.push(draftRoute(it, r.tab)) },
         )
+        }
         is Route.Settings -> SettingsScreen(onBack = { nav.back() }, onAboutMe = { nav.push(Route.AboutMe(r.tab)) }, onShop = { nav.push(Route.Shop(r.tab)) }, feedback = r.feedback)
         is Route.Shop -> ShopScreen(onBack = { nav.back() }, onPond = { nav.push(Route.Pond(r.tab)) }, onMarket = if (r.market) ({ nav.back() }) else null)
         is Route.Pond -> PondScreen(

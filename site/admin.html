@@ -442,11 +442,11 @@
     version: '版本', android: 'Android API', brand: '品牌', model: '機型', locale: '語言地區', interface: '介面字', fontScale: '系統字號',
     screenDp: '螢幕（dp）', dark: '深色', look: '主題', script: '經文繁簡', journalView: '手帳視圖', practiceModules: '功課頁模組',
     store: '哪個版本', installer: '從哪個 App 安裝',
-    'reader.font': '讀經字體', 'reader.paper': '讀經底色', 'reader.mode': '讀經模式', 'reader.size': '讀經字號', signedIn: '已登入', ownKey: '自己的密鑰',
+    'reader.font': '讀經字體', 'reader.paper': '讀經底色', 'reader.mode': '讀經模式', 'reader.size': '讀經字號', signedIn: '已登入',
   };
   // Who they are first, then how they read; the rest after.
   var PROP_ORDER = ['store', 'installer', 'locale', 'interface', 'brand', 'android', 'fontScale', 'dark', 'signedIn', 'look', 'script', 'practiceModules', 'journalView',
-    'reader.mode', 'reader.font', 'reader.paper', 'reader.size', 'ownKey', 'screenDp', 'model'];
+    'reader.mode', 'reader.font', 'reader.paper', 'reader.size', 'screenDp', 'model'];
   // Channels in words: where a download came from, and the app that installed the APK.
   var SOURCE = {
     direct: '直接打開網址', unknown: '沒帶來源（舊連結或別處）', other: '其他', wechat: '微信裡打開', qq: 'QQ 裡打開', weibo: '微博裡打開',
@@ -686,7 +686,7 @@
     var qDetail = function (_, i) {
       return Object.keys(QUESTION).map(function (k) { var n = of('q:' + k)[i]; return n ? '\n' + QUESTION[k] + ' ' + num(n) : ''; }).join('');
     };
-    chart(u, '提問（不含自己密鑰的）', series(asked), num, qDetail, unit, true);
+    chart(u, '提問', series(asked), num, qDetail, unit, true);
     chart(u, '念佛（全部手機合計，聲）', series(of('use:recited')), num, function (_, i) {
       var n = of('use:recitedPhones')[i]; return n ? '\n' + (unit === 'day' ? num(n) + ' 支手機念了' : '念了的手機逐日加起來 ' + num(n)) : '';
     }, unit, true);

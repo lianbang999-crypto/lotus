@@ -38,10 +38,10 @@ class FoyueAskClient(
         val body = buildJsonObject {
             put("q", question(request).take(MAX_QUESTION))
             put("history", buildJsonArray {
-                request.history.takeLast(6).forEach { t ->
+                AskHistory.window(request.history, HISTORY).forEach { t ->
                     add(buildJsonObject {
                         put("role", if (t.fromUser) "user" else "assistant")
-                        put("content", t.text.take(800))
+                        put("content", t.text)
                     })
                 }
             })
@@ -102,6 +102,9 @@ class FoyueAskClient(
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private const val MAX_QUESTION = 300
+
+        /** Messages of history the service keeps beside the question (`daanBody`, and foyue.org's own `slice(-6)`). */
+        private const val HISTORY = 6
 
         /** The service takes a single short question, so a quoted passage is folded into it. */
         internal fun question(request: AskRequest): String {

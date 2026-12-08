@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
+import org.foyue.lotus.LocalAppContainer
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.data.Memory
@@ -59,6 +60,8 @@ fun LotusPanel(
     onEdit: (CallUi) -> Unit,
     onOpenDay: (String) -> Unit,
     onAboutMe: () -> Unit,
+    /** A tap on something 蓮寶 can be asked to do writes it into the box; null in a book's chat, whose box is its own. */
+    onIdea: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val vm = lotusViewModel(key = "lotus_done") { LotusDoneModel(it) }
@@ -116,9 +119,41 @@ fun LotusPanel(
             if (recent.isNotEmpty()) Section(recentTitle) {
                 Column { recent.forEach { row -> Done(row, onOpenDay, onAboutMe, onUndo = { vm.undo(row) }) } }
             }
+            // Last of all: what the user's own data says comes before what 蓮寶 could be asked.
+            if (onIdea != null) Section(stringResource(R.string.panel_ideas)) {
+                val day = LocalAppContainer.current.time.now().toLocalDate().toEpochDay()
+                Column { lotusIdeas(day).forEach { line -> Idea(stringResource(line), onIdea) } }
+            }
         }
     }
 }
+
+/**
+ * What the user may ask 蓮寶 to do (Muse's Ideas), worked out on the phone with no model and no
+ * credit: [IDEAS_SHOWN] of them a day, in turn, so the panel does not hold up the same words for a
+ * month. They are only there because what 蓮寶 can do is otherwise invisible — each is a plain line
+ * in the user's own voice, none of them an errand of someone's or a number about their practice
+ * (「幫我記今天的念佛數」, never 「我剛念了五百聲」, which would put a count in their mouth), and a tap
+ * writes it into the box rather than sending it, so the asking stays theirs. Nothing here presses
+ * the user to use more, says one is better, or mentions anything that is bought.
+ */
+internal fun lotusIdeas(day: Long): List<Int> {
+    val pool = listOf(
+        R.string.panel_idea_record,
+        R.string.panel_idea_tomorrow,
+        R.string.panel_idea_count,
+        R.string.panel_idea_recited,
+        R.string.panel_idea_lunar,
+        R.string.panel_idea_open,
+        R.string.panel_idea_listen,
+        R.string.panel_idea_ask,
+        R.string.panel_idea_about,
+    )
+    val from = Math.floorMod(day, pool.size.toLong()).toInt()
+    return List(IDEAS_SHOWN) { pool[(from + it) % pool.size] }
+}
+
+private const val IDEAS_SHOWN = 3
 
 /** A few of 關於我: the user's requests of 蓮寶 first, then the newest. */
 private fun factsOf(memories: List<Memory>): List<Memory> =
@@ -206,6 +241,18 @@ private fun Done(row: DoneRow, onOpenDay: (String) -> Unit, onAboutMe: () -> Uni
     }
 }
 
+/** One thing 蓮寶 can be asked, as the user would say it; a tap writes it into the box, unsent. */
+@Composable
+private fun Idea(line: String, onIdea: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable { onIdea(line) }) {
+        Row(Modifier.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(line, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.size(16.dp))
+        }
+        Hairline()
+    }
+}
+
 @Composable
 private fun Quiet(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkFaint, modifier = Modifier.padding(vertical = 8.dp))
@@ -215,5 +262,6 @@ private fun doneLabel(action: Preview.Action): Int = when (action) {
     Preview.Action.Create -> R.string.tool_done_create
     Preview.Action.Update -> R.string.tool_done_update
     Preview.Action.Delete -> R.string.tool_done_delete
+    Preview.Action.Count -> R.string.tool_done_count
     Preview.Action.MarkDone, Preview.Action.MarkUndone, Preview.Action.Send -> R.string.tool_done_mark
 }

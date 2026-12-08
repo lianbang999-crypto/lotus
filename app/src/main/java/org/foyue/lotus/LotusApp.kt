@@ -78,6 +78,16 @@ class LotusApp : Application() {
         container.appScope.launch { runCatching { container.corpus.prepare() } }
         // Before anything can change the counter's choice: the lotus stays with whoever chose it while it was free.
         container.appScope.launch { runCatching { container.settings.keepLotusGivenFree() } }
+
+        // A key of the user's own was taken out (2026-12-08): one still lying on a phone from an older
+        // version is deleted here, so the app keeps no key of anyone's.
+        container.appScope.launch {
+            runCatching {
+                if (org.foyue.lotus.core.SecretStore.MODEL_KEY in container.secrets.present.value) {
+                    container.secrets.remove(org.foyue.lotus.core.SecretStore.MODEL_KEY)
+                }
+            }
+        }
         // Exchanged on another phone of the same account, or before a reinstall: the service's word brings it back.
         container.appScope.launch {
             container.service.quota.collect { q ->

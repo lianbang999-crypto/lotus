@@ -20,8 +20,8 @@ import java.time.temporal.TemporalAdjusters
  * - A stretch of hours ("下午兩點到四點", "14:00-16:00") gives the event its end too; a stretch of days
  *   ("11月10日到16日", "下週一到週五") makes it an event of those whole days, with no hour.
  * - What repeats in one plain way is heard too: "每天", "每晚", "每週三", "每月15號", "每月初一", "每逢十五",
- *   "每年三月八日", "每年農曆九月十九" give [Guess.repeat] and its first day from today. Anything more ("每週一三五",
- *   "隔週", "每月底", "初一十五") is not: its words stay as written, unsure, for the editor or 蓮寶.
+ *   "初一十五", "每年三月八日", "每年農曆九月十九" give [Guess.repeat] and its first day from today. Anything
+ *   more ("每週一三五", "隔週", "每月底") is not: its words stay as written, unsure, for the editor or 蓮寶.
  * - A short line naming a gathering (會議, 共修, 法會…) is an all-day event; anything else a to-do.
  * - "提醒我" asks for a reminder at the time, "提前一小時提醒我" for one that long before.
  * - A to-do said to have no day ("哪天要買香", "有空打給媽媽") is on none: [Guess.undated].
@@ -81,7 +81,14 @@ object QuickParse {
         // A repeat said plainly: its first day from today. Taken before any day word, which it would otherwise lend one.
         var repeat = Repeat.None
         if (hearRepeat) {
-            take(YEARLY_LUNAR) { m ->
+            // 初一十五 before the rest, as it is the one repeat said as two days and names them itself.
+            take(TWICE_LUNAR) {
+                val first = listOfNotNull(nextLunar(today, null, 1), nextLunar(today, null, 15)).minOrNull() ?: return@take false
+                date = first
+                repeat = Repeat.LunarTwiceMonthly
+                true
+            }
+            if (repeat == Repeat.None) take(YEARLY_LUNAR) { m ->
                 val lunarWords = "農" in m.value || "农" in m.value || m.groupValues[2].first() in "初廿" ||
                     m.groupValues[1] in setOf("正", "冬", "臘", "腊")
                 if (!lunarWords) return@take false
@@ -288,6 +295,12 @@ object QuickParse {
     private const val WEEK_WORD = "(?:週|周|星期|禮拜|礼拜)"
     private val YEARLY_LUNAR = Regex("(?:(?:農曆|农历)\\s*)?每年\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?($LUNAR_MONTH)月\\s*($LUNAR_DAY)(?![號号日\\d一二三四五六七八九十])")
     private val YEARLY = Regex("每年\\s*(?:的)?\\s*($NUM)\\s*月\\s*($NUM)\\s*[日號号]?(?![\\d一二三四五六七八九十])")
+    // 初一十五: the pair as it is said, with or without 每月 / 每逢 / 農曆 before it, and with or without a
+    // comma between the two days. One repeat of its own, not the two records it used to take.
+    private val TWICE_LUNAR = Regex(
+        "(?:(?:農曆|农历)\\s*)?(?:每(?:個|个)?月|每逢|逢)?\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?" +
+            "初一\\s*[、,，和及跟與与]?\\s*(?:(?:農曆|农历)\\s*)?十五(?![號号日\\d一二三四五六七八九十])",
+    )
     private val MONTHLY_LUNAR = Regex("(?:(?:農曆|农历)\\s*)?(?:每(?:個|个)?月|每逢)\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?($LUNAR_DAY)(?![號号日\\d一二三四五六七八九十])")
     private val MONTHLY = Regex("每(?:個|个)?月\\s*(?:的)?\\s*($NUM)\\s*[號号日]")
     private val MONTHLY_BARE = Regex("每(?:個|个)?月(?![初底中末尾\\d一二三四五六七八九十廿農农的\\s])$NOT_AFTER")

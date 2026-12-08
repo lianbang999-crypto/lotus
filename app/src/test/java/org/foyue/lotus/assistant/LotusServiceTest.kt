@@ -174,7 +174,7 @@ class LotusServiceTest {
 
     @Test
     fun creditsReadInYuanAtTheFixedRate() {
-        val q = Quota(0, 30, paid = 600, price = 3, scripturePrice = 2, perYuan = 50)
+        val q = Quota(0, 30, paid = 600, price = 3, perYuan = 50)
         assertEquals("12", q.yuan(600))
         assertEquals("0.06", q.yuan(3))
         assertEquals(210, q.left)
@@ -194,7 +194,7 @@ class LotusServiceTest {
         assertEquals("/v1/web/search", request.url.encodedPath)
         assertEquals("Bearer abc.sig", request.headers["Authorization"])
         assertEquals("""{"query":"法會","freshness":"oneWeek"}""", request.body!!.utf8())
-        assertEquals(4, s.quota.value!!.searchPrice)
+        assertEquals(4, s.quota.value!!.used)
     }
 
     @Test

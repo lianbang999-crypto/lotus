@@ -43,9 +43,16 @@ data class Preview(
     val only: String? = null,
     /** A to-do on no day, kept only in the list of what is not done. */
     val undated: Boolean = false,
+    /** For [Action.Count]: how many the user said they recited, in the 功課's own unit. */
+    val count: Int? = null,
+    /** For [Action.Count]: that 功課's unit as it is kept (`sheng`, `bian`, `bai`, `own:<word>`), so the card says it in words. */
+    val unit: String? = null,
 ) {
-    /** [Send]: words going out of the phone, such as a web search, held for a yes. */
-    enum class Action { Create, Update, Delete, MarkDone, MarkUndone, Send }
+    /**
+     * [Send]: words going out of the phone, such as a web search, held for a yes.
+     * [Count]: a count the user said themselves, going onto a 功課's day.
+     */
+    enum class Action { Create, Update, Delete, MarkDone, MarkUndone, Send, Count }
 
     /** The card once the user adjusted it in the editor and saved: it shows what was written. */
     fun savedAs(r: Record, tags: List<String>) = copy(

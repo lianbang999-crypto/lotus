@@ -74,11 +74,25 @@ object OnPhone {
      * Greeting, thanks, a word of agreement: nothing to look up, keep or change, so the
      * small model answers it, free. Anything naming a day, a record, the practice or the
      * scriptures, or asking anything, is not; and the small model can still hand it on.
+     * Neither is a word about how the user is ([FEELING]): short as 「心裡好亂」 is, taking
+     * up what was said is 蓮寶's own work, not a greeting's.
      */
     fun isSmallTalk(text: String): Boolean {
         val t = text.trim()
-        return t.isNotEmpty() && t.length <= SMALL_TALK_LENGTH && '\n' !in t && t.none { it.isDigit() } && !NOT_SMALL_TALK.containsMatchIn(t)
+        return t.isNotEmpty() && t.length <= SMALL_TALK_LENGTH && '\n' !in t && t.none { it.isDigit() } &&
+            !NOT_SMALL_TALK.containsMatchIn(t) && !FEELING.containsMatchIn(t)
     }
+
+    /**
+     * How the user is: a feeling, the body, home, something hard. These lines are what 蓮寶 is
+     * there for (the user, 11-28), so they go to 蓮寶 itself, never to the small model. 苦 is left
+     * out, as 辛苦了 is a word of thanks, and 往生 as it is the teaching's own word.
+     */
+    private val FEELING = Regex(
+        "累|煩|烦|亂|乱|怕|慌|悶|闷|哭|痛|病|委屈|壓力|压力|焦慮|焦虑|難過|难过|傷心|伤心|難受|难受|痛苦" +
+            "|孤單|孤单|孤獨|孤独|生氣|生气|後悔|后悔|自責|自责|迷茫|空虛|空虚|失眠|睡不|吃不下|撐不|撑不" +
+            "|受不了|放不下|想不開|想不开|不想活|沒意思|没意思|沒勁|没劲|不舒服|想家|吵架|離婚|离婚",
+    )
 
     private val NOT_SMALL_TALK = Regex(
         "[？?]|嗎|吗|呢|什麼|什么|怎|為何|为何|如何|哪|幾|几|誰|谁|請|请|幫|帮|要|想|能|可以" +

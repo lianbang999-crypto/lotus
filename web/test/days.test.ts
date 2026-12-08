@@ -97,6 +97,14 @@ test("lunar repeats, as RecurrenceTest has them", () => {
   assert.equal(nextOnOrAfter(y2025, lunar(2025, 6, 16)), lunar(2025, 6, 15, true));
   const thirtieth = { start: lunar(2026, 11, 30), repeat: "LunarMonthly" as Repeat, until: null };
   assert.equal(isoOf(nextOnOrAfter(thirtieth, lunar(2026, 12, 1))!), "2027-02-05");
+  // 初一十五 keeps its own two days, not the day it was written on.
+  const twice = { start: lunar(2026, 9, 21), repeat: "LunarTwiceMonthly" as Repeat, until: null };
+  assert.deepEqual(occurrences(twice, twice.start, twice.start + 70).slice(0, 4),
+    [lunar(2026, 10, 1), lunar(2026, 10, 15), lunar(2026, 11, 1), lunar(2026, 11, 15)]);
+  assert.equal(occurrences(twice, lunar(2026, 11, 1), lunar(2026, 11, 30)).length, 2);
+  assert.equal(nextOnOrAfter({ start: lunar(2026, 10, 1), repeat: "LunarTwiceMonthly", until: null }, lunar(2026, 10, 1)), lunar(2026, 10, 1));
+  assert.equal(nextOnOrAfter({ start: lunar(2025, 1, 1), repeat: "LunarTwiceMonthly", until: null }, lunar(2025, 6, 16)), lunar(2025, 6, 1, true));
+  assert.deepEqual(occurrences({ ...twice, until: lunar(2026, 10, 14) }, twice.start, twice.start + 70), [lunar(2026, 10, 1)]);
   const yearly = sched("2026-10-28", "LunarYearly");
   const next = lunarOf(nextOnOrAfter(yearly, d("2026-10-29"))!)!;
   assert.deepEqual([next.year, next.month, next.day], [2027, 9, 19]);

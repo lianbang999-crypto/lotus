@@ -19,11 +19,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.foyue.lotus.ask.AskFailure
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.data.ChatDao
 import org.foyue.lotus.data.ChatMessage
+import org.foyue.lotus.data.MESSAGE_CUT
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.data.Record
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 /**
@@ -67,8 +71,11 @@ class AssistantEngine(
 
     fun isRunning(threadId: String): Boolean = synchronized(running) { running[threadId]?.isActive == true }
 
-    /** [staged]: what the user attached, kept under the message once it is saved. */
-    fun send(threadId: String, text: String, staged: List<Attachment> = emptyList()) = launch(threadId) {
+    /**
+     * [staged]: what the user attached, kept under the message once it is saved. False when a run
+     * of this thread is still going: nothing was sent, so the words stay in the user's box.
+     */
+    fun send(threadId: String, text: String, staged: List<Attachment> = emptyList()) = started(threadId) {
         // A new message answers any card left open: those changes are not made.
         settleOpenCalls(threadId, declineReason = "用戶沒有確認，改說了別的")
         val id = UUID.randomUUID().toString()
@@ -160,11 +167,26 @@ class AssistantEngine(
      * carded on the phone first, so a dropped network does not stand between the user and it.
      */
     fun resume(threadId: String) = launch(threadId) {
+        // A step the user stopped in the middle is marked as interrupted first, as the loop waits
+        // for every call to be answered; a card still waiting for a yes is left to the user.
+        settleStoppedSteps(threadId)
         val history = dao.messagesNow(threadId)
         val asked = history.lastOrNull { it.fromUser }
         val untouched = asked != null && history.dropWhile { it.id != asked.id }.drop(1).none { it.toolCalls != null || it.toolCallId != null }
         val bare = asked != null && attachments?.of(asked.id).orEmpty().isEmpty()
         if (!(untouched && bare && onPhone(threadId, asked.text))) converse(threadId)
+    }
+
+    /**
+     * Writes on from an answer the model's length ceiling cut off ([ChatMessage.cut]): one more
+     * round, told to go on from where it stopped, with no tools, as it was in the middle of its
+     * words. What it writes is an answer of its own under the first, so nothing already read changes.
+     */
+    fun carryOn(threadId: String) = launch(threadId) {
+        val history = dao.messagesNow(threadId)
+        if (openCalls(history).isNotEmpty()) return@launch
+        if (history.lastOrNull { !it.fromUser && it.toolCallId == null }?.cut != true) return@launch
+        converse(threadId, carryingOn = true)
     }
 
     /** The user's answer to a pending card. */
@@ -217,15 +239,20 @@ class AssistantEngine(
     }
 
     /**
-     * Runs [block] for the thread, one at a time. A new message while one runs is
-     * ignored (the screen offers stop instead); an answer to a card waits its turn,
-     * so a quick second tap is not lost. Stopping cancels the waiting one and the
-     * one it waits for.
+     * Runs [block] for the thread, one at a time. A new message while one runs is not
+     * taken (the screen offers stop instead, and keeps the words in the box); an answer
+     * to a card waits its turn, so a quick second tap is not lost. Stopping cancels the
+     * waiting one and the one it waits for.
      */
     private fun launch(threadId: String, queue: Boolean = false, block: suspend () -> Unit) {
+        started(threadId, queue, block)
+    }
+
+    /** [launch], saying whether [block] was taken: false when a run is going and [queue] is false. */
+    private fun started(threadId: String, queue: Boolean = false, block: suspend () -> Unit): Boolean {
         synchronized(running) {
             val before = running[threadId]?.takeIf { it.isActive }
-            if (before != null && !queue) return
+            if (before != null && !queue) return false
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     before?.join()
@@ -240,10 +267,15 @@ class AssistantEngine(
             }
             running[threadId] = job
             job.start()
+            return true
         }
     }
 
-    private suspend fun converse(threadId: String) {
+    /**
+     * [carryingOn]: this run goes on with an answer the length ceiling cut off. Such a round is
+     * offered no tools, so it asks for none and the loop ends with its words.
+     */
+    private suspend fun converse(threadId: String, carryingOn: Boolean = false) {
         while (true) {
             val history = dao.messagesNow(threadId)
             if (openCalls(history).isNotEmpty()) return
@@ -263,18 +295,28 @@ class AssistantEngine(
             dao.save(answer)
             val text = StringBuilder()
             var reply: LlmMessage.Assistant? = null
+            // The model's own word that it wrote to the length ceiling: the answer stops mid-sentence.
+            var cutOff = false
             // Greetings and thanks: the small model, if it answers in words; otherwise on as usual.
             if (used == 0 && tryClosingSmallTalk(threadId, answer, history, asked)) return
             try {
-                val brief = systemPrompt(history.getOrNull(asked)?.text.orEmpty()).copy(closing = closing)
+                val window = history.window()
+                val brief = systemPrompt(history.getOrNull(asked)?.text.orEmpty())
+                    .copy(closing = closing && !carryingOn, resume = carryingOn, earlier = window.earlier)
+                val sent = window.sent
                 val turn = history.getOrNull(asked)?.id
-                model.chat(listOf(LlmMessage.Brief(brief)) + history.window().toLlm(attachments), if (closing) emptyList() else tools.specs, turn).collect { e ->
+                // Carrying an answer on offers no tools: the model stopped in the middle of its words.
+                val offered = if (closing || carryingOn) emptyList() else tools.specs
+                model.chat(listOf(LlmMessage.Brief(brief)) + sent.toLlm(attachments, time.now().zone), offered, turn).collect { e ->
                     when (e) {
                         is LlmEvent.Text -> {
                             text.append(e.delta)
                             _live.update { it + (answer.id to text.toString()) }
                         }
-                        is LlmEvent.Done -> reply = e.message
+                        is LlmEvent.Done -> {
+                            reply = e.message
+                            cutOff = e.cut
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -293,7 +335,7 @@ class AssistantEngine(
             }
 
             // With no tools offered, a call is the model's mistake; its words are the answer.
-            val calls = if (closing) emptyList() else reply?.calls.orEmpty()
+            val calls = if (closing || carryingOn) emptyList() else reply?.calls.orEmpty()
             // A changing call is checked now; one that cannot be done goes straight back to the model.
             val problems = HashMap<String, String>()
             val offered = HashSet<String>()
@@ -318,14 +360,28 @@ class AssistantEngine(
                     StoredCall(c)
                 }
             }
+            val words = reply?.text ?: text.toString()
+            // Nothing said and nothing asked for: read as a failure rather than left as silence
+            // under the question, so 重試 stands there and the thread can be taken up again.
+            val silent = words.isBlank() && stored.isEmpty()
+            // Cut while writing its words: kept as such, so the chat says the answer is unfinished and
+            // offers to write on. Cut while asking for a tool only leaves broken arguments, which the
+            // tool itself refuses and the model hears about; there is nothing there to carry on.
+            val cut = cutOff && stored.isEmpty() && words.isNotBlank()
             answer = answer.copy(
-                text = reply?.text ?: text.toString(),
-                status = MessageStatus.Done,
+                text = words,
+                status = if (silent) MessageStatus.Failed else MessageStatus.Done,
+                error = when {
+                    silent -> AskFailure.Kind.Protocol.name
+                    cut -> MESSAGE_CUT
+                    else -> null
+                },
                 toolCalls = if (stored.isEmpty()) null else json.encodeToString(CALLS, stored),
             )
             dao.save(answer)
             dao.touch(threadId, now())
             _live.update { it - answer.id }
+            if (silent) return
             if (calls.isEmpty() || closing) {
                 onAnswered(threadId)
                 return
@@ -363,10 +419,13 @@ class AssistantEngine(
         val said = StringBuilder()
         try {
             val brief = systemPrompt(question.text).copy(task = PromptBrief.Task.SmallTalk)
-            small.chat(listOf(LlmMessage.Brief(brief)) + history.window().toLlm(), emptyList(), question.id).collect { e ->
+            small.chat(listOf(LlmMessage.Brief(brief)) + history.window().sent.toLlm(zone = time.now().zone), emptyList(), question.id).collect { e ->
                 if (e is LlmEvent.Text) said.append(e.delta)
             }
         } catch (e: CancellationException) {
+            // Stopped on a greeting: the answer row is already in the thread, so it is
+            // left stopped and not streaming, which would wait for words that never come.
+            withContext(NonCancellable) { dao.save(answer.copy(text = said.toString().trim(), status = MessageStatus.Stopped)) }
             throw e
         } catch (e: Exception) {
             return false
@@ -453,6 +512,14 @@ class AssistantEngine(
         }
     }
 
+    /** Every lookup left open by a stop, marked as interrupted. A card waiting for a yes stays. */
+    private suspend fun settleStoppedSteps(threadId: String) {
+        val history = dao.messagesNow(threadId)
+        openCalls(history).filter { !waitsForYes(it) }.forEach {
+            saveOutcome(threadId, it.call.id, Outcome.error("被中斷"))
+        }
+    }
+
     private fun openCalls(history: List<ChatMessage>): List<StoredCall> {
         val answered = history.mapNotNullTo(HashSet()) { it.toolCallId }
         return history.flatMap { it.calls() }.filter { it.call.id !in answered }
@@ -476,7 +543,7 @@ class AssistantEngine(
         const val MAX_ROUNDS = 6
 
         /** What the small model says when a greeting turns out to need the full 蓮寶 (the service's words ask for it). */
-        private const val HAND_ON = OwnPrompt.HAND_ON
+        private const val HAND_ON = Prompt.HAND_ON
 
         /** The few words after a card made on the phone, kept or not. */
         private const val KEPT = "記好了。"
@@ -487,7 +554,7 @@ class AssistantEngine(
 
 
         /** The questions the model is sent at most, the current one included. */
-        const val WINDOW_TURNS = 12
+        const val WINDOW_TURNS = 24
 
         /** About how many characters of history the model is sent; older questions go first. */
         const val WINDOW_CHARS = 24_000
@@ -495,25 +562,68 @@ class AssistantEngine(
         /** An earlier question's tool results longer than this are cut short. */
         private const val OLD_RESULT_CHARS = 400
 
+        /** An earlier question's or answer's own words, cut past this: a long paste must not eat the day. */
+        private const val OLD_TEXT_CHARS = 1_200
+
+        /** Lines of the user's own earlier words carried in the brief once their turns fall out. */
+        const val EARLIER_LINES = 8
+        private const val EARLIER_CHARS = 80
+        private const val EARLIER_ALL = 600
+
         /**
-         * The part of a long conversation the model is sent: the last [WINDOW_TURNS]
-         * questions within about [WINDOW_CHARS], each whole from the user's message on,
-         * so no tool result is cut from its call. Earlier questions' long tool results
-         * are shortened; the current question's are kept whole. Nothing saved changes.
+         * What the model is sent of a long conversation: [sent], and [earlier], the user's own
+         * words from the turns that no longer fit (the brief carries them, so the thread of the
+         * day is not simply gone).
          */
-        fun List<ChatMessage>.window(): List<ChatMessage> {
+        data class Window(val sent: List<ChatMessage>, val earlier: List<String>)
+
+        /**
+         * The part of a long conversation the model is sent: the last [WINDOW_TURNS] questions
+         * within about [WINDOW_CHARS], each whole from the user's message on, so no tool result is
+         * cut from its call. Earlier questions are shortened first and only then fitted — a long
+         * result of three days ago must not push a whole question of today out — their long tool
+         * results kept as their gist and their own words cut at [OLD_TEXT_CHARS]; the current
+         * question's are whole. What still does not fit leaves the user's own words in [Window.earlier].
+         * Nothing saved changes.
+         */
+        fun List<ChatMessage>.window(): Window {
             val starts = indices.filter { this[it].fromUser }
-            if (starts.isEmpty()) return this
-            var first = starts.takeLast(WINDOW_TURNS).first()
+            if (starts.isEmpty()) return Window(this, emptyList())
             val current = starts.last()
-            fun size(from: Int) = subList(from, this.size).sumOf { it.text.length + (it.toolCalls?.length ?: 0) }
+            val short = mapIndexed { i, m -> if (i < current) shorter(m) else m }
+            var first = starts.takeLast(WINDOW_TURNS).first()
+            fun chars(from: Int) = short.subList(from, short.size).sumOf { it.text.length + (it.toolCalls?.length ?: 0) }
             for (s in starts.filter { it >= first && it < current }) {
-                if (size(first) <= WINDOW_CHARS) break
+                if (chars(first) <= WINDOW_CHARS) break
                 first = starts.first { it > s }
             }
-            return subList(first, this.size).mapIndexed { i, m ->
-                if (first + i < current && m.toolCallId != null && m.text.length > OLD_RESULT_CHARS) m.copy(text = shortened(m.text)) else m
+            return Window(short.subList(first, short.size), earlierWords(subList(0, first)))
+        }
+
+        /** An earlier message as the model needs it: the gist of a long result, the first part of long words. */
+        private fun shorter(m: ChatMessage): ChatMessage = when {
+            m.toolCallId != null -> if (m.text.length > OLD_RESULT_CHARS) m.copy(text = shortened(m.text)) else m
+            m.text.length > OLD_TEXT_CHARS -> m.copy(text = Clip.to(m.text, OLD_TEXT_CHARS) + "……")
+            else -> m
+        }
+
+        /**
+         * The last few things the user said in the turns that fell out, each a line of their own
+         * words. Only theirs: an answer of 蓮寶's that is gone is gone, but what the user said
+         * still bears on the question (他說過這幾天感冒).
+         */
+        private fun earlierWords(dropped: List<ChatMessage>): List<String> {
+            val lines = ArrayDeque<String>()
+            var chars = 0
+            for (m in dropped.asReversed()) {
+                if (!m.fromUser || m.text.isBlank()) continue
+                if (lines.size >= EARLIER_LINES) break
+                val line = Clip.to(m.text.trim().replace('\n', ' '), EARLIER_CHARS)
+                if (chars + line.length > EARLIER_ALL) break
+                lines.addFirst(line)
+                chars += line.length
             }
+            return lines.toList()
         }
 
         /** A long earlier result kept as its gist: a scripture answer's opening and titles, otherwise a note to look again. */
@@ -544,21 +654,42 @@ class AssistantEngine(
 
         /**
          * The saved conversation as the model sees it. Failed or empty answers are left out.
-         * A user's message carries what they attached: a file's words, and the newest pictures.
+         * A user's message carries what they attached: a file's words, and the newest pictures;
+         * an earlier question's file goes as its first part only, as the window shortens its words.
+         *
+         * A conversation goes on day after day (the 蓮寶 page folds each day, nothing is deleted),
+         * so the first question of every day before the newest one carries its date: without it the
+         * talk reads as one long today and 蓮寶 answers what was asked three days ago as if now.
          */
-        fun List<ChatMessage>.toLlm(attachments: AttachmentSource? = null): List<LlmMessage> {
+        fun List<ChatMessage>.toLlm(attachments: AttachmentSource? = null, zone: ZoneId = ZoneId.systemDefault()): List<LlmMessage> {
             var pictures = MAX_PICTURES
-            val brought = if (attachments == null) emptyMap() else filter { it.fromUser }.asReversed().mapNotNull { m ->
-                attachments.attached(m.id, pictures > 0)?.also { pictures -= it.images.size }?.let { m.id to it }
+            val questions = filter { it.fromUser }
+            val newest = questions.lastOrNull()?.id
+            val brought = if (attachments == null) emptyMap() else questions.asReversed().mapNotNull { m ->
+                attachments.attached(m.id, pictures > 0)?.also { pictures -= it.images.size }
+                    ?.let { a -> m.id to if (m.id == newest) a else a.copy(text = Clip.to(a.text, OLD_RESULT_CHARS)) }
             }.toMap()
-            return toLlm(brought)
+            return toLlm(brought, dated(zone))
         }
 
-        private fun List<ChatMessage>.toLlm(brought: Map<String, Attached>): List<LlmMessage> = mapNotNull { m ->
+        /** The id of each day's first question, the newest day's left out: that one is simply now. */
+        private fun List<ChatMessage>.dated(zone: ZoneId): Map<String, String> {
+            val days = filter { it.fromUser }.groupBy { dayOf(it, zone) }
+            val today = days.keys.maxOrNull() ?: return emptyMap()
+            return days.filterKeys { it != today }.values.mapNotNull { it.firstOrNull()?.id?.to(dayOf(it.first(), zone)) }.toMap()
+        }
+
+        private fun dayOf(m: ChatMessage, zone: ZoneId): String =
+            Instant.ofEpochMilli(m.createdAt).atZone(zone).toLocalDate().toString()
+
+        private fun List<ChatMessage>.toLlm(brought: Map<String, Attached>, dates: Map<String, String> = emptyMap()): List<LlmMessage> = mapNotNull { m ->
             when {
-                m.fromUser -> brought[m.id]?.let { a ->
-                    LlmMessage.User(listOf(a.text, m.text).filter { it.isNotBlank() }.joinToString("\n\n"), a.images)
-                } ?: LlmMessage.User(m.text)
+                m.fromUser -> {
+                    val day = dates[m.id]?.let { "（$it）" }
+                    val a = brought[m.id]
+                    val words = listOfNotNull(day, a?.text, m.text).filter { it.isNotBlank() }.joinToString("\n\n")
+                    LlmMessage.User(words, a?.images.orEmpty())
+                }
                 m.toolCallId != null -> LlmMessage.Tool(m.toolCallId, m.text)
                 m.calls().isNotEmpty() -> LlmMessage.Assistant(m.text, m.calls().map { it.call })
                 m.status == MessageStatus.Failed || m.text.isBlank() -> null

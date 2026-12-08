@@ -227,7 +227,6 @@ class AppContainer(context: Context) {
             put("reader.mode", reader.mode.name)
             put("reader.size", reader.fontSize.toString())
             put("signedIn", accounts.signedIn.toString())
-            put("ownKey", (secrets.get(SecretStore.MODEL_KEY)?.isNotBlank() == true).toString())
             // Where this copy came from: the site's APK or Google Play's, and the app that installed it (a browser,
             // WeChat, a store), the channel the project wants to know; a package's name, nothing of the person.
             put("store", BuildConfig.STORE)
@@ -281,9 +280,6 @@ class AppContainer(context: Context) {
             }
         }
     }
-
-    /** Tells a key of the user's own by its look and proves it at the service it belongs to. */
-    val keyFinder: org.foyue.lotus.assistant.KeyFinder by lazy { org.foyue.lotus.assistant.KeyFinder(http) }
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -459,32 +455,17 @@ class AppContainer(context: Context) {
 
     /**
      * A recording made into words, for [org.foyue.lotus.core.Ear]: through the project's service
-     * (SiliconFlow's SenseVoice, its own free allowance, nothing kept), or straight to SiliconFlow
-     * when the user's own key is for it.
+     * (SiliconFlow's SenseVoice, its own free allowance, nothing kept).
      */
-    suspend fun transcribe(wav: ByteArray): String {
-        val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
-            ?.takeIf { settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trimEnd('/') == OpenAiCompatModel.SILICONFLOW }
-        return service.transcribe(wav, own)
-    }
+    suspend fun transcribe(wav: ByteArray): String = service.transcribe(wav)
 
     /**
-     * Where 蓮寶's questions go (docs/PROMPTS.md): the project's service, which puts the
-     * instructions together, paid with the project's key or passed on with the user's own to the
-     * service it is for; straight to an address typed by hand, with [OwnPrompt]'s short words.
+     * Where 蓮寶's questions go (docs/PROMPTS.md): the project's service, which holds the key that
+     * pays for the model and puts the instructions together from the brief. There is nowhere else:
+     * the words are not in the app, so a question has to go through the door that has them.
      */
-    private suspend fun assistantEndpoint(): ModelEndpoint {
-        val model = settings.assistantModel.first().ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
-        val own = secrets.get(SecretStore.MODEL_KEY)?.takeIf { it.isNotBlank() }
-        val lotus = service.baseUrl.trimEnd('/') + "/lotus"
-        if (own == null) return ModelEndpoint(lotus, model, service.token(), composes = true)
-        val base = settings.assistantBaseUrl.first().ifBlank { OpenAiCompatModel.SILICONFLOW }.trim().trimEnd('/')
-        if (!OpenAiCompatModel.passedOn(base)) return ModelEndpoint(base, model, own)
-        return ModelEndpoint(
-            lotus, model, service.token(), composes = true,
-            headers = mapOf(OpenAiCompatModel.OWN_KEY_HEADER to own, OpenAiCompatModel.OWN_BASE_HEADER to base),
-        )
-    }
+    private suspend fun assistantEndpoint(): ModelEndpoint =
+        ModelEndpoint(service.baseUrl.trimEnd('/') + "/lotus", OpenAiCompatModel.DEFAULT_MODEL, service.token())
 
     /** 蓮寶's model, through [assistantEndpoint]. */
     val model: OpenAiCompatModel by lazy { OpenAiCompatModel(http, endpoint = ::assistantEndpoint) }
@@ -504,6 +485,9 @@ class AppContainer(context: Context) {
                         // Through the project's service, whoever's model answers: the search key is the project's.
                         web = service,
                         counter = settings.counter,
+                        // The one writer of counts, so a count 蓮寶 is told goes in exactly as a tap does.
+                        counts = counter,
+                        variants = script::variants,
                     ),
                     // 聽: found, played and stopped on the user's word, as a hand on the player would.
                     ListenTools(listenCatalog, listenPlayer, settings.listenMemory, script::variants),

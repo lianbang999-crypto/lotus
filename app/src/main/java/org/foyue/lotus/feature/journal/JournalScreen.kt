@@ -1915,6 +1915,17 @@ private fun DaySheet(
                 release(available.y)
                 return available
             }
+
+            /**
+             * The list that was moving the drawer has gone (its day turned, the drawer closed) with the
+             * finger still on it, so no fling ever comes: the drawer lets go where it stands rather than
+             * staying there, held by a drag that can no longer end.
+             */
+            fun letGo() {
+                if (!moved) return
+                moved = false
+                release(0f)
+            }
         }
     }
     // Lifebear's: small corners and a light edge, so it reads as a sheet laid on the month.
@@ -1978,6 +1989,7 @@ private fun DaySheet(
                 }
                 Hairline()
                 pages[shown]?.let { detail ->
+                    DisposableEffect(Unit) { onDispose { handOver.letGo() } }
                     LazyColumn(
                         Modifier.fillMaxSize().nestedScroll(handOver),
                         contentPadding = PaddingValues(bottom = 24.dp + below),

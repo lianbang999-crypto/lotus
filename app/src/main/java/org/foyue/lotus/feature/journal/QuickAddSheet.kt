@@ -101,12 +101,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.min
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
 import org.foyue.lotus.LocalAppContainer
 import androidx.compose.runtime.rememberCoroutineScope
 import org.foyue.lotus.R
 import org.foyue.lotus.assistant.Preview
 import org.foyue.lotus.core.today
 import org.foyue.lotus.core.Clip
+import org.foyue.lotus.core.leadHasPassed
 import org.foyue.lotus.core.QuickParse
 import org.foyue.lotus.data.Category
 import org.foyue.lotus.data.Record
@@ -496,6 +499,21 @@ fun QuickAddSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = Lotus.colors.fault,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            // A line written down just before its hour: the minutes ahead have run out, so the
+            // reminder comes on time. Said before it is kept, as the bell still says 提前.
+            val onTime = remember(date, time, remind, diary, undated) {
+                val minutes = time
+                minutes != null && remind != null && !diary && !undated &&
+                    c.time.now().let { leadHasPassed(ZonedDateTime.of(date, LocalTime.of(minutes / 60, minutes % 60), it.zone), remind, it) }
+            }
+            if (onTime) {
+                Text(
+                    stringResource(R.string.item_remind_on_time),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lotus.colors.inkSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 )
             }
 

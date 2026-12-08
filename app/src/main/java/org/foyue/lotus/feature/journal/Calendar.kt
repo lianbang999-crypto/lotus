@@ -252,6 +252,7 @@ fun Repeat.label(): Int = when (this) {
     Repeat.Monthly -> R.string.repeat_monthly
     Repeat.Yearly -> R.string.repeat_yearly
     Repeat.LunarMonthly -> R.string.repeat_lunar_monthly
+    Repeat.LunarTwiceMonthly -> R.string.repeat_lunar_twice
     Repeat.LunarYearly -> R.string.repeat_lunar_yearly
 }
 

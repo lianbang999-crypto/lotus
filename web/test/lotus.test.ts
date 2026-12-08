@@ -10,9 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dayOf } from "../src/days.ts";
 import { Journal } from "../src/journal.ts";
-import { Engine, aboutFor, isSmallTalk, onPhone, toLlm, tokensOf, windowOf } from "../src/lotus.ts";
+import { Engine, WINDOW_TURNS, aboutFor, isSmallTalk, onPhone, toLlm, tokensOf, windowOf } from "../src/lotus.ts";
 import { type Change, SEP, recordRow } from "../src/rows.ts";
-import { Talk, openCalls } from "../src/talk.ts";
+import { Talk, isCut, openCalls } from "../src/talk.ts";
 import * as tools from "../src/tools.ts";
 import type { Opened } from "../src/vault.ts";
 
@@ -58,6 +58,12 @@ test("greetings and thanks are small talk, and nothing else", () => {
     "法會", "早課做完了", "謝謝你今天提醒我吃藥還有幫我安排", "3"]) assert.ok(!isSmallTalk(s), s);
 });
 
+test("how the user is is never small talk", () => {
+  for (const s of ["我好累", "心裡好亂", "有點煩", "睡不着", "我很難過", "压力好大", "一個人好孤單", "身體不舒服",
+    "剛跟家裡吵架", "放不下", "我想哭", "撐不住了", "最近很迷茫"]) assert.ok(!isSmallTalk(s), s);
+  for (const s of ["辛苦了", "阿彌陀佛", "謝謝"]) assert.ok(isSmallTalk(s), s);
+});
+
 const opened = (table: string, key: string, row: any): Opened => ({ table, key, row, hlc: "", waiting: false });
 
 test("關於我 for a question: the user's requests first, then what shares its words, then the newest", () => {
@@ -76,30 +82,65 @@ test("the sources of one turn are numbered on, marks in a relayed answer moved w
   assert.equal(tools.renumber(book, 0), book);
 });
 
-test("a long conversation is sent as its last questions, earlier long results shortened", () => {
+test("a long talk is sent as its last questions, earlier long results shortened, what fell out as the user's own words", () => {
   const rows: Opened[] = [];
   let at = 1;
   const say = (fromUser: boolean, text: string, extra: any = {}) => rows.push(opened("chat_message", `m${at}`, { id: `m${at}`, threadId: "t", fromUser: fromUser ? 1 : 0, text, status: "Done", createdAt: at++, ...extra }));
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 30; i++) {
     say(true, `第 ${i} 題`);
     say(false, "", { toolCalls: JSON.stringify([{ call: { id: `c${i}`, name: "list_agenda", arguments: "{}" } }]) });
     say(false, "x".repeat(500), { toolCallId: `c${i}` });
     say(false, `答 ${i}`);
   }
   const history = new Talk(rows).messages("t");
-  const sent = windowOf(history);
-  assert.equal(sent.filter((m) => m.fromUser).length, 12);
-  assert.equal(sent[0].text, "第 2 題");
-  assert.ok(sent.find((m) => m.toolCallId === "c2")!.text.startsWith("（較早的結果"));
-  assert.equal(sent.find((m) => m.toolCallId === "c13")!.text.length, 500);
+  const { sent, earlier } = windowOf(history);
+  assert.equal(sent.filter((m) => m.fromUser).length, WINDOW_TURNS);
+  assert.equal(sent[0].text, "第 6 題");
+  assert.ok(sent.find((m) => m.toolCallId === "c6")!.text.startsWith("（較早的結果"));
+  assert.equal(sent.find((m) => m.toolCallId === "c29")!.text.length, 500);
+  // The questions that fell out leave the user's own words, oldest first, and none of 蓮寶's.
+  assert.deepEqual(earlier, ["第 0 題", "第 1 題", "第 2 題", "第 3 題", "第 4 題", "第 5 題"]);
   const llm = toLlm(sent.slice(0, 4));
   assert.deepEqual(llm.map((m) => m.role), ["user", "assistant", "tool", "assistant"]);
   assert.equal(llm[1].content, null);
 });
 
+test("a long result of an earlier day no longer pushes today's questions out", () => {
+  const rows: Opened[] = [];
+  let at = 1;
+  const say = (fromUser: boolean, text: string, extra: any = {}) => rows.push(opened("chat_message", `m${at}`, { id: `m${at}`, threadId: "t", fromUser: fromUser ? 1 : 0, text, status: "Done", createdAt: at++, ...extra }));
+  for (let i = 0; i < 10; i++) {
+    say(true, `第 ${i} 題`);
+    say(false, "", { toolCalls: JSON.stringify([{ call: { id: `c${i}`, name: "read_passage", arguments: "{}" } }]) });
+    say(false, "文".repeat(3_000), { toolCallId: `c${i}` });
+    say(false, `答 ${i}`);
+  }
+  const { sent, earlier } = windowOf(new Talk(rows).messages("t"));
+  assert.equal(sent.filter((m) => m.fromUser).length, 10);
+  assert.deepEqual(earlier, []);
+});
+
+test("each earlier day's first question carries its date and today's does not", () => {
+  const rows: Opened[] = [];
+  let n = 1;
+  const on = (iso: string, hour: number, fromUser: boolean, text: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    rows.push(opened("chat_message", `d${n}`, {
+      id: `d${n}`, threadId: "t", fromUser: fromUser ? 1 : 0, text, status: "Done",
+      createdAt: new Date(y, m - 1, d, hour).getTime() + n++,
+    }));
+  };
+  on("2026-12-05", 9, true, "初一是哪天");
+  on("2026-12-05", 9, false, "是 12 月 9 日");
+  on("2026-12-05", 20, true, "幫我記下");
+  on("2026-12-07", 8, true, "今天呢");
+  const said = toLlm(new Talk(rows).messages("t")).filter((m) => m.role === "user").map((m) => m.content);
+  assert.deepEqual(said, ["（2026-12-05）\n\n初一是哪天", "幫我記下", "今天呢"]);
+});
+
 // The loop, against a stand-in model and the rows in memory.
 
-type Turn = { text?: string; calls?: { name: string; args: object }[] };
+type Turn = { text?: string; calls?: { name: string; args: object }[]; cut?: boolean };
 
 function world(turns: Turn[]) {
   const rows = new Map<string, Opened>();
@@ -115,7 +156,7 @@ function world(turns: Turn[]) {
       asked.push({ brief, tools: specs.map((s) => s.name), messages });
       const t = turns.shift() ?? { text: "好。" };
       if (t.text) onText(t.text);
-      return { text: t.text ?? "", calls: (t.calls ?? []).map((c) => ({ id: `call${++n}`, name: c.name, arguments: JSON.stringify(c.args) })) };
+      return { text: t.text ?? "", cut: t.cut === true, calls: (t.calls ?? []).map((c) => ({ id: `call${++n}`, name: c.name, arguments: JSON.stringify(c.args) })) };
     },
     async ask() {
       return { answer: "依文鈔[1]", sources: [{ n: 1, ref: "a1", title: "復某居士書", book: "印光大師文鈔", excerpt: "念佛之人（白话）念佛的人" }], faithful: true };
@@ -141,7 +182,7 @@ test("a change waits on its card, is written only on the yes, and the model hear
   assert.equal(w.talk().mainThread, thread);
   await w.engine.send(thread, "下週二晚上七點半共修，幫我記一下好嗎");
   assert.equal(w.asked.length, 1);
-  assert.equal(w.asked[0].brief.v, 2);
+  assert.equal(w.asked[0].brief.v, 4);
   assert.ok(w.asked[0].tools.includes("create_record") && !w.asked[0].tools.includes("search_corpus"));
   const open = openCalls(w.talk().messages(thread));
   assert.equal(open.length, 1);
@@ -276,4 +317,47 @@ test("a change from a later day splits a repeating item, and a skipped day is on
   await w.engine.respond(thread, card.call.id, true);
   const occ = w.journal().occurrences(dayOf("2026-11-04"), dayOf("2026-11-06")).map((o) => o.day - dayOf("2026-11-04"));
   assert.deepEqual(occ.sort(), [0, 2]);
+});
+
+test("an answer cut at the length ceiling says so and is written on from where it stopped", async () => {
+  const w = world([
+    { text: "念佛的方法，第一是", cut: true },
+    { text: "實相念佛，第二是觀想念佛。" },
+  ]);
+  const thread = await w.engine.mainThread();
+  await w.engine.send(thread, "念佛有哪幾種方法？");
+  const half = w.talk().messages(thread).at(-1)!;
+  assert.equal(half.status, "Done");
+  assert.ok(isCut(half));
+
+  await w.engine.carryOn(thread);
+  // The rest is an answer of its own; the half answer is left as it stands.
+  const list = w.talk().messages(thread);
+  assert.equal(list.at(-1)!.text, "實相念佛，第二是觀想念佛。");
+  assert.ok(!isCut(list.at(-1)!));
+  assert.equal(list.find((m) => !m.fromUser)!.text, "念佛的方法，第一是");
+  // Writing on offers no tools and says so in the brief.
+  assert.equal(w.asked.length, 2);
+  assert.deepEqual(w.asked[1].tools, []);
+  assert.equal(w.asked[1].brief.resume, true);
+  assert.equal(w.asked[1].messages.at(-1).content, "念佛的方法，第一是");
+});
+
+test("a whole answer is not written on", async () => {
+  const w = world([{ text: "兩種。" }]);
+  const thread = await w.engine.mainThread();
+  await w.engine.send(thread, "念佛有哪幾種方法？");
+  assert.ok(!isCut(w.talk().messages(thread).at(-1)!));
+  await w.engine.carryOn(thread);
+  assert.equal(w.asked.length, 1);
+});
+
+test("an answer cut while asking for a tool is not marked", async () => {
+  const w = world([
+    { text: "我幫你記下", cut: true, calls: [{ name: "create_record", args: { type: "event", title: "共修", date: "2026-11-03", time: "19:30" } }] },
+  ]);
+  const thread = await w.engine.mainThread();
+  await w.engine.send(thread, "下週二晚上七點半共修");
+  // The card is what the user answers; nothing says the words are unfinished.
+  assert.ok(!isCut(w.talk().messages(thread).filter((m) => !m.fromUser && !m.toolCallId).at(-1)!));
 });

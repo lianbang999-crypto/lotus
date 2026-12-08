@@ -21,30 +21,23 @@ class UsageCardTest {
     val rule = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun show(quota: Quota?, ownKey: Boolean) = rule.setContent { LotusTheme(dark = false) { Column { UsageCard(quota, ownKey) } } }
+    private fun show(quota: Quota?) = rule.setContent { LotusTheme(dark = false) { Column { UsageCard(quota) } } }
 
     @Test
     fun showsWhatIsUsedAndWhenItComesBack() {
-        show(Quota(used = 3, limit = 10), ownKey = false)
+        show(Quota(used = 3, limit = 10))
         rule.onNodeWithText(context.getString(R.string.settings_usage_left, 7)).assertIsDisplayed()
     }
 
     @Test
     fun allUsedSaysSoWithoutAlarm() {
-        show(Quota(used = 10, limit = 10), ownKey = false)
+        show(Quota(used = 10, limit = 10))
         rule.onNodeWithText(context.getString(R.string.settings_usage_done)).assertIsDisplayed()
     }
 
     @Test
-    fun aKeyOfOnesOwnHasNoCount() {
-        show(null, ownKey = true)
-        rule.onNodeWithText(context.getString(R.string.settings_usage_own_key)).assertIsDisplayed()
-        rule.onAllNodesWithText(context.getString(R.string.settings_usage_left, 10)).assertCountEquals(0)
-    }
-
-    @Test
     fun nothingKnownShowsNothing() {
-        show(null, ownKey = false)
+        show(null)
         rule.onAllNodesWithText(context.getString(R.string.settings_usage_title)).assertCountEquals(0)
     }
 }

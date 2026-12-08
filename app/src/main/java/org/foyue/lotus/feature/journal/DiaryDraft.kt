@@ -16,6 +16,11 @@ data class DiaryDraft(
     val body: String,
     /** The page's photos by name, those picked and not yet saved among them; older drafts have none. */
     val photos: List<String> = emptyList(),
+    /**
+     * The day the page was set to, which a diary's title chooses and which is not the day it was
+     * opened on ([key] holds that one). Older drafts have none, and keep the day they open on.
+     */
+    val day: String? = null,
 ) {
     companion object {
         /** The key of a kept record's page, or of a new page on [day] of [kind]. */

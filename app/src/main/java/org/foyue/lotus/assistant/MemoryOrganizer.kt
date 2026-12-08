@@ -14,6 +14,7 @@ import org.foyue.lotus.data.AboutMe
 import org.foyue.lotus.data.ChatDao
 import org.foyue.lotus.data.ChatMessage
 import org.foyue.lotus.data.Memory
+import org.foyue.lotus.data.MemoryRank
 
 /**
  * Keeps 關於我 up to date in the background, as Kelivo does: every few questions
@@ -230,11 +231,24 @@ class MemoryOrganizer(
             return Found(adds, updates)
         }
 
+        /**
+         * Whether [b] says what [a] already says: the same line, one inside the other, or most of
+         * the shorter one's words in the longer (「早上六點做早課」 against 「每天早上六點做早課，六點半念佛」).
+         * Said another way it is not kept twice; said anew it goes through `update` instead.
+         */
         private fun same(a: String, b: String): Boolean {
             val x = a.filterNot(Char::isWhitespace)
             val y = b.filterNot(Char::isWhitespace)
-            return x == y || (x.length >= 4 && y.length >= 4 && (x.contains(y) || y.contains(x)))
+            if (x == y || (x.length >= 4 && y.length >= 4 && (x.contains(y) || y.contains(x)))) return true
+            val p = MemoryRank.tokensOf(a)
+            val q = MemoryRank.tokensOf(b)
+            if (p.size < MIN_TOKENS || q.size < MIN_TOKENS) return false
+            return p.count { it in q } * 10 >= minOf(p.size, q.size) * SAME_TENTHS
         }
+
+        /** How much of the shorter line's words the longer must hold to count as the same fact. */
+        private const val SAME_TENTHS = 7
+        private const val MIN_TOKENS = 3
 
     }
 }

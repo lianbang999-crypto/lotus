@@ -36,6 +36,7 @@ import org.foyue.lotus.data.RecordType
 import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.journal.Agenda
 import org.foyue.lotus.feature.journal.DeleteScope
+import org.foyue.lotus.feature.nianfo.RecitationCounter
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
@@ -63,17 +64,43 @@ class RecordTools(
     private val web: Web? = null,
     /** Each 功課's unit (聲, 遍, 拜), so a count is never read in the wrong one. */
     private val counter: Flow<CounterSettings> = flowOf(CounterSettings()),
+    /**
+     * The one writer of recitation counts, so a count 蓮寶 proposes is written exactly as a tap is;
+     * null leaves it without [COUNT], and the service is told nothing of a tool that is not there.
+     */
+    private val counts: RecitationCounter? = null,
+    /** A 功課's name in either script, so 南无阿弥陀佛 finds the 功課 written down as 南無阿彌陀佛. */
+    private val variants: suspend (String) -> List<String> = { listOf(it) },
 ) : AssistantTools {
 
     // A getter: an agent the service lists later joins the next question's tools.
-    override val specs: List<ToolSpec> get() = recordSpecs + if (web == null) emptyList() else webSpecs
+    override val specs: List<ToolSpec> get() =
+        recordSpecs + (if (counts == null) emptyList() else listOf(countSpec)) + if (web == null) emptyList() else webSpecs
+
+    /**
+     * A count the user said themselves. The 功課 must be one they keep: its unit is theirs to set
+     * (a 功課 keeps the unit it was first counted in), so 蓮寶 counts one, never adds one.
+     */
+    private val countSpec = ToolSpec(
+        COUNT,
+        "把用戶自己說的功課數目記上（念了多少聲、誦了幾遍、拜了多少拜）。用戶會先看到確認卡片，確認後才記進功課記錄。" +
+            "數目一律照用戶說的：他只說了念多久、沒說數目，就問他大約多少，問到了再記，不要替他換算或估。" +
+            "phrase 要用他已有的功課（拿不準先用 recitation_stats 看名稱），單位跟著那個功課，這裡不設。" +
+            "聽錄音、定課打勾都不是功課數。",
+        schema(
+            listOf("phrase", "count"),
+            "phrase" to string("功課的名稱，用用戶已有的那一個，例如「南無阿彌陀佛」"),
+            "count" to integer("數目，用戶說的；單位就是那個功課本來的單位（聲、遍、拜）"),
+            "date" to string("哪一天 YYYY-MM-DD；不填就是今天，最早只能到 ${RecitationCounter.EDIT_DAYS - 1} 天前（補記）"),
+        ),
+    )
 
     private val webSpecs = listOf(
         ToolSpec(
             WEB_SEARCH,
             "上網搜尋公開的資訊：近來的消息、法會與活動、道場的地址與時間、某個網站上的說明等，經書和手帳裡沒有的事。" +
                 "返回編號的網頁標題、網站、摘要和網址，未經核對。佛法義理先用 ask_scripture 或 search_corpus，不用上網。" +
-                "query 只寫要查的事，不要寫進用戶的名字、病情、手帳內容等私事；每次搜尋都扣用戶的積分，一個問題通常一次就夠。",
+                "query 只寫要查的事，不要寫進用戶的名字、病情、手帳內容等私事；一個問題通常搜一次就夠。",
             schema(
                 listOf("query"),
                 "query" to string("要搜尋的詞，簡短，像在搜尋引擎裡打的那樣"),
@@ -135,7 +162,7 @@ class RecordTools(
         ToolSpec(
             SEARCH,
             "在手機上已有的經書裡逐字搜尋一個詞或一句話，返回出現的篇名、所在段落和前後文，每條都是可核對的原文。" +
-                "用戶要找某句話出自哪裡、某個詞在哪些篇出現、想看原文時用；在手機上找，不必連網，也不扣積分。只能找到手機上已下載的書。",
+                "用戶要找某句話出自哪裡、某個詞在哪些篇出現、想看原文時用；在手機上找，不必連網。只能找到手機上已下載的書。",
             schema(
                 listOf("text"),
                 "text" to string("要找的詞或句子，越短越容易找到；不要加標點"),
@@ -145,7 +172,7 @@ class RecordTools(
         ToolSpec(
             READ_PASSAGE,
             "讀出手機上經書裡的一整段原文（和白話，如果那一篇有）。search_corpus 和 ask_scripture 的出處只給短短的片段，" +
-                "用戶要看或要念整段原文、你要逐字引用時，用它把那一段讀出來；在手機上讀，不必連網，也不扣積分。只讀得到已下載的書。",
+                "用戶要看或要念整段原文、你要逐字引用時，用它把那一段讀出來；在手機上讀，不必連網。只讀得到已下載的書。",
             schema(
                 listOf("article_id"),
                 "article_id" to string("篇的 id，來自 search_corpus 或 ask_scripture 出處的 articleId"),
@@ -239,6 +266,20 @@ class RecordTools(
             "把一件關於用戶、長期有用的事記到「關於我」。用戶會先看到確認卡片。",
             schema(listOf("text"), "text" to string("要記住的事，一句話，用用戶的口吻，例如「早上六點做早課」")),
         ),
+        ToolSpec(
+            OPEN,
+            "在回答下面放一個入口，用戶點一下就打開應用裡的那一頁：說到某天的手帳、待辦、念佛計數、功課記錄、下載經書或「關於我」時用。" +
+                "你不會把頁面翻過去，是用戶自己點；所以不要說「已經替你打開」，也不要叫他去哪裡找。" +
+                "一個回答最多放一個；用戶沒要看、或那一頁和回答無關時就不放。",
+            schema(
+                listOf("page"),
+                "page" to string(
+                    "哪一頁：journal_day 某一天的手帳、todos 待辦、counter 念佛計數、practice_records 功課記錄、library 下載經書、about_me 關於我",
+                    OpenPage.KEYS,
+                ),
+                "date" to string("只用於 journal_day：哪一天 YYYY-MM-DD；不填就是今天"),
+            ),
+        ),
     )
 
     override fun needsConfirmation(name: String): Boolean = name in WRITES
@@ -292,6 +333,9 @@ class RecordTools(
                 preview(it, agenda.tags(it.id), Preview.Action.Delete).copy(id = it.id, from = splitDay(it, a)?.toString(), only = onlyDay(it, a)?.toString())
             }
             REMEMBER -> Preview(Preview.Action.Create, type = MEMORY, title = memoryText(a), aiReadable = true)
+            COUNT -> counted(a).let { c ->
+                Preview(Preview.Action.Count, type = COUNT, title = c.name, count = c.amount, unit = c.unit, date = c.day.toString())
+            }
             // What would leave the phone, word for word, for the user to see first.
             WEB_SEARCH -> Preview(Preview.Action.Send, type = WEB_SEARCH, title = Clip.to(a.required("query"), 100))
             READ_PAGE -> Preview(Preview.Action.Send, type = READ_PAGE, title = Clip.to(a.required("url"), 300))
@@ -320,6 +364,8 @@ class RecordTools(
                 Outcome.done("id" to m.id, "text" to m.text)
             }
             FORGET -> forget(a)
+            OPEN -> opened(a)
+            COUNT -> count(a)
             CREATE -> {
                 val (r, tags) = created(a)
                 agenda.save(r, tags)
@@ -358,6 +404,45 @@ class RecordTools(
         }
     } catch (e: ToolArgumentException) {
         Outcome.error(e.message.orEmpty())
+    }
+
+    // The 功課's count: the user's own words, written only through [RecitationCounter].
+
+    /** What a count card says and writes: which 功課, in what unit, how many, and the day it goes on. */
+    private class Counted(val practice: String, val name: String, val unit: String, val amount: Int, val day: LocalDate)
+
+    private suspend fun counted(a: Args): Counted {
+        val writer = counts ?: throw ToolArgumentException("這台手機記不了功課數")
+        val settings = counter.first()
+        val phrase = a.required("phrase")
+        // 蓮寶 counts a 功課 the user keeps and never adds one: the unit a 功課 is counted in is the user's to set,
+        // and a 功課 keeps the unit it was first counted in.
+        val practice = practiceNamed(settings, phrase, variants(phrase))
+            ?: throw ToolArgumentException(
+                "用戶的功課裡沒有「$phrase」。現在有：" + settings.choices.joinToString("、") { settings.nameOf(it) } +
+                    "。請用其中一個；如果用戶要記的真是新的功課，告訴他先在功課頁加上（單位由他定），不要記到別的功課上。",
+            )
+        val amount = a.int("count") ?: throw ToolArgumentException("count 要填用戶說的數目")
+        if (amount <= 0) throw ToolArgumentException("count 要大於 0")
+        if (amount > MAX_COUNT) throw ToolArgumentException("count 最多 $MAX_COUNT；數目不對就再問用戶一次")
+        val days = writer.editableDays()
+        val day = a.date("date") ?: days.first()
+        if (day !in days) throw ToolArgumentException("只能記 ${days.last()} 到 ${days.first()} 之間的日子，更早或還沒到的日子記不了")
+        val unit = settings.unitWordOf(practice)?.let(PracticeUnit::ownKey) ?: settings.unitOf(practice).key
+        return Counted(practice, settings.nameOf(practice), unit, amount, day)
+    }
+
+    /** Writes the count through the counter and waits for it: nothing says it is kept before it is. */
+    private suspend fun count(a: Args): String {
+        val c = counted(a)
+        val writer = counts ?: throw ToolArgumentException("這台手機記不了功課數")
+        val today = time.now().toLocalDate()
+        val kept = writer.reciteAndWait(c.practice, c.amount, c.day.takeIf { it != today })
+        return if (kept) {
+            Outcome.done("phrase" to c.name, "count" to c.amount.toString(), "date" to c.day.toString())
+        } else {
+            Outcome.error("沒能寫進功課記錄，這一筆沒有記上；請告訴用戶再說一次")
+        }
     }
 
     // Reading.
@@ -804,6 +889,22 @@ class RecordTools(
     }
 
     /** Removes what the user asked to be forgotten, logged so 關於我 can put it back. */
+    /**
+     * A door to one of the app's pages, left under the answer for the user to tap ([OpenPage]).
+     * It reads nothing, changes nothing and sends nothing out, so it needs no card; what it
+     * leaves is a row of words written on the phone, and the tap is the user's.
+     */
+    private fun opened(a: Args): String {
+        val page = a.required("page").let { k -> OpenPage.Page.entries.firstOrNull { it.key == k } }
+            ?: throw ToolArgumentException("page 只能是 ${OpenPage.KEYS.joinToString()}")
+        val date = a.date("date")
+        return Outcome.done(
+            "opened" to page.key,
+            *(if (page == OpenPage.Page.JournalDay && date != null) arrayOf("date" to date.toString()) else emptyArray()),
+            "note" to "入口已經放在回答下面，用戶點一下才會打開：不要說你已經打開了",
+        )
+    }
+
     private suspend fun forget(a: Args): String {
         val aboutMe = AboutMe(db.memories(), time)
         val all = aboutMe.allNow()
@@ -936,9 +1037,12 @@ class RecordTools(
         const val DONE = "set_todo_done"
         const val DELETE = "delete_record"
 
+        const val COUNT = "count_recitation"
+
         const val REMEMBER = "remember"
         const val FORGET = "forget"
         const val CHOICES = "offer_choices"
+        const val OPEN = "open_page"
 
         /** The card type of a memory for 關於我. */
         const val MEMORY = "memory"
@@ -954,12 +1058,29 @@ class RecordTools(
         /** How much of a passage a source's card carries, where the whole of it is read from the book. */
         private const val EXCERPT_CHARS = 160
 
-        private val WRITES = setOf(CREATE, UPDATE, DONE, DELETE, REMEMBER)
+        private val WRITES = setOf(CREATE, UPDATE, DONE, DELETE, REMEMBER, COUNT)
+
+        /** More than anyone recites at a sitting: past it the number is the model's slip, not the user's word. */
+        private const val MAX_COUNT = 1_000_000
+
+        /**
+         * The 功課 the user means by [phrase], among those they keep: by its name as it is written, in
+         * either script ([forms], the name's own variants), or by the id itself. Null where there is none.
+         */
+        fun practiceNamed(settings: CounterSettings, phrase: String, forms: List<String> = emptyList()): String? {
+            val wanted = (listOf(phrase) + forms).mapNotNull { bare(it) }.toSet()
+            if (wanted.isEmpty()) return null
+            return settings.choices.firstOrNull { p -> bare(settings.nameOf(p)) in wanted || p in wanted }
+        }
+
+        /** A name as it is compared: without the spaces a model may put in or leave out. */
+        private fun bare(text: String): String? = text.filterNot { it.isWhitespace() }.takeIf { it.isNotEmpty() }
         private val CREATABLE = listOf(RecordType.Todo, RecordType.Event, RecordType.Diary, RecordType.Note)
         private val REPEATS = mapOf(
             "none" to Repeat.None, "daily" to Repeat.Daily, "weekly" to Repeat.Weekly,
             "monthly" to Repeat.Monthly, "yearly" to Repeat.Yearly,
-            "lunar_monthly" to Repeat.LunarMonthly, "lunar_yearly" to Repeat.LunarYearly,
+            "lunar_monthly" to Repeat.LunarMonthly, "lunar_twice_monthly" to Repeat.LunarTwiceMonthly,
+            "lunar_yearly" to Repeat.LunarYearly,
         )
 
         /** The name a repeat goes by in the tools, the same both ways. */

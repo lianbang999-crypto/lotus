@@ -317,8 +317,6 @@ class Settings(context: Context) {
         .distinctUntilChanged()
 
     /** Where 蓮寶's model lives. Blank means the default (SiliconFlow and its default model). */
-    val assistantBaseUrl: Flow<String> = store.data.map { it[ASSISTANT_URL].orEmpty() }.distinctUntilChanged()
-    val assistantModel: Flow<String> = store.data.map { it[ASSISTANT_MODEL].orEmpty() }.distinctUntilChanged()
 
     /** 說話方式, set once in 設定 › 蓮寶助手. */
     val speaking: Flow<SpeakingStyle> = store.data.map { p ->
@@ -944,8 +942,6 @@ class Settings(context: Context) {
     suspend fun setByWord() = store.edit { it[BY_WORD] = true }
     suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
     suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
-    suspend fun setAssistantBaseUrl(url: String) = store.edit { it[ASSISTANT_URL] = url.trim() }
-    suspend fun setAssistantModel(model: String) = store.edit { it[ASSISTANT_MODEL] = model.trim() }
 
     private companion object {
         val FONT = intPreferencesKey("reader.font")
@@ -1030,8 +1026,6 @@ class Settings(context: Context) {
         val SCRIPT = stringPreferencesKey("display.script")
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val JOURNAL_VIEW = stringPreferencesKey("journal.view")
-        val ASSISTANT_URL = stringPreferencesKey("assistant.baseUrl")
-        val ASSISTANT_MODEL = stringPreferencesKey("assistant.model")
         val ANSWER_LENGTH = stringPreferencesKey("assistant.answerLength")
         val ANSWER_POINTS = booleanPreferencesKey("assistant.answerPoints")
         val QUOTA_NOTICE = stringPreferencesKey("assistant.quota_notice_dismissed")

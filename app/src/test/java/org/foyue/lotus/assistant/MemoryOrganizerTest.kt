@@ -27,7 +27,9 @@ import java.time.ZonedDateTime
 class MemoryOrganizerTest {
     private val chats = FakeChatDao()
     private val memories = FakeMemoryDao()
-    private val time = TimeSource { ZonedDateTime.of(2026, 10, 30, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")) }
+    /** Minutes the clock has been moved on, so two memories kept in one test are not of one instant. */
+    private var minutes = 0L
+    private val time = TimeSource { ZonedDateTime.of(2026, 10, 30, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")).plusMinutes(minutes) }
     private val aboutMe = AboutMe(memories, time)
     private var at = 1L
 
@@ -177,6 +179,35 @@ class MemoryOrganizerTest {
         // The user's own line stays; at most a fifth (here 2) of 蓮寶's go in one pass.
         assertTrue(memories.rows.any { it.id == theirs.id })
         assertEquals(11 - 2, memories.rows.size)
+    }
+
+    @Test
+    fun whatTheUserIsGoingThroughIsReadBeforeTheRestAndOnlyAFewOfItAre() = runTest {
+        aboutMe.add("每天早上六點做早課", Memory.SOURCE_ASSISTANT, Memory.WORKFLOW)
+        aboutMe.add("住在台中", Memory.SOURCE_ASSISTANT, Memory.IDENTITY)
+        // Six 近況, of which only the newest four come first; the two oldest fall back to scoring.
+        val concerns = (1..6).map { aboutMe.add("近況第${it}件", Memory.SOURCE_ASSISTANT, Memory.CONCERN).also { minutes += 1 } }
+        aboutMe.add("回答簡短些", Memory.SOURCE_ASSISTANT, Memory.INSTRUCTION)
+        // A question that shares no word with any 近況.
+        val picked = aboutMe.forPrompt("早課的時間可以改嗎")
+        assertEquals("回答簡短些", picked[0])
+        assertEquals(concerns.takeLast(MemoryRank.CONCERNS_FIRST).map { it.text }.reversed(), picked.subList(1, 5))
+        // Then what the question is actually about.
+        assertEquals("每天早上六點做早課", picked[5])
+    }
+
+    @Test
+    fun aFactSaidAnotherWayIsNotKeptTwice() = runTest {
+        thread()
+        aboutMe.add("每天早上六點做早課，六點半念佛", Memory.SOURCE_ASSISTANT, Memory.WORKFLOW)
+        val (o, _) = organizer("""{"add":[{"kind":"workflow","text":"早上六點做早課"},{"kind":"concern","text":"2026-12-15 到 21 參加佛七"}],"update":[]}""")
+        say("我早上六點做早課")
+        say("下旬要去佛七")
+        say("好")
+        o.organize("t")
+        // The 早課 line was already there in other words; the 近況 is new.
+        assertEquals(listOf("每天早上六點做早課，六點半念佛", "2026-12-15 到 21 參加佛七"), memories.rows.map { it.text })
+        assertEquals(Memory.CONCERN, memories.rows.last().kind)
     }
 
     @Test

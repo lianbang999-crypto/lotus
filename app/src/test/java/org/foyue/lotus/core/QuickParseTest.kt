@@ -174,6 +174,17 @@ class QuickParseTest {
         assertEquals(nextLunar(15), p("每逢十五放生").date)
         assertEquals(Repeat.LunarMonthly, p("農曆每月廿三 誦經").repeat)
 
+        // 初一十五 is one repeat of its own, however it is said, and begins on whichever of the two comes first.
+        val fast = p("初一十五吃素")
+        assertEquals(Repeat.LunarTwiceMonthly, fast.repeat)
+        assertEquals(minOf(nextLunar(1), nextLunar(15)), fast.date)
+        assertEquals("吃素", fast.title)
+        assertFalse(fast.unsure)
+        for (line in listOf("每逢初一十五吃素", "每月初一十五吃素", "農曆初一、十五吃素", "初一和十五吃素")) {
+            assertEquals(line, Repeat.LunarTwiceMonthly, p(line).repeat)
+            assertEquals(line, "吃素", p(line).title)
+        }
+
         val birthday = p("每年三月八日 媽媽生日")
         assertEquals(Repeat.Yearly, birthday.repeat)
         assertEquals(LocalDate.of(2027, 3, 8), birthday.date)
@@ -192,7 +203,7 @@ class QuickParseTest {
 
     @Test
     fun aRepeatThePhoneCannotPlaceKeepsItsWords() {
-        for (line in listOf("每週一三五運動", "每週一到週五早課", "每逢初一十五吃素", "每兩週回診", "每月底繳房租", "每週末去放生", "每天三次吃藥", "每年九月", "每月初 對帳")) {
+        for (line in listOf("每週一三五運動", "每週一到週五早課", "每兩週回診", "每月底繳房租", "每週末去放生", "每天三次吃藥", "每年九月", "每月初 對帳")) {
             val g = p(line)
             assertEquals(line, Repeat.None, g.repeat)
             assertTrue(line, g.unsure)
@@ -267,7 +278,6 @@ class QuickParseTest {
     fun whatThePhoneCannotPlaceIsSaid() {
         assertFalse(p("每週三共修").unsure)
         assertTrue(p("每週一三五共修").unsure)
-        assertTrue(p("初一十五吃素").unsure)
         assertTrue(p("隔週六去放生").unsure)
         assertTrue(p("月底繳房租").unsure)
         assertFalse(p("明天下午三點開會").unsure)

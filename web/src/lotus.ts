@@ -14,27 +14,41 @@ import { AHEAD, minutesAhead, parse } from "./quick.ts";
 import { type Change, messageRow, settingChange, threadRow } from "./rows.ts";
 import type { Service, Session } from "./service.ts";
 import {
-  type Message, type StoredCall, type Talk, type ToolCall, LOTUS, MAIN_THREAD, answered, openCalls, statusOf,
+  type Message, type StoredCall, type Talk, type ToolCall, LOTUS, MAIN_THREAD, MESSAGE_CUT, answered, isCut,
+  openCalls, statusOf,
 } from "./talk.ts";
 import * as tools from "./tools.ts";
 import type { BookAnswer } from "./tools.ts";
 
-/** Which tools the app has, as the service's words name them (the app's `Prompt.VERSION`). */
-export const PROMPT_VERSION = 2;
+/**
+ * Which tools the app has, as the service's words name them (the app's `Prompt.VERSION`).
+ * 4 for 初一十五 as one repeat; count_recitation (3) the web has not, and the service's words
+ * already answer the web on the 功課's counts before they look at this.
+ */
+export const PROMPT_VERSION = 4;
 
 /** Model rounds per user message, cards and retries included, kept under the service's MAX_ROUNDS. */
 export const MAX_ROUNDS = 6;
 
-/** What the small model says when a greeting needs the full 蓮寶 (the app's `OwnPrompt.HAND_ON`). */
+/** What the small model says when a greeting needs the full 蓮寶 (the app's `Prompt.HAND_ON`). */
 const HAND_ON = "〔轉〕";
 const KEPT = "記好了。";
 const NOT_KEPT = "好，不記。";
 
-export const WINDOW_TURNS = 12;
+export const WINDOW_TURNS = 24;
 export const WINDOW_CHARS = 24_000;
 const OLD_RESULT_CHARS = 400;
+/** An earlier question's or answer's own words, cut past this: a long paste must not eat the day. */
+const OLD_TEXT_CHARS = 1_200;
+/** Lines of the user's own earlier words the brief carries once their turns fall out. */
+export const EARLIER_LINES = 8;
+const EARLIER_CHARS = 80;
+const EARLIER_ALL = 600;
 const MAX_IN_PROMPT = 20;
 const MAX_PROMPT_CHARS = 2_000;
+
+/** The model's own word for an answer it had to stop at its length ceiling. */
+const LENGTH = "length";
 
 const WEEKDAYS = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"];
 const DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3";
@@ -57,6 +71,10 @@ export type Brief = {
   points: boolean;
   simplified: boolean;
   closing: boolean;
+  /** The user's own words from earlier in this talk that no longer fit in the messages sent. */
+  earlier: string[];
+  /** Writing on from where a cut answer stopped: the service's words then say to go on, not to start again. */
+  resume: boolean;
   /** Asked from the web: the service's words then speak of what the web has (no 下載經書, no recordings, no web search). */
   web: true;
 };
@@ -82,6 +100,8 @@ export function briefOf(j: Journal, talk: Talk, latest: string, now = new Date()
     points: j.settings.get("assistant.answerPoints") === true,
     simplified: false,
     closing: false,
+    earlier: [],
+    resume: false,
     web: true,
   };
 }
@@ -143,9 +163,18 @@ const NOT_SMALL_TALK = new RegExp(
     "|念|聲|声|經|经|法|書|书|讀|读|查|找|搜|問|问|看",
 );
 
+// How the user is: a feeling, the body, home, something hard. These lines are what 蓮寶 is there
+// for, so they go to 蓮寶 itself, never to the small model (the app's OnPhone.FEELING).
+const FEELING = new RegExp(
+  "累|煩|烦|亂|乱|怕|慌|悶|闷|哭|痛|病|委屈|壓力|压力|焦慮|焦虑|難過|难过|傷心|伤心|難受|难受|痛苦" +
+    "|孤單|孤单|孤獨|孤独|生氣|生气|後悔|后悔|自責|自责|迷茫|空虛|空虚|失眠|睡不|吃不下|撐不|撑不" +
+    "|受不了|放不下|想不開|想不开|不想活|沒意思|没意思|沒勁|没劲|不舒服|想家|吵架|離婚|离婚",
+);
+
 export function isSmallTalk(text: string): boolean {
   const t = text.trim();
-  return t.length > 0 && t.length <= 16 && !t.includes("\n") && !/\d/.test(t) && !NOT_SMALL_TALK.test(t);
+  return t.length > 0 && t.length <= 16 && !t.includes("\n") && !/\d/.test(t) &&
+    !NOT_SMALL_TALK.test(t) && !FEELING.test(t);
 }
 
 const ASKED = /^(請|请)?(提醒我|幫我記|帮我记|記一下|记一下|記得|记得|別忘了|别忘了|記下|记下)[：:，, ]?/;
@@ -188,18 +217,55 @@ export function onPhone(text: string, day: Day): ToolCall | null {
 
 // The conversation as the model sees it (the app's window() and toLlm()).
 
-export function windowOf(history: Message[]): Message[] {
+/**
+ * What the model is sent of a long talk, as the app's `AssistantEngine.window()`: `sent`, and
+ * `earlier`, the user's own words from the turns that no longer fit (the brief carries them).
+ * Earlier turns are shortened first and only then fitted, so a long result of three days ago
+ * does not push a whole question of today out.
+ */
+export type Window = { sent: Message[]; earlier: string[] };
+
+export function windowOf(history: Message[]): Window {
   const starts = history.flatMap((m, i) => (m.fromUser ? [i] : []));
-  if (!starts.length) return history;
-  let first = starts.slice(-WINDOW_TURNS)[0];
+  if (!starts.length) return { sent: history, earlier: [] };
   const current = starts[starts.length - 1];
-  const size = (from: number) => history.slice(from).reduce((s, m) => s + m.text.length + (m.toolCalls?.length ?? 0), 0);
+  const short = history.map((m, i) => (i < current ? shorter(m) : m));
+  let first = starts.slice(-WINDOW_TURNS)[0];
+  const size = (from: number) => short.slice(from).reduce((s, m) => s + m.text.length + (m.toolCalls?.length ?? 0), 0);
   for (const s of starts.filter((x) => x >= first && x < current)) {
     if (size(first) <= WINDOW_CHARS) break;
     first = starts.find((x) => x > s)!;
   }
-  return history.slice(first).map((m, i) =>
-    first + i < current && m.toolCallId && m.text.length > OLD_RESULT_CHARS ? { ...m, text: shortened(m.text) } : m);
+  return { sent: short.slice(first), earlier: earlierWords(history.slice(0, first)) };
+}
+
+/** An earlier message as the model needs it: the gist of a long result, the first part of long words. */
+function shorter(m: Message): Message {
+  if (m.toolCallId) return m.text.length > OLD_RESULT_CHARS ? { ...m, text: shortened(m.text) } : m;
+  return m.text.length > OLD_TEXT_CHARS ? { ...m, text: `${clip(m.text, OLD_TEXT_CHARS)}……` } : m;
+}
+
+/** The last few things the user said in the turns that fell out, each a line of their own words. */
+function earlierWords(dropped: Message[]): string[] {
+  const lines: string[] = [];
+  let chars = 0;
+  for (let i = dropped.length - 1; i >= 0; i -= 1) {
+    const m = dropped[i];
+    if (!m.fromUser || !m.text.trim()) continue;
+    if (lines.length >= EARLIER_LINES) break;
+    const line = clip(m.text.trim().replace(/\n/g, " "), EARLIER_CHARS);
+    if (chars + line.length > EARLIER_ALL) break;
+    lines.unshift(line);
+    chars += line.length;
+  }
+  return lines;
+}
+
+/** Cut to [limit] UTF-16 units, never through a character (the app's `core/Clip`). */
+function clip(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const end = limit > 0 && text.charCodeAt(limit - 1) >= 0xd800 && text.charCodeAt(limit - 1) <= 0xdbff ? limit - 1 : limit;
+  return text.slice(0, end);
 }
 
 function shortened(result: string): string {
@@ -217,10 +283,30 @@ function shortened(result: string): string {
 
 type Llm = { role: string; content: string | null; tool_calls?: object[]; tool_call_id?: string };
 
+/** Each day's first question by id, the newest day's left out: that one is simply now. */
+function datesOf(history: Message[]): Map<string, string> {
+  const firsts = new Map<string, string>();
+  for (const m of history) {
+    if (!m.fromUser) continue;
+    const day = isoOf(today(new Date(m.createdAt)));
+    if (!firsts.has(day)) firsts.set(day, m.id);
+  }
+  const days = [...firsts.keys()].sort();
+  const out = new Map<string, string>();
+  for (const day of days.slice(0, -1)) out.set(firsts.get(day)!, day);
+  return out;
+}
+
+/**
+ * The talk as the model sees it. A conversation goes on day after day, so the first question of
+ * every day before the newest one carries its date: without it the talk reads as one long today
+ * (the app's `toLlm`).
+ */
 export function toLlm(history: Message[]): Llm[] {
   const out: Llm[] = [];
+  const dates = datesOf(history);
   for (const m of history) {
-    if (m.fromUser) out.push({ role: "user", content: m.text });
+    if (m.fromUser) out.push({ role: "user", content: dates.has(m.id) ? `（${dates.get(m.id)}）\n\n${m.text}` : m.text });
     else if (m.toolCallId) out.push({ role: "tool", tool_call_id: m.toolCallId, content: m.text });
     else if (m.calls.length) {
       out.push({ role: "assistant", content: m.text || null,
@@ -303,7 +389,7 @@ async function* ndjson(r: Response): AsyncGenerator<any> {
   if (buffer.trim()) try { yield JSON.parse(buffer); } catch { /* as above */ }
 }
 
-export type Reply = { text: string; calls: ToolCall[] };
+export type Reply = { text: string; calls: ToolCall[]; /** The model stopped at its length ceiling. */ cut: boolean };
 
 export class Model {
   private readonly service: Service;
@@ -338,6 +424,7 @@ export class Model {
     if (turn) extra["x-lotus-turn"] = turn;
     const r = await this.post("/lotus/chat/completions", body, extra, signal);
     let text = "";
+    let stop = "";
     const parts = new Map<number, { id: string; name: string; args: string }>();
     for await (const { data } of sse(r)) {
       if (data.trim() === "[DONE]") continue;
@@ -348,7 +435,9 @@ export class Model {
         throw new AskFailure("Protocol", "Malformed stream event");
       }
       if (o?.error) throw new AskFailure("Unavailable", String(o.error.message ?? ""));
-      const delta = o?.choices?.[0]?.delta;
+      const choice = o?.choices?.[0];
+      if (typeof choice?.finish_reason === "string" && choice.finish_reason) stop = choice.finish_reason;
+      const delta = choice?.delta;
       if (!delta) continue;
       if (typeof delta.content === "string" && delta.content) {
         text += delta.content;
@@ -365,7 +454,7 @@ export class Model {
     }
     const calls = [...parts.entries()].sort((a, b) => a[0] - b[0]).filter(([, p]) => p.name)
       .map(([i, p]) => ({ id: p.id || `call_${i}`, name: p.name, arguments: p.args.trim() || "{}" }));
-    return { text, calls };
+    return { text, calls, cut: stop === LENGTH };
   }
 
   /** A question to one of the books through the service, as the app's WenchaoAskClient and FoyueAskClient ask it. */
@@ -469,6 +558,17 @@ export class Engine {
     });
   }
 
+  /** Writes on from where a cut answer stopped; the rest comes as an answer of its own under it. */
+  carryOn(threadId: string): Promise<void> {
+    return this.launch(threadId, false, async (signal) => {
+      const history = (await this.host.read()).talk.messages(threadId);
+      if (openCalls(history).length) return;
+      const last = [...history].reverse().find((m) => !m.fromUser && !m.toolCallId);
+      if (!last || !isCut(last)) return;
+      await this.converse(threadId, signal, true);
+    });
+  }
+
   respond(threadId: string, callId: string, accept: boolean): Promise<void> {
     return this.launch(threadId, true, async (signal) => {
       const { journal, talk } = await this.host.read();
@@ -554,7 +654,7 @@ export class Engine {
     await this.save(threadId, { id: crypto.randomUUID(), threadId, fromUser: 0, text: accepted ? KEPT : NOT_KEPT, createdAt: await this.next(threadId) });
   }
 
-  private async converse(threadId: string, signal: AbortSignal): Promise<void> {
+  private async converse(threadId: string, signal: AbortSignal, carryingOn = false): Promise<void> {
     for (;;) {
       const { journal, talk } = await this.host.read();
       const history = talk.messages(threadId);
@@ -573,12 +673,14 @@ export class Engine {
         this.host.changed();
       };
       if (used === 0 && question && (await this.smallTalk(threadId, id, createdAt, history, question, journal, talk, signal))) return;
+      const window = windowOf(history);
       let reply: Reply;
       this.live.set(id, "");
       this.host.changed();
       try {
-        const brief = { ...briefOf(journal, talk, question?.text ?? ""), closing };
-        reply = await this.host.model.chat(toLlm(windowOf(history)), closing ? [] : tools.SPECS, brief, question?.id ?? null, onText, signal);
+        const brief = { ...briefOf(journal, talk, question?.text ?? ""), closing: closing && !carryingOn, resume: carryingOn, earlier: window.earlier };
+        const offered = closing || carryingOn ? [] : tools.SPECS;
+        reply = await this.host.model.chat(toLlm(window.sent), offered, brief, question?.id ?? null, onText, signal);
       } catch (e) {
         this.live.delete(id);
         if (signal.aborted) {
@@ -592,7 +694,7 @@ export class Engine {
       this.live.delete(id);
 
       // With no tools offered, a call is the model's mistake; its words are the answer.
-      const calls = closing ? [] : reply.calls;
+      const calls = closing || carryingOn ? [] : reply.calls;
       const problems = new Map<string, string>();
       const offered = new Set<string>();
       const stored: StoredCall[] = calls.map((c) => {
@@ -609,9 +711,15 @@ export class Engine {
           return { call: c };
         }
       });
-      await this.save(threadId, { id, threadId, fromUser: 0, text: reply.text || text, status: "Done", createdAt,
-        toolCalls: stored.length ? JSON.stringify(stored) : null });
-      if (!calls.length) return;
+      // Nothing said and nothing asked for: read as a failure rather than left as silence under the
+      // question, so 重試 stands there (the app's AssistantEngine does the same).
+      const words = reply.text || text;
+      const silent = !words.trim() && !stored.length;
+      // Cut at the length ceiling with nothing asked for: the chat says so and offers to write on.
+      const cut = reply.cut && !stored.length && !!words.trim();
+      await this.save(threadId, { id, threadId, fromUser: 0, text: words, status: silent ? "Failed" : "Done", createdAt,
+        error: silent ? "Protocol" : cut ? MESSAGE_CUT : null, toolCalls: stored.length ? JSON.stringify(stored) : null });
+      if (silent || !calls.length) return;
 
       let waiting = false;
       for (const s of stored) {
@@ -635,9 +743,14 @@ export class Engine {
     let said = "";
     try {
       const brief: Brief = { ...briefOf(journal, talk, question.text), task: "small_talk" };
-      said = (await this.host.model.chat(toLlm(windowOf(history)), [], brief, question.id, () => {}, signal)).text.trim();
+      said = (await this.host.model.chat(toLlm(windowOf(history).sent), [], brief, question.id, () => {}, signal)).text.trim();
     } catch (e) {
-      if (signal.aborted) throw e;
+      // Stopped on a greeting: the page says so, as the app's engine does, rather than
+      // leave the question with nothing at all under it.
+      if (signal.aborted) {
+        await this.save(threadId, { id, threadId, fromUser: 0, text: said, status: "Stopped", createdAt });
+        throw e;
+      }
       return false;
     }
     if (!said || said.includes(HAND_ON)) return false;

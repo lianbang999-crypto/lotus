@@ -68,7 +68,7 @@ fun VoiceBar(
     speaker: Speaker,
     mood: LotusMood,
     messages: List<MessageUi>,
-    streaming: Boolean,
+    answering: Boolean,
     onSay: (String) -> Unit,
     onStopAnswer: () -> Unit,
     onEnd: () -> Unit,
@@ -156,8 +156,8 @@ fun VoiceBar(
     val answered = answers.isNotEmpty() && messages.lastOrNull()?.fromUser == false
     // A recording this turn started (放佛號, 播阿彌陀經): the conversation rests rather than listen over it; a tap talks again.
     val recording by container.listenPlayer.state.collectAsState()
-    LaunchedEffect(phase, streaming, pending, speakingId, answered) {
-        if (phase in setOf(Phase.Thinking, Phase.Speaking, Phase.Card) && answered && !streaming && !pending && speakingId == null) {
+    LaunchedEffect(phase, answering, pending, speakingId, answered) {
+        if (phase in setOf(Phase.Thinking, Phase.Speaking, Phase.Card) && answered && !answering && !pending && speakingId == null) {
             if (recording.playing && answers.any { m -> m.calls.any { it.name in LISTEN_STARTS } }) phase = Phase.Idle else listen()
         }
     }

@@ -37,7 +37,7 @@ sealed interface LlmMessage {
     data class System(val text: String) : LlmMessage
     /**
      * In place of a system message: what is true now, from which the project's service puts the
-     * instructions together ([ModelEndpoint.composes]); elsewhere it becomes [OwnPrompt]'s words.
+     * instructions together. It goes as the request's `lotus` field, never as a message.
      */
     data class Brief(val brief: PromptBrief) : LlmMessage
     /** [images] are data URLs of pictures the user attached; they go to a model that sees. */
@@ -52,8 +52,12 @@ data class ToolSpec(val name: String, val description: String, val parameters: J
 sealed interface LlmEvent {
     data class Text(val delta: String) : LlmEvent
 
-    /** The whole assistant turn, once the stream ends. */
-    data class Done(val message: LlmMessage.Assistant) : LlmEvent
+    /**
+     * The whole assistant turn, once the stream ends. [cut] is the model's own `finish_reason`
+     * saying `length`: it wrote to the ceiling and stopped mid-sentence, so the words are not the
+     * whole answer and nothing more comes by itself.
+     */
+    data class Done(val message: LlmMessage.Assistant, val cut: Boolean = false) : LlmEvent
 }
 
 fun interface ChatModel {
@@ -65,17 +69,10 @@ fun interface ChatModel {
 }
 
 /**
- * Where the model lives and who pays for it. [composes] is true for the project's service, which
- * puts 蓮寶's instructions together itself; [headers] go with every request to it (a key of the
- * user's own and which service it is for).
+ * Where 蓮寶's model lives: the project's service, which holds the key that pays for it and puts
+ * 蓮寶's instructions together itself from the brief. There is no other.
  */
-data class ModelEndpoint(
-    val baseUrl: String,
-    val model: String,
-    val key: String?,
-    val composes: Boolean = false,
-    val headers: Map<String, String> = emptyMap(),
-)
+data class ModelEndpoint(val baseUrl: String, val model: String, val key: String?)
 
 /**
  * Any OpenAI-compatible chat-completions endpoint (SiliconFlow by default),
@@ -94,13 +91,13 @@ class OpenAiCompatModel(
         val e = endpoint()
         val key = e.key?.takeIf { it.isNotBlank() } ?: throw AskFailure(AskFailure.Kind.NeedsKey)
         val brief = messages.firstNotNullOfOrNull { (it as? LlmMessage.Brief)?.brief }
-        val sent = if (e.composes) messages.filterNot { it is LlmMessage.Brief } else messages
+        val sent = messages.filterNot { it is LlmMessage.Brief }
         val body = buildJsonObject {
-            put("model", modelFor(e, messages))
+            put("model", e.model)
             put("stream", true)
             put("temperature", 0.3)
             put("messages", buildJsonArray { sent.forEach { add(it.toJson()) } })
-            if (e.composes && brief != null) put("lotus", brief.toJson())
+            if (brief != null) put("lotus", brief.toJson())
             if (tools.isNotEmpty()) {
                 put("tools", buildJsonArray {
                     tools.forEach { t ->
@@ -124,19 +121,21 @@ class OpenAiCompatModel(
             // A header, not a body field: other services ignore it, where a strict one might refuse an unknown field.
             .apply { turn?.let { header(TURN_HEADER, it) } }
             .apply { headers.forEach { (k, v) -> header(k, v) } }
-            .apply { e.headers.forEach { (k, v) -> header(k, v) } }
             .build()
 
         val text = StringBuilder()
         val calls = sortedMapOf<Int, PartialCall>()
+        // Why the model stopped, from the last chunk that says: LENGTH means the answer is cut.
+        var stop = ""
         streamingCall<LlmEvent>(http, request, io) { source ->
             readSse(source) { _, data ->
                 if (data.trim() == "[DONE]") return@readSse
                 val o = runCatching { LenientJson.parseToJsonElement(data) }.getOrNull() as? JsonObject
                     ?: throw AskFailure(AskFailure.Kind.Protocol, "Malformed stream event")
                 (o["error"] as? JsonObject)?.let { err -> throw AskFailure(AskFailure.Kind.Unavailable, err["message"].str()) }
-                val delta = ((o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("delta") as? JsonObject
-                    ?: return@readSse
+                val choice = (o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+                choice?.get("finish_reason").str().takeIf { it.isNotEmpty() }?.let { stop = it }
+                val delta = choice?.get("delta") as? JsonObject ?: return@readSse
                 delta["content"].str().takeIf { it.isNotEmpty() }?.let {
                     text.append(it)
                     emit(LlmEvent.Text(it))
@@ -159,6 +158,7 @@ class OpenAiCompatModel(
                             ToolCall(p.id.ifEmpty { "call_$i" }, p.name, p.arguments.toString().ifBlank { "{}" })
                         },
                     ),
+                    cut = stop == LENGTH,
                 ),
             )
         }.collect { emit(it) }
@@ -197,35 +197,14 @@ class OpenAiCompatModel(
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
+        /** The `finish_reason` of an answer the model's length ceiling cut off. */
+        private const val LENGTH = "length"
+
         /** The question a request belongs to, read by `server/` (`turnOf`). */
         const val TURN_HEADER = "X-Lotus-Turn"
 
         /** Why a request is made, when it is not the user's question: `memory` for keeping 關於我. */
         const val PURPOSE_HEADER = "X-Lotus-Purpose"
-
-        /** A key of the user's own, and the service it is for, passed on by the project's service. */
-        const val OWN_KEY_HEADER = "X-Lotus-Own-Key"
-        const val OWN_BASE_HEADER = "X-Lotus-Own-Base"
-
-        /**
-         * The services the project's service passes a key of the user's own on to (`OWN_BASES` in
-         * server/src/prompt.ts). A typed address is not among them and keeps [OwnPrompt].
-         */
-        val OWN_BASES = setOf(
-            SILICONFLOW,
-            "https://api.deepseek.com/v1",
-            "https://dashscope.aliyuncs.com/compatible-mode/v1",
-            "https://api.moonshot.cn/v1",
-            "https://openrouter.ai/api/v1",
-            "https://api.openai.com/v1",
-            "https://api.anthropic.com/v1",
-            "https://generativelanguage.googleapis.com/v1beta/openai",
-            "https://api.groq.com/openai/v1",
-            "https://api.x.ai/v1",
-        )
-
-        /** True when [base] is one the project's service passes a key of the user's own on to. */
-        fun passedOn(base: String): Boolean = base.trim().trimEnd('/') in OWN_BASES
 
         /** True for an address the client can call: http(s) with a host. */
         fun isValidBaseUrl(url: String): Boolean =
@@ -235,27 +214,13 @@ class OpenAiCompatModel(
         private fun endpointUrl(base: String, path: String): HttpUrl =
             (base.trim().trimEnd('/') + path).takeIf { isValidBaseUrl(base) }?.toHttpUrlOrNull()
                 ?: throw AskFailure(AskFailure.Kind.Protocol, "服務地址無效")
-        const val SILICONFLOW = "https://api.siliconflow.cn/v1"
+        /** The model named in a request; the service picks its own, and routes a picture to one that sees. */
         const val DEFAULT_MODEL = "deepseek-ai/DeepSeek-V3"
-
-        /** SiliconFlow's model that sees, for a question that brings a picture (as `server/` routes it). */
-        const val VISION_MODEL = "Qwen/Qwen3-VL-32B-Instruct"
-
-        /**
-         * The model a request goes to: on SiliconFlow with the user's own key, the one that sees
-         * when a picture is in it. The project's service routes a picture so itself; another
-         * provider keeps the model the user named.
-         */
-        fun modelFor(e: ModelEndpoint, messages: List<LlmMessage>): String {
-            val pictures = messages.any { it is LlmMessage.User && it.images.isNotEmpty() }
-            // A key of the user's own passed on by the project's service is for the service it names.
-            val where = e.headers[OWN_BASE_HEADER] ?: e.baseUrl
-            return if (pictures && where.trim().trimEnd('/') == SILICONFLOW) VISION_MODEL else e.model
-        }
 
         internal fun LlmMessage.toJson(): JsonObject = when (this) {
             is LlmMessage.System -> buildJsonObject { put("role", "system"); put("content", text) }
-            is LlmMessage.Brief -> buildJsonObject { put("role", "system"); put("content", OwnPrompt.system(brief)) }
+            // Never sent as a message: [chat] takes it out and sends it as the request's `lotus` field.
+            is LlmMessage.Brief -> error("the brief goes in `lotus`, not among the messages")
             is LlmMessage.User -> buildJsonObject {
                 put("role", "user")
                 if (images.isEmpty()) put("content", text) else put("content", buildJsonArray {

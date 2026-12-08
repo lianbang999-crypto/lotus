@@ -189,6 +189,27 @@ class RecitationCounterTest {
     }
 
     @Test
+    fun waitingForAnEarlierDaysCountAnswersOnceItIsWritten() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        // 蓮寶's card waits for the write before it says a 補記 was kept.
+        assertTrue(c.reciteAndWait("南無阿彌陀佛", 1000, now.toLocalDate().minusDays(1)))
+        assertEquals(mapOf("2026-10-14" to 1000), dao.rows.groupBy { it.day }.mapValues { (_, l) -> l.sumOf { it.count } })
+    }
+
+    @Test
+    fun aDayStillToComeIsRefusedWaitingToo() = runTest(UnconfinedTestDispatcher()) {
+        val c = counter()
+        var refused = false
+        try {
+            c.reciteAndWait("南無阿彌陀佛", 1, now.toLocalDate().plusDays(1))
+        } catch (e: IllegalArgumentException) {
+            refused = true
+        }
+        assertTrue(refused)
+        assertTrue(dao.rows.isEmpty())
+    }
+
+    @Test
     fun aDayStillToComeIsRefused() = runTest(UnconfinedTestDispatcher()) {
         val c = counter()
         assertThrows(IllegalArgumentException::class.java) { c.recite("南無阿彌陀佛", 1, now.toLocalDate().plusDays(1)) }

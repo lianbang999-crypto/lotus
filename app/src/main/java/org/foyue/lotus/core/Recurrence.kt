@@ -15,6 +15,8 @@ import java.time.temporal.ChronoUnit
  * Lunar items follow the custom instead: one kept on the 30th of a lunar month is kept on
  * the 29th when the month has no 30th, as 地藏菩薩聖誕 is. A lunar-monthly item comes in leap
  * months too (初一、十五 are kept every month); a lunar-yearly one only in the regular month.
+ * 初一十五 ([Repeat.LunarTwiceMonthly]) names its own two days rather than the day it was
+ * written on, so it falls on the 1st and the 15th of every lunar month from its first day on.
  */
 data class Schedule(val start: LocalDate, val repeat: Repeat, val until: LocalDate? = null) {
 
@@ -54,6 +56,10 @@ data class Schedule(val start: LocalDate, val repeat: Repeat, val until: LocalDa
             Repeat.LunarMonthly -> Lunar.of(start)?.let { s ->
                 lunarMonthsFrom(from).take(3).map { it.first.plusDays((minOf(s.day, it.length) - 1).toLong()) }.firstOrNull { it >= from }
             }
+            // 初一十五 keeps the two days themselves, whatever day of the month it was written on.
+            Repeat.LunarTwiceMonthly -> lunarMonthsFrom(from).take(3)
+                .flatMap { sequenceOf(it.first, it.first.plusDays(14)) }
+                .firstOrNull { it >= from }
             Repeat.LunarYearly -> Lunar.of(start)?.let { s ->
                 val year = Lunar.of(from)?.year ?: return@let null
                 (year..year + 1).firstNotNullOfOrNull { y -> Lunar.toDate(y, s.month, s.day)?.takeIf { it >= from } }
@@ -100,6 +106,11 @@ data class Reminder(val day: LocalDate, val at: ZonedDateTime)
  * The next reminder for [item] strictly after [after], skipping occurrences of a
  * to-do already marked done. Null when the item has no time, no reminder, or no
  * further occurrence.
+ *
+ * Where the minutes ahead have already run out but the occurrence itself is still to come — a
+ * thing written down just before it happens, 22:43 set down at 22:39 and reminded half an hour
+ * ahead — the reminder comes on time instead of not at all ([leadHasPassed], which is how the
+ * page says so before it is kept).
  */
 fun nextReminder(item: Record, after: ZonedDateTime, isDone: (LocalDate) -> Boolean = { false }): Reminder? {
     val time = item.localTime ?: return null
@@ -109,9 +120,19 @@ fun nextReminder(item: Record, after: ZonedDateTime, isDone: (LocalDate) -> Bool
     var day = schedule.nextOnOrAfter(after.toLocalDate())
     var guard = 0
     while (day != null && guard++ < 2_000) {
-        val at = ZonedDateTime.of(day, time, after.zone).minus(before.toLong(), ChronoUnit.MINUTES)
+        val on = ZonedDateTime.of(day, time, after.zone)
+        val ahead = on.minus(before.toLong(), ChronoUnit.MINUTES)
+        val at = if (ahead.isAfter(after)) ahead else on
         if (at.isAfter(after) && !isDone(day)) return Reminder(day, at)
         day = schedule.nextOnOrAfter(day.plusDays(1))
     }
     return null
 }
+
+/**
+ * Whether a reminder [before] minutes ahead of an occurrence at [at] has already gone by at [now]
+ * while the occurrence itself is still to come, so that [nextReminder] sets it for [at] itself.
+ * Quick add and the editor say it in a quiet line, so what is read is what will happen.
+ */
+fun leadHasPassed(at: ZonedDateTime, before: Int, now: ZonedDateTime): Boolean =
+    before > 0 && at.isAfter(now) && !at.minus(before.toLong(), ChronoUnit.MINUTES).isAfter(now)

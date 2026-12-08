@@ -37,18 +37,16 @@ import kotlin.coroutines.resumeWithException
 /**
  * The install's credits on the project's service: today's free ones ([used] of [limit],
  * topped up at midnight), those bought or redeemed ([paid], kept until used), and
- * membership months still to pay in. A question costs [price].
+ * membership months still to pay in. [price] is only how credits turn into questions for the
+ * line that says how many are left: what a thing costs is never said to the user.
  */
 data class Quota(
     val used: Int,
     val limit: Int,
     val paid: Int = 0,
     val memberLeft: Int = 0,
+    /** What one question takes, for [left] alone; never shown. */
     val price: Int = 1,
-    /** A question to a book agent. */
-    val scripturePrice: Int = 1,
-    /** A web search 蓮寶 makes; 0 before the service said. */
-    val searchPrice: Int = 0,
     /** 1 元 buys this many credits; fixed. */
     val perYuan: Int = 0,
     /** What this install or account has unlocked; null from a service that does not say. */
@@ -249,8 +247,6 @@ class LotusService(
                         paid = o["paid"]?.jsonPrimitive?.intOrNull ?: 0,
                         memberLeft = o["memberLeft"]?.jsonPrimitive?.intOrNull ?: 0,
                         price = (prices?.get("question") as? JsonPrimitive)?.intOrNull ?: 1,
-                        scripturePrice = (prices?.get("scripture") as? JsonPrimitive)?.intOrNull ?: 1,
-                        searchPrice = (prices?.get("search") as? JsonPrimitive)?.intOrNull ?: 0,
                         perYuan = o["perYuan"]?.jsonPrimitive?.intOrNull ?: 0,
                         unlocks = (o["unlocks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet(),
                         lotusPrice = (unlockPrices?.get("lotus") as? JsonPrimitive)?.intOrNull ?: 0,
@@ -518,16 +514,14 @@ class LotusService(
 
     /**
      * The words in a recording ([wav], 16 kHz mono), for a phone with no recognizer of its own:
-     * through the service, or straight to SiliconFlow with the user's own key there. Only the
-     * words come back; nothing is kept.
+     * through the service, which holds the key. Only the words come back; nothing is kept.
      */
-    suspend fun transcribe(wav: ByteArray, ownKey: String? = null): String {
+    suspend fun transcribe(wav: ByteArray): String {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", LISTEN_MODEL)
             .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType()))
             .build()
-        val o = if (ownKey != null) send(OpenAiCompatModel.SILICONFLOW + "/audio/transcriptions", ownKey, form)
-        else post("/audio/transcriptions", form)
+        val o = post("/audio/transcriptions", form)
         return (o["text"] as? JsonPrimitive)?.content?.trim().orEmpty()
     }
 

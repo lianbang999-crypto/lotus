@@ -55,6 +55,11 @@ test("a scripture question goes on as its messages and article only", () => {
   assert.equal(scriptureBody(null), null);
   // An article id that is not one is dropped, the question kept.
   assert.equal("articleId" in scriptureBody({ messages: [{ role: "user", content: "問" }], articleId: "../x?y" })!, false);
+  // The six it keeps never begin on an answer whose question the book cannot see.
+  const half = scriptureBody({
+    messages: [{ role: "assistant", content: "更早的答" }, { role: "user", content: "問一" }, { role: "assistant", content: "答一" }, { role: "user", content: "問二" }],
+  })!;
+  assert.deepEqual((half.messages as { content: string }[]).map((m) => m.content), ["問一", "答一", "問二"]);
   assert.equal(SCRIPTURE.wenchao, "https://wenchao.foyue.org/api/ai");
   assert.equal(SCRIPTURE.daan, "https://foyue.org/api/ask");
 });
@@ -68,6 +73,9 @@ test("a question for 大安 goes on as one short question and the last six turns
   assert.equal(out.history.every((m) => m.content.length <= 800), true);
   assert.equal("model" in out, false);
   assert.deepEqual(daanBody({ q: "念佛", history: "x" }), { q: "念佛", history: [] });
+  // As above: a history that begins on an answer begins at the question after it.
+  const half = daanBody({ q: "再說細一點", history: [{ role: "assistant", content: "更早的答" }, { role: "user", content: "問一" }, { role: "assistant", content: "答一" }] })!;
+  assert.deepEqual(half.history.map((m) => m.content), ["問一", "答一"]);
   assert.equal(daanBody({ q: "  " }), null);
   assert.equal(daanBody(null), null);
 });

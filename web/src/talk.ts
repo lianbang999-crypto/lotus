@@ -132,6 +132,19 @@ export class Talk {
   }
 }
 
+/**
+ * What a message’s `error` holds on an answer that came whole but was cut short: the model wrote to
+ * the length ceiling and stopped mid-sentence. The answer is still `Done` — nothing more comes by
+ * itself — so the chat says it is unfinished and offers to write on. Kept in `error` rather than a
+ * column of its own, as the app keeps it (data/Chat.kt), so no device’s schema changes.
+ */
+export const MESSAGE_CUT = "Cut";
+
+/** Whole as far as it goes, but stopped at the model’s length ceiling: there is more to write. */
+export function isCut(m: Message): boolean {
+  return !m.fromUser && !m.toolCallId && m.status === "Done" && m.error === MESSAGE_CUT;
+}
+
 /** The ids of every call an outcome has answered. */
 export function answered(history: Message[]): Set<string> {
   return new Set(history.flatMap((m) => (m.toolCallId ? [m.toolCallId] : [])));

@@ -456,6 +456,16 @@
     <string name="panel_open_pending">打开莲宝，%1$d 项等你确认</string>
     <string name="panel_pending">待确认</string>
     <string name="panel_status_working">正在替你处理…</string>
+    <string name="panel_ideas">可以请莲宝做的事</string>
+    <string name="panel_idea_record">帮我记一件事</string>
+    <string name="panel_idea_tomorrow">明天有什么安排？</string>
+    <string name="panel_idea_count">帮我记今天的念佛数</string>
+    <string name="panel_idea_recited">这周我念了多少佛号？</string>
+    <string name="panel_idea_lunar">初一十五是哪几天？</string>
+    <string name="panel_idea_open">打开今天的手帐</string>
+    <string name="panel_idea_listen">放一段大安法师的讲经</string>
+    <string name="panel_idea_ask">念佛时妄念多，文钞里怎么说？</string>
+    <string name="panel_idea_about">关于我，你记得哪些？</string>
     <string name="panel_recent_done">最近替你做的</string>
     <string name="panel_undone">已复原</string>
     <string name="panel_drawer">莲宝的抽屉</string>
@@ -479,6 +489,7 @@
     <string name="about_me_open_source">看出自哪段对话</string>
     <string name="about_me_undo">复原</string>
     <string name="about_me_kind_identity">身份</string>
+    <string name="about_me_kind_concern">近况</string>
     <string name="about_me_kind_workflow">做事方式</string>
     <string name="about_me_kind_voice">表达风格</string>
     <string name="about_me_kind_instruction">对莲宝的要求</string>
@@ -525,6 +536,7 @@
     <string name="item_repeat">重复</string>
     <string name="item_remind">提醒</string>
     <string name="item_remind_none">不提醒</string>
+    <string name="item_remind_on_time">提前提醒的时间已过，这次会准时提醒。</string>
     <string name="item_notifications_off">通知已关闭，提醒无法显示。请在系统设置中允许莲宝发送通知。</string>
     <string name="item_inexact">系统可能把提醒延后，最长约一小时。允许「闹钟与提醒」后会准时送达。</string>
     <string name="item_allow_exact">去允许</string>
@@ -540,6 +552,9 @@
     <string name="item_add_end_time">加结束时间</string>
     <string name="item_add_end_date">加结束日期</string>
     <string name="item_clear_end">清除结束</string>
+    <string name="item_repeat_until">重复到</string>
+    <string name="item_add_repeat_until">加重复的结束日</string>
+    <string name="item_clear_repeat_until">清除重复的结束日</string>
     <string name="item_end_time">结束时间</string>
     <string name="item_end_date">结束日期</string>
     <string name="item_length_minutes">%1$d 分钟</string>
@@ -556,6 +571,7 @@
     <string name="repeat_monthly">每月</string>
     <string name="repeat_yearly">每年</string>
     <string name="repeat_lunar_monthly">每农历月</string>
+    <string name="repeat_lunar_twice">初一十五</string>
     <string name="repeat_lunar_yearly">每农历年</string>
     <string name="repeat_lunar_on">%1$s · %2$s</string>
     <string name="lunar_line">%1$s %2$s</string>
@@ -810,6 +826,7 @@
     <!-- 莲宝's tools: reading lines and confirmation cards -->
     <string name="tool_records">记录</string>
     <string name="tool_type_note">笔记</string>
+    <string name="tool_type_practice">功课</string>
     <string name="tool_query">查阅记录：%1$s</string>
     <string name="tool_agenda">查看安排：%1$s</string>
     <string name="tool_lunar">查看农历与圣诞：%1$s</string>
@@ -836,6 +853,7 @@
     <string name="tool_send_note">这一题看过你的手帐，发送前先给你看：只会发送上面这些字。</string>
     <string name="tool_confirm_send">发送</string>
     <string name="tool_create">新增%1$s</string>
+    <string name="tool_count">记一笔%1$s</string>
     <string name="tool_update">修改%1$s</string>
     <string name="tool_delete">删除%1$s</string>
     <string name="tool_mark_done">标记%1$s完成</string>
@@ -856,6 +874,7 @@
     <string name="tool_working">正在处理…</string>
     <string name="tool_done">已完成</string>
     <string name="tool_done_create">已记下</string>
+    <string name="tool_done_count">已记上</string>
     <string name="tool_done_update">已修改</string>
     <string name="tool_done_delete">已删除</string>
     <string name="tool_done_mark">已标记</string>
@@ -863,6 +882,8 @@
     <string name="tool_failed">没有完成</string>
     <string name="tool_failed_reason">没有完成：%1$s</string>
     <string name="tool_open_day">在手帐中查看</string>
+    <string name="tool_reminder_off">通知关着，这个提醒不会响</string>
+    <string name="tool_allow_notifications">开启通知</string>
     <string name="tool_leave_out">不要这件</string>
     <string name="agent_wenchao">印光法师文钞</string>
     <string name="agent_wenchao_hint">依《印光大师文钞》作答，句句附出处</string>
@@ -907,6 +928,15 @@
     <string name="chat_source_missing">手机上的经书里没有这一篇。下载它所在的书，就能在原文里核对</string>
     <string name="chat_unfaithful">部分引用未能与原文逐字核对，请以原文为准</string>
     <string name="chat_disclaimer">回答由 AI 依原文整理，仅供参考；重要抉择请读原文、亲近善知识。</string>
+    <string name="chat_cut">这一则写到长度上限，还没说完</string>
+    <string name="chat_open_today">打开今天的手帐</string>
+    <string name="chat_open_day">打开 %1$s 的手帐</string>
+    <string name="chat_open_todos">打开待办</string>
+    <string name="chat_open_counter">打开念佛计数</string>
+    <string name="chat_open_practice_records">打开功课记录</string>
+    <string name="chat_open_library">打开下载经书</string>
+    <string name="chat_open_about_me">打开关于我</string>
+    <string name="chat_carry_on">接着写</string>
     <string name="chat_stopped">已停止</string>
     <string name="chat_retry">重试</string>
     <string name="chat_quote_about">关于这一段</string>
@@ -950,11 +980,6 @@
 
     <!-- Settings -->
     <string name="settings_title">设置</string>
-    <string name="settings_key_set">已设置</string>
-    <string name="settings_key_unset">未设置</string>
-    <string name="settings_key_save">保存密钥</string>
-    <string name="settings_key_remove">移除</string>
-    <string name="settings_key_saved">密钥已保存</string>
     <string name="settings_display">显示</string>
     <string name="settings_look">主题</string>
     <string name="settings_look_hint">整个莲宝的样子：素白，或像博物馆里看敦煌壁画那样的旧纸与暖墨。</string>
@@ -1183,10 +1208,7 @@
     <string name="shop_closed">还不能购买。有兑换码的话，可以在下面兑换。</string>
     <string name="shop_failed">现在连不上，稍后再打开看看。</string>
     <string name="shop_note">积分在全站通用；买的不会过期，每天送的午夜补足。付款在 Waffo 的页面完成，可用支付宝或微信支付；莲宝看不到你的付款数据。</string>
-    <string name="settings_usage_prices">问莲宝一题 %1$d 积分 · 请教经典一题 %2$d 积分</string>
-    <string name="settings_usage_search_price">莲宝上网搜索一次 %1$d 积分</string>
     <string name="settings_usage_member">会员还有 %1$d 个月，每月补一次积分</string>
-    <string name="settings_usage_own_key">用自己的密钥，不扣积分</string>
     <string name="redeem_label">兑换码</string>
     <string name="redeem_action">兑换</string>
     <string name="redeem_done_credits">已加入 %1$d 积分</string>
@@ -1198,21 +1220,8 @@
     <plurals name="quota_left">
         <item quantity="other">积分还能问 %d 题。</item>
     </plurals>
-    <string name="quota_own_key">填自己的密钥</string>
+    <string name="quota_shop">去商店</string>
     <string name="quota_dismiss">今天不再提醒</string>
-    <string name="settings_model_name">模型（可不填）</string>
-    <string name="settings_model_url">服务地址（可不填）</string>
-    <string name="settings_model_save">保存模型设置</string>
-    <string name="settings_key_saved_short">已保存</string>
-    <string name="settings_model_test">测试连接</string>
-    <string name="settings_model_url_invalid">地址要以 https:// 或 http:// 开头，例如 https://api.siliconflow.cn/v1</string>
-    <string name="settings_model_testing">正在连接…</string>
-    <string name="settings_model_ok">连接成功，可用的对话模型 %1$d 个；目前的模型可以使用。</string>
-    <string name="settings_model_missing">连接成功，可用的对话模型 %1$d 个；但目前填的模型不在其中，请从列表中选一个。</string>
-    <string name="settings_model_pick">从列表中选择模型</string>
-    <string name="settings_model_need_key">请先保存模型密钥。</string>
-    <string name="settings_model_bad_key">密钥未被接受，请检查是否填错或已作废。</string>
-    <string name="settings_model_failed">连接失败，请检查服务地址。</string>
     <!-- Updates from the site: one row in 设置 while a newer version waits; Android's installer asks first. -->
     <string name="update_title">新版本 %1$s</string>
     <string name="update_hint">从莲宝的网站下载，数据都会留着</string>
@@ -1234,24 +1243,6 @@
     <string name="settings_assistant_role_hint">在手机的默认应用里，把数字助理设为莲宝</string>
     <string name="settings_assistant_role_on">已设置</string>
     <string name="settings_reminders_fix">通知未开启</string>
-    <string name="own_key_title">用自己的密钥</string>
-    <string name="own_key_hint">贴上任何一家模型服务的密钥：硅基流动、DeepSeek、通义千问、Kimi、OpenRouter、OpenAI、Claude、Gemini 都可以，莲宝会认出是哪一家。接通之后，莲宝用你的服务回答，不扣积分，费用由你的账户支付。</string>
-    <string name="own_key_input">贴上密钥</string>
-    <string name="own_key_paste">从剪贴簿贴上</string>
-    <string name="own_key_connect">接通</string>
-    <string name="own_key_checking">正在接通…</string>
-    <string name="own_key_connected">已接通 · %1$s</string>
-    <string name="own_key_custom">自定义的服务</string>
-    <string name="own_key_where">密钥加密存在这台手机上。问题经莲宝的服务转给 %1$s，服务不留密钥，也不留你的话。</string>
-    <string name="own_key_where_custom">密钥加密存在这台手机上，问题直接送到你填的地址，不经过我们。自己填的地址只带一份简短的说明，莲宝答得会差一些。</string>
-    <string name="own_key_replace">换一把</string>
-    <string name="own_key_refused">%1$s 没有接受这把密钥。请看看是否复制完整，或已经作废。</string>
-    <string name="own_key_no_balance">认出是 %1$s 的密钥，但账户的余额不够了。</string>
-    <string name="own_key_unreachable">现在连不上，稍后再试。密钥还没有存。</string>
-    <string name="own_key_unknown">认不出是哪一家的密钥。是哪一家的？</string>
-    <string name="own_key_advanced">进阶：自定义地址与模型</string>
-    <string name="own_key_done">好了</string>
-    <string name="settings_lotus_own_key">自己的密钥</string>
     <string name="backup_hint">手机每天存一份快照。换手机前，请导出备份文件存到别处；自己加入的书只在这个档里。密钥不会写进去，恢复后要重新填。</string>
     <!-- 账号: optional; the service's own words say what went wrong. -->
     <string name="account_title">账号</string>

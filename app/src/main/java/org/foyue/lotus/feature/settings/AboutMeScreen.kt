@@ -216,6 +216,7 @@ fun AboutMeScreen(onBack: () -> Unit, onOpenThread: (String) -> Unit = {}) {
 
 private fun kindName(kind: String?): Int = when (kind) {
     Memory.IDENTITY -> R.string.about_me_kind_identity
+    Memory.CONCERN -> R.string.about_me_kind_concern
     Memory.WORKFLOW -> R.string.about_me_kind_workflow
     Memory.VOICE -> R.string.about_me_kind_voice
     Memory.INSTRUCTION -> R.string.about_me_kind_instruction

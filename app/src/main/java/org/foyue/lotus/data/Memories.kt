@@ -39,6 +39,14 @@ data class Memory(
         /** Who the user is (name, family, health, background). */
         const val IDENTITY = "identity"
 
+        /**
+         * What the user is going through just now, with the day it turns on written out
+         * (「2026-12-15 到 21 參加佛七」, 「母親 12-02 住院」): the one kind of memory that is
+         * meant to pass. The weekly tidy-up drops it once it is over, and until then it is
+         * read before most others ([MemoryRank]), as it bears on nearly every answer.
+         */
+        const val CONCERN = "concern"
+
         /** How they live and practise: their day, their 功課, how they like things arranged. */
         const val WORKFLOW = "workflow"
 
@@ -48,7 +56,7 @@ data class Memory(
         /** What they asked 蓮寶 to do or not to do. */
         const val INSTRUCTION = "instruction"
 
-        val KINDS = listOf(IDENTITY, WORKFLOW, VOICE, INSTRUCTION)
+        val KINDS = listOf(IDENTITY, CONCERN, WORKFLOW, VOICE, INSTRUCTION)
     }
 }
 
@@ -205,9 +213,18 @@ class AboutMe(private val dao: MemoryDao, private val time: TimeSource) {
  * Which memories matter for a message, on the phone, without a model: words shared
  * with the message, each weighted by how rare it is among the memories (a name or
  * 高血壓 counts more than 每天). Chinese is compared two characters at a time, other
- * scripts word by word. The user's requests of 蓮寶 come first whatever the message.
+ * scripts word by word. The user's requests of 蓮寶 come first whatever the message,
+ * then the few newest 近況 ([CONCERNS_FIRST]), which bear on an answer whether or not
+ * they share a word with the question.
  */
 object MemoryRank {
+    /**
+     * How many 近況 come first whatever was asked. What the user is going through now bears on
+     * nearly every answer, so it is read as the user's requests of 蓮寶 are; a few at most, or a
+     * busy month would crowd out everything the question is actually about.
+     */
+    const val CONCERNS_FIRST = 4
+
     fun order(memories: List<Memory>, texts: Map<String, String>, context: String): List<Memory> {
         val tokens = memories.associate { it.id to tokensOf(texts[it.id] ?: it.text) }
         val df = HashMap<String, Int>()
@@ -215,8 +232,11 @@ object MemoryRank {
         val n = memories.size.toDouble()
         val asked = tokensOf(context)
         fun score(m: Memory) = tokens.getValue(m.id).filter { it in asked }.sumOf { kotlin.math.ln(1 + n / df.getValue(it)) }
+        val current = memories.filter { it.kind == Memory.CONCERN }
+            .sortedByDescending { it.updatedAt }.take(CONCERNS_FIRST).map { it.id }.toSet()
         return memories.sortedWith(
             compareByDescending<Memory> { it.kind == Memory.INSTRUCTION }
+                .thenByDescending { it.id in current }
                 .thenByDescending { score(it) }
                 .thenByDescending { it.updatedAt },
         )

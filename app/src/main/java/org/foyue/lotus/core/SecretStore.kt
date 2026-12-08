@@ -89,7 +89,11 @@ class SecretStore(context: Context) : Secrets {
     companion object {
         const val WENCHAO_KEY = "wenchao_api_key"
 
-        /** The user's own key for 蓮寶's model (SiliconFlow or another OpenAI-compatible service). */
+        /**
+         * A key of the user's own for 蓮寶's model, from before that was taken out (2026-12-08).
+         * The name stays only so that one still lying on a phone is deleted at the next start
+         * ([LotusApp]); nothing writes it any more.
+         */
         const val MODEL_KEY = "model_api_key"
         /** This install's token for the project's model service (assistant/LotusService). */
         const val INSTALL_TOKEN = "lotus_install_token"

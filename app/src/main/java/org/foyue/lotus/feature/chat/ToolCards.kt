@@ -33,8 +33,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.content.Intent
+import android.provider.Settings as SystemSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +67,9 @@ import org.foyue.lotus.data.Repeat
 import org.foyue.lotus.feature.journal.clock
 import org.foyue.lotus.feature.journal.dayTitle
 import org.foyue.lotus.feature.journal.repeatText
+import org.foyue.lotus.feature.nianfo.labelOf
+import org.foyue.lotus.data.PracticeUnit
+import java.text.NumberFormat
 import org.foyue.lotus.ui.theme.CategoryColor
 import org.foyue.lotus.ui.theme.Lotus
 import androidx.compose.foundation.clickable
@@ -149,6 +160,8 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
         Preview.Action.Delete -> LotusIcons.Trash to R.string.tool_delete
         Preview.Action.MarkDone -> LotusIcons.CircleCheck to R.string.tool_mark_done
         Preview.Action.MarkUndone, Preview.Action.Send -> LotusIcons.CircleCheck to R.string.tool_mark_undone
+        // A 功課's count: the counter's own mark, as the journal's day wears it.
+        Preview.Action.Count -> LotusIcons.Mala to R.string.tool_count
     }
     val danger = p.action == Preview.Action.Delete
     val accent = if (danger) Lotus.colors.fault else Lotus.colors.accent
@@ -178,6 +191,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
             fontWeight = FontWeight.SemiBold,
             textDecoration = if (danger && call.state == CallState.Done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
         )
+        countLine(p)?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Lotus.colors.ink) }
         whenLine(p)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft) }
         if (p.title.isNotBlank() && p.body.isNotBlank()) {
             Text(p.body, style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, maxLines = 4, overflow = TextOverflow.Ellipsis)
@@ -239,6 +253,7 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                     Preview.Action.Create -> R.string.tool_done_create
                     Preview.Action.Update -> R.string.tool_done_update
                     Preview.Action.Delete -> R.string.tool_done_delete
+                    Preview.Action.Count -> R.string.tool_done_count
                     Preview.Action.MarkDone, Preview.Action.MarkUndone, Preview.Action.Send -> R.string.tool_done_mark
                 }
                 Text(stringResource(doneLabel), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.weight(1f))
@@ -253,6 +268,42 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 color = Lotus.colors.fault,
             )
         }
+        if (call.state == CallState.Done && writesReminder(p)) ReminderOff()
+    }
+}
+
+/** A card that wrote a reminder onto a day: there is then something for the phone to show. */
+private fun writesReminder(p: Preview?): Boolean =
+    p != null && p.remindBefore != null && p.date != null && !p.undated &&
+        (p.action == Preview.Action.Create || p.action == Preview.Action.Update)
+
+/**
+ * The reminder is written, but notifications are off, so the phone would show nothing: said once
+ * under the card, with the way to turn them on. Read again at every return, as the user may have
+ * just turned them on there; it then simply goes.
+ */
+@Composable
+private fun ReminderOff(modifier: Modifier = Modifier) {
+    val reminders = LocalAppContainer.current.reminders
+    var resumed by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumed++
+        onPauseOrDispose {}
+    }
+    if (remember(resumed) { reminders.notificationsAllowed }) return
+    val context = LocalContext.current
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.tool_reminder_off),
+            style = MaterialTheme.typography.bodySmall,
+            color = Lotus.colors.fault,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = {
+            context.startActivity(
+                Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }) { Text(stringResource(R.string.tool_allow_notifications), color = Lotus.colors.accent) }
     }
 }
 
@@ -292,6 +343,13 @@ private fun SendCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit) {
     }
 }
 
+/** 1,080 聲: a count on the card, in the 功課's own unit, as the journal's day writes it. */
+@Composable
+private fun countLine(p: Preview): String? {
+    val n = p.count ?: return null
+    return NumberFormat.getIntegerInstance().format(n) + " " + labelOf(PracticeUnit.of(p.unit), PracticeUnit.wordOf(p.unit))
+}
+
 /** 10月26日 週一 15:00 · 每週 · 提前 1 小時提醒 */
 @Composable
 private fun whenLine(p: Preview): String? {
@@ -318,7 +376,9 @@ private fun whenLine(p: Preview): String? {
 
 @Composable
 private fun typeName(type: String?): String = stringResource(
-    if (type == RecordTools.MEMORY) R.string.tool_type_memory else when (RecordType.of(type.orEmpty())) {
+    if (type == RecordTools.MEMORY) R.string.tool_type_memory
+    else if (type == RecordTools.COUNT) R.string.tool_type_practice
+    else when (RecordType.of(type.orEmpty())) {
         RecordType.Todo -> R.string.item_kind_todo
         RecordType.Event -> R.string.item_kind_event
         RecordType.Diary -> R.string.journal_section_diary
@@ -425,6 +485,10 @@ fun ChangeGroup(calls: List<CallUi>, onRespond: (callId: String, accept: Boolean
             ) { Text(stringResource(R.string.tool_confirm)) }
             TextButton(onClick = { pending.forEach { onRespond(it.id, false) } }) { Text(stringResource(R.string.tool_cancel), color = Lotus.colors.inkSoft) }
         }
+        // One line for the whole card, however many of its lines carry a reminder.
+        if (calls.any { it.state == CallState.Done && writesReminder(it.preview) }) {
+            ReminderOff(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 4.dp))
+        }
     }
 }
 
@@ -470,11 +534,12 @@ private fun GroupLine(call: CallUi, p: Preview, onLeaveOut: () -> Unit, onOpenDa
                     Preview.Action.Update -> R.string.tool_update
                     Preview.Action.Delete -> R.string.tool_delete
                     Preview.Action.MarkDone -> R.string.tool_mark_done
+                    Preview.Action.Count -> R.string.tool_count
                     else -> R.string.tool_mark_undone
                 },
                 typeName(p.type),
             )
-            val line = listOfNotNull(verb, whenLine(p)).joinToString(" · ")
+            val line = listOfNotNull(verb, countLine(p), whenLine(p)).joinToString(" · ")
             if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = if (danger) Lotus.colors.fault else Lotus.colors.inkSoft)
             if (pending && p.similar.isNotEmpty()) {
                 Text(stringResource(R.string.tool_similar, p.similar.joinToString("、")), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)

@@ -172,25 +172,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    val modelKeySet: StateFlow<Boolean> = c.secrets.present
-        .map { SecretStore.MODEL_KEY in it }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val model: StateFlow<String> = c.settings.assistantModel.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-    val baseUrl: StateFlow<String> = c.settings.assistantBaseUrl.stateIn(viewModelScope, SharingStarted.Eagerly, "")
-
-    /** Today's allowance on the project's service; null with a key of one's own, or before the first question. */
-    val quota: StateFlow<Quota?> = combine(c.service.quota, modelKeySet) { q, own -> q.takeUnless { own } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Today's allowance on the project's service; null before the first question. */
+    val quota: StateFlow<Quota?> = c.service.quota
 
     init {
         viewModelScope.launch { c.service.refreshQuota() }
-    }
-
-    fun saveModelKey(key: String, done: () -> Unit) {
-        viewModelScope.launch {
-            c.secrets.put(SecretStore.MODEL_KEY, key.trim())
-            done()
-        }
     }
 
     /** The last time the app closed by itself, if the user has not yet sent or put it away. */
@@ -219,46 +205,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
             } finally {
                 feedbackSending.value = false
             }
-        }
-    }
-
-    fun removeModelKey() {
-        viewModelScope.launch { c.secrets.remove(SecretStore.MODEL_KEY) }
-    }
-
-    sealed interface Check {
-        data object Idle : Check
-        data object Running : Check
-
-        /** [current] is false when the chosen model is not among those offered. */
-        data class Ok(val models: List<String>, val current: Boolean) : Check
-        data class Failed(val kind: AskFailure.Kind, val words: String?) : Check
-    }
-
-    private val _check = MutableStateFlow<Check>(Check.Idle)
-    val check: StateFlow<Check> = _check.asStateFlow()
-
-    /** Asks the service for its models: proves the key and address work, and offers a list to pick from. */
-    fun testConnection() {
-        _check.value = Check.Running
-        viewModelScope.launch {
-            _check.value = try {
-                val models = c.model.listModels()
-                val chosen = model.value.ifBlank { OpenAiCompatModel.DEFAULT_MODEL }
-                Check.Ok(models, chosen in models)
-            } catch (e: AskFailure) {
-                Check.Failed(e.kind, e.message)
-            } catch (e: Exception) {
-                Check.Failed(AskFailure.Kind.Protocol, null)
-            }
-        }
-    }
-
-    fun saveEndpoint(model: String, baseUrl: String, done: () -> Unit) {
-        viewModelScope.launch {
-            c.settings.setAssistantModel(model)
-            c.settings.setAssistantBaseUrl(baseUrl)
-            done()
         }
     }
 
@@ -530,16 +476,15 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}, onShop: () ->
 @Composable
 private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: (SettingsPage) -> Unit, onAboutMe: () -> Unit, onShop: () -> Unit) {
     val script by vm.script.collectAsStateWithLifecycle()
-    val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
 
     // A newer version, only when there is one: one quiet row, nothing else asks.
     val update by vm.update.collectAsStateWithLifecycle()
     UpdateRow(update, vm::installUpdate)
 
-    // As in Muse, how much is left comes first. It is also the way to 商店 (`feature/shop`, a section of its own), so the
-    // credits are said once on this page; a key of the user's own is set under 蓮寶助手.
-    UsageCard(quota, modelKeySet, Modifier.padding(top = 8.dp, bottom = 8.dp), onClick = onShop)
+    // As in Muse, how much is left comes first. It is also the way to 商店 (`feature/shop`, a section of its own),
+    // so the credits are said once on this page.
+    UsageCard(quota, Modifier.padding(top = 8.dp, bottom = 8.dp), onClick = onShop)
 
     SettingRow(stringResource(R.string.settings_display), value = stringResource(script.label())) { onOpen(SettingsPage.Display) }
     Hairline()
@@ -690,8 +635,8 @@ private fun TimedNoteRow(title: Int, on: Int, off: Int, default: Int, at: Int?, 
  * one's own there is no count to show. Nothing here urges anyone to ask more or to pay.
  */
 @Composable
-internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    if (quota == null && !ownKey) return
+internal fun UsageCard(quota: Quota?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    if (quota == null) return
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier
@@ -706,15 +651,9 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_usage_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            // What is held, whoever answers: a key of the user's own spends none, but the pond and the shop still do.
-            if (quota != null) {
-                Text(quota.total.toString(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
-            }
+            // What is held: the questions, the pond and the shop all spend the same credits.
+            Text(quota.total.toString(), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft)
             if (onClick != null) Icon(LotusIcons.ChevronRight, null, tint = Lotus.colors.inkFaint, modifier = Modifier.padding(start = 4.dp))
-        }
-        if (ownKey || quota == null) {
-            Text(stringResource(R.string.settings_usage_own_key), style = MaterialTheme.typography.bodyMedium, color = Lotus.colors.inkSoft, modifier = Modifier.padding(top = 4.dp))
-            return@Column
         }
         Text(
             if (quota.usedUp) stringResource(R.string.settings_usage_done) else stringResource(R.string.settings_usage_left, quota.left),
@@ -729,22 +668,6 @@ internal fun UsageCard(quota: Quota?, ownKey: Boolean, modifier: Modifier = Modi
                 color = Lotus.colors.inkSoft,
                 modifier = Modifier.padding(top = 2.dp),
             )
-        }
-        // What each thing takes, in credits only; what a credit costs is said where credits are bought, when there is such a place.
-        if (quota.price > 0) {
-            Text(
-                stringResource(R.string.settings_usage_prices, quota.price, quota.scripturePrice),
-                style = MaterialTheme.typography.bodySmall,
-                color = Lotus.colors.inkFaint,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            if (quota.searchPrice > 0) {
-                Text(
-                    stringResource(R.string.settings_usage_search_price, quota.searchPrice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Lotus.colors.inkFaint,
-                )
-            }
         }
     }
 }
@@ -881,8 +804,6 @@ private fun RemindersPage(notifications: Boolean, exact: Boolean, vm: SettingsVi
 
 @Composable
 private fun AssistantPage(vm: SettingsViewModel) {
-    val context = LocalContext.current
-    val modelKeySet by vm.modelKeySet.collectAsStateWithLifecycle()
     // 說話方式: how long, and whether as points; who 蓮寶 is stays as it is.
     val speaking by vm.speaking.collectAsStateWithLifecycle()
     Text(stringResource(R.string.settings_speaking), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
@@ -898,18 +819,6 @@ private fun AssistantPage(vm: SettingsViewModel) {
     SwitchRow(stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_hint), recordingAgreed) { vm.setRecordingAgreed(it) }
     Hairline()
     AssistantRoleRow()
-    // A key is for the few who have one, so its fields stay folded until asked for; a redeem code is in 商店.
-    Hairline()
-    var own by rememberSaveable { mutableStateOf(false) }
-    FoldRow(stringResource(R.string.settings_lotus_own_key), own, if (modelKeySet) stringResource(R.string.settings_key_saved_short) else null) { own = !own }
-    if (!own) return
-    // Pasted, recognised and proved at once; the address and model are worked out from it.
-    OwnKeyPanel(lotusViewModel(key = "own-key") { OwnKeyViewModel(it) }, Modifier.padding(bottom = 8.dp))
-    if (!modelKeySet) return
-    // For those who know their service: another address or model, by hand.
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    FoldRow(stringResource(R.string.own_key_advanced), advanced) { advanced = !advanced }
-    if (advanced) EndpointEditor(vm)
 }
 
 /**
@@ -1009,118 +918,4 @@ private fun AnswerLength.label(): Int = when (this) {
     AnswerLength.Short -> R.string.speaking_short
     AnswerLength.Usual -> R.string.speaking_usual
     AnswerLength.Long -> R.string.speaking_long
-}
-
-@Composable
-private fun KeyRow(title: String, isSet: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Text(
-            stringResource(if (isSet) R.string.settings_key_set else R.string.settings_key_unset),
-            color = if (isSet) Lotus.colors.good else Lotus.colors.inkFaint,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
-/** A key field that never shows the stored key: it only replaces or removes it. */
-@Composable
-private fun KeyEditor(label: String, isSet: Boolean, onSave: (String, () -> Unit) -> Unit, onRemove: () -> Unit) {
-    var input by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = input,
-        onValueChange = { input = it; saved = false },
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalButton(onClick = { onSave(input) { input = ""; saved = true } }, enabled = input.isNotBlank()) {
-            Text(stringResource(R.string.settings_key_save))
-        }
-        if (isSet) {
-            TextButton(onClick = onRemove) { Text(stringResource(R.string.settings_key_remove), color = Lotus.colors.fault) }
-        }
-        if (saved) Text(stringResource(R.string.settings_key_saved), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-/** Which model, at which OpenAI-compatible address; blank keeps the defaults. */
-@Composable
-private fun EndpointEditor(vm: SettingsViewModel) {
-    val model by vm.model.collectAsStateWithLifecycle()
-    val baseUrl by vm.baseUrl.collectAsStateWithLifecycle()
-    var modelInput by remember(model) { mutableStateOf(model) }
-    var urlInput by remember(baseUrl) { mutableStateOf(baseUrl) }
-    var saved by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = modelInput,
-        onValueChange = { modelInput = it; saved = false },
-        label = { Text(stringResource(R.string.settings_model_name)) },
-        placeholder = { Text(OpenAiCompatModel.DEFAULT_MODEL) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    val urlValid = urlInput.isBlank() || OpenAiCompatModel.isValidBaseUrl(urlInput)
-    OutlinedTextField(
-        value = urlInput,
-        onValueChange = { urlInput = it; saved = false },
-        label = { Text(stringResource(R.string.settings_model_url)) },
-        placeholder = { Text(OpenAiCompatModel.SILICONFLOW) },
-        isError = !urlValid,
-        supportingText = if (urlValid) null else ({ Text(stringResource(R.string.settings_model_url_invalid)) }),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    val check by vm.check.collectAsStateWithLifecycle()
-    var picking by remember { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalButton(
-            onClick = { vm.saveEndpoint(modelInput, urlInput) { saved = true } },
-            enabled = urlValid && (modelInput.trim() != model || urlInput.trim() != baseUrl),
-        ) { Text(stringResource(R.string.settings_model_save)) }
-        TextButton(onClick = vm::testConnection, enabled = check != SettingsViewModel.Check.Running) {
-            Text(stringResource(R.string.settings_model_test), color = Lotus.colors.accent)
-        }
-        if (saved) Text(stringResource(R.string.settings_key_saved_short), color = Lotus.colors.good, style = MaterialTheme.typography.bodySmall)
-    }
-    when (val c = check) {
-        SettingsViewModel.Check.Idle -> Unit
-        SettingsViewModel.Check.Running -> Text(stringResource(R.string.settings_model_testing), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-        is SettingsViewModel.Check.Failed -> Text(
-            stringResource(
-                when (c.kind) {
-                    AskFailure.Kind.NeedsKey -> R.string.settings_model_need_key
-                    AskFailure.Kind.Unauthorized -> R.string.settings_model_bad_key
-                    AskFailure.Kind.Network -> R.string.chat_err_network
-                    else -> R.string.settings_model_failed
-                },
-            ) + (c.words?.let { "（$it）" } ?: ""),
-            style = MaterialTheme.typography.bodySmall,
-            color = Lotus.colors.fault,
-        )
-        is SettingsViewModel.Check.Ok -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(if (c.current) R.string.settings_model_ok else R.string.settings_model_missing, c.models.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (c.current) Lotus.colors.good else Lotus.colors.fault,
-            )
-            Box {
-                TextButton(onClick = { picking = true }) { Text(stringResource(R.string.settings_model_pick), color = Lotus.colors.accent) }
-                LotusMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                    c.models.forEach { id ->
-                        LotusMenuItem(text = { Text(id, style = MaterialTheme.typography.bodyMedium) }, onClick = {
-                            modelInput = id
-                            saved = false
-                            picking = false
-                        })
-                    }
-                }
-            }
-        }
-    }
 }

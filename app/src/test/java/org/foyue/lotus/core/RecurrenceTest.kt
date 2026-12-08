@@ -32,6 +32,45 @@ class RecurrenceTest {
     }
 
     @Test
+    fun aRepeatOverAStretchOfDaysHoldsOnlyThoseDays() {
+        // 佛七: every day, for seven days and no more.
+        val week = Schedule(d("2026-10-20"), Repeat.Daily, until = d("2026-10-26"))
+        assertEquals(7, week.occurrences(d("2026-10-01"), d("2026-11-30")).size)
+        assertTrue(week.occursOn(d("2026-10-26")))
+        assertFalse(week.occursOn(d("2026-10-27")))
+        assertNull(week.nextOnOrAfter(d("2026-10-27")))
+        // 七七四十九天, counted from its first day.
+        val fortyNine = Schedule(d("2026-10-20"), Repeat.Daily, until = d("2026-12-07"))
+        assertEquals(49, fortyNine.occurrences(d("2026-10-01"), d("2027-01-31")).size)
+    }
+
+    @Test
+    fun anEndOnTheFirstDayLeavesThatOneDay() {
+        // The editor and the web both let the first day itself be the end: one occurrence, not none.
+        val s = Schedule(d("2026-10-20"), Repeat.Daily, until = d("2026-10-20"))
+        assertEquals(listOf(d("2026-10-20")), s.occurrences(d("2026-10-01"), d("2026-10-31")))
+        assertNull(s.nextOnOrAfter(d("2026-10-21")))
+    }
+
+    @Test
+    fun anEndBetweenTwoOccurrencesLeavesTheFirst() {
+        // 每週三 from the 21st, ending on the 24th: the 28th is past its end.
+        val s = Schedule(d("2026-10-21"), Repeat.Weekly, until = d("2026-10-24"))
+        assertEquals(listOf(d("2026-10-21")), s.occurrences(d("2026-10-01"), d("2026-11-30")))
+    }
+
+    @Test
+    fun aRepeatIsNotRemindedPastItsEnd() {
+        val daily = item(date = "2026-10-25", repeat = Repeat.Daily, repeatUntil = "2026-10-26")
+        val before = ZonedDateTime.of(2026, 10, 25, 6, 0, 0, 0, shanghai)
+        assertEquals(d("2026-10-25"), nextReminder(daily, before)!!.day)
+        val after = ZonedDateTime.of(2026, 10, 25, 8, 0, 0, 0, shanghai)
+        assertEquals(d("2026-10-26"), nextReminder(daily, after)!!.day)
+        val past = ZonedDateTime.of(2026, 10, 26, 8, 0, 0, 0, shanghai)
+        assertNull(nextReminder(daily, past))
+    }
+
+    @Test
     fun weeklyKeepsTheWeekday() {
         val s = Schedule(d("2026-10-21"), Repeat.Weekly) // a Wednesday
         assertEquals(
@@ -72,9 +111,10 @@ class RecurrenceTest {
         repeat: Repeat = Repeat.None,
         remindBefore: Int? = 0,
         type: RecordType = RecordType.Todo,
+        repeatUntil: String? = null,
     ) = Record(
         id = "i", type = type.id, title = "早課", date = date, time = time, repeat = repeat,
-        remindBefore = remindBefore, createdAt = 0, updatedAt = 0,
+        repeatUntil = repeatUntil, remindBefore = remindBefore, createdAt = 0, updatedAt = 0,
     )
 
     @Test
@@ -98,6 +138,42 @@ class RecurrenceTest {
         // Occurs on the 27th at 07:30; reminded on the 26th at 07:30.
         val r = nextReminder(item(date = "2026-10-27", remindBefore = 1440), now)!!
         assertEquals(ZonedDateTime.of(2026, 10, 26, 7, 30, 0, 0, shanghai), r.at)
+    }
+
+    @Test
+    fun aLeadTimeAlreadyPastRemindsOnTime() {
+        // Written down at 22:39 for 22:43, reminded half an hour ahead: that moment has gone by.
+        val at = ZonedDateTime.of(2026, 10, 25, 22, 43, 0, 0, shanghai)
+        val now = ZonedDateTime.of(2026, 10, 25, 22, 39, 0, 0, shanghai)
+        val r = nextReminder(item(time = 22 * 60 + 43, remindBefore = 30), now)!!
+        assertEquals(d("2026-10-25"), r.day)
+        assertEquals(at, r.at)
+        assertTrue(leadHasPassed(at, 30, now))
+    }
+
+    @Test
+    fun anOccurrenceWhollyPastIsNotRemindedAtAll() {
+        val at = ZonedDateTime.of(2026, 10, 25, 22, 43, 0, 0, shanghai)
+        val now = ZonedDateTime.of(2026, 10, 25, 23, 0, 0, 0, shanghai)
+        assertNull(nextReminder(item(time = 22 * 60 + 43, remindBefore = 30), now))
+        assertFalse(leadHasPassed(at, 30, now))
+    }
+
+    @Test
+    fun aRepeatingItemKeepsItsLeadTimeFromTheNextDayOn() {
+        val daily = item(time = 22 * 60 + 43, remindBefore = 30, repeat = Repeat.Daily)
+        val now = ZonedDateTime.of(2026, 10, 25, 22, 39, 0, 0, shanghai)
+        assertEquals(ZonedDateTime.of(2026, 10, 25, 22, 43, 0, 0, shanghai), nextReminder(daily, now)!!.at)
+        val rung = ZonedDateTime.of(2026, 10, 25, 22, 43, 0, 0, shanghai)
+        assertEquals(ZonedDateTime.of(2026, 10, 26, 22, 13, 0, 0, shanghai), nextReminder(daily, rung)!!.at)
+    }
+
+    @Test
+    fun aReminderOnTimeOrStillAheadSaysNothing() {
+        val now = ZonedDateTime.of(2026, 10, 25, 7, 0, 0, 0, shanghai)
+        val at = ZonedDateTime.of(2026, 10, 25, 7, 30, 0, 0, shanghai)
+        assertFalse(leadHasPassed(at, 0, now))
+        assertFalse(leadHasPassed(at, 15, now))
     }
 
     @Test
@@ -144,6 +220,26 @@ class RecurrenceTest {
         // 2026's 十二月 has 29 days: its occurrence is the 廿九, the day before 正月初一.
         assertEquals(LocalDate.of(2027, 2, 5), s.nextOnOrAfter(Lunar.toDate(2026, 12, 1)!!))
         assertEquals(LocalDate.of(2027, 2, 6), Lunar.toDate(2027, 1, 1))
+    }
+
+    @Test
+    fun theFirstAndFifteenthComeTwiceEveryLunarMonth() {
+        // 初一十五 keeps its own two days, not the day it was written on: written on 九月廿一, it
+        // falls on the next 初一 and every 初一 and 十五 after that.
+        val start = Lunar.toDate(2026, 9, 21)!!
+        val s = Schedule(start, Repeat.LunarTwiceMonthly)
+        val shown = s.occurrences(start, start.plusDays(70))
+        assertTrue(shown.all { Lunar.of(it)!!.day == 1 || Lunar.of(it)!!.day == 15 })
+        assertEquals(listOf(Lunar.toDate(2026, 10, 1), Lunar.toDate(2026, 10, 15), Lunar.toDate(2026, 11, 1), Lunar.toDate(2026, 11, 15)), shown.take(4))
+        // Two a month, no more and no fewer.
+        assertEquals(2, s.occurrences(Lunar.toDate(2026, 11, 1)!!, Lunar.toDate(2026, 11, 30)!!).size)
+        // Written on a 初一, that day is the first of them.
+        assertEquals(Lunar.toDate(2026, 10, 1), Schedule(Lunar.toDate(2026, 10, 1)!!, Repeat.LunarTwiceMonthly).nextOnOrAfter(Lunar.toDate(2026, 10, 1)!!))
+        // A leap month keeps them too, as 初一十五 are kept every month.
+        assertEquals(Lunar.toDate(2025, 6, 1, leap = true), Schedule(Lunar.toDate(2025, 1, 1)!!, Repeat.LunarTwiceMonthly).nextOnOrAfter(Lunar.toDate(2025, 6, 16)!!))
+        // An end still stops it.
+        val until = Schedule(start, Repeat.LunarTwiceMonthly, until = Lunar.toDate(2026, 10, 14))
+        assertEquals(listOf(Lunar.toDate(2026, 10, 1)), until.occurrences(start, start.plusDays(70)))
     }
 
     @Test

@@ -210,7 +210,7 @@ export function buddhistYear(year: number): number {
 
 // When a to-do or event occurs
 
-export type Repeat = "None" | "Daily" | "Weekly" | "Monthly" | "Yearly" | "LunarMonthly" | "LunarYearly";
+export type Repeat = "None" | "Daily" | "Weekly" | "Monthly" | "Yearly" | "LunarMonthly" | "LunarTwiceMonthly" | "LunarYearly";
 
 export type Schedule = { start: Day; repeat: Repeat; until: Day | null };
 
@@ -269,6 +269,23 @@ export function nextOnOrAfter(s: Schedule, day: Day): Day | null {
       for (const m of months) {
         const d = m.first + Math.min(sl.day, m.length) - 1;
         if (d >= from) {
+          next = d;
+          break;
+        }
+      }
+      break;
+    }
+    case "LunarTwiceMonthly": {
+      // 初一十五 keeps the two days themselves, whatever day of the month it was written on.
+      const fl = lunarOf(from);
+      if (!fl) break;
+      const months: LunarMonth[] = [];
+      for (let y = fl.year; y <= LAST_YEAR && months.length < 3; y++) {
+        for (const m of lunarMonths(y)) if (m.first + m.length - 1 >= from && months.length < 3) months.push(m);
+      }
+      for (const m of months) {
+        const d = m.first >= from ? m.first : m.first + 14 >= from ? m.first + 14 : null;
+        if (d !== null) {
           next = d;
           break;
         }

@@ -15,7 +15,8 @@ import java.time.ZonedDateTime
 /**
  * What is true now, sent to the project's service with each request, which puts 蓮寶's
  * instructions together from it (`server/src/prompt.ts`, docs/PROMPTS.md). The instructions
- * themselves are not in the app; [OwnPrompt] is the short form for an address typed by hand.
+ * themselves are not in the app at all: a service that has no such door answers 404 rather than
+ * 蓮寶 answering with no rules.
  */
 data class PromptBrief(
     val task: Task = Task.Answer,
@@ -36,6 +37,17 @@ data class PromptBrief(
     val english: Boolean = false,
     /** The question's last round, offered no tools. */
     val closing: Boolean = false,
+    /**
+     * The user's own words from earlier in this talk that no longer fit in what the model is sent
+     * (`AssistantEngine.Window`): their own lines, cut short, oldest first. Context only — the
+     * service's words say not to read them as just said or to answer them again.
+     */
+    val earlier: List<String> = emptyList(),
+    /**
+     * This round goes on with the answer before it, which the model's length ceiling cut off:
+     * it writes on from where that one stopped, offered no tools.
+     */
+    val resume: Boolean = false,
 ) {
     enum class Task(val key: String) { Answer("answer"), SmallTalk("small_talk"), MemoryKeep("memory_keep"), MemoryTidy("memory_tidy") }
 
@@ -58,6 +70,8 @@ data class PromptBrief(
         put("simplified", simplified)
         if (english) put("english", true)
         put("closing", closing)
+        if (earlier.isNotEmpty()) put("earlier", buildJsonArray { earlier.forEach { add(JsonPrimitive(it)) } })
+        if (resume) put("resume", true)
     }
 }
 
@@ -66,7 +80,13 @@ object Prompt {
      * Which tools the app has, as the service's words name them. A wording change on the service
      * keeps it; a tool added or changed here raises it, with new words on the service first.
      */
-    const val VERSION = 2
+    const val VERSION = 5
+
+    /**
+     * What the service's small model says when a greeting turns out to need the whole of 蓮寶;
+     * the engine looks for it (`AssistantEngine`), and the web mirrors it (`web/src/lotus.ts`).
+     */
+    const val HAND_ON = "〔轉〕"
 
     private val WEEKDAYS = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
 

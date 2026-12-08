@@ -7,6 +7,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.Flow
+import org.foyue.lotus.assistant.OpenPage
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -123,6 +124,19 @@ sealed interface Route {
             Tab.Listen -> Listen
         }
     }
+}
+
+/**
+ * Where a door 蓮寶 left under an answer goes ([OpenPage]). The page is one of a short closed list,
+ * so a door always leads somewhere that exists; it opens inside [tab], the tab the talk is on.
+ */
+fun routeOf(door: OpenPage, tab: Tab, today: java.time.LocalDate): Route = when (door.page) {
+    OpenPage.Page.JournalDay -> Route.JournalDay((door.date ?: today).toString())
+    OpenPage.Page.Todos -> Route.JournalTodos
+    OpenPage.Page.Counter -> Route.Counter(tab)
+    OpenPage.Page.PracticeRecords -> Route.PracticeRecords
+    OpenPage.Page.Library -> Route.Library
+    OpenPage.Page.AboutMe -> Route.AboutMe(tab)
 }
 
 /** Editors rise from the foot of the screen, as Lifebear's do; every other page comes in from the side. */

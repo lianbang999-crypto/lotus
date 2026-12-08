@@ -34,7 +34,7 @@ export type Preset = {
 
 export const REPEATS: [Repeat, string][] = [
   ["None", "不重複"], ["Daily", "每天"], ["Weekly", "每週"], ["Monthly", "每月"], ["Yearly", "每年"],
-  ["LunarMonthly", "每農曆月"], ["LunarYearly", "每農曆年"],
+  ["LunarMonthly", "每農曆月"], ["LunarTwiceMonthly", "初一十五"], ["LunarYearly", "每農曆年"],
 ];
 
 export function remindLabel(m: number): string {
@@ -174,7 +174,8 @@ export function openEditor(host: Host, opened: Day, record?: Record, preset: Pre
         s.time !== null ? clear(showEnd ? "清除結束" : "清除時間", showEnd ? "endTime-x" : "time-x", () => { if (showEnd) { s.endTime = null; asked.delete("endTime"); } else pickTime(null); }) : null));
     }
     if (timed && (s.repeat !== "None" || asked.has("repeat"))) {
-      const select = h("select", { "aria-label": "重複", "data-k": "repeat", onchange: () => { s.repeat = select.value as Repeat; s.until = null; if (s.repeat === "None") asked.delete("repeat"); draw(); } },
+      // A last day set stays through a change of how often, as the app's pickRepeat keeps it; only stopping the repeat takes it away.
+      const select = h("select", { "aria-label": "重複", "data-k": "repeat", onchange: () => { s.repeat = select.value as Repeat; if (s.repeat === "None") { s.until = null; asked.delete("repeat"); } draw(); } },
         ...REPEATS.map(([v, label]) => h("option", { value: v, selected: v === s.repeat }, label))) as HTMLSelectElement;
       out.push(row("重複", select,
         s.repeat !== "None" ? h("span", { class: "sep" }, "到") : null,

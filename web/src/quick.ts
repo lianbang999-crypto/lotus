@@ -5,9 +5,9 @@
 //   "下週五", "下個月5號", "11月3日", "15號") gives its date, as do lunar days ("初一", "十五", "農曆九月十九").
 // - A stretch of hours gives the event its end; a stretch of days makes it an event of those whole days.
 // - Several lines, a long passage, or a short line saying how the day felt is a diary entry, kept word for word.
-// - What repeats in one plain way is heard ("每天", "每晚", "每週三", "每月15號", "每月初一", "每逢十五", "每年三月八日",
-//   "每年農曆九月十九"): [repeat] and its first day from today. Anything more ("每週一三五", "隔週", "每月底",
-//   "初一十五") keeps its words as written ([unsure]), for the editor or 蓮寶.
+// - What repeats in one plain way is heard ("每天", "每晚", "每週三", "每月15號", "每月初一", "每逢十五", "初一十五",
+//   "每年三月八日", "每年農曆九月十九"): [repeat] and its first day from today. Anything more ("每週一三五",
+//   "隔週", "每月底") keeps its words as written ([unsure]), for the editor or 蓮寶.
 // - "提醒我" asks for a reminder at the time, "提前一小時提醒我" for one that long before.
 // - A to-do said to have no day ("哪天要買香", "有空打給媽媽") is on none.
 
@@ -68,6 +68,12 @@ const NOT_AFTER = "(?!\\s*(?:[\\d一二兩两三四五六七八九十幾几]+\\s
 const WEEK_WORD = "(?:週|周|星期|禮拜|礼拜)";
 const YEARLY_LUNAR = new RegExp(`(?:(?:農曆|农历)\\s*)?每年\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?(${LUNAR_MONTH})月\\s*(${LUNAR_DAY})(?![號号日\\d一二三四五六七八九十])`);
 const YEARLY = new RegExp(`每年\\s*(?:的)?\\s*(${NUM})\\s*月\\s*(${NUM})\\s*[日號号]?(?![\\d一二三四五六七八九十])`);
+// 初一十五: the pair as it is said, with or without 每月 / 每逢 / 農曆 before it, and with or without a
+// comma between the two days. One repeat of its own, not the two records it used to take.
+const TWICE_LUNAR = new RegExp(
+  `(?:(?:農曆|农历)\\s*)?(?:每(?:個|个)?月|每逢|逢)?\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?` +
+    `初一\\s*[、,，和及跟與与]?\\s*(?:(?:農曆|农历)\\s*)?十五(?![號号日\\d一二三四五六七八九十])`,
+);
 const MONTHLY_LUNAR = new RegExp(`(?:(?:農曆|农历)\\s*)?(?:每(?:個|个)?月|每逢)\\s*(?:的)?\\s*(?:(?:農曆|农历)\\s*)?(${LUNAR_DAY})(?![號号日\\d一二三四五六七八九十])`);
 const MONTHLY = new RegExp(`每(?:個|个)?月\\s*(?:的)?\\s*(${NUM})\\s*[號号日]`);
 const MONTHLY_BARE = new RegExp(`每(?:個|个)?月(?![初底中末尾\\d一二三四五六七八九十廿農农的\\s])${NOT_AFTER}`);
@@ -232,7 +238,15 @@ function parseLine(text: string, today: Day, hearRepeat: boolean): Guess {
   // A repeat said plainly: its first day from today. Taken before any day word, which it would otherwise lend one.
   let repeat: Repeat = "None";
   if (hearRepeat) {
-    take(YEARLY_LUNAR, (m) => {
+    // 初一十五 before the rest, as it is the one repeat said as two days and names them itself.
+    take(TWICE_LUNAR, () => {
+      const days = [nextLunar(today, null, 1), nextLunar(today, null, 15)].filter((d): d is Day => d !== null);
+      if (days.length === 0) return false;
+      date = Math.min(...days);
+      repeat = "LunarTwiceMonthly";
+      return true;
+    });
+    if (repeat === "None") take(YEARLY_LUNAR, (m) => {
       const lunarWords = /[農农]/.test(m[0]) || "初廿".includes(g(m, 2)[0]) || ["正", "冬", "臘", "腊"].includes(g(m, 1));
       if (!lunarWords) return false;
       const first = nextLunar(today, lunarMonthOf(g(m, 1)), number(g(m, 2).replace(/^初/, "")));

@@ -143,7 +143,12 @@ class ChatEngine(
                     is AskEvent.Done -> answer = answer.copy(faithful = e.faithful)
                 }
             }
-            answer = answer.copy(text = text.toString(), status = MessageStatus.Done)
+            // Nothing came back at all: read as a failure, so the question is not left in silence.
+            answer = if (text.isBlank()) {
+                answer.copy(text = "", status = MessageStatus.Failed, error = AskFailure.Kind.Protocol.name)
+            } else {
+                answer.copy(text = text.toString(), status = MessageStatus.Done)
+            }
         } catch (e: CancellationException) {
             answer = answer.copy(text = text.toString(), status = MessageStatus.Stopped)
             throw e

@@ -69,4 +69,15 @@ class OnPhoneTest {
             "法會", "早課做完了", "謝謝你今天提醒我吃藥還有幫我安排", "3",
         )) assert(!OnPhone.isSmallTalk(s)) { s }
     }
+
+    /** Short lines about how the user is are 蓮寶's own work, so they never go to the small model. */
+    @Test
+    fun howTheUserIsIsNeverSmallTalk() {
+        for (s in listOf(
+            "我好累", "心裡好亂", "有點煩", "睡不着", "我很難過", "压力好大", "一個人好孤單", "身體不舒服",
+            "剛跟家裡吵架", "放不下", "我想哭", "撐不住了", "最近很迷茫",
+        )) assert(!OnPhone.isSmallTalk(s)) { s }
+        // 辛苦了 is a word of thanks, not a trouble of the user's own.
+        for (s in listOf("辛苦了", "阿彌陀佛", "謝謝")) assert(OnPhone.isSmallTalk(s)) { s }
+    }
 }

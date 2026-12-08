@@ -21,9 +21,9 @@
 ## 怎麼走
 
 ```
-裝置 ── POST /v1/lotus/chat/completions ──▶ 服務 ──▶ 硅基流動（項目額度）
-         { model, messages, tools,              │
-           lotus: { v, task, …脈絡… } }          └──▶ 用戶自己那一家（自帶密鑰）
+裝置 ── POST /v1/lotus/chat/completions ──▶ 服務 ──▶ 硅基流動（項目的密鑰）
+         { model, messages, tools,
+           lotus: { v, task, …脈絡… } }
 ```
 
 - 外形照 OpenAI 的 chat completions，只多一個欄位 `lotus`。裝置不送 system 訊息；送了也會被服務去掉。
@@ -35,16 +35,18 @@
 
 | 欄位 | 說明 |
 |---|---|
-| `v` | 提示的版本，指 App 有哪些工具（見下）。現在是 1。 |
-| `task` | `answer`（蓮寶回答）、`small_talk`（寒暄，小模型）、`memory_keep`、`memory_tidy`（整理「關於我」）。 |
+| `v` | 提示的版本，指 App 有哪些工具（見下）。現在是 5（2 加了 `read_passage`，3 加了 `count_recitation`，4 把「初一十五」當一條重複，5 加了 `open_page`）。網頁版送 4：它沒有要打開的頁，也沒有功課數。 |
+| `task` | `answer`（蓮寶回答）、`small_talk`（寒暄，小模型）、`memory_keep`、`memory_tidy`（整理「關於我」；這兩段也帶今天的日期，近況才寫得出具體日子）。 |
 | `today` `weekday` `lunar` `clock` `zone` | 裝置上的今天。農曆和聖誕日在裝置上算好（`Lunar`、`HolyDays`），服務不再算一次。 |
 | `categories` `tags` | 用戶的分類、常用標籤。 |
 | `about` | 這次要參考的「關於我」，最多 20 條（`MemoryRank` 選的）。 |
 | `scripture` | 能請教的書（`AgentRegistry`）：`{id, source}`。 |
 | `length` `points` | 說話方式：`short` 聊天四十字、請教六十字內；`usual`（預設）聊天一到三句、八十字內，請教一百五十字內，引了原文要交代前後文時二百五十字；`long` 四百字內，聊天照用戶的長短。三種都是「用戶寫得短，你就答得短」，但說到經典時前提和分寸不省；用戶要看的整段原文不算字數。服務另有硬上限 1024 tokens（`MAX_TOKENS`），只擋住忘了的模型。 |
 | `simplified` | 介面是簡體。 |
+| `earlier` | 這段對話裡更早、已經不在送出的訊息裡的用戶原話（`AssistantEngine.Window`），每句切短、最多八句、舊的在前。話術說明這是參考，不是他剛說的，不要重新回答。|
 | `closing` | 這是一個問題的最後一輪（沒有工具）。 |
-| `web` | 從網頁版問的（app.foyue.org）：話照網頁有的說，不提「下載經書」、search_corpus、念佛數、播放錄音和上網；手機的話一字不變。 |
+| `resume` | 接著上一則被截斷的回答往下寫（也沒有工具）：告訴模型接最後一個字寫完，不要從頭重說、不要重複已寫過的話。|
+| `web` | 從網頁版問的（app.foyue.org）：話照網頁有的說，不提「下載經書」、search_corpus、記功課數、播放錄音和上網；手機的話一字不變。 |
 
 每一樣都有長度上限，超過就截，型別不對就當沒給。
 
@@ -60,17 +62,18 @@
 - 只改措辭，不加工具：不升 `v`，每個人下一次提問就用上。
 - 服務不認得的 `v`，回 400 `prompt_version`，App 說要更新。
 
-## 自帶密鑰
+## 只有一條路
 
-- 也走 `/v1/lotus/chat/completions`，多兩個標頭：`x-lotus-own-key`（密鑰）和 `x-lotus-own-base`（哪一家）。
-  服務拼好提示詞，用用戶的密鑰轉給那一家，不扣積分，不留密鑰也不留字。有自己的每日次數上限，免得被當成代理。
-- **只轉給 `KeyFinder` 認得的那幾家官方位址**（白名單在服務上）。手填的地址（設定 › 進階）服務不轉：
-  否則把地址填成自己的伺服器，提示詞就到手了。手填地址的人，手機上有一份精簡的守則（`OwnPrompt`：十善、
-  確認卡片和工具的規矩，和「關於我」兩段的短版），回答會差一點，設定裡如實說。
-- 證明密鑰（`KeyFinder`）、列模型、語音轉字照舊直接連那一家：那裡沒有提示詞。
-- 要如實的一點：有些服務的後台會列出每次請求的內容（OpenAI 的 logs、OpenRouter 的活動記錄），用自己密鑰的人
-  在那裡看得到提示詞。
-- 設定裡的話改成：密鑰存在這台手機上；問題經蓮寶的服務轉給那一家，服務不留。
+- 「填自己的密鑰」在 2026-12-08 刪掉了（用戶）。蓮寶的提問只有一條路：`/v1/lotus/chat/completions`，
+  服務拼好守則、用項目的密鑰付模型。`x-lotus-own-key`、`x-lotus-own-base`、服務上的 `ownChat` 和白名單
+  （`OWN_BASES`）、App 的 `KeyFinder`、`OwnKeyPanel` 和那份精簡守則（`OwnPrompt`）都不在了；
+  `Prompt.HAND_ON` 從 `OwnPrompt` 搬到 `Prompt`。
+- 這樣守則只有服務上一份：沒有一條路會讓蓮寶在沒有守則、或守則被人換過的情況下回答，也不會有誰的密鑰
+  留在 App 裡（舊版存過的那一把，開機時刪掉，`LotusApp`）。
+- 語音轉字照舊經服務（SenseVoice，服務握著密鑰）。
+- 部署的順序照舊（先服務、再 App），要如實的一點：服務先上線之後，還沒更新的舊版 App 若手機上存著密鑰，
+  那兩個標頭服務不再認得，那一題就用項目的密鑰回答、照常扣那支手機的積分（不是免費，也不會失敗）。
+  用戶更新之後，手機上那把密鑰在開機時刪掉。
 
 ## 文字放在哪
 
@@ -94,7 +97,7 @@
 
 ## 做的順序
 
-1. 服務：`/v1/lotus/chat/completions`、`prompt.ts`、`prompts/`、自帶密鑰的轉送、`/v1/reach`；測試。
-2. App：送脈絡不送提示詞、`OwnPrompt`、設定裡的話、連不上的計數；刪掉 `Prompt.kt` 的全文。
+1. 服務：`/v1/lotus/chat/completions`、`prompt.ts`、`prompts/`、`/v1/reach`；測試。
+2. App：送脈絡不送提示詞、設定裡的話、連不上的計數；刪掉 `Prompt.kt` 的全文。
 3. 部署服務（先問），在模擬器上對真的服務問幾題，再發 App。
 4. 網頁版的蓮寶，照上面的路由做。

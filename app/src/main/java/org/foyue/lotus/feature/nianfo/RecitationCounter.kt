@@ -117,15 +117,16 @@ class RecitationCounter(
     }
 
     /**
-     * Counts as [recite] does and waits for the write, answering whether it was kept. For the one
-     * place that says a thing is done the moment it is tapped (讀誦's 記一遍): it must not say so
-     * before the number is there, and must let the reader try again if it is not.
+     * Counts as [recite] does and waits for the write, answering whether it was kept. For the places
+     * that say a thing is done the moment it is asked for (讀誦's 記一遍, and 蓮寶's count card): neither
+     * may say so before the number is there, and both must let the user ask again if it is not.
      */
-    suspend fun reciteAndWait(practice: String, amount: Int = 1): Boolean {
+    suspend fun reciteAndWait(practice: String, amount: Int = 1, day: LocalDate? = null): Boolean {
         require(amount > 0)
+        require(day == null || !day.isAfter(time.now().toLocalDate())) { "A count cannot be put on a day still to come" }
         val written = CompletableDeferred<Boolean>()
         // Nothing may wait for ever: a queue that would not take the op has not written it either.
-        if (ops.trySend(Op.Add(practice, amount, millis(), null, written)).isFailure) return false
+        if (ops.trySend(Op.Add(practice, amount, millis(), day, written)).isFailure) return false
         return written.await()
     }
 

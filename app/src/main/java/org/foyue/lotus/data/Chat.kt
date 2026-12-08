@@ -26,6 +26,14 @@ data class ChatThread(
 enum class MessageStatus { Streaming, Done, Stopped, Failed }
 
 /**
+ * What [ChatMessage.error] holds on an answer that came whole but was cut short: the model wrote to
+ * the length ceiling and stopped mid-sentence. The answer is still [MessageStatus.Done] — nothing
+ * more comes by itself — so the chat says it is unfinished and offers to write on. Kept in `error`
+ * rather than a column of its own, so no device's schema changes and an older app simply ignores it.
+ */
+const val MESSAGE_CUT = "Cut"
+
+/**
  * A message. Assistant answers keep the service's citations (JSON list of
  * `ask.Citation`) so a past answer can still be checked against the text later.
  *
@@ -48,7 +56,7 @@ data class ChatMessage(
     /** JSON list of `ask.Citation`. */
     val citations: String? = null,
     val status: MessageStatus = MessageStatus.Done,
-    /** `AskFailure.Kind` name plus the service's own words, when it failed. */
+    /** Why it is not a whole answer: the `AskFailure.Kind` name plus the service's own words when it failed, or [MESSAGE_CUT]. */
     val error: String? = null,
     /** The service's citation self-check; null when it gave none. */
     val faithful: Boolean? = null,
@@ -57,7 +65,10 @@ data class ChatMessage(
     val toolCalls: String? = null,
     /** Set on a tool's outcome: which call it answers. [text] holds the outcome as JSON. */
     val toolCallId: String? = null,
-)
+) {
+    /** Whole as far as it goes, but stopped at the model's length ceiling: there is more to write. */
+    val cut: Boolean get() = status == MessageStatus.Done && error == MESSAGE_CUT
+}
 
 /** A conversation's last words. */
 data class ThreadLine(val threadId: String, val text: String, val at: Long)

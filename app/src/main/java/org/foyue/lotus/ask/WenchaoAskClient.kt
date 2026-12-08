@@ -35,7 +35,7 @@ class WenchaoAskClient(
         val (url, token) = endpoint()
         val body = buildJsonObject {
             put("messages", buildJsonArray {
-                request.history.takeLast(5).forEach { t ->
+                AskHistory.window(request.history, MESSAGES - 1).forEach { t ->
                     add(buildJsonObject {
                         put("role", if (t.fromUser) "user" else "assistant")
                         put("content", t.text)
@@ -80,6 +80,9 @@ class WenchaoAskClient(
     }
 
     companion object {
+        /** Messages the service keeps, the question among them (`scriptureBody`, and wenchao's own `slice(-6)`). */
+        private const val MESSAGES = 6
+
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
         internal fun userMessage(request: AskRequest): String {
