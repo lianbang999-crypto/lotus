@@ -1,7 +1,12 @@
 # What the next version fixes and makes better: one short line each, in 繁體, said to the user
 # when it is ready to install (release.json's "notes"). Write them before tools/release/publish-app.sh;
 # lines starting with # are left out. Rewrite this file for every version.
-念佛熄燈後會保留原先的音效設定，燈下持續顯示「長按開燈」
-蓮寶每次以一部文庫查核經典，回答會保留引文需要的上下文
-調整手帳月曆、時段與快速新增的操作
+蓮寶聊心情與日常用自己的話回應，必要時才引經據典，並跟著你用的語言和文字
+蓮寶會記住你的近況，長談時也記得你先前說過的話
+蓮寶說到哪一頁，回答底下就有那一頁的門；也可以請它記下功課
+回答中途按停或查到一半，底下都有接著寫與重試；正在查東西時說的話不會再消失
+每一則回答底下都有複製、朗讀與存成筆記
+提醒在通知關著時會說出來並附上開啟通知；齋日提醒先說明再請你開啟
+待辦裡重複的待辦只站它下一個還沒做的日子
 放生池的魚游動更自然，前一片水放滿後便能前往下一片
+手帳的編輯頁上來時不再抖動
