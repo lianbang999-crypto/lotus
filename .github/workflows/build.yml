@@ -67,3 +67,20 @@ jobs:
           node --experimental-strip-types --experimental-sqlite --test sync/seal.test.ts web/test/*.test.ts
           npx --yes -p typescript@5.6.3 tsc -p web/tsconfig.json
           node web/build.mjs
+
+  # The service (server/README.md): what the wallet spends and settles, what each payment provider is held to, and the
+  # vault's syncing. Money is the one part no one can put right afterwards, so these run on every push like the rest.
+  # The tests ask for no packages — they read node's own modules and the service's own sources — so nothing is installed.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # test/*.test.ts, not a list: a test file added later is then run without anyone remembering to name it here.
+      - name: Wallet, payments, accounts and syncing
+        run: cd server && npm test

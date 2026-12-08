@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --experimental-sqlite --test test/rules.test.ts test/prompt.test.ts test/accounts.test.ts test/pond-storage.test.ts test/vault.test.ts test/sync-flow.test.ts test/insight.test.ts test/play.test.ts test/play-flow.test.ts test/origins.test.ts",
+    "test": "node --experimental-strip-types --experimental-sqlite --test test/*.test.ts",
     "deploy": "npx wrangler@4.45.0 deploy",
     "check": "npx wrangler@4.45.0 deploy --dry-run --outdir dist"
   }
