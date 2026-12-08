@@ -1061,7 +1061,6 @@
     <string name="pond_market">Market</string>
     <string name="pond_map">Places</string>
     <string name="pond_map_closed">%1$s, reached once the water before it is full</string>
-    <string name="pond_map_opened">%1$s is open. See the map</string>
     <string name="pond_buy_food_label">Pick a handful of fish food, %1$d credits, not paid yet</string>
     <string name="pond_market_food_left">%1$d handfuls of food left in the jar</string>
     <string name="pond_times">×%1$d</string>

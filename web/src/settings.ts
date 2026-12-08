@@ -4,6 +4,7 @@
 
 import type { Journal } from "./journal.ts";
 import { type Change, memoryRow, settingChange } from "./rows.ts";
+import { FACES, type Face, chooseFace, chosenFace } from "./hans.ts";
 import { SCRIPT_MODES, type ScriptMode, chooseMode, chosenMode } from "./script.ts";
 import { mark } from "./shell.ts";
 import type { Memory, Talk } from "./talk.ts";
@@ -77,12 +78,14 @@ function list(host: SettingsHost): HTMLElement[] {
   const length = LENGTHS.find(([k]) => k === s.get("assistant.answerLength"))?.[1] ?? "適中";
   const points = s.get("assistant.answerPoints") === true ? "分點" : "段落";
   const script = SCRIPT_MODES.find(([m]) => m === chosenMode())?.[1] ?? "";
+  const face = chosenFace();
+  const shown = face === "auto" ? script : `介面${FACES.find(([f]) => f === face)?.[1] ?? ""} · 經文${script}`;
   return [
     credits ? h("div", { class: "usage" },
       h("div", { class: "usageHead" }, h("strong", {}, "積分"), h("span", {}, String(credits.total))),
       h("p", {}, credits.usedUp ? "積分用完了 · 每天送的積分午夜補足" : `還可以問 ${credits.left} 題 · 每天送的積分午夜補足`)) : h("div", { class: "usage waiting", "aria-hidden": "true" }),
     h("div", { class: "rows" },
-      row("顯示", script, () => host.open("display")),
+      row("顯示", shown, () => host.open("display")),
       row("蓮寶助手", `${length} · ${points}`, () => host.open("assistant")),
       row("關於我", null, () => host.open("me")),
       row("帳號", host.login(), () => host.open("account"))),
@@ -138,6 +141,9 @@ function display(host: SettingsHost): HTMLElement[] {
   const daily = s.get("journal.lunarDaily") === true;
   const fast = String(s.get("journal.fastDays") ?? "Ten");
   return [
+    h("h2", {}, "介面文字"),
+    choices("介面文字", FACES, chosenFace(), (f) => chooseFace(f as Face)),
+    h("p", { class: "hint" }, "跟隨瀏覽器：瀏覽器用簡體中文時，介面就用简体。換了以後頁面會重新打開。這是這台電腦自己的選擇。"),
     h("h2", {}, "經文繁簡"),
     choices("經文繁簡", SCRIPT_MODES, chosenMode(), (m) => void chooseMode(m as ScriptMode).then(() => host.redraw())),
     h("p", { class: "hint" }, "照原書：每本書用它出版時的字。複製和分享也照這裡選的。這是這台電腦自己的選擇。"),

@@ -255,6 +255,27 @@ foot says which build this is (`LOTUS_BUILD`, the commit `build.mjs` was run on)
 data. Each setting written as a `setting` row, so the phone takes it up. `web/test/settings.test.ts`. Not here: sounds,
 reminders, 每日一覽, the look (素白 only), 商店, the counter's own settings.
 
+**介面文字 (12-06; the user: 「要，跟隨瀏覽器語言」):** a browser whose first Chinese is simplified (zh-CN, zh-SG,
+zh-Hans, plain zh) is given the simplified interface, as a mainland phone is given the app's values-b+zh+Hans; any other
+keeps the traditional one. 設定 › 顯示 › 介面文字 holds 跟隨瀏覽器, 繁體 or 简体, this browser's own, and starts the page again
+on a change. The words are still written once, in traditional, and turned as they are shown (`src/hans.ts`), exactly as
+tools/script/hans_strings.py turns the app's: hans_terms.txt first, then OpenCC's t2s table, both put into the page by
+`build.mjs` (not fetched, so nothing is painted traditional first). Only the interface is turned: the user's words, 蓮寶's
+answers, scripture and 聽's titles (lettered by 經文繁簡, which follows the same browser language until chosen), and every
+box being typed in stand as they are, so nothing turned is ever saved. 蓮寶 is told `simplified` and answers so; a first
+word chosen from the conversation's suggestions is sent as shown. `web/test/hans.test.ts` holds every line of the app's
+interface, turned here, to the line the app's own simplified file has.
+
+**What the eye meets (12-06):** 素白 still, with the app's own pictures: 蓮寶 on its lotus, palms together, on the way in
+(beside the form on a computer, with what the web holds) and on a conversation's empty day (with three first words one
+might say, on a conversation never begun, never after); its face beside each of its answers and while it thinks (three
+dots breathing, still under reduced motion); a list in an answer set as a list. 晝夜六時's card holds its watch's painting
+(ListenDaily's `WATCH_MURALS`), and on a computer the day's panel ends with its lunar month's painting and flower
+(MonthPainting's 十二月花, lifted off its paper by its mask). The shelf is pale wood; a diary or note in a day's list is
+drawn as a written page, not a box to tick; the buttons once written as a letter (✕ ‹ › ✎ ↶) are drawn in the app's
+pen (`ui.ts`). On a computer, ← and → turn the calendar's month, week or day and T comes back to today, never while
+typing or in a dialog.
+
 **Next:** 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
 own to lie on the disk).
