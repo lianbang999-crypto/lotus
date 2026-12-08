@@ -432,6 +432,9 @@ fun ItemEditorScreen(
         TopBar(stringResource(if (vm.newPractice) R.string.practice_add else if (vm.isNew) R.string.item_new else R.string.item_edit), onBack = leave, close = true) {
             SavePill(enabled = vm.canSave, onClick = save)
         }
+        // An item still being read shows nothing rather than an empty new item's form: its title, its hour and
+        // its bell came a moment after the page did, and the form writing itself over read as the page shaking.
+        if (!vm.loaded) return@Column
         if (vm.missing) {
             Faint(stringResource(R.string.not_found), Modifier.padding(16.dp))
             return@Column

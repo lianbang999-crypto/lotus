@@ -483,15 +483,20 @@ fun LotusRoot(
                         ) { e ->
                             saveable.SaveableStateProvider(e.key) {
                                 CompositionLocalProvider(LocalViewModelStoreOwner provides e) {
-                                    Screen(
-                                        e, nav, open, onAdd = add, onAddAt = addAt, onAddKind = addKind, onUndoable = undoable, onAddUndated = addUndated,
-                                        adding = quickAddTime?.takeIf { quickAdd }?.let { t -> quickAddDay?.let { LocalDate.parse(it) to t } },
-                                        lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
-                                        reveal = reveal, onRevealed = { reveal = null },
-                                        landing = landing, onLandingTaken = { landing = null },
-                                        onReopen = { day, words -> quickDraft = words; quickHeld = null; add(day, null) },
-                                        undoUp = deleted != null,
-                                    )
+                                    // A page that rises from the foot carries its own ground: the page it rises over
+                                    // stays as it is (pageMotion holds it at full opacity), and the tabs going as the
+                                    // editor comes had the journal lay itself out again, which showed through as a shudder.
+                                    Box(if (e.route.rises) Modifier.fillMaxSize().ground(MaterialTheme.colorScheme.background) else Modifier) {
+                                        Screen(
+                                            e, nav, open, onAdd = add, onAddAt = addAt, onAddKind = addKind, onUndoable = undoable, onAddUndated = addUndated,
+                                            adding = quickAddTime?.takeIf { quickAdd }?.let { t -> quickAddDay?.let { LocalDate.parse(it) to t } },
+                                            lotusRequest = lotusRequest, onLotusOpened = { lotusRequest = false },
+                                            reveal = reveal, onRevealed = { reveal = null },
+                                            landing = landing, onLandingTaken = { landing = null },
+                                            onReopen = { day, words -> quickDraft = words; quickHeld = null; add(day, null) },
+                                            undoUp = deleted != null,
+                                        )
+                                    }
                                 }
                             }
                         }

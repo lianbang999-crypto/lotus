@@ -579,6 +579,10 @@ fun JournalScreen(
     // How far up the month stands, in px, with the drawer at its first stop: the open day's week at the top.
     val shift = remember { Animatable(0f) }
     var rowPx by remember { mutableFloatStateOf(0f) }
+    // The page's own height as the drawer last stood on it: the tabs go as an editor rises over the
+    // journal and come back as it sinks, which moves the stops, and the drawer keeps its stop rather than
+    // travelling to the new one, as two things moving at once read as a shudder.
+    var pageHeight by remember { mutableFloatStateOf(0f) }
     var viewport by remember { mutableStateOf(Rect.Zero) }
     // The day last open, kept on the drawer while it goes down.
     var shownDay by remember { mutableStateOf(vm.selected.value) }
@@ -805,30 +809,46 @@ fun JournalScreen(
                     }
                 }
                 LaunchedEffect(open, target, rowPx, view) {
+                    // Where the drawer stood, and whether this tab has been here before, read before it is moved.
+                    val seen = sheet > 0f
+                    val wasHere = entered
+                    val resized = entered && pageHeight != 0f && pageHeight != totalPx
+                    if (!entered) {
+                        // Coming back to the tab, the day is simply as it was left.
+                        entered = true
+                        sheet = target
+                        settlingTo = target
+                    } else if (settlingTo != target) {
+                        // The drawer is told where to go before the month is scrolled, as the scroll waits on
+                        // whatever the finger is doing to the month and the drawer must not wait with it.
+                        // A drag that never got to let go (its page taken away under the finger) is over here:
+                        // the day, the handle, the bar or Back asked for this, so the hand is elsewhere, and a
+                        // drag left standing would hold the drawer where it is for good, over a month it covers.
+                        dragging = false
+                        // The stops moved because the page did, not because anything was asked of the drawer.
+                        if (resized) {
+                            settling?.cancel()
+                            sheet = target
+                            settlingTo = target
+                        } else settle(target)
+                    }
                     if (open != null && target > 0f && view == JournalView.Month) {
                         // The day's week comes up to the top, in step with the drawer. The month rests as the user left it
                         // if the week is among its rows, and only stands higher, so that it comes back to the same place.
                         val first = list.firstVisibleItemIndex
                         val within = list.firstVisibleItemScrollOffset
                         val rest = rows.restingRow(open, first)
-                        val seen = sheet > 0f
                         if (rest != first || within != 0) {
                             list.scrollToItem(rest)
                             if (seen) shift.snapTo(shift.value + (first - rest) * rowPx + within)
                         }
                         val to = (rows.indexOf(open) - rest) * rowPx
-                        if (!entered || !seen || still) shift.snapTo(to)
+                        if (!wasHere || !seen || still || resized) shift.snapTo(to)
                         else launch { shift.animateTo(to, tween(settleMs(abs(to - shift.value), totalPx), easing = SettleEasing)) }
                     }
-                    if (!entered) {
-                        // Coming back to the tab, the day is simply as it was left.
-                        entered = true
-                        sheet = target
-                        settlingTo = target
-                    } else if (!dragging && settlingTo != target) {
-                        settle(target)
-                    }
                 }
+                // After the effect above, so it reads the height the drawer last stood on.
+                LaunchedEffect(totalPx) { pageHeight = totalPx }
                 LaunchedEffect(open) { if (open == null) full = false }
                 if (open != null) shownDay = open
 
