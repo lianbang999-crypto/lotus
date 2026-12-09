@@ -145,11 +145,6 @@ class LedgerViewModel(private val c: AppContainer, private val start: LocalDate?
         .flatMapLatest { c.agenda.reflection(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun setReflectionReadable(on: Boolean) {
-        val r = reflection.value ?: return
-        c.appScope.launch { c.agenda.setAiReadable(r, on) }
-    }
-
     /** The days that hold a bean, for the calendar's dots: only that they do. */
     private val _days = MutableStateFlow<Set<LocalDate>>(emptySet())
     val days: StateFlow<Set<LocalDate>> = _days
@@ -791,7 +786,7 @@ internal fun LedgerScreen(
                     }
                 }
                 // A day from before the beans keeps its ten-deed marks and words, as they were.
-                reflection?.let { r -> item(key = "reflection") { OldReflection(r, vm::setReflectionReadable) } }
+                reflection?.let { r -> item(key = "reflection") { OldReflection(r) } }
                 item(key = "talks") {
                     LedgerTalks {
                         listing = false

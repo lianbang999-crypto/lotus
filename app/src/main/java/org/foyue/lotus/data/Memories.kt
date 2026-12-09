@@ -148,8 +148,10 @@ class AboutMe(private val dao: MemoryDao, private val time: TimeSource) {
      */
     suspend fun forPrompt(context: String = "", normalize: suspend (String) -> String = { it }): List<String> {
         val all = dao.allNow()
-        val texts = all.associate { it.id to normalize(it.text) }
-        val ranked = MemoryRank.order(all, texts, normalize(context))
+        // Both sides go through one script and one spelling per group of words, so 母親 finds 媽媽
+        // and 简体 finds 繁體 ([MemoryWords]). Only the copy the ranking counts words in is rewritten.
+        val texts = all.associate { it.id to MemoryWords.canonical(normalize(it.text)) }
+        val ranked = MemoryRank.order(all, texts, MemoryWords.canonical(normalize(context)))
         var used = 0
         return ranked.take(MAX_IN_PROMPT).takeWhile { used += it.text.length + 3; used <= MAX_PROMPT_CHARS }.map { it.text }
     }
@@ -198,8 +200,15 @@ class AboutMe(private val dao: MemoryDao, private val time: TimeSource) {
     private fun now() = time.now().toInstant().toEpochMilli()
 
     companion object {
-        const val MAX_IN_PROMPT = 20
-        const val MAX_PROMPT_CHARS = 2_000
+        /**
+         * How much of 關於我 goes into one request. It was 20 items and 2,000 characters while the
+         * whole of the instructions was 7,400 and the tools 7,500: too thrifty a share for the one
+         * thing that makes an answer the user's own, and a list of up to [MemoryOrganizer.MAX_KEPT]
+         * meant the rest was never seen at all. At 40 and 4,000 nearly every list goes whole, and
+         * ranking decides only for the few who keep more than that.
+         */
+        const val MAX_IN_PROMPT = 40
+        const val MAX_PROMPT_CHARS = 4_000
 
         /** How far back 關於我 shows 蓮寶's changes to take back. */
         const val RECENT_MS = 7L * 86_400_000

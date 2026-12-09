@@ -34,9 +34,15 @@ class AssistantEngineTest {
     private val time = TimeSource { ZonedDateTime.of(2026, 10, 25, 9, 0, 0, 0, ZoneId.of("Asia/Shanghai")) }
     private val thread = "t"
 
-    private fun TestScope.engine(vararg turns: LlmMessage.Assistant, fail: AskFailure? = null, small: ChatModel? = null, cut: Set<Int> = emptySet()): Pair<AssistantEngine, ScriptedModel> {
+    private fun TestScope.engine(
+        vararg turns: LlmMessage.Assistant,
+        fail: AskFailure? = null,
+        small: ChatModel? = null,
+        cut: Set<Int> = emptySet(),
+        answeredHere: (suspend (String) -> String?)? = null,
+    ): Pair<AssistantEngine, ScriptedModel> {
         val model = ScriptedModel(turns.toList(), fail, cut)
-        return AssistantEngine(dao, model, tools, { _ -> PromptBrief() }, backgroundScope, time, small = small) to model
+        return AssistantEngine(dao, model, tools, { _ -> PromptBrief() }, backgroundScope, time, small = small, answeredHere = answeredHere) to model
     }
 
     private fun read(id: String) = ToolCall(id, "read", "{}")
@@ -54,6 +60,27 @@ class AssistantEngineTest {
         assertEquals(2, model.seen.size)
         assertTrue(model.seen[1].any { it is LlmMessage.Tool && it.callId == "r1" && it.result == "R" })
         assertEquals("你這週有兩項安排", dao.rows.last().text)
+    }
+
+    @Test
+    fun aQuestionThePhoneCanAnswerNeverReachesTheModel() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("這一則不該被用到"), answeredHere = ANSWERED_HERE)
+        e.send(thread, "今天有什麼安排？")
+        advanceUntilIdle()
+
+        assertEquals(0, model.seen.size)
+        assertEquals("今天有 1 件：09:00 早課。", dao.rows.last().text)
+        assertTrue(tools.executed.isEmpty())
+    }
+
+    @Test
+    fun aQuestionThePhoneCannotAnswerGoesOnToTheModel() = runTest(UnconfinedTestDispatcher()) {
+        val (e, model) = engine(LlmMessage.Assistant("念佛要緊的是信願"), answeredHere = ANSWERED_HERE)
+        e.send(thread, "念佛時妄念多怎麼辦")
+        advanceUntilIdle()
+
+        assertEquals(1, model.seen.size)
+        assertEquals("念佛要緊的是信願", dao.rows.last().text)
     }
 
     @Test
@@ -627,6 +654,14 @@ class AssistantEngineTest {
 }
 
 /** Replays [turns] in order; records every conversation it was shown. */
+/**
+ * A question the phone answers whole by itself ([LocalAnswer]) never reaches the model: no request,
+ * no credit, and it works offline. Everything else goes on as before.
+ */
+private val ANSWERED_HERE: suspend (String) -> String? = { text ->
+    if (text == "今天有什麼安排？") "今天有 1 件：09:00 早課。" else null
+}
+
 private class ScriptedModel(
     private val turns: List<LlmMessage.Assistant>,
     private val fail: AskFailure?,

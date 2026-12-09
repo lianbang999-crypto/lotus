@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { newDevice } from "../src/rules.ts";
+import { DEFAULT_MODEL, newDevice, QUICK_MODEL } from "../src/rules.ts";
 import { HAND_ON } from "../src/prompt.ts";
 import { sqlStorage } from "./sqlite.ts";
 
@@ -73,9 +73,10 @@ function service(said: string[]) {
     } catch {}
     return { status: r.status, data };
   }
-  const brief = (task: string) => ({ v: 5, task, today: "2026-12-08", weekday: "週二", lunar: "農曆十月十九", clock: "09:00", zone: "Asia/Hong_Kong" });
-  const say = (install: string, task: string, text: string, turn: string) =>
-    call("/v1/lotus/chat/completions", { install, turn, body: { messages: [{ role: "user", content: text }], lotus: brief(task) } });
+  const brief = (task: string, extra: Record<string, unknown> = {}) =>
+    ({ v: 6, task, today: "2026-12-08", weekday: "週二", lunar: "農曆十月十九", clock: "09:00", zone: "Asia/Hong_Kong", ...extra });
+  const say = (install: string, task: string, text: string, turn: string, extra: Record<string, unknown> = {}) =>
+    call("/v1/lotus/chat/completions", { install, turn, body: { messages: [{ role: "user", content: text }], lotus: brief(task, extra) } });
   const used = async (install: string) => (await call("/v1/quota", { install })).data.used;
   return { asked, call, say, used, close: () => { globalThis.fetch = real; dbs.forEach((d) => d.close()); } };
 }
@@ -96,7 +97,23 @@ test("a word of small talk costs its own price, a question costs a question's, a
 
     // The small model is the one named in MEMORY_MODEL, never a free model by default.
     assert.equal(s.asked[0].model, "Qwen/Qwen3-32B");
-    assert.notEqual(s.asked[1].model, s.asked[0].model);
+    // A question that is not a 請教 is answered on the quick model, which is that same paid one:
+    // its answer is short and mostly a tool call, and it is quicker to its first word (modelFor).
+    assert.equal(s.asked[1].model, QUICK_MODEL);
+  } finally {
+    s.close();
+  }
+});
+
+test("a 請教 is answered on the careful model, anything else on the quick one", async () => {
+  const s = service(["好的", "好的"]);
+  try {
+    const { token } = await newDevice(SECRET);
+    assert.equal((await s.say(token, "answer", "明天三點看醫生", "t1", { asking: false })).status, 200);
+    assert.equal((await s.say(token, "answer", "念佛時妄念多怎麼辦？", "t2", { asking: true })).status, 200);
+    assert.equal(s.asked[0].model, QUICK_MODEL);
+    assert.equal(s.asked[1].model, DEFAULT_MODEL);
+    assert.notEqual(QUICK_MODEL, DEFAULT_MODEL);
   } finally {
     s.close();
   }

@@ -4,10 +4,7 @@ import org.foyue.lotus.ui.components.Spot
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
 import org.foyue.lotus.feature.journal.dayTitle
 import java.time.Instant
 import java.time.ZoneId
@@ -54,7 +51,6 @@ import org.foyue.lotus.ui.theme.Lotus
 
 class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
     val memories: StateFlow<List<Memory>> = c.aboutMe.all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val auto: StateFlow<Boolean> = c.settings.memoryAuto.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     val recent: StateFlow<List<MemoryChange>> = c.aboutMe.recentByAssistant().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The conversations still kept, so an entry links only to one that can be opened. */
@@ -65,9 +61,6 @@ class AboutMeViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.aboutMe.undo(change) }
     }
 
-    fun setAuto(on: Boolean) {
-        viewModelScope.launch { c.settings.setMemoryAuto(on) }
-    }
 
     fun add(text: String) {
         if (text.isNotBlank()) viewModelScope.launch { c.aboutMe.add(text) }
@@ -92,7 +85,6 @@ fun AboutMeScreen(onBack: () -> Unit, onOpenThread: (String) -> Unit = {}) {
     val vm = lotusViewModel { AboutMeViewModel(it) }
     val memories by vm.memories.collectAsStateWithLifecycle()
     val threads by vm.threads.collectAsStateWithLifecycle()
-    val auto by vm.auto.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -110,21 +102,6 @@ fun AboutMeScreen(onBack: () -> Unit, onOpenThread: (String) -> Unit = {}) {
                     color = Lotus.colors.inkSoft,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 )
-                Hairline()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .toggleable(value = auto, role = Role.Switch, onValueChange = vm::setAuto)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(stringResource(R.string.about_me_auto), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.about_me_auto_summary), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-                    }
-                    Switch(checked = auto, onCheckedChange = null)
-                }
                 Hairline()
             }
             // 蓮寶 writes here on its own, so what it did lately stays in sight, each a tap from undone.

@@ -69,12 +69,13 @@ export function skipRow(recordId: string, day: string): Row {
   return { recordId, day };
 }
 
-/** Types that start hidden from 蓮寶, as the app's `RecordType.privateByDefault`. */
-const PRIVATE = new Set(["diary", "reflection", "merit", "fault"]);
-
-/** A fresh record of [type] on [day], private if its type starts private, as the app's `Agenda.create`. */
+/**
+ * A fresh record of [type] on [day], as the app's `Agenda.create`. No type starts hidden from 蓮寶
+ * any more (the user, 2026-12-09): what it knows of the user is one switch, 讓蓮寶了解我, and the
+ * `aiReadable` column is kept only because every device's sync schema holds it.
+ */
 export function newRecord(type: string, day: string, now: number, fields: Partial<Row> = {}): Row {
-  return recordRow({ id: crypto.randomUUID(), type, date: day, aiReadable: PRIVATE.has(type) ? 0 : 1, createdAt: now, updatedAt: now, ...fields });
+  return recordRow({ id: crypto.randomUUID(), type, date: day, aiReadable: 1, createdAt: now, updatedAt: now, ...fields });
 }
 
 /** The tables whose rows go with a record: its tags, ticks and skipped days (foreign keys ON DELETE CASCADE). */

@@ -137,6 +137,7 @@ fun routeOf(door: OpenPage, tab: Tab, today: java.time.LocalDate): Route = when 
     OpenPage.Page.PracticeRecords -> Route.PracticeRecords
     OpenPage.Page.Library -> Route.Library
     OpenPage.Page.AboutMe -> Route.AboutMe(tab)
+    OpenPage.Page.Listen -> Route.Listen
 }
 
 /** Editors rise from the foot of the screen, as Lifebear's do; every other page comes in from the side. */

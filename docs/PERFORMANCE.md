@@ -86,9 +86,67 @@ adb pull /storage/emulated/0/Android/media/org.foyue.lotus.baselineprofile/Basel
 The generator writes nothing to the journal and counts nothing; a step that cannot find what it looks for is passed
 over.
 
+## 2026-12-09: 聊天的延遲
+
+The user said the chat was too slow. Nothing about it had been measured, so the first thing was to count what each
+question actually sends and where the waiting goes. On a question that needs a lookup, the old shape was:
+
+| | chars sent | what waits |
+|---|---|---|
+| the instructions | 7,406 | — |
+| the tools' JSON | ~7,500 | — |
+| the wallet | — | one network hop to a single global Durable Object, **before** the model was asked |
+| round 1 | ~15,000 + the conversation | the model reads it all, calls `ask_scripture` |
+| round 2 | ~15,000 + the conversation + the passage | the model reads it all again, then answers |
+
+So ~15,000 characters of fixed prefill, paid twice or three times for one question, and the wallet's hop in front of
+every one of them. Four changes, each measured by what it removes rather than by a stopwatch (the model's own speed
+is not ours to measure, and it varies hour to hour):
+
+- **Questions the phone answers whole** (`LocalAsk`, `LocalAnswer`): 「今天有什麼安排？」 and 「這個月念了多少佛？」 are a
+  count of rows and a sum of the counter's numbers. Answered on the phone: no request at all, no credit, and they
+  work offline. `LocalAsk` decides, and only where it is sure — a second clause, 怎麼辦, or anything asking to change
+  something goes to 蓮寶 as before. Being wrong here is the one real risk, so it is held to its cases
+  (`LocalAskTest`): a question sent to 蓮寶 is only slower, but a question answered here that 蓮寶 should have
+  answered is answered badly.
+- **Tools by set** (`ToolPick`, `AssistantTools.specsFor`): 聽, the web and 記功課數 are offered only to a question
+  that points at them — **about 4,200 characters off most questions**. The journal and the books are offered to every
+  question on purpose: a tool not given is a tool 蓮寶 cannot look in, and 不妄語 would leave it answering from
+  memory. The tool descriptions themselves were looked at and left nearly alone: only the confirmation-card
+  sentences the instructions already carry came out (~90 characters). They are not where the fat is.
+- **A 請教 is searched on the phone first** (`AppContainer.passagesFor`, `found` in the brief): the phone searches its
+  own books before the question goes out and puts at most three passages' ids and excerpts in the instructions, so
+  the common question is **one round instead of two** — about 15,000 characters and a whole model round trip saved.
+  Citations are unchanged: those lines are pointers, and the instructions require `read_passage` before quoting, so
+  every `[n]` still resolves to text the phone checked (AGENTS.md: citations must be verifiable).
+- **The wallet counts while the model is already reading** (`untilBegun` in `server/src/index.ts`): the charge and the
+  upstream request now go out together, and the request is aborted if the verdict is not ok — **one network hop off
+  every question**. And the quick model answers ordinary talk while the careful one answers a 請教 (`modelFor`); only
+  a brief that says which (`v` ≥ 6) is routed, so an older app and the web keep the careful model.
+
+### 2026-12-09，第二批：寒暄送出去的字
+
+審查提示詞時量到的：一句「謝謝」送 7,615 字，比一個正式回答（7,534）還多。寒暄走快模型、一個工具都沒有，卻收到
+整套工具協議。提示詞拆成幾段之後（docs/PROMPTS.md「分成哪幾段」）：
+
+| | 之前 | 之後 |
+|---|---|---|
+| 一句寒暄 | 7,615 字 | **1,997 字** |
+| 一個回答 | 7,534 字 | 9,205 字 |
+
+回答那一欄變多，是因為加了三段新的內容（用戶的安危、臨終與助念、你會做的事）；它在固定不變的前段，模型服務的
+快取吃得到。寒暄少掉的 5,600 字則是每一句寒暄都真的省下來，而且那 5,600 字講的全是它不能調用的工具——很可能正是
+它該轉不轉、不該轉又轉的原因。
+
+Measured from here on by `UsageLog.round`: every round records which bucket it fell in (1/2/3/5/8/15/30 seconds) to
+the first word and to the last, counts only, no content (docs/INSIGHT.md). The buckets are what the beta will show;
+there are no figures yet, because the log starts with this version.
+
 ## Still to measure
 
 - The same figures on a real phone, a slow one above all, where the profile should count for more.
+- The chat's own buckets once the beta has used this version: to the first word and to the last, by 請教 and
+  everything else (`UsageLog.round`, the section above).
 - Scrolling the journal's month and a long article, and the first open of each tab, by frame times
   (`dumpsys gfxinfo org.foyue.lotus framestats`) on a phone rather than the emulator.
 

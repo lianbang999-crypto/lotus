@@ -4,8 +4,10 @@
 > no module may break are in `AGENTS.md` at the root of the repository.
 
 `data/` the user's own data (Room `LotusDatabase`) and settings (DataStore). Everything the user
-writes is a `Record` (type + date/time + content + tags + category + passage link, `aiReadable` per
-record; an event may have an `endTime` on its day, or an `endDate` that makes it a stretch of whole days with no hour,
+writes is a `Record` (type + date/time + content + tags + category + passage link; `aiReadable` is
+still a column, so an older device's rows and the sync schema keep their shape, but nothing reads it
+any more — 設定's one `knowsMe` decides what 蓮寶 may read, and `BEANS` keeps the 功過格 out of
+`readable` by type, whatever that switch says (the user, 2026-12-09); an event may have an `endTime` on its day, or an `endDate` that makes it a stretch of whole days with no hour,
 repeat or reminder; a to-do may be `undated`, on no day, only in 待辦, its `date` the day it was written; a repeating
 item's skipped days are `RecordSkip` rows); recitation counts are not records and stay in `RecitationSession`, under the 功課's id (`practice`, version 13). Sync's tables (`data/Sync.kt`, version 12): `sync_outbox`, filled by
 triggers on every synced table only while `sync_state.recording` is on (from sync's first turning on until its vault is gone), `sync_row`, `sync_state` (its `device` set at every open

@@ -28,6 +28,26 @@ class PromptTest {
     }
 
     @Test
+    fun 實況與手機先查到的段落只在有的時候才送() {
+        val plain = Prompt.brief(at, emptyList()).toJson()
+        assertFalse("living" in plain)
+        assertFalse("found" in plain)
+        assertFalse("asking" in plain)
+        val full = Prompt.brief(
+            at, emptyList(),
+            living = listOf("今天 3 件待辦（2 件還沒做）、2 件日程；這七天共 11 件"),
+            found = listOf("〈復高邵麟居士書〉《印光大師文鈔》 articleId=wen-01 paragraph=4 — 念佛之人"),
+            asking = true,
+        ).toJson()
+        assertEquals(
+            listOf("今天 3 件待辦（2 件還沒做）、2 件日程；這七天共 11 件"),
+            full["living"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+        assertEquals(1, full["found"]!!.jsonArray.size)
+        assertTrue(full["asking"]!!.jsonPrimitive.content.toBoolean())
+    }
+
+    @Test
     fun theBriefIsWhatTheServiceReads() {
         val b = Prompt.brief(
             at, listOf("早課"), listOf("修行", "生活"), listOf("早上六點做早課"),

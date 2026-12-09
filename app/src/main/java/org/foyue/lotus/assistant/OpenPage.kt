@@ -25,6 +25,9 @@ data class OpenPage(val page: Page, val date: LocalDate? = null) {
         /** 下載經書, where a book that is not on the phone is fetched. */
         Library("library"),
         AboutMe("about_me"),
+
+        /** 聽, where the user picks a series for themselves (v7; before it was words only). */
+        Listen("listen"),
     }
 
     companion object {

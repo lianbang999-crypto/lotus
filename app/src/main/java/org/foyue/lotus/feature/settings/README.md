@@ -3,6 +3,14 @@
 > One module of Lotus V2 (蓮寶). What the app stands for, how it is built and run, and the rules
 > no module may break are in `AGENTS.md` at the root of the repository.
 
+What 蓮寶 knows of the user is one switch, 設定 › 蓮寶助手 › 讓蓮寶了解我 (`Settings.knowsMe`, on unless turned off, the
+user 2026-12-09): with it on, every kind of record is 蓮寶's to read and it keeps 關於我 itself; turned off, it reads
+nothing of the user's and remembers nothing. There is one line of words under it in 設定 and nothing anywhere else —
+no card, no prompt, nothing asking the user to turn it on. It replaced the switch that used to sit on every diary and
+反省 page and 關於我's 由蓮寶整理. 關於我 (`AboutMeScreen`) stays as it was: the user writes, edits and deletes, and what
+蓮寶 kept is marked with its date. The consent for 錄音轉文字 is a separate switch, since sending audio to a third
+party is a different act.
+
 Feedback: 設定 › 意見回饋 (`FeedbackPage`: 許願, 建議, 問題 or 其他, the words, a contact if the user likes, and plainly what goes
 with it, the version, Android's and the phone's model) posts to the service's `/v1/feedback`, as the site's
 community.html does (feedback.html now leads there). 蓮友園地 (the user, 11-14: 「可以查看，像個社區」): a writer may open their words

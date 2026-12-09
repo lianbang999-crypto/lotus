@@ -15,6 +15,7 @@ mainland's 個人信息保護法, ask for consent rather than notice).
 | Each day's whole recitation (one number, all 功課 together) | `recitation_session` | `/v1/usage` |
 | Which build (`store`: site or play) and the app that installed it (`installer`, `getInstallSourceInfo`: a browser, WeChat, a store), 0.3.6 on | `AppContainer.usageProps` | `/v1/usage` |
 | Brand, model, Android API, locale, interface script, font scale, screen dp, dark, look, script, journal view, practice modules, reader font/paper/mode/size, signed in, own key | `AppContainer.usageProps` | `/v1/usage` |
+| How long each chat round took, in buckets (`chat.ask.first:3`, `chat.do.done:8`; 1/2/3/5/8/15/30 seconds), and the rounds that wrote nothing but called a tool (`chat.ask.tools`), 0.3.11 on | `UsageLog.round`, from `OpenAiCompatModel` | `/v1/usage` |
 | A crash: trace, version, Android, model | `CrashNote` | `/v1/crash` |
 
 A report carries the last 14 days as totals; the service keeps the latest per install and day (`usage_days`), joined to

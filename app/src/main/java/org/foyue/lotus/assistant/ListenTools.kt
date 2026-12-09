@@ -32,6 +32,14 @@ class ListenTools(
     private val variants: suspend (String) -> List<String>,
 ) : AssistantTools {
 
+    /**
+     * 聽's tools go only with a question that points at them, or while something is playing (so 下一集
+     * works): on most questions they are about 3,000 characters of prefill that would never be used
+     * ([ToolPick], docs/PERFORMANCE.md).
+     */
+    override suspend fun specsFor(latest: String): List<ToolSpec> =
+        if (ToolPick.listen(latest) || player.state.value.episode != null) specs else emptyList()
+
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             FIND,

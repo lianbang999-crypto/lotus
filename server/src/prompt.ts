@@ -23,6 +23,25 @@ export interface Brief {
   tags: string[];
   /** 關於我, those chosen for this question. */
   about: string[];
+  /**
+   * 實況: what the asker's own phone knows of the user, worked out there with no model — the week
+   * ahead, the 功課 of the last month, what they are reading and have been writing about. A 概況,
+   * so the words say an exact number comes from a tool. Empty while 讓蓮寶了解我 is off.
+   */
+  living: string[];
+  /**
+   * What the asker's own search of the books on it already turned up for this question, each line a
+   * pointer: the article, the paragraph and a few words. It saves the round that `search_corpus`
+   * would have been, so the words send 蓮寶 straight to `read_passage`; a quote still comes from the
+   * passage read, never from the line here, so every [n] still points at text the phone checked.
+   */
+  found: string[];
+  /**
+   * A 請教 — doctrine, a master, a book, a difficulty in practice — so it is answered on the careful
+   * model rather than the quick one (`modelFor`, docs/PERFORMANCE.md). The asker sets it from the
+   * words and keeps it set once a round of the question has asked a book.
+   */
+  asking: boolean;
   scripture: { id: string; source: string }[];
   length: Length;
   points: boolean;
@@ -47,15 +66,20 @@ export interface Brief {
 
 /**
  * The versions the service has words for. 2 added read_passage, 3 count_recitation, 4 初一十五 as one
- * repeat, 5 open_page.
+ * repeat, 5 open_page, 6 the brief's 實況 and the records 蓮寶 now reads whole (the user, 12-09),
+ * 7 the door to 聽, summarize_period and the 定課 target that rides along with recitation_stats.
  */
-export const PROMPT_VERSIONS = [1, 2, 3, 4, 5];
+export const PROMPT_VERSIONS = [1, 2, 3, 4, 5, 6, 7];
 
 const TASKS: Task[] = ["answer", "small_talk", "memory_keep", "memory_tidy"];
 const LENGTHS: Length[] = ["short", "usual", "long"];
 
 const MAX_ITEMS = 40;
-const MAX_ABOUT = 20;
+const MAX_ABOUT = 40;
+const MAX_LIVING = 8;
+const MAX_LIVING_LINE = 120;
+const MAX_FOUND = 4;
+const MAX_FOUND_LINE = 200;
 const MAX_EARLIER = 8;
 const MAX_EARLIER_LINE = 80;
 const MAX_ITEM = 200;
@@ -99,6 +123,9 @@ export function briefOf(raw: unknown): Brief | null {
     categories: lines(o.categories, MAX_ITEMS, MAX_LINE),
     tags: lines(o.tags, MAX_ITEMS, MAX_LINE),
     about: lines(o.about, MAX_ABOUT),
+    living: lines(o.living, MAX_LIVING, MAX_LIVING_LINE),
+    found: lines(o.found, MAX_FOUND, MAX_FOUND_LINE),
+    asking: o.asking === true,
     earlier: lines(o.earlier, MAX_EARLIER, MAX_EARLIER_LINE),
     scripture,
     length: LENGTHS.includes(o.length as Length) ? (o.length as Length) : "usual",

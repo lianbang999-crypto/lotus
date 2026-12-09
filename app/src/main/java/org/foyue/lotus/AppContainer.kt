@@ -35,15 +35,19 @@ import org.foyue.lotus.assistant.Accounts
 import org.foyue.lotus.assistant.AnswerNotice
 import org.foyue.lotus.assistant.AssistantEngine
 import org.foyue.lotus.assistant.AttachmentStore
+import org.foyue.lotus.assistant.Living
+import org.foyue.lotus.assistant.LocalAnswer
 import org.foyue.lotus.assistant.LotusService
 import org.foyue.lotus.assistant.MemoryOrganizer
 import org.foyue.lotus.assistant.ModelEndpoint
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Prompt
+import org.foyue.lotus.assistant.ToolPick
 import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.assistant.ListenTools
 import org.foyue.lotus.assistant.ToolBox
 import org.foyue.lotus.core.ChineseScript
+import org.foyue.lotus.core.Clip
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.BookPacks
@@ -465,8 +469,42 @@ class AppContainer(context: Context) {
     private suspend fun assistantEndpoint(): ModelEndpoint =
         ModelEndpoint(service.baseUrl.trimEnd('/') + "/lotus", OpenAiCompatModel.DEFAULT_MODEL, service.token())
 
-    /** 蓮寶's model, through [assistantEndpoint]. */
-    val model: OpenAiCompatModel by lazy { OpenAiCompatModel(http, endpoint = ::assistantEndpoint) }
+    /**
+     * 蓮寶's model, through [assistantEndpoint]. Each round's time to its first word and to its last is
+     * counted in buckets, which is how the chat's own speed is measured at all (docs/PERFORMANCE.md).
+     */
+    val model: OpenAiCompatModel by lazy {
+        OpenAiCompatModel(
+            http,
+            endpoint = ::assistantEndpoint,
+            timed = { kind, first, last, wroteNothing -> usage.round(kind, first, last, tools = wroteNothing) },
+        )
+    }
+
+    /**
+     * The passages the phone's own search already found for a 請教 ([PromptBrief.found]): three at
+     * most, each a pointer 蓮寶 can read with `read_passage`, so the round that would have gone on
+     * `search_corpus` is saved. Nothing for any other kind of question, and nothing when the search
+     * finds nothing — an empty section would only be noise.
+     */
+    private suspend fun passagesFor(latest: String): List<String> {
+        if (!ToolPick.asksScripture(latest)) return emptyList()
+        val hits = runCatching {
+            corpus.search(latest, FOUND_LIMIT, variants = script.variants(latest), titleLimit = 1, withOwn = false)
+        }.getOrDefault(emptyList())
+        return hits.filter { it.paragraph != null }.take(FOUND_LINES).map { h ->
+            "〈${h.articleTitle}〉《${h.bookTitle}》 articleId=${h.articleId} paragraph=${h.paragraph} — " +
+                Clip.to(h.snippet.replace(Regex("\\s+"), " ").trim(), FOUND_EXCERPT)
+        }
+    }
+
+    /** The questions the phone answers by itself, with no model (docs/PERFORMANCE.md 聊天的延遲). */
+    private val localAnswer: LocalAnswer by lazy {
+        LocalAnswer(agenda, database, settings.counter, time) { id, args -> appContext.getString(id, *args.toTypedArray()) }
+    }
+
+    /** 實況: what the phone itself knows of the user, for every brief (docs/AGENT.md 記憶). */
+    val living: Living by lazy { Living(agenda, database, corpus, settings.counter, time) }
 
     val assistant: AssistantEngine by lazy {
         AssistantEngine(
@@ -486,16 +524,30 @@ class AppContainer(context: Context) {
                         // The one writer of counts, so a count 蓮寶 is told goes in exactly as a tap does.
                         counts = counter,
                         variants = script::variants,
+                        // 讓蓮寶了解我: off, it is given no tool that reads the user's records.
+                        knowsMe = { settings.knowsMe.first() },
                     ),
                     // 聽: found, played and stopped on the user's word, as a hand on the player would.
                     ListenTools(listenCatalog, listenPlayer, settings.listenMemory, script::variants),
                 ),
             ),
             systemPrompt = { latest ->
+                // 讓蓮寶了解我 settles both of these at once: off, 蓮寶 is sent neither what it was
+                // told about the user nor what the phone knows of them.
+                val knows = settings.knowsMe.first()
                 val traditional = script.toTraditional()
-                val known = aboutMe.forPrompt(latest) { traditional.convert(it) }
+                val known = if (knows) aboutMe.forPrompt(latest) { traditional.convert(it) } else emptyList()
+                // A 請教 is helped by how the user practises and what they read, and only cluttered
+                // by how many to-dos are left; every other question wants the whole 實況.
+                val asking = ToolPick.asksScripture(latest)
+                val much = if (asking) Living.Much.Practice else Living.Much.All
                 Prompt.brief(
                     time.now(), agenda.popularTags(), agenda.categoriesNow().map { it.name }, known, agents.scripture, settings.speaking.first(),
+                    living = if (knows) living.lines(much) else emptyList(),
+                    // A 請教 would have spent its first round on search_corpus; the phone's own search
+                    // takes milliseconds, so it is done here and the round is saved.
+                    found = passagesFor(latest),
+                    asking = asking,
                     simplified = appContext.getString(R.string.interface_script) == "Hans",
                     english = appContext.getString(R.string.interface_language) == "en",
                 )
@@ -511,6 +563,8 @@ class AppContainer(context: Context) {
             ),
             attachments = attachments,
             onSettled = { thread, waiting -> answerNotice.settled(thread, waiting) },
+            // 「這週有什麼事？」「這個月念了多少佛？」: the answer is already here, so no request is made.
+            answeredHere = { text -> localAnswer.of(text) },
         )
     }
 
@@ -528,12 +582,21 @@ class AppContainer(context: Context) {
                 endpoint = ::assistantEndpoint,
                 headers = mapOf(OpenAiCompatModel.PURPOSE_HEADER to "memory"),
             ),
-            enabled = { settings.memoryAuto.first() },
+            enabled = { settings.knowsMe.first() },
+            // For the weekly tidy only: a memory that says no more than the phone already shows goes.
+            living = { living.lines() },
             scope = appScope,
             lastTidy = { settings.memoryTidiedAt.first() },
             markTidy = { settings.setMemoryTidiedAt(it) },
             now = { time.now().toInstant().toEpochMilli() },
         )
+    }
+
+    private companion object {
+        /** How wide the phone's own search goes before a 請教, and how much of it is passed on. */
+        const val FOUND_LIMIT = 6
+        const val FOUND_LINES = 3
+        const val FOUND_EXCERPT = 90
     }
 }
 

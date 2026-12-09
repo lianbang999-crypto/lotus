@@ -91,14 +91,3 @@ fun TagField(tags: List<String>, suggestions: List<String>, onChange: (List<Stri
     }
 }
 
-/** The per-record "the assistant may read this" switch. */
-@Composable
-fun AiReadableRow(checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.record_ai_readable), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.record_ai_readable_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-        }
-        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Lotus.colors.accent))
-    }
-}

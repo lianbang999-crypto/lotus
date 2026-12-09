@@ -225,10 +225,6 @@ private fun ChangeCard(call: CallUi, p: Preview, onRespond: (Boolean) -> Unit, o
                 Text(stringResource(R.string.tool_similar, p.similar.joinToString("、")), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.ink)
             }
         }
-        if (p.action == Preview.Action.Create && !p.aiReadable) {
-            Text(stringResource(R.string.tool_private), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
-        }
-
         Spacer(Modifier.size(2.dp))
         when (call.state) {
             CallState.Pending -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

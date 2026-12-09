@@ -197,11 +197,13 @@ test("a bean settled at once lies still, and one turned over keeps its place", (
 const opened = (table: string, key: string, row: any): Opened => ({ table, key, row, hlc: "", waiting: false });
 const rowOf = (c: Change) => c.row as any;
 
-test("a bean is a private record of its day with no line", () => {
+test("a bean is a record of its day with no line", () => {
   const c = beanRow("b1", false, "2026-11-06", 1000);
   assert.equal(c.table, "record");
   assert.equal(rowOf(c).type, "fault");
-  assert.equal(rowOf(c).aiReadable, 0);
+  // The beans are not read by 蓮寶 — its words say so and no tool of its reads them — but no type
+  // is written as hidden any more: what 蓮寶 knows of the user is one switch (the user, 12-09).
+  assert.equal(rowOf(c).aiReadable, 1);
   assert.equal(rowOf(c).title, "");
   assert.equal(rowOf(c).createdAt, 1000);
   assert.equal(rowOf(c).date, "2026-11-06");

@@ -3,7 +3,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  addMembership, REPLY_MAX, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
+  addMembership, REPLY_MAX, centsOf, checkoutForm, WAFFO_API, WAFFO_CHECKOUT_PATH, WAFFO_WEBHOOK_KEYS, waffoHeaders, waffoSession, waffoSigned, costMicro, type Feedback, feedbackMail, feedbackOf, isMail, FEEDBACK_KINDS, POST_STATES, COMMUNITY_PAGE, WANTS_PER_DAY, clientOf, postEdit, whoOf, refundTakes, shopItems, type CreditRules, type Product, shopProducts, stripeSigned, dayOf, DEFAULT_MODEL, deviceOf, modelFor, emptyWallet, memoryBody, MODELS, smallTalkBody, newCode,
   newDevice, normalizeCode, payUnlock, SCRIPTURE, scriptureBody, daanBody, settle, sha256, spend, turnOf, upstreamBody, usageOf, type Wallet,
   bochaResults, charsetOf, pageText, publicUrl, searchBody, LISTEN_MODEL, MAX_AUDIO_BYTES, UNLOCKABLE, POND_GOODS, POND_FISH_PRICES, POND_FREE, POND_WAITING_MAX, emptyPond, pondOn, pondStep, type PondOp, type PondResult, type PondState, versionOf,
 } from "./rules";
@@ -1343,8 +1343,7 @@ const UPSTREAM_AGAIN_MS = 1_200;
  * A signal that ends a fetch which has not begun to answer within [ms], and is let go once it has ([begun]): a whole
  * answer streams for longer than that, and must never be cut off for it.
  */
-function untilBegun(ms: number): { signal: AbortSignal; begun: () => void } {
-  const ending = new AbortController();
+function untilBegun(ms: number, ending = new AbortController()): { signal: AbortSignal; begun: () => void } {
   const timer = setTimeout(() => ending.abort(), ms);
   return { signal: ending.signal, begun: () => clearTimeout(timer) };
 }
@@ -1392,7 +1391,9 @@ async function lotusChat(request: Request, env: Env, device: string, ctx: Execut
   const system = compose(brief);
   if (system === null) return failure(400, "prompt_version", "請更新蓮寶");
   const { lotus: _brief, ...rest } = body;
-  const sent = { ...rest, messages: withInstructions(body.messages, system) };
+  // Which model answers is ours, not the asker's: the careful one for a 請教, the quick one for a
+  // note or a look in the journal. A deployment that names its own model still wins (upstreamBody).
+  const sent = { ...rest, messages: withInstructions(body.messages, system), model: modelFor(brief.v, brief.asking) };
   return forward(request, env, device, ctx, sent, purposeOf(brief.task));
 }
 
@@ -1415,15 +1416,20 @@ async function forward(
   const memory = purpose === "memory";
   const small = purpose === "chat";
   const day = dayOf(Date.now());
+  // The wallet is one Durable Object for the whole service, so counting a question is a round trip
+  // of its own — and it used to be in front of the model's rather than beside it, which put the
+  // whole of it into the wait before the first word. The two start together now (docs/PERFORMANCE.md,
+  // 聊天的延遲): a refusal aborts the model's request, which costs the project the prefill of a
+  // question that was going to be refused — about 0.02 元 at DeepSeek-V3's price, and refusals are
+  // rare, since the app knows the user's credits before it asks.
+  const ending = new AbortController();
   // Small talk is paid for apart from the question it may hand on, so a question the small model
   // could not answer is still charged as the question it is (and its own rounds are its own).
   const paidFor = small ? `c:${turn}` : turn;
-  const charge: Charge = memory
-    ? {
-      verdict: await quotaOf(env).count(`m:${device}`, day, turn, Number(env.DAILY_MEMORY ?? "6"), 1, Number(env.GLOBAL_DAILY_QUESTIONS)),
-      charged: false,
-    }
-    : await quotaOf(env).charge(
+  const counting: Promise<Charge> = memory
+    ? quotaOf(env).count(`m:${device}`, day, turn, Number(env.DAILY_MEMORY ?? "6"), 1, Number(env.GLOBAL_DAILY_QUESTIONS))
+      .then((verdict) => ({ verdict, charged: false }))
+    : quotaOf(env).charge(
       device, day, paidFor,
       small ? Number(env.PRICE_CHAT ?? "1") : Number(env.PRICE_QUESTION ?? "3"),
       // Small talk is one round: the small model answers in words or hands the question on, and the
@@ -1431,11 +1437,10 @@ async function forward(
       small ? 1 : Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
       Date.now(), creditRules(env), small ? "chat" : "question",
     );
-  if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
 
   const sending = JSON.stringify(sentBody(body, purpose, env));
   const ask = async () => {
-    const wait = untilBegun(UPSTREAM_BEGINS_MS);
+    const wait = untilBegun(UPSTREAM_BEGINS_MS, ending);
     const r = await fetch(`${env.UPSTREAM}/chat/completions`, {
       method: "POST",
       headers: {
@@ -1449,7 +1454,15 @@ async function forward(
     wait.begun();
     return r;
   };
-  let upstream = await ask();
+  // Both hops at once; the model's is begun first, since it is the long one.
+  const asking = ask();
+  const charge = await counting;
+  if (charge.verdict !== "ok") {
+    ending.abort();
+    await asking.then((r) => r?.body?.cancel()).catch(() => undefined);
+    return failure(429, charge.verdict, REFUSALS[charge.verdict]);
+  }
+  let upstream = await asking;
   // Its per-minute limit is full: the project's own ceiling, met through no fault of the user's, so it
   // is asked once more after a breath rather than handed back as a refusal.
   if (upstream?.status === 429) {

@@ -85,6 +85,14 @@ class OpenAiCompatModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Sent with every request; the project's service reads [PURPOSE_HEADER] to count it apart. */
     private val headers: Map<String, String> = emptyMap(),
+    /**
+     * How long a round took, for the beta's figures (docs/PERFORMANCE.md, docs/INSIGHT.md): whether
+     * the question was a 請教 (from the brief itself, so it is right even for a round that became one
+     * mid-question), the milliseconds to its first word and to its last, and whether it wrote
+     * nothing at all because it was asking for a tool. Nothing of the question or the answer goes
+     * with it — it is counted in buckets, as everything in the usage log is. Null measures nothing.
+     */
+    private val timed: ((kind: String, toFirstWord: Long, toLast: Long, wroteNothing: Boolean) -> Unit)? = null,
 ) : ChatModel {
 
     override fun chat(messages: List<LlmMessage>, tools: List<ToolSpec>, turn: String?): Flow<LlmEvent> = flow {
@@ -127,6 +135,9 @@ class OpenAiCompatModel(
         val calls = sortedMapOf<Int, PartialCall>()
         // Why the model stopped, from the last chunk that says: LENGTH means the answer is cut.
         var stop = ""
+        // Nothing is measured unless someone asked: the clock is read twice a round at most.
+        val began = if (timed == null) 0L else System.nanoTime()
+        var firstWordAt = 0L
         streamingCall<LlmEvent>(http, request, io) { source ->
             readSse(source) { _, data ->
                 if (data.trim() == "[DONE]") return@readSse
@@ -137,6 +148,7 @@ class OpenAiCompatModel(
                 choice?.get("finish_reason").str().takeIf { it.isNotEmpty() }?.let { stop = it }
                 val delta = choice?.get("delta") as? JsonObject ?: return@readSse
                 delta["content"].str().takeIf { it.isNotEmpty() }?.let {
+                    if (timed != null && firstWordAt == 0L) firstWordAt = System.nanoTime()
                     text.append(it)
                     emit(LlmEvent.Text(it))
                 }
@@ -161,6 +173,13 @@ class OpenAiCompatModel(
                     cut = stop == LENGTH,
                 ),
             )
+            timed?.let { tell ->
+                val last = System.nanoTime()
+                val ms = { from: Long -> (from - began) / 1_000_000 }
+                // A round that asked only for a tool wrote no word; its first word is its last.
+                val wroteNothing = firstWordAt == 0L
+                tell(if (brief?.asking == true) "ask" else "do", ms(if (wroteNothing) last else firstWordAt), ms(last), wroteNothing)
+            }
         }.collect { emit(it) }
     }
 

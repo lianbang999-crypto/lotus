@@ -51,12 +51,9 @@ fun ReflectionScreen(date: String, onBack: () -> Unit, onOpenArticle: (String) -
     LedgerScreen(onBack, onOpenArticle, onOpenCounter, day = day.takeUnless { today }, lookUp = lookUp || !today)
 }
 
-/**
- * The ten-deed marks and words of a day from before the beans, read only, as they were; it can still be let for
- * 蓮寶 to read, as it could then.
- */
+/** The ten-deed marks and words of a day from before the beans, read only, as they were. */
 @Composable
-internal fun OldReflection(reflection: Record, onAiReadable: (Boolean) -> Unit) {
+internal fun OldReflection(reflection: Record) {
     val marks = remember(reflection) { Agenda.marksOf(reflection) }
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GROUPS.forEach { (title, virtues) ->
@@ -74,7 +71,6 @@ internal fun OldReflection(reflection: Record, onAiReadable: (Boolean) -> Unit) 
                 )
             }
         }
-        Column(Modifier.padding(horizontal = 4.dp)) { AiReadableRow(reflection.aiReadable, onAiReadable) }
     }
 }
 

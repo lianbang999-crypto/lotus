@@ -11,6 +11,27 @@ export const MAX_TOKENS = 1024;
 /** The models the project pays for. Anything else is answered by the default. */
 export const MODELS = [DEFAULT_MODEL, "Qwen/Qwen3-32B"];
 
+/**
+ * The model for a question that is not a 請教: keeping a note, looking in the journal, a word about
+ * the day. Those answers are short and mostly a tool call, and this one is quicker to its first
+ * word and a quarter of the price, so the common question is answered faster and costs the project
+ * less. A 請教 — doctrine, a master, a book, a difficulty in practice — stays on [DEFAULT_MODEL],
+ * where care matters more than speed (docs/PERFORMANCE.md, 聊天的延遲).
+ */
+export const QUICK_MODEL = "Qwen/Qwen3-32B";
+
+/**
+ * Which of [MODELS] answers: the careful one for a 請教, the quick one for everything else. Only an
+ * asker that knows the field is routed by it ([FIRST_ROUTED_VERSION]); an older app or the web, which
+ * says nothing either way, keeps the careful model rather than being quietly moved to the quick one.
+ */
+export function modelFor(v: number, asking: boolean): string {
+  return v >= FIRST_ROUTED_VERSION && !asking ? QUICK_MODEL : DEFAULT_MODEL;
+}
+
+/** The first brief version whose asker says whether a question is a 請教. */
+export const FIRST_ROUTED_VERSION = 6;
+
 /** The model that sees: a question that brings a picture is answered by it, whatever was asked for. */
 export const VISION_MODEL = "Qwen/Qwen3-VL-32B-Instruct";
 

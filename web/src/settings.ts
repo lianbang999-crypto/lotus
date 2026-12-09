@@ -173,7 +173,11 @@ function assistant(host: SettingsHost): HTMLElement[] {
 let editing: string | null = null;
 
 function aboutMe(host: SettingsHost): HTMLElement[] {
-  const auto = host.journal().settings.get("assistant.memoryAuto") !== false;
+  // The one switch over what 蓮寶 knows of the user, shared with the phone's 設定 › 蓮寶助手
+  // (`Settings.knowsMe`, the user 2026-12-09). The older `assistant.memoryAuto` is read once as the
+  // starting value, as the phone reads it, so a user who turned it off there is still off here.
+  const settings = host.journal().settings;
+  const knows = settings.get("assistant.knowsMe") ?? settings.get("assistant.memoryAuto") ?? true;
   const all = host.talk().memories;
   const yours = all.filter((m) => m.source !== "assistant");
   const lotus = all.filter((m) => m.source === "assistant");
@@ -197,8 +201,8 @@ function aboutMe(host: SettingsHost): HTMLElement[] {
     ? [h("h2", {}, title), h("ul", { class: "memList" }, ...[...ms].reverse().map((m) => memoryLine(host, m)))]
     : [];
   return [
-    h("p", { class: "hint" }, "蓮寶回答時會參考這裡的事；日記和功過格不在這裡。和手機上的蓮寶是同一份。"),
-    switchRow("由蓮寶整理", "從你說過的話裡記下長期有用的事", auto, (on) => shared(host, "assistant.memoryAuto", on)),
+    h("p", { class: "hint" }, "蓮寶回答時會參考這裡的事；功過格不在這裡。和手機上的蓮寶是同一份。"),
+    switchRow("讓蓮寶了解我", "讀得到你的手帳和功課，也會記下長期有用的事；關掉就都不讀", knows !== false, (on) => shared(host, "assistant.knowsMe", on)),
     h("div", { class: "addRow" }, box, h("button", { type: "button", class: "pill", onclick: add }, "新增")),
     ...group("你寫的", yours),
     ...group("蓮寶記下", lotus),

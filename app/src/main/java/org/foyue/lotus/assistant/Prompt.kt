@@ -30,6 +30,27 @@ data class PromptBrief(
     val tags: List<String> = emptyList(),
     /** 關於我, those chosen for this question. */
     val about: List<String> = emptyList(),
+    /**
+     * 實況: what the phone already knows of the user, worked out here with no model ([Living]).
+     * Empty while 讓蓮寶了解我 is off, and empty for a phone with nothing in it yet.
+     */
+    val living: List<String> = emptyList(),
+    /**
+     * What the phone's own search of the books already turned up for this question, each line a
+     * pointer: the article, the paragraph and a few words of it. It saves the round that would have
+     * been spent on `search_corpus` — the search runs here, in milliseconds, with no credit — and
+     * 蓮寶 goes straight to `read_passage`. A quote still comes from the passage read, never from
+     * the line here, so a [n] still points at text the phone checked.
+     */
+    val found: List<String> = emptyList(),
+    /**
+     * This question is a 請教 — a point of doctrine, a master, a book, a difficulty in practice — so
+     * the service answers it on the model that is careful rather than the one that is quick
+     * (docs/PERFORMANCE.md). Set by the phone from the words ([ToolPick.asksScripture]) and by the
+     * engine once a round of this question has asked a book at all, so the round that writes the
+     * answer is never the quick model's.
+     */
+    val asking: Boolean = false,
     val scripture: List<Pair<String, String>> = emptyList(),
     val style: SpeakingStyle = SpeakingStyle(),
     val simplified: Boolean = false,
@@ -62,6 +83,9 @@ data class PromptBrief(
         put("categories", buildJsonArray { categories.forEach { add(JsonPrimitive(it)) } })
         put("tags", buildJsonArray { tags.forEach { add(JsonPrimitive(it)) } })
         put("about", buildJsonArray { about.forEach { add(JsonPrimitive(it)) } })
+        if (living.isNotEmpty()) put("living", buildJsonArray { living.forEach { add(JsonPrimitive(it)) } })
+        if (found.isNotEmpty()) put("found", buildJsonArray { found.forEach { add(JsonPrimitive(it)) } })
+        if (asking) put("asking", true)
         put("scripture", buildJsonArray {
             scripture.forEach { (id, source) -> add(buildJsonObject { put("id", id); put("source", source) }) }
         })
@@ -79,8 +103,10 @@ object Prompt {
     /**
      * Which tools the app has, as the service's words name them. A wording change on the service
      * keeps it; a tool added or changed here raises it, with new words on the service first.
+     * 6 is the brief's 實況 ([PromptBrief.living]) and the records 蓮寶 now reads whole; 7 the door
+     * to 聽, `summarize_period`, and the 定課 target that rides along with `recitation_stats`.
      */
-    const val VERSION = 5
+    const val VERSION = 7
 
     /**
      * What the service's small model says when a greeting turns out to need the whole of 蓮寶;
@@ -101,6 +127,12 @@ object Prompt {
         simplified: Boolean = false,
         /** The phone shows the interface in English. */
         english: Boolean = false,
+        /** 實況: the few lines [Living] worked out; empty while 讓蓮寶了解我 is off. */
+        living: List<String> = emptyList(),
+        /** What the phone's search of the books already found for this question ([PromptBrief.found]). */
+        found: List<String> = emptyList(),
+        /** This question is a 請教, so the service answers it on the careful model ([PromptBrief.asking]). */
+        asking: Boolean = false,
     ): PromptBrief {
         val date = now.toLocalDate()
         val lunar = Lunar.of(date)?.let { l ->
@@ -115,6 +147,9 @@ object Prompt {
             categories = categories,
             tags = tags,
             about = aboutUser,
+            living = living,
+            found = found,
+            asking = asking,
             scripture = scripture.map { it.agent.id to it.source },
             style = style,
             simplified = simplified,

@@ -420,6 +420,24 @@
     <string name="voice_consent_text">這部手機自己聽不了。若用錄音，你說的話會送到蓮寶的服務，再交給硅基流動轉成文字。不想送出，打字也一樣。</string>
     <string name="voice_consent_yes">用錄音</string>
     <string name="voice_consent_no">不用</string>
+    <string name="local_when_today">今天</string>
+    <string name="local_when_tomorrow">明天</string>
+    <string name="local_when_week">這七天</string>
+    <string name="local_when_month">這個月</string>
+    <string name="local_day">%1$d/%2$d </string>
+    <string name="local_untitled">（沒有標題）</string>
+    <string name="local_agenda_none">%1$s沒有安排。</string>
+    <string name="local_agenda_some">%1$s有 %2$d 件：%3$s。</string>
+    <string name="local_agenda_rest">另外還有 %1$d 件。</string>
+    <string name="local_recited_none">%1$s還沒有記到功課。</string>
+    <string name="local_recited_some">%1$s：%2$s。</string>
+    <string name="local_recited_one">%1$s %2$d %3$s</string>
+    <string name="local_unit_sheng">聲</string>
+    <string name="local_unit_bian">遍</string>
+    <string name="local_unit_bai">拜</string>
+    <string name="local_unit_times">次</string>
+    <string name="settings_knows_me">讓蓮寶了解我</string>
+    <string name="settings_knows_me_hint">蓮寶會看你的手帳、日記和功課，記下對你有用的事，所以懂你。關掉之後它讀不到你的記錄，也不再記新的事；已經記下的留在手機上。</string>
     <string name="settings_recording">錄音轉文字</string>
     <string name="settings_recording_hint">手機自己聽不了時，把錄音交給蓮寶的服務和硅基流動轉成文字。手機自己的語音識別由手機提供，也可能用到網絡。</string>
     <!-- 幫助改進蓮寶 (docs/INSIGHT.md): said once on the first open; turned off in 意見回饋. -->
@@ -477,11 +495,10 @@
     <string name="panel_back_half">蓮寶，點一下把抽屜放回一半</string>
     <string name="panel_status_pending">%1$d 項等你確認</string>
     <string name="about_me">關於我</string>
-    <string name="about_me_intro">蓮寶回答時會參考這裡的事。它們只存在這台手機上，和蓮寶對話時會一併送到你設定的模型服務；日記和功過格不在這裡。</string>
+    <string name="about_me_intro">蓮寶回答時會參考這裡的事。它們只存在這台手機上，和蓮寶對話時會一併送到模型服務。在「設定 › 蓮寶助手」可以關掉。</string>
     <string name="about_me_empty">還沒有內容</string>
     <string name="about_me_auto">由蓮寶整理</string>
     <string name="about_me_yours">你寫的</string>
-    <string name="about_me_auto_summary">從你說過的話裡記下長期有用的事</string>
     <string name="about_me_recent">蓮寶最近的改動</string>
     <string name="about_me_change_added">記下「%1$s」</string>
     <string name="about_me_change_removed">刪除「%1$s」</string>
@@ -607,8 +624,6 @@
     <string name="record_tags">標籤</string>
     <string name="tag_hint">輸入標籤，按空格加入</string>
     <string name="tag_remove">移除標籤 %1$s</string>
-    <string name="record_ai_readable">允許蓮寶讀取</string>
-    <string name="record_ai_readable_hint">開啟後，蓮寶回答時可以參考這條；關著就只留在手機上</string>
 
     <!-- Journal: reflection (功過格). Gentle on purpose: no scores, no rankings, no blame. -->
     <string name="virtue_group_body">身業</string>
@@ -863,7 +878,6 @@
     <string name="tool_delete_from">刪除%1$s起的日子，之前的保留</string>
     <string name="tool_from">從%1$s起這樣改，之前的不變</string>
     <string name="tool_until">到%1$s為止</string>
-    <string name="tool_private">這篇預設不讓蓮寶讀取，可以在手帳中改</string>
     <string name="tool_remind">%1$s提醒</string>
     <string name="tool_confirm">確認</string>
     <string name="tool_confirm_delete">確認刪除</string>
@@ -937,6 +951,7 @@
     <string name="chat_open_practice_records">打開功課記錄</string>
     <string name="chat_open_library">打開下載經書</string>
     <string name="chat_open_about_me">打開關於我</string>
+    <string name="chat_open_listen">打開「聽」</string>
     <string name="chat_carry_on">接著寫</string>
     <string name="chat_stopped">已停止</string>
     <string name="chat_retry">重試</string>

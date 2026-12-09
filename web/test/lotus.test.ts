@@ -238,17 +238,19 @@ test("a plain sentence is carded with no model, and the few words after it are s
   assert.equal([...w.journal().records.values()][0].title, "看醫生");
 });
 
-test("reading tools run at once and see only what the user lets 蓮寶 read; the books' sources stay unverified here", async () => {
+test("reading tools run at once and see every record of the user's; the books' sources stay unverified here", async () => {
   const w = world([
     { calls: [{ name: "list_agenda", args: { from: "2026-10-30", to: "2026-10-31" } }, { name: "ask_scripture", args: { source: "wenchao", question: "念佛" } }] },
     { text: "依文鈔[1]……" },
   ]);
   w.put({ table: "record", key: "a", row: recordRow({ id: "a", type: "todo", title: "早課", date: "2026-10-30", createdAt: 1, updatedAt: 1 }) });
+  // A row written as hidden by an older device is read like any other now: what 蓮寶 knows of the
+  // user is one switch (the user, 12-09), and no record decides it for itself.
   w.put({ table: "record", key: "b", row: recordRow({ id: "b", type: "event", title: "看診", date: "2026-10-30", createdAt: 1, updatedAt: 1, aiReadable: 0 }) });
   const thread = await w.engine.mainThread();
   await w.engine.send(thread, "今天有什麼安排，念佛要注意什麼");
   const outcomes = w.talk().messages(thread).filter((m) => m.toolCallId).map((m) => JSON.parse(m.text));
-  assert.deepEqual(outcomes[0].map((o: any) => o.title), ["早課"]);
+  assert.deepEqual(outcomes[0].map((o: any) => o.title), ["早課", "看診"]);
   assert.equal(outcomes[1].sources[0].verified, false);
   assert.equal(outcomes[1].sources[0].excerpt, "念佛之人");
   assert.equal(w.asked.length, 2);

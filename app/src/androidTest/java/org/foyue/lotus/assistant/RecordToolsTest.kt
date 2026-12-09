@@ -258,18 +258,41 @@ class RecordToolsTest {
     }
 
     @Test
-    fun aDiaryTheAssistantWritesStaysPrivateToIt() = runTest {
+    fun aDiaryIsWrittenAndReadBackLikeAnythingElse() = runTest {
         val (tools, _) = setup()
         val c = call(RecordTools.CREATE, """{"type":"diary","body":"今天讀到「敦倫盡分」很受觸動","date":"2026-10-25"}""")
-        assertFalse(tools.propose(c).aiReadable)
         tools.execute(c)
-        // Written, but the assistant cannot read it back.
-        assertEquals(0, arr(tools.execute(call(RecordTools.QUERY, """{"text":"敦倫"}"""))).size)
+        // One switch over what 蓮寶 knows of the user (the user, 12-09): no kind of record is
+        // closed to it any more. What it must not do with what it reads is in its instructions.
+        assertEquals(1, arr(tools.execute(call(RecordTools.QUERY, """{"text":"敦倫"}"""))).size)
         assertEquals(1, db.records().ofTypeOnNow(RecordType.Diary.id, "2026-10-25").size)
     }
 
     @Test
-    fun updatesShowWhatChangesAndOnlyTouchReadableRecords() = runTest {
+    fun withTheSwitchOffNothingOfTheUsersIsReadAndTheToolsAreNotEvenOffered() = runTest {
+        val corpus = CorpusStore(context)
+        val agenda = Agenda(db, corpus, Reminders(context, db.records(), time), time, backgroundScope)
+        val tools = RecordTools(
+            agenda, db, AgentRegistry(), { null }, CitationResolver(corpus), time,
+            counter = flowOf(CounterSettings()), knowsMe = { false },
+        )
+        // Writing is not reading: with the switch off 蓮寶 still records what the user asks it to.
+        val wrote = tools.execute(call(RecordTools.CREATE, """{"type":"todo","title":"早課","date":"2026-10-25"}"""))
+        assertEquals(Outcome.DONE, Outcome.statusOf(wrote))
+
+        val names = tools.specsFor("今天有什麼安排").map { it.name }
+        assertFalse(RecordTools.QUERY in names)
+        assertFalse(RecordTools.AGENDA in names)
+        assertFalse(RecordTools.REMEMBER in names)
+        // Asked all the same, it says no and does not read.
+        val out = tools.execute(call(RecordTools.QUERY, """{"text":"早課"}"""))
+        assertEquals(Outcome.DECLINED, Outcome.statusOf(out))
+        // The books are not the user's own words, so they stay open.
+        assertTrue(RecordTools.ASK in tools.specsFor("念佛怎麼攝心").map { it.name })
+    }
+
+    @Test
+    fun updatesShowWhatChangesAndADiaryIsOneOfThem() = runTest {
         val (tools, agenda) = setup()
         val id = obj(tools.execute(call(RecordTools.CREATE, """{"type":"event","title":"週六共修","date":"2026-10-31","time":"19:30"}""")))["id"]!!.jsonPrimitive.content
         val move = call(RecordTools.UPDATE, """{"id":"$id","date":"2026-11-01","time":"","repeat":"weekly"}""")
@@ -282,12 +305,41 @@ class RecordToolsTest {
         tools.execute(move)
         assertEquals("2026-11-01", agenda.get(id)!!.date)
 
-        // A private record is invisible, so it cannot be changed either.
-        val diary = agenda.create(RecordType.Diary, time.now().toLocalDate()).copy(body = "私密")
+        // A diary is a record like any other now (the user, 12-09): 蓮寶 can be asked to delete one,
+        // and the user still sees the card before anything goes.
+        val diary = agenda.create(RecordType.Diary, time.now().toLocalDate()).copy(body = "今天的事")
         agenda.save(diary)
         val result = obj(tools.execute(call(RecordTools.DELETE, """{"id":"${diary.id}"}""")))
-        assertEquals("error", result["status"]!!.jsonPrimitive.content)
-        assertTrue(agenda.get(diary.id) != null)
+        assertEquals("done", result["status"]!!.jsonPrimitive.content)
+        assertNull(agenda.get(diary.id))
+    }
+
+    @Test
+    fun theBeansOfTheLedgerAreNeverReadHoweverTheyAreAskedFor() = runTest {
+        val (tools, agenda) = setup()
+        val day = java.time.LocalDate.parse("2026-10-24")
+        agenda.addDeed(day, RecordType.Merit, "放生")
+        agenda.addDeed(day, RecordType.Fault, "說了重話")
+        tools.execute(call(RecordTools.CREATE, """{"type":"note","title":"放生","date":"2026-10-24"}"""))
+
+        // The user's own reckoning of themselves is not 蓮寶's to read (AGENTS.md), and it is kept
+        // out by type: the rows used to fall out only because they carried aiReadable 0.
+        val all = arr(tools.execute(call(RecordTools.QUERY, """{"from":"2026-10-01","to":"2026-10-25","limit":50}""")))
+        assertEquals(listOf("note"), all.map { it.jsonObject["type"]!!.jsonPrimitive.content })
+        // Asked for by type, or by the words written on a bean, it is still not there.
+        assertEquals(0, arr(tools.execute(call(RecordTools.QUERY, """{"type":"merit"}"""))).size)
+        assertEquals(0, arr(tools.execute(call(RecordTools.QUERY, """{"type":"fault"}"""))).size)
+        assertEquals(
+            listOf("note"),
+            arr(tools.execute(call(RecordTools.QUERY, """{"text":"放生"}"""))).map { it.jsonObject["type"]!!.jsonPrimitive.content },
+        )
+        assertFalse("豆子上的字一個都不出去", tools.execute(call(RecordTools.QUERY, """{"text":"重話"}""")).contains("重話"))
+        // Nor is a bean one of the things 蓮寶 is told it may ask for.
+        val types = tools.specs.first { it.name == RecordTools.QUERY }.parameters.toString()
+        assertFalse(types.contains("merit"))
+        assertFalse(types.contains("fault"))
+        // And the jars themselves still see every one.
+        assertEquals(2, db.records().beans().first().size)
     }
 
     @Test
@@ -373,6 +425,66 @@ class RecordToolsTest {
         }
         // Nothing of the refused ones was written.
         assertEquals(10L, db.recitation().practiceTotals("2026-10-01", "2026-10-26").sumOf { it.total.toLong() })
+    }
+
+    @Test
+    fun aSpanOfDaysComesBackAsItsShapeNotItsRows() = runTest {
+        val counter = RecitationCounter(db.recitation(), backgroundScope, time)
+        val own = PracticeId.of("大悲咒")
+        val settings = CounterSettings(own = listOf(own), names = mapOf(own to "大悲咒"), units = mapOf(own to PracticeUnit.Bian))
+        val (tools, agenda) = setup(counts = counter, settings = settings)
+        tools.execute(call(RecordTools.CREATE, """{"type":"todo","title":"買香","date":"2026-10-20"}"""))
+        tools.execute(call(RecordTools.CREATE, """{"type":"event","title":"共修","date":"2026-10-21","time":"19:00"}"""))
+        tools.execute(call(RecordTools.CREATE, """{"type":"diary","body":"今天讀到「敦倫盡分」","date":"2026-10-22"}"""))
+        tools.execute(call(RecordTools.COUNT, """{"phrase":"大悲咒","count":7}"""))
+
+        val out = obj(tools.execute(call(RecordTools.PERIOD, """{"from":"2026-10-01","to":"2026-10-25"}""")))
+        // How many of each kind, not the rows themselves.
+        val records = out["records"]!!.jsonObject
+        assertEquals(1, records["todo"]!!.jsonPrimitive.int)
+        assertEquals(1, records["event"]!!.jsonPrimitive.int)
+        assertEquals(1, records["diary"]!!.jsonPrimitive.int)
+        // The 功課 in its own unit, never added to another's.
+        val practice = out["practice"]!!.jsonArray.single().jsonObject
+        assertEquals("大悲咒", practice["phrase"]!!.jsonPrimitive.content)
+        assertEquals(7, practice["count"]!!.jsonPrimitive.int)
+        assertEquals("遍", practice["unit"]!!.jsonPrimitive.content)
+        // The titles of what was written, and not a word of what is in them.
+        val written = out["written"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("diary"), written.map { it["type"]!!.jsonPrimitive.content })
+        assertFalse("只給題目，不給內容", out.toString().contains("敦倫盡分，"))
+        assertTrue(written.single()["title"]!!.jsonPrimitive.content.isNotEmpty())
+        assertEquals("2026-10-22", written.single()["date"]!!.jsonPrimitive.content)
+        // 功過格 beans are not records 蓮寶 counts.
+        agenda.addDeed(java.time.LocalDate.parse("2026-10-23"), RecordType.Merit, "")
+        val again = obj(tools.execute(call(RecordTools.PERIOD, """{"from":"2026-10-01","to":"2026-10-25"}""")))
+        assertNull(again["records"]!!.jsonObject["merit"])
+    }
+
+    @Test
+    fun theCountsCarryTheUsersOwnTargetAndWhereTodayStands() = runTest {
+        val counter = RecitationCounter(db.recitation(), backgroundScope, time)
+        val own = PracticeId.of("大悲咒")
+        val settings = CounterSettings(
+            own = listOf(own), names = mapOf(own to "大悲咒"), units = mapOf(own to PracticeUnit.Bian),
+            goals = mapOf(own to 21),
+        )
+        val (tools, _) = setup(counts = counter, settings = settings)
+        tools.execute(call(RecordTools.COUNT, """{"phrase":"大悲咒","count":7}"""))
+
+        val p = obj(tools.execute(call(RecordTools.STATS, """{"from":"2026-10-20","to":"2026-10-25"}""")))["phrases"]!!
+            .jsonArray.single().jsonObject
+        // The target the user set, and what is on today, so 「今天的定課還差多少」 can be answered.
+        assertEquals(21, p["goal"]!!.jsonPrimitive.int)
+        assertEquals(7, p["today"]!!.jsonPrimitive.int)
+
+        // A 功課 with no target of its own carries none: nothing is suggested to the user.
+        val none = PracticeId.of("心經")
+        val (bare, _) = setup(counts = counter, settings = settings.copy(own = listOf(none), names = mapOf(none to "心經"), goals = emptyMap()))
+        bare.execute(call(RecordTools.COUNT, """{"phrase":"心經","count":1}"""))
+        val row = obj(bare.execute(call(RecordTools.STATS, """{"from":"2026-10-25","to":"2026-10-25"}""")))["phrases"]!!
+            .jsonArray.first { it.jsonObject["phrase"]!!.jsonPrimitive.content == "心經" }.jsonObject
+        assertNull(row["goal"])
     }
 
     @Test

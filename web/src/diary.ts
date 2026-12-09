@@ -160,7 +160,7 @@ export function openDiary(host: DiaryHost, day: Day, record?: Record, text = "",
       if (record && !base) return null;
       const row = base
         ? recordRow({ ...(base as any), title, body: words0, updatedAt: now })
-        : recordRow({ id, type: kind, title, body: words0, date: isoOf(date), aiReadable: 0, createdAt: now, updatedAt: now });
+        : recordRow({ id, type: kind, title, body: words0, date: isoOf(date), aiReadable: 1, createdAt: now, updatedAt: now });
       const changes: Change[] = [{ table: "record", key: id, row }];
       for (const p of sent) changes.push({ table: "file", key: `photo/${id}/${p.name}`, row: { id: p.id, size: p.size } });
       // Only the photos taken off here go: one that came from a phone while this page was open stays.

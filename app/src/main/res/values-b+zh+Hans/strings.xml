@@ -420,6 +420,24 @@
     <string name="voice_consent_text">这部手机自己听不了。若用录音，你说的话会送到莲宝的服务，再交给硅基流动转成文字。不想发送，打字也一样。</string>
     <string name="voice_consent_yes">用录音</string>
     <string name="voice_consent_no">不用</string>
+    <string name="local_when_today">今天</string>
+    <string name="local_when_tomorrow">明天</string>
+    <string name="local_when_week">这七天</string>
+    <string name="local_when_month">这个月</string>
+    <string name="local_day">%1$d/%2$d </string>
+    <string name="local_untitled">（没有标题）</string>
+    <string name="local_agenda_none">%1$s没有安排。</string>
+    <string name="local_agenda_some">%1$s有 %2$d 件：%3$s。</string>
+    <string name="local_agenda_rest">另外还有 %1$d 件。</string>
+    <string name="local_recited_none">%1$s还没有记到功课。</string>
+    <string name="local_recited_some">%1$s：%2$s。</string>
+    <string name="local_recited_one">%1$s %2$d %3$s</string>
+    <string name="local_unit_sheng">声</string>
+    <string name="local_unit_bian">遍</string>
+    <string name="local_unit_bai">拜</string>
+    <string name="local_unit_times">次</string>
+    <string name="settings_knows_me">让莲宝了解我</string>
+    <string name="settings_knows_me_hint">莲宝会看你的手帐、日记和功课，记下对你有用的事，所以懂你。关掉之后它读不到你的记录，也不再记新的事；已经记下的留在手机上。</string>
     <string name="settings_recording">录音转文字</string>
     <string name="settings_recording_hint">手机自己听不了时，把录音交给莲宝的服务和硅基流动转成文字。手机自己的语音识别由手机提供，也可能用到网络。</string>
     <!-- 帮助改进莲宝 (docs/INSIGHT.md): said once on the first open; turned off in 意见反馈. -->
@@ -477,11 +495,10 @@
     <string name="panel_back_half">莲宝，点一下把抽屉放回一半</string>
     <string name="panel_status_pending">%1$d 项等你确认</string>
     <string name="about_me">关于我</string>
-    <string name="about_me_intro">莲宝回答时会参考这里的事。它们只存在这台手机上，和莲宝对话时会一并送到你设置的模型服务；日记和功过格不在这里。</string>
+    <string name="about_me_intro">莲宝回答时会参考这里的事。它们只存在这台手机上，和莲宝对话时会一并送到模型服务。在「设置 › 莲宝助手」可以关掉。</string>
     <string name="about_me_empty">还没有内容</string>
     <string name="about_me_auto">由莲宝整理</string>
     <string name="about_me_yours">你写的</string>
-    <string name="about_me_auto_summary">从你说过的话里记下长期有用的事</string>
     <string name="about_me_recent">莲宝最近的改动</string>
     <string name="about_me_change_added">记下「%1$s」</string>
     <string name="about_me_change_removed">删除「%1$s」</string>
@@ -607,8 +624,6 @@
     <string name="record_tags">标签</string>
     <string name="tag_hint">输入标签，按空格加入</string>
     <string name="tag_remove">移除标签 %1$s</string>
-    <string name="record_ai_readable">允许莲宝读取</string>
-    <string name="record_ai_readable_hint">开启后，莲宝回答时可以参考这条；关着就只留在手机上</string>
 
     <!-- Journal: reflection (功过格). Gentle on purpose: no scores, no rankings, no blame. -->
     <string name="virtue_group_body">身业</string>
@@ -863,7 +878,6 @@
     <string name="tool_delete_from">删除%1$s起的日子，之前的保留</string>
     <string name="tool_from">从%1$s起这样改，之前的不变</string>
     <string name="tool_until">到%1$s为止</string>
-    <string name="tool_private">这篇默认不让莲宝读取，可以在手帐中改</string>
     <string name="tool_remind">%1$s提醒</string>
     <string name="tool_confirm">确认</string>
     <string name="tool_confirm_delete">确认删除</string>
@@ -937,6 +951,7 @@
     <string name="chat_open_practice_records">打开功课记录</string>
     <string name="chat_open_library">打开下载经书</string>
     <string name="chat_open_about_me">打开关于我</string>
+    <string name="chat_open_listen">打开「听」</string>
     <string name="chat_carry_on">接着写</string>
     <string name="chat_stopped">已停止</string>
     <string name="chat_retry">重试</string>

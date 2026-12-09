@@ -217,14 +217,13 @@ class Agenda(
         return combine(parts, db.stickers().between(d, d)) { detail, stickers -> detail.copy(stickers = stickers) }
     }
 
-    /** A fresh record of [type] on [day], private if the type starts private. */
+    /** A fresh record of [type] on [day]. */
     fun create(type: RecordType, day: LocalDate): Record {
         val now = now()
         return Record(
             id = UUID.randomUUID().toString(),
             type = type.id,
             date = day.toString(),
-            aiReadable = !type.privateByDefault,
             createdAt = now,
             updatedAt = now,
         )
@@ -388,10 +387,6 @@ class Agenda(
     suspend fun setReflectionText(day: LocalDate, text: String) = writes.withLock {
         val existing = reflectionNow(day)
         writeReflection(day, existing, marksOf(existing), text)
-    }
-
-    suspend fun setAiReadable(record: Record, readable: Boolean) = writes.withLock {
-        dao.get(record.id)?.let { dao.save(it.copy(aiReadable = readable, updatedAt = now())) }
     }
 
     private suspend fun writeReflection(day: LocalDate, existing: Record?, marks: Map<Virtue, VirtueState>, text: String) {

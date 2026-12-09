@@ -152,7 +152,8 @@ class AgendaTest {
         assertEquals(10, marks.size)
         assertEquals(VirtueState.Slipped, marks[Virtue.NoAnger])
         assertEquals("發願明日早起念佛", list.single().body)
-        assertFalse("Reflections start private", list.single().aiReadable)
+        // No kind of record is closed to 蓮寶 any more: one switch decides it (the user, 12-09).
+        assertTrue("Reflections are readable like anything else", list.single().aiReadable)
     }
 
     @Test
@@ -165,16 +166,24 @@ class AgendaTest {
     }
 
     @Test
-    fun theAssistantOnlySeesRecordsItMayRead() = runTest {
+    fun theAssistantSeesEveryKindTheUserWritesButNeverTheBeans() = runTest {
         val a = agenda()
-        a.save(a.create(RecordType.Diary, d("2026-10-25")).copy(body = "私密的日記：放生"))
+        a.save(a.create(RecordType.Diary, d("2026-10-25")).copy(body = "今天的日記：放生"))
         a.save(a.create(RecordType.Note, d("2026-10-25")).copy(body = "讀到放生一段"))
         a.save(todo("t", "2026-10-26").copy(title = "週六放生"), listOf("護生"))
+        // The user's own reckoning of themselves stays theirs (AGENTS.md): a bean is left out by
+        // type, not by a flag on the row, so taking `aiReadable` out cannot open it again.
+        a.addDeed(d("2026-10-25"), RecordType.Merit, "放生")
+        a.addDeed(d("2026-10-25"), RecordType.Fault, "放生那天說了重話")
 
         val found = db.records().readable(null, null, null, "%放生%", 20)
-        assertEquals(setOf("note", "todo"), found.map { it.type }.toSet())
+        assertEquals(setOf("diary", "note", "todo"), found.map { it.type }.toSet())
         val byTag = db.records().readable(null, null, null, "%護生%", 20)
         assertEquals(listOf("t"), byTag.map { it.id })
+        // Asked for by name, a bean is still not there; the jars themselves see both.
+        assertTrue(db.records().readable(RecordType.Merit.id, null, null, null, 20).isEmpty())
+        assertTrue(db.records().readable(RecordType.Fault.id, null, null, null, 20).isEmpty())
+        assertEquals(2, db.records().beans().first().size)
     }
 
     @Test
@@ -218,8 +227,9 @@ class AgendaTest {
         a.addDeed(d("2026-10-31"), RecordType.Fault, "說了重話")
         val beans = a.deeds(d("2026-10-31")).first()
         assertEquals(setOf(RecordType.Merit, RecordType.Fault), beans.map { it.kind }.toSet())
-        // Never readable by 蓮寶, a line or not.
-        assertTrue(beans.none { it.aiReadable })
+        // The beans stay out of 蓮寶's reach, but by its tools (no 功過格 among them) and its own
+        // instructions, not by a flag on the row (the user, 12-09).
+        assertTrue(beans.all { it.aiReadable })
         a.delete(beans.first { it.kind == RecordType.Merit })
         assertEquals(listOf("說了重話"), a.deeds(d("2026-10-31")).first().map { it.title })
     }

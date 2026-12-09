@@ -57,9 +57,11 @@ test("where an article was left and the day it was opened carry every column the
   assert.equal(keyOf("reading_day", readingDayRow("2026-11-21", "jy-001", 1, 2)), "2026-11-21\u001fjy-001");
 });
 
-test("a new record is private when its type starts private, as Agenda.create makes it", () => {
+test("a new record of any type is 蓮寶's to read, as Agenda.create makes it", () => {
+  // One switch over what 蓮寶 knows of the user (the user, 12-09): no type starts hidden, and the
+  // column is kept only because every device's sync schema holds it.
   assert.equal(newRecord("todo", "2026-11-20", 5).aiReadable, 1);
-  assert.equal(newRecord("diary", "2026-11-20", 5).aiReadable, 0);
+  assert.equal(newRecord("diary", "2026-11-20", 5).aiReadable, 1);
   const r = newRecord("todo", "2026-11-20", 5, { title: "買香", undated: 1 });
   assert.match(String(r.id), /^[0-9a-f-]{36}$/);
   assert.equal(r.createdAt, 5);

@@ -389,10 +389,17 @@ class Settings(context: Context) {
     /** App 鎖: opening 蓮寶 asks for the phone's own fingerprint, face or screen lock. Off unless the user turns it on. */
 
 
-    /** Whether 蓮寶 keeps 關於我 up to date from the user's own words in the background. On unless turned off. */
-    val memoryAuto: Flow<Boolean> = store.data.map { it[MEMORY_AUTO] ?: true }.distinctUntilChanged()
+    /**
+     * The one switch over what 蓮寶 knows of the user (設定 › 蓮寶助手, 讓蓮寶了解我; on unless turned off,
+     * the user, 2026-12-09). On, it reads the journal, the diary and the 功課 as the user's own search
+     * does, carries 關於我 and the week's 實況 in its instructions, and keeps 關於我 up to date in the
+     * background. Off, it reads no record of theirs, is sent neither 關於我 nor 實況, and keeps nothing
+     * new; what was kept stays on the phone, so turning it back on finds it there. It replaced the
+     * switch on every diary page and 關於我's 由蓮寶整理: one switch, as Claude keeps one.
+     */
+    val knowsMe: Flow<Boolean> = store.data.map { it[KNOWS_ME] ?: it[MEMORY_AUTO] ?: true }.distinctUntilChanged()
 
-    suspend fun setMemoryAuto(on: Boolean) = store.edit { it[MEMORY_AUTO] = on }
+    suspend fun setKnowsMe(on: Boolean) = store.edit { it[KNOWS_ME] = on }
 
     /** Whether a recording may go out to be made into words where the phone cannot listen itself. Asked once, at the first need; off until then. */
     val recordingAgreed: Flow<Boolean> = store.data.map { it[RECORDING_AGREED] ?: false }.distinctUntilChanged()
@@ -982,7 +989,10 @@ class Settings(context: Context) {
                 PRACTICE_MODULES to String::class, LEDGER to Boolean::class, LEDGER_VOW to String::class,
                 LEDGER_POURED to Long::class, LEDGER_SEEN to String::class,
                 FAST to String::class, LUNAR to Boolean::class, LUNAR_DAILY to Boolean::class,
-                ANSWER_LENGTH to String::class, ANSWER_POINTS to Boolean::class, MEMORY_AUTO to Boolean::class,
+                ANSWER_LENGTH to String::class, ANSWER_POINTS to Boolean::class,
+                // MEMORY_AUTO is shared still, so a phone that has not been updated keeps taking the
+                // old key from the account; KNOWS_ME is the one the app reads (the user, 2026-12-09).
+                MEMORY_AUTO to Boolean::class, KNOWS_ME to Boolean::class,
                 MAIN_THREAD to String::class, LOTUS_BIB to String::class, LOTUS_BLOOM to String::class,
                 LISTEN to String::class, BOOKMARKS to String::class,
             )
@@ -1038,7 +1048,9 @@ class Settings(context: Context) {
         val UPDATE_ASIDE = intPreferencesKey("update.set_aside")
         val UPDATE_OFFERED = intPreferencesKey("update.offered")
         val BORN = booleanPreferencesKey("assistant.born")
+        /** The switch before 讓蓮寶了解我; read once as its starting value, for a phone that had turned it off. */
         val MEMORY_AUTO = booleanPreferencesKey("assistant.memoryAuto")
+        val KNOWS_ME = booleanPreferencesKey("assistant.knowsMe")
         val RECORDING_AGREED = booleanPreferencesKey("voice.recordingAgreed")
         val USAGE_SENT_AT = longPreferencesKey("insight.sentAt")
         val SYNC_FILES_MOBILE = booleanPreferencesKey("sync.filesOnMobile")

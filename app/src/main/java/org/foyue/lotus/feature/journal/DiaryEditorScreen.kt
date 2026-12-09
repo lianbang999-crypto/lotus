@@ -150,9 +150,6 @@ class DiaryEditorViewModel(
     var tags by mutableStateOf<List<String>>(emptyList())
     var suggestions by mutableStateOf<List<String>>(emptyList())
 
-    /** Diaries start private: the assistant reads one only when the writer allows it. */
-    var aiReadable by mutableStateOf(!type.privateByDefault)
-
     /** The page's day, as Lifebear's diary has it in its title with ▾: chosen again there, and the page moves to it when saved. */
     var date by mutableStateOf(draft?.preview?.date?.let(LocalDate::parse) ?: day)
 
@@ -163,7 +160,7 @@ class DiaryEditorViewModel(
     val canSave: Boolean get() = loaded && !saving && hasContent
 
     private var opened: List<Any?>? = null
-    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, aiReadable, photos.map { it.name }, date)
+    private fun snapshot(): List<Any?> = listOf(title.trim(), body.trim(), tags, photos.map { it.name }, date)
 
     /** Written and not saved: leaving asks first, as a page of one's own words is not lost to a Back. */
     val dirty: Boolean get() = loaded && !saving && hasContent && opened?.let { it != snapshot() } == true
@@ -302,7 +299,6 @@ class DiaryEditorViewModel(
                     original = r
                     title = r.title
                     body = r.body
-                    aiReadable = r.aiReadable
                     date = LocalDate.parse(r.date)
                     tags = c.agenda.tags(r.id)
                     photos = withContext(Dispatchers.IO) { c.photos.of(r.id) }
@@ -345,7 +341,6 @@ class DiaryEditorViewModel(
         title = d.preview.title
         body = d.preview.body
         tags = d.preview.tags
-        aiReadable = d.preview.aiReadable
     }
 
     fun save(onSaved: () -> Unit) {
@@ -355,7 +350,6 @@ class DiaryEditorViewModel(
         val record = (original ?: c.agenda.create(type, date)).copy(
             title = title.trim(),
             body = body.trim(),
-            aiReadable = aiReadable,
             date = date.toString(),
         )
         val tagList = tags
@@ -533,7 +527,6 @@ fun DiaryEditorScreen(recordId: String?, date: String, onDone: () -> Unit, draft
             if (vm.tags.isNotEmpty()) {
                 EditorRow(LotusIcons.Hash, vm.tags.joinToString("  ") { "#$it" }, set = true) { tagsOpen = true }
             }
-            Box(Modifier.padding(horizontal = 16.dp)) { AiReadableRow(vm.aiReadable, onChange = { vm.aiReadable = it }) }
             Hairline()
             if (!vm.isNew && !vm.fromAssistant) {
                 Text(

@@ -325,12 +325,10 @@ function raw(j: Journal, id: string): Row | null {
   return o?.row ? (o.row as Row) : null;
 }
 
-/** A record the assistant may see; anything else is reported as not found. */
+/** The record with that id; anything else is reported as not found. */
 function readable(j: Journal, id: string): Row {
   const r = raw(j, id);
-  if (!r || !(r.aiReadable === 1 || (r.aiReadable as unknown) === true) || !TYPES.includes(String(r.type))) {
-    throw new ToolArgumentError(`找不到 id 為 ${id} 的記錄（或用戶沒有允許你讀取）`);
-  }
+  if (!r || !TYPES.includes(String(r.type))) throw new ToolArgumentError(`找不到 id 為 ${id} 的記錄`);
   return r;
 }
 
@@ -503,7 +501,6 @@ function preview(r: Row, tags: string[], action: Preview["action"]): Preview {
   if (r.repeatUntil) p.repeatUntil = String(r.repeatUntil);
   if (r.remindBefore !== null && r.remindBefore !== undefined) p.remindBefore = Number(r.remindBefore);
   if (tags.length) p.tags = tags;
-  if (!(r.aiReadable === 1 || (r.aiReadable as unknown) === true)) p.aiReadable = false;
   if (r.category) p.category = String(r.category);
   if (r.endTime !== null && r.endTime !== undefined) p.endTime = Number(r.endTime);
   if (r.endDate) p.endDate = String(r.endDate);
@@ -707,7 +704,7 @@ function query(j: Journal, a: Args): string {
   const limit = Math.min(50, Math.max(1, a.int("limit") ?? 20));
   const names = new Map([...j.categories.values()].map((c) => [c.id, c.name]));
   const out = [...j.records.values()]
-    .filter((r) => r.aiReadable && TYPES.includes(r.type))
+    .filter((r) => TYPES.includes(r.type))
     .filter((r) => type === null || r.type === type)
     .filter((r) => from === null || r.date >= isoOf(from))
     .filter((r) => to === null || r.date <= isoOf(to))
@@ -720,7 +717,7 @@ function query(j: Journal, a: Args): string {
 function agendaOf(j: Journal, a: Args): string {
   const [from, to] = range(a, 62);
   const names = new Map([...j.categories.values()].map((c) => [c.id, c.name]));
-  const occ = j.occurrences(from, to).filter((o) => o.item.aiReadable).sort((x, y) => x.day - y.day || (x.item.time ?? -1) - (y.item.time ?? -1));
+  const occ = j.occurrences(from, to).sort((x, y) => x.day - y.day || (x.item.time ?? -1) - (y.item.time ?? -1));
   return JSON.stringify(occ.map((o) => {
     const r = o.item;
     const out: { [k: string]: unknown } = { id: r.id, type: r.type, title: r.title, date: isoOf(o.day) };

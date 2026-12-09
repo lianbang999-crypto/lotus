@@ -137,6 +137,8 @@ object Outcome {
 class ToolBox(private val parts: List<AssistantTools>) : AssistantTools {
     override val specs: List<ToolSpec> get() = parts.flatMap { it.specs }
 
+    override suspend fun specsFor(latest: String): List<ToolSpec> = parts.flatMap { it.specsFor(latest) }
+
     private fun of(name: String): AssistantTools = parts.firstOrNull { p -> p.specs.any { it.name == name } } ?: parts.first()
 
     override fun needsConfirmation(name: String) = of(name).needsConfirmation(name)
@@ -163,6 +165,14 @@ class ToolArgumentException(message: String) : Exception(message)
  */
 interface AssistantTools {
     val specs: List<ToolSpec>
+
+    /**
+     * The tools offered for a question whose newest words are [latest]: all of [specs] unless the
+     * set decides otherwise. What the user let 蓮寶 read of their records, and which sets the
+     * question points at, are both settled here, so a round carries no tool it will not use
+     * ([ToolPick]).
+     */
+    suspend fun specsFor(latest: String): List<ToolSpec> = specs
 
     fun needsConfirmation(name: String): Boolean
 

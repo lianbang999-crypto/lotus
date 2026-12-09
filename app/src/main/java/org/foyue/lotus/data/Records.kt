@@ -31,9 +31,6 @@ enum class RecordType(val id: String) {
     /** To-dos and events sit on the calendar by time and may repeat. */
     val scheduled: Boolean get() = this == Todo || this == Event
 
-    /** Diaries and the reflection ledger start out hidden from the assistant. */
-    val privateByDefault: Boolean get() = this == Diary || this == Reflection || this == Merit || this == Fault
-
     companion object {
         fun of(id: String): RecordType? = entries.firstOrNull { it.id == id }
     }
@@ -145,6 +142,16 @@ data class ReflectionData(val marks: Map<Virtue, VirtueState> = emptyMap())
 
 data class DayCount(val day: String, val n: Int)
 
+/** How many records hang on one category, for [RecordDao.categorySpread]; a null id is 未分類. */
+data class CategoryCount(val id: String?, val n: Int)
+
+/**
+ * The kinds [RecordDao.readable] never returns, so they are never 蓮寶's to read: the 功過格's beans
+ * are the user's own reckoning of themselves (AGENTS.md). The query names them in SQL, where Room
+ * needs them written out; this is the same list for the tools and the tests to read.
+ */
+val BEANS: List<String> = listOf(RecordType.Merit.id, RecordType.Fault.id)
+
 @Dao
 interface RecordDao {
     @Upsert
@@ -201,12 +208,20 @@ interface RecordDao {
     fun notesFor(articleId: String): Flow<List<Record>>
 
     /**
-     * Records the assistant may read, filtered by optional type, date range and
-     * text (a LIKE pattern over title and body), newest first.
+     * The records 蓮寶 reads, filtered by optional type, date range and text (a LIKE pattern over
+     * title and body), newest first: every kind the user writes for themselves, the diary and 反省
+     * included, since what it knows of the user is one switch now (`Settings.knowsMe`, the user,
+     * 2026-12-09) and off it reads none of this at all. The `aiReadable` column stays — older rows
+     * and every device's sync schema hold it — but nothing is decided by it any more.
+     *
+     * The 功過格's beans ([BEANS]) are the one thing left out, and by type, not by a flag on the row:
+     * they are the user's own reckoning of themselves, 蓮寶 never reads them and never brings them up
+     * (AGENTS.md). They used to fall out of here only because they were written with `aiReadable` 0,
+     * so taking that flag out opened them for a day — [RecordToolsTest] now watches for it.
      */
     @Query(
-        "SELECT * FROM record WHERE aiReadable = 1 " +
-            "AND (:type IS NULL OR type = :type) " +
+        "SELECT * FROM record WHERE type NOT IN ('merit', 'fault') AND " +
+            "(:type IS NULL OR type = :type) " +
             "AND (:from IS NULL OR date >= :from) AND (:to IS NULL OR date <= :to) " +
             "AND (:pattern IS NULL OR title LIKE :pattern ESCAPE '\\' OR body LIKE :pattern ESCAPE '\\' " +
             "OR id IN (SELECT recordId FROM record_tag WHERE tag LIKE :pattern ESCAPE '\\')) " +
@@ -227,6 +242,14 @@ interface RecordDao {
             "ORDER BY date DESC, createdAt DESC LIMIT :limit",
     )
     suspend fun search(a: String, b: String, c: String, limit: Int, type: String? = null, category: String? = null): List<Record>
+
+    /**
+     * How many records of each category since [from], the fullest first: which parts of the user's
+     * life their journal is mostly about ([org.foyue.lotus.assistant.Living]). Counts only; nothing
+     * of what is written.
+     */
+    @Query("SELECT category AS id, COUNT(*) AS n FROM record WHERE date >= :from AND category IS NOT NULL GROUP BY category ORDER BY n DESC LIMIT :limit")
+    suspend fun categorySpread(from: String, limit: Int): List<CategoryCount>
 
     /** One-off to-dos not yet done, whatever their day or none. A repeating one has no one day to be left undone. */
     @Query(

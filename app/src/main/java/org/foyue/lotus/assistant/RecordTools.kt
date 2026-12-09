@@ -24,6 +24,7 @@ import org.foyue.lotus.ask.AskRequest
 import org.foyue.lotus.ask.CitationResolver
 import org.foyue.lotus.ask.RawSource
 import org.foyue.lotus.core.Clip
+import org.foyue.lotus.data.BEANS
 import org.foyue.lotus.core.TimeSource
 import org.foyue.lotus.corpus.Article
 import org.foyue.lotus.corpus.SearchHit
@@ -71,6 +72,12 @@ class RecordTools(
     private val counts: RecitationCounter? = null,
     /** A 功課's name in either script, so 南无阿弥陀佛 finds the 功課 written down as 南無阿彌陀佛. */
     private val variants: suspend (String) -> List<String> = { listOf(it) },
+    /**
+     * 讓蓮寶了解我 (`Settings.knowsMe`): the one switch over what 蓮寶 knows of the user. Off, the
+     * tools that read their records and the ones that keep 關於我 are not offered at all, and a
+     * call that an older round left in the conversation is refused in words.
+     */
+    private val knowsMe: suspend () -> Boolean = { true },
 ) : AssistantTools {
 
     // A getter: an agent the service lists later joins the next question's tools.
@@ -83,7 +90,7 @@ class RecordTools(
      */
     private val countSpec = ToolSpec(
         COUNT,
-        "把用戶自己說的功課數目記上（念了多少聲、誦了幾遍、拜了多少拜）。用戶會先看到確認卡片，確認後才記進功課記錄。" +
+        "把用戶自己說的功課數目記上（念了多少聲、誦了幾遍、拜了多少拜）。" +
             "數目一律照用戶說的：他只說了念多久、沒說數目，就問他大約多少，問到了再記，不要替他換算或估。" +
             "phrase 要用他已有的功課（拿不準先用 recitation_stats 看名稱），單位跟著那個功課，這裡不設。" +
             "聽錄音、定課打勾都不是功課數。",
@@ -118,10 +125,10 @@ class RecordTools(
     private val recordSpecs: List<ToolSpec> get() = listOf(
         ToolSpec(
             QUERY,
-            "查詢用戶允許你讀取的記錄（待辦、日程、日記、筆記等），可按類型、日期範圍和關鍵字篩選，新的在前。修改或刪除前先用它找到 id。",
+            "查詢用戶的記錄：待辦、日程、日記、筆記、反省，可按類型、日期範圍和關鍵字篩選，新的在前。修改或刪除前先用它找到 id。",
             schema(
                 listOf(),
-                "type" to string("記錄類型", RecordType.entries.map { it.id }),
+                "type" to string("記錄類型", RecordType.entries.map { it.id }.filterNot { it in BEANS }),
                 "from" to string("起始日期 YYYY-MM-DD（含）"),
                 "to" to string("結束日期 YYYY-MM-DD（含）"),
                 "text" to string("在標題、內容、標籤中搜尋的關鍵字"),
@@ -147,6 +154,13 @@ class RecordTools(
         ToolSpec(
             STATS,
             "查看一段日期內的功課：每天念佛的聲數與總數（只計「聲」），並按功課分列（phrases，各有單位：聲、遍或拜）。只能查看，不能修改。",
+            schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 366 天")),
+        ),
+        ToolSpec(
+            PERIOD,
+            "看一段日子的大概：各類記錄的件數、用得最多的分類、那段日子的功課（各依其單位）、最近寫的日記與筆記的題目和日子，" +
+                "以及他現在在讀哪一篇。回的是數目和題目，不是內容：用戶問「我這個月都在忙什麼」「最近都在做什麼」時用它，" +
+                "不要改用 query_records 把一條條都撈出來。要看某一篇寫了什麼，才用 query_records。",
             schema(listOf("from", "to"), "from" to string("起始日期 YYYY-MM-DD"), "to" to string("結束日期 YYYY-MM-DD，最多 366 天")),
         ),
         ToolSpec(
@@ -202,8 +216,7 @@ class RecordTools(
         ),
         ToolSpec(
             UPDATE,
-            "修改一條記錄，只填要改的欄位。重複的項目預設全部日子都改；填 from 就只從那天起改，之前的不變。" +
-                "不能只改其中一天。用戶會先看到確認卡片。",
+            "修改一條記錄，只填要改的欄位。重複的項目預設全部日子都改；填 from 就只從那天起改，之前的不變。不能只改其中一天。",
             schema(
                 listOf("id"),
                 "id" to string("記錄 id，先用 query_records 或 list_agenda 查到"),
@@ -224,7 +237,7 @@ class RecordTools(
         ),
         ToolSpec(
             DONE,
-            "把某一天的待辦標記為完成或未完成。用戶會先看到確認卡片。",
+            "把某一天的待辦標記為完成或未完成。",
             schema(
                 listOf("id", "date"),
                 "id" to string("待辦的 id"),
@@ -234,7 +247,7 @@ class RecordTools(
         ),
         ToolSpec(
             DELETE,
-            "刪除一條記錄。重複的項目預設刪除全部日子；填 from 就只刪那天起的，之前的保留；填 only 就只跳過那一天，其餘照舊。用戶會先看到確認卡片。",
+            "刪除一條記錄。重複的項目預設刪除全部日子；填 from 就只刪那天起的，之前的保留；填 only 就只跳過那一天，其餘照舊。",
             schema(
                 listOf("id"),
                 "id" to string("記錄 id"),
@@ -244,8 +257,7 @@ class RecordTools(
         ),
         ToolSpec(
             CHOICES,
-            "請用戶從幾個明確的選項中選一個，例如提醒時間、記在哪一天、要不要每天重複。選項會顯示成按鈕，用戶點一下就是他的回答。" +
-                "呼叫之後就停下，等用戶選，不要替用戶選；開放式的問題直接用文字問。",
+            "請用戶從幾個明確的選項中選一個，例如提醒時間、記在哪一天、要不要每天重複。選項會顯示成按鈕，用戶點一下就是他的回答。",
             schema(
                 listOf("options"),
                 "question" to string("要問的話，一句"),
@@ -281,6 +293,24 @@ class RecordTools(
             ),
         ),
     )
+
+    /**
+     * The tools this question is given: what the user lets 蓮寶 read of them, and the sets the
+     * question points at ([ToolPick]). The journal and the books are in every question; 聽, the
+     * web and a count the user said themselves come only when the words ask for them, because a
+     * round that carries all of them pays for all of them in its prefill.
+     */
+    override suspend fun specsFor(latest: String): List<ToolSpec> {
+        val knows = knowsMe()
+        return specs.filter { spec ->
+            when (spec.name) {
+                QUERY, AGENDA, STATS, PERIOD, REMEMBER, FORGET -> knows
+                COUNT -> knows && ToolPick.count(latest)
+                WEB_SEARCH, READ_PAGE -> ToolPick.web(latest)
+                else -> true
+            }
+        }
+    }
 
     override fun needsConfirmation(name: String): Boolean = name in WRITES
 
@@ -345,10 +375,13 @@ class RecordTools(
 
     override suspend fun execute(call: ToolCall): String = try {
         val a = Args(call.arguments)
-        when (call.name) {
+        // The switch may have been turned off since a round that still carries the tool, so the gate
+        // is here as well as on what is offered: it is said plainly, not as a thing that found nothing.
+        if (call.name in NEEDS_KNOWS_ME && !knowsMe()) Outcome.declined(NOT_ALLOWED) else when (call.name) {
             QUERY -> query(a)
             AGENDA -> agendaOf(a)
             STATS -> stats(a)
+            PERIOD -> period(a)
             ASK -> ask(a)
             SEARCH -> searchCorpus(a)
             READ_PASSAGE -> readPassage(a)
@@ -462,7 +495,7 @@ class RecordTools(
 
     private suspend fun agendaOf(a: Args): String {
         val (from, to) = range(a, 62)
-        val occ = agenda.occurrences(from, to).first().filter { it.item.aiReadable }
+        val occ = agenda.occurrences(from, to).first()
         val names = categoryNames()
         return buildJsonArray {
             occ.forEach { o ->
@@ -529,7 +562,22 @@ class RecordTools(
             // Counts of different units do not add up, so the total is of 聲 only.
             put("total", rows.filter { unit(it.practice) == "聲" }.sumOf { it.total.toLong() })
             put("days_with_recitation", days.size)
-            put("phrases", buildJsonArray { practices.forEach { (p, n) -> add(buildJsonObject { put("phrase", name(p)); put("count", n); put("unit", unit(p)) }) } })
+            put("phrases", buildJsonArray {
+                practices.forEach { (p, n) ->
+                    add(buildJsonObject {
+                        put("phrase", name(p))
+                        put("count", n)
+                        put("unit", unit(p))
+                        // The user's own 定課 target and where today stands against it, so
+                        // 「今天的定課還差多少」 has an answer. Only theirs: nothing is suggested.
+                        units.goals?.get(p)?.takeIf { it > 0 }?.let { put("goal", it) }
+                        val today = time.now().toLocalDate()
+                        if (!today.isBefore(from) && !today.isAfter(to)) {
+                            put("today", rows.filter { it.practice == p && it.day == today.toString() }.sumOf { it.total })
+                        }
+                    })
+                }
+            })
             put("days", buildJsonArray {
                 days.forEach { (day, l) ->
                     add(buildJsonObject {
@@ -539,6 +587,69 @@ class RecordTools(
                     })
                 }
             })
+        }.toString()
+    }
+
+    /**
+     * A span of days at a glance: how many of each kind, which categories, the 功課 in their own
+     * units, what was written about, and where they are reading now. Counts and titles only —
+     * nothing of what a page says, which stays behind [QUERY] and the talk that calls for it.
+     *
+     * It is here because 「我這個月都在忙什麼」 used to mean pulling dozens of rows through the
+     * model, and because the shape of a month is what that question is really asking for.
+     */
+    private suspend fun period(a: Args): String {
+        val (from, to) = range(a, 366)
+        val f = from.toString()
+        val t = to.toString()
+        val rows = db.records().readable(null, f, t, null, PERIOD_ROWS)
+        val units = counter.first()
+        fun unit(p: String) = when (units.unitOf(p)) {
+            PracticeUnit.Sheng -> "聲"
+            PracticeUnit.Bian -> "遍"
+            PracticeUnit.Bai -> "拜"
+            PracticeUnit.Own -> units.unitWordOf(p) ?: "次"
+        }
+        val counts = rows.groupingBy { it.type }.eachCount()
+        val practice = db.recitation().practiceTotals(f, t)
+        val names = agenda.categoriesNow().associate { it.id to it.name }
+        val spread = db.records().categorySpread(f, PERIOD_CATEGORIES)
+        val written = rows.filter { it.type == RecordType.Diary.id || it.type == RecordType.Note.id }.take(PERIOD_TITLES)
+        val read = db.reading().recent(1).first().firstOrNull()?.let { readArticle(it.articleId) }
+        return buildJsonObject {
+            put("from", f)
+            put("to", t)
+            put("records", buildJsonObject { counts.forEach { (type, n) -> put(type, n) } })
+            if (spread.isNotEmpty()) {
+                put("categories", buildJsonArray {
+                    spread.forEach { c -> names[c.id]?.let { add(buildJsonObject { put("category", it); put("records", c.n) }) } }
+                })
+            }
+            if (practice.isNotEmpty()) {
+                val totals = practice.groupBy { it.practice }.mapValues { (_, l) -> l.sumOf { it.total.toLong() } }
+                put("practice", buildJsonArray {
+                    totals.entries.sortedByDescending { it.value }.forEach { (p, n) ->
+                        add(buildJsonObject { put("phrase", units.nameOf(p)); put("count", n); put("unit", unit(p)) })
+                    }
+                })
+                put("days_with_practice", practice.map { it.day }.distinct().size)
+            }
+            if (written.isNotEmpty()) {
+                put("written", buildJsonArray {
+                    written.forEach { r ->
+                        add(buildJsonObject {
+                            put("id", r.id)
+                            put("type", r.type)
+                            put("date", r.date)
+                            put("title", Clip.to(r.title.ifBlank { r.body }.trim(), PERIOD_TITLE_CHARS))
+                        })
+                    }
+                })
+            }
+            // Where they are reading now, not in the span: a 請教 is often already pointed there.
+            read?.let { a ->
+                put("reading_now", buildJsonObject { put("article", a.title); put("book", a.book.title); put("article_id", a.id) })
+            }
         }.toString()
     }
 
@@ -933,10 +1044,10 @@ class RecordTools(
 
     private suspend fun categoryNames(): Map<String?, String> = agenda.categoriesNow().associate { it.id to it.name }
 
-    /** A record the assistant may see; anything else is reported as not found. */
+    /** The record with that id; anything else is reported as not found. */
     private suspend fun readable(id: String): Record =
-        agenda.get(id)?.takeIf { it.aiReadable && it.kind != null }
-            ?: throw ToolArgumentException("找不到 id 為 $id 的記錄（或用戶沒有允許你讀取）")
+        agenda.get(id)?.takeIf { it.kind != null }
+            ?: throw ToolArgumentException("找不到 id 為 $id 的記錄")
 
     private fun range(a: Args, maxDays: Long): Pair<LocalDate, LocalDate> {
         val from = a.date("from") ?: throw ToolArgumentException("需要 from")
@@ -1026,6 +1137,9 @@ class RecordTools(
         const val QUERY = "query_records"
         const val AGENDA = "list_agenda"
         const val STATS = "recitation_stats"
+
+        /** A span of days at a glance, so 「我這個月都在忙什麼」 does not pull every row out one by one. */
+        const val PERIOD = "summarize_period"
         const val LUNAR = "lunar_calendar"
         const val ASK = "ask_scripture"
         const val SEARCH = "search_corpus"
@@ -1059,6 +1173,19 @@ class RecordTools(
         private const val EXCERPT_CHARS = 160
 
         private val WRITES = setOf(CREATE, UPDATE, DONE, DELETE, REMEMBER, COUNT)
+
+        /** The tools 讓蓮寶了解我 governs: everything that reads the user's own records or keeps 關於我. */
+        /** How many rows [PERIOD] counts over, enough for a long span without reading a year whole. */
+        private const val PERIOD_ROWS = 600
+        private const val PERIOD_CATEGORIES = 6
+        private const val PERIOD_TITLES = 8
+        private const val PERIOD_TITLE_CHARS = 18
+
+        private val NEEDS_KNOWS_ME = setOf(QUERY, AGENDA, STATS, PERIOD, COUNT, REMEMBER, FORGET)
+
+        /** Said when the switch is off: the plain reason, so nothing reads as "nothing was found". */
+        private const val NOT_ALLOWED = "用戶把「讓蓮寶了解我」關掉了，所以你看不到他的記錄，也不能記下關於他的事。" +
+            "照你自己知道的平實回答，不要猜他的記錄裡有什麼，也不要叫他去開這個設定。"
 
         /** More than anyone recites at a sitting: past it the number is the model's slip, not the user's word. */
         private const val MAX_COUNT = 1_000_000

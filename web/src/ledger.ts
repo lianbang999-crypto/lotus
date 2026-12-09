@@ -200,7 +200,7 @@ export function vowChange(line: string): Change {
 
 /** A bean of the day [day], put down [now]: private, as every bean is. */
 export function beanRow(id: string, white: boolean, day: string, now: number): Change {
-  return { table: "record", key: id, row: recordRow({ id, type: white ? "merit" : "fault", date: day, title: "", aiReadable: 0, createdAt: now, updatedAt: now }) };
+  return { table: "record", key: id, row: recordRow({ id, type: white ? "merit" : "fault", date: day, title: "", aiReadable: 1, createdAt: now, updatedAt: now }) };
 }
 
 function rowOf(j: Journal, id: string): Row | null {

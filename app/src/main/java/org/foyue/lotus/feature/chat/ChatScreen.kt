@@ -1339,6 +1339,7 @@ private fun OpenDoor(door: OpenPage, onOpen: () -> Unit) {
         OpenPage.Page.PracticeRecords -> LotusIcons.History
         OpenPage.Page.Library -> LotusIcons.BookDownload
         OpenPage.Page.AboutMe -> LotusIcons.User
+        OpenPage.Page.Listen -> LotusIcons.Headphones
     }
     val words = when (door.page) {
         OpenPage.Page.JournalDay -> when (val day = door.date ?: today) {
@@ -1350,6 +1351,7 @@ private fun OpenDoor(door: OpenPage, onOpen: () -> Unit) {
         OpenPage.Page.PracticeRecords -> stringResource(R.string.chat_open_practice_records)
         OpenPage.Page.Library -> stringResource(R.string.chat_open_library)
         OpenPage.Page.AboutMe -> stringResource(R.string.chat_open_about_me)
+        OpenPage.Page.Listen -> stringResource(R.string.chat_open_listen)
     }
     FilledTonalButton(onClick = onOpen) {
         Icon(icon, null, Modifier.size(18.dp))

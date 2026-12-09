@@ -376,6 +376,9 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    val knowsMe: StateFlow<Boolean> = c.settings.knowsMe.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun setKnowsMe(on: Boolean) = viewModelScope.launch { c.settings.setKnowsMe(on) }
+
     val recordingAgreed: StateFlow<Boolean> = c.settings.recordingAgreed.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setRecordingAgreed(on: Boolean) = viewModelScope.launch { c.settings.setRecordingAgreed(on) }
 
@@ -839,6 +842,11 @@ private fun AssistantPage(vm: SettingsViewModel) {
         Choice(stringResource(R.string.speaking_points), speaking.points) { vm.setAnswerPoints(true) }
     }
     Hairline(Modifier.padding(vertical = 8.dp))
+    // The one switch over what 蓮寶 knows of the user (the user, 12-09): it stood in two other places
+    // before — on every diary page and over 關於我 — and one is enough, as Claude keeps one.
+    val knowsMe by vm.knowsMe.collectAsStateWithLifecycle()
+    SwitchRow(stringResource(R.string.settings_knows_me), stringResource(R.string.settings_knows_me_hint), knowsMe) { vm.setKnowsMe(it) }
+    Hairline()
     val recordingAgreed by vm.recordingAgreed.collectAsStateWithLifecycle()
     SwitchRow(stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_hint), recordingAgreed) { vm.setRecordingAgreed(it) }
     Hairline()

@@ -25,6 +25,10 @@ import org.foyue.lotus.data.MemoryRank
  *
  * It reads only what the user typed in chat: never tool results (records,
  * diaries), never 蓮寶's own words as facts, never passages quoted from a book.
+ * That stands although 蓮寶 now reads the journal whole (the user, 12-09): what the journal holds,
+ * 蓮寶 is sent as 實況 or looks up with a tool, so copying it here would only be clutter. The weekly
+ * tidy is given 實況 for that one purpose — a memory that says no more than the phone already shows
+ * is dropped.
  */
 class MemoryOrganizer(
     private val chats: ChatDao,
@@ -32,6 +36,12 @@ class MemoryOrganizer(
     private val model: ChatModel,
     private val enabled: suspend () -> Boolean,
     private val scope: CoroutineScope,
+    /**
+     * 實況, for the weekly tidy only ([Living]): what the phone itself knows of the user and 蓮寶 is
+     * sent with every question anyway, so a memory that only repeats it is one line too many. It is
+     * context for dropping, never something to write down — the words say so.
+     */
+    private val living: suspend () -> List<String> = { emptyList() },
     /** When the last tidy-up ran, and to say one ran; kept in settings. */
     private val lastTidy: suspend () -> Long = { 0L },
     private val markTidy: suspend (Long) -> Unit = {},
@@ -103,7 +113,10 @@ class MemoryOrganizer(
         val listed = mine.sortedByDescending { it.updatedAt }.take(TIDY_MAX_LINES)
         val out = StringBuilder()
         model.chat(
-            listOf(LlmMessage.Brief(PromptBrief(task = PromptBrief.Task.MemoryTidy)), LlmMessage.User(listed.joinToString("\n") { "[${it.id}] (${it.kind ?: "-"}) ${it.text}" })),
+            listOf(
+                LlmMessage.Brief(PromptBrief(task = PromptBrief.Task.MemoryTidy, living = living())),
+                LlmMessage.User(listed.joinToString("\n") { "[${it.id}] (${it.kind ?: "-"}) ${it.text}" }),
+            ),
             emptyList(),
             null,
         ).collect { e -> if (e is LlmEvent.Text) out.append(e.delta) }

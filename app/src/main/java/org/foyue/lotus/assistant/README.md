@@ -4,8 +4,23 @@
 > no module may break are in `AGENTS.md` at the root of the repository.
 
 `assistant/` 蓮寶: OpenAI-compatible streaming client with tool calling, the agent loop
-(`AssistantEngine`) and its tools (`RecordTools`). Reading tools see only `aiReadable` records;
-every tool that changes records `propose`s a card first and runs only after the user confirms. Its tools set an end (`end_time`, or `end_date` for a stretch), a to-do for no day (`undated`), and may delete one day of a repeating item (`only`). A count the user says themselves (「剛念了五百聲」, 「補記昨天一千聲」) is `count_recitation`: a card first, then `RecitationCounter.reciteAndWait`, so nothing says it is kept before it is; the number is always the user's own word (a duration is asked about, never converted), the 功課 one they already keep (`practiceNamed`, either script) so its unit stays theirs to set, and the day today or one of the six before (`editableDays`). It came with `Prompt.VERSION` 3.
+(`AssistantEngine`) and its tools (`RecordTools`). One switch decides what 蓮寶 knows of the user —
+設定 › 蓮寶助手, 讓蓮寶了解我 (`Settings.knowsMe`, on unless turned off, the user 2026-12-09) — and with it
+on every kind of record is 蓮寶's to read, the diary and 反省 with them; turned off, the reading and
+remembering tools are not even offered (`RecordTools.specsFor`) and an older model that asks for one
+anyway is declined without reading. The 功過格's beans are never read either way: no tool reads them.
+The 功過格's beans are the one kind it never
+reads, and they are kept out by type (`data/BEANS` in `RecordDao.readable`), not by a flag on a row —
+they used to fall out only because they carried `aiReadable` 0, so taking that flag out opened them
+until a test caught it. What 蓮寶 must not do with what it does read is in its instructions
+(`server/src/prompts/baolian.ts`): not repeat it back, not appraise it, never measure the user by the
+十善. Every tool that changes
+records `propose`s a card first and runs only after the user confirms. Its tools set an end (`end_time`, or `end_date` for a stretch), a to-do for no day (`undated`), and may delete one day of a repeating item (`only`). A count the user says themselves (「剛念了五百聲」, 「補記昨天一千聲」) is `count_recitation`: a card first, then `RecitationCounter.reciteAndWait`, so nothing says it is kept before it is; the number is always the user's own word (a duration is asked about, never converted), the 功課 one they already keep (`practiceNamed`, either script) so its unit stays theirs to set, and the day today or one of the six before (`editableDays`). It came with `Prompt.VERSION` 3.
+`summarize_period` answers 「我這個月都在忙什麼」 with the shape of a span —件數 by kind, the categories
+most used, the 功課 each in its own unit, the titles and days of what was written, and the article being
+read now — counts and titles, never a word of what a page says (`Prompt.VERSION` 7). `recitation_stats`
+carries the user's own 定課 target and today's count with it from 7 on, so 「今天的定課還差多少」 has an
+answer; a 功課 with no target of its own carries none, and nothing is ever suggested.
 `offer_choices` shows 2–4 tappable answers and ends the turn; the tap is the user's next message.
 `open_page` leaves a door under the answer (`OpenPage`, `Prompt.VERSION` 5): one button to a day of the journal,
 待辦, the counter, 功課記錄, 下載經書 or 關於我, one to an answer at most. 蓮寶 never moves the page itself — the user is

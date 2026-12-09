@@ -57,6 +57,12 @@ class AssistantEngine(
     private val attachments: AttachmentSource? = null,
     /** Told when a run in a thread has ended (not stopped), with how many cards wait for a yes. */
     private val onSettled: (threadId: String, waiting: Int) -> Unit = { _, _ -> },
+    /**
+     * The questions the phone answers whole by itself ([LocalAnswer]): 「這週有什麼事？」 and the like,
+     * whose answer is rows of the journal and the counter's own numbers. Null leaves every question
+     * to the model, as it was.
+     */
+    private val answeredHere: (suspend (String) -> String?)? = null,
 ) {
     private val running = HashMap<String, Job>()
     private val _live = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -83,7 +89,25 @@ class AssistantEngine(
         dao.save(ChatMessage(id, threadId, fromUser = true, text = text, createdAt = next()))
         dao.touch(threadId, now())
         // Something attached is for the model to look at, never a sentence carded on the phone.
-        if (staged.isNotEmpty() || !onPhone(threadId, text)) converse(threadId)
+        if (staged.isNotEmpty() || !(answeredHere(threadId, text) || onPhone(threadId, text))) converse(threadId)
+    }
+
+    /**
+     * A question whose whole answer is already on the phone ("這週有什麼事？"), written here: no
+     * request, no credit, and it works with the phone offline. False for everything else, which
+     * is nearly everything.
+     */
+    private suspend fun answeredHere(threadId: String, text: String): Boolean {
+        val said = try {
+            answeredHere?.invoke(text)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        dao.save(ChatMessage(id = UUID.randomUUID().toString(), threadId = threadId, fromUser = false, text = said, createdAt = next()))
+        dao.touch(threadId, now())
+        return true
     }
 
     /**
@@ -301,12 +325,17 @@ class AssistantEngine(
             if (used == 0 && tryClosingSmallTalk(threadId, answer, history, asked)) return
             try {
                 val window = history.window()
-                val brief = systemPrompt(history.getOrNull(asked)?.text.orEmpty())
+                val latest = history.getOrNull(asked)?.text.orEmpty()
+                // A question that has already asked a book is a 請教 whatever its words looked like, so
+                // the round that writes the answer is the careful model's (docs/PERFORMANCE.md).
+                val asked_ = history.drop(asked + 1).flatMap { it.calls() }.any { it.call.name in ASKS_A_BOOK }
+                val brief = systemPrompt(latest)
                     .copy(closing = closing && !carryingOn, resume = carryingOn, earlier = window.earlier)
+                    .let { if (asked_) it.copy(asking = true) else it }
                 val sent = window.sent
                 val turn = history.getOrNull(asked)?.id
                 // Carrying an answer on offers no tools: the model stopped in the middle of its words.
-                val offered = if (closing || carryingOn) emptyList() else tools.specs
+                val offered = if (closing || carryingOn) emptyList() else tools.specsFor(latest)
                 model.chat(listOf(LlmMessage.Brief(brief)) + sent.toLlm(attachments, time.now().zone), offered, turn).collect { e ->
                     when (e) {
                         is LlmEvent.Text -> {
@@ -554,6 +583,12 @@ class AssistantEngine(
         private const val HAND_ON = Prompt.HAND_ON
 
         /** The few words after a card made on the phone, kept or not. */
+        /**
+         * The tools that make a question a 請教: once one has been called, the question is answered on
+         * the careful model however plain its words were ([PromptBrief.asking]).
+         */
+        private val ASKS_A_BOOK = setOf(RecordTools.ASK, RecordTools.SEARCH, RecordTools.READ_PASSAGE)
+
         private const val KEPT = "記好了。"
         private const val NOT_KEPT = "好，不記。"
 

@@ -474,7 +474,6 @@ function card(c: ChatContext, s: StoredCall, outcome: Message | undefined, runni
     else if (p.repeat && p.repeat !== "None") lines.push(h("p", { class: "hint" }, "這是重複的安排，會刪除全部日子"));
   }
   if (p.similar?.length) lines.push(h("p", { class: "hint" }, `那天已有：${p.similar.join("、")}。確認前請看看是否重複。`));
-  if (p.aiReadable === false) lines.push(h("p", { class: "hint" }, "這篇預設不讓蓮寶讀取，可以在手帳中改"));
   let foot: HTMLElement;
   if (!outcome) {
     const working = c.engine.busy.has(s.call.id);
