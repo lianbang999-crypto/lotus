@@ -138,8 +138,12 @@ export function noThinking(model: string): Record<string, unknown> {
   return /deepseek-v(3\.[1-9]|[4-9])|qwen3/i.test(model) ? { enable_thinking: false } : {};
 }
 
-/** The small model that keeps 關於我 when the deployment names none: free on SiliconFlow. */
-export const MEMORY_MODEL = "Qwen/Qwen3-8B";
+/**
+ * The small model that keeps 關於我, and answers small talk, when the deployment names none. A paid
+ * one: the free models' per-minute limit is fixed however much the account holds, and nothing the
+ * user says is answered by a free model any more (the user, 2026-12-08).
+ */
+export const MEMORY_MODEL = "Qwen/Qwen3-32B";
 export const MEMORY_MAX_TOKENS = 800;
 
 /**

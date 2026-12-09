@@ -121,7 +121,10 @@ export function compose(b: Brief): string | null {
   }
 }
 
-/** How the request is counted: keeping 關於我 and greetings apart from the user's questions. */
+/** The small model's answer when the words are more than small talk: nothing was answered. */
+export { HAND_ON } from "./prompts/baolian.ts";
+
+/** How the request is counted: keeping 關於我 apart from what the user says, which is all charged. */
 export function purposeOf(task: Task): "memory" | "chat" | null {
   if (task === "memory_keep" || task === "memory_tidy") return "memory";
   if (task === "small_talk") return "chat";

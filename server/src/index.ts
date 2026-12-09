@@ -19,7 +19,7 @@ import {
   grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
   cohorts, frequency, periodsTo, periodsWithin, rangeOf, sourceOf, SOURCES_MAX, phonesBy, SPAN, startOf, stayedFeatures, sumBy, type Unit, unitOf,
 } from "./insight";
-import { briefOf, compose, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
+import { briefOf, compose, HAND_ON, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
 import { accessToken, buyerOf, consume, lookUp, playProducts, playVerdict, serviceAccountOf, sessionOfVoided, voidedSince } from "./play";
 
 export { Vault };
@@ -57,16 +57,16 @@ export interface Env {
   INSTALLS_PER_IP: string;
   /** Looks through a conversation for 關於我, per install per day, apart from the user's questions. */
   DAILY_MEMORY: string;
-  /** The model for those, and for small talk; MEMORY_MODEL in rules.ts when unset. */
+  /** The model for those, and for small talk; MEMORY_MODEL in rules.ts when unset. Paid, as every model is. */
   MEMORY_MODEL?: string;
-  /** Greetings and thanks answered by that small model, per install per day, free. */
-  DAILY_SMALL_TALK: string;
   /** Free credits each day, topped up, not added up. */
   DAILY_FREE_CREDITS: string;
   /** Credits a membership pays in each month. */
   MEMBER_MONTHLY_CREDITS: string;
   /** What a question costs, to 蓮寶 and to a book agent. */
   PRICE_QUESTION: string;
+  /** What a word of small talk costs: a greeting or thanks, answered by the small model (the user, 12-08). */
+  PRICE_CHAT?: string;
   /** Credits a question to a book (文鈔, 大安) costs. */
   PRICE_SCRIPTURE?: string;
   /** Issues redeem codes and reads the cost report (`wrangler secret put ADMIN_SECRET`); unset, neither works. */
@@ -1394,22 +1394,27 @@ async function forward(
 ): Promise<Response> {
   const turn = await turnOf(body.messages as unknown[], request.headers.get("x-lotus-turn"));
   if (!turn) return failure(400, "bad_request", "沒有提問");
-  // Keeping 關於我 is 蓮寶's own work, not the user's question: its own small allowance, one round each.
-  // Greetings and thanks are answered by the same small model, free, within an allowance of their own.
+  // Keeping 關於我 is 蓮寶's own work and not the user's question, so it is the one thing here that costs
+  // them nothing: its own small allowance, one round each. Everything the user says costs credits, a word
+  // of small talk its own small price (the user, 12-08), so that nothing is answered by a free model.
   const memory = purpose === "memory";
   const small = purpose === "chat";
   const day = dayOf(Date.now());
-  const charge: Charge = memory || small
+  // Small talk is paid for apart from the question it may hand on, so a question the small model
+  // could not answer is still charged as the question it is (and its own rounds are its own).
+  const paidFor = small ? `c:${turn}` : turn;
+  const charge: Charge = memory
     ? {
-      verdict: await quotaOf(env).count(
-        `${memory ? "m" : "c"}:${device}`, day, turn, Number(memory ? env.DAILY_MEMORY ?? "6" : env.DAILY_SMALL_TALK ?? "40"), 1,
-        Number(env.GLOBAL_DAILY_QUESTIONS),
-      ),
+      verdict: await quotaOf(env).count(`m:${device}`, day, turn, Number(env.DAILY_MEMORY ?? "6"), 1, Number(env.GLOBAL_DAILY_QUESTIONS)),
       charged: false,
     }
     : await quotaOf(env).charge(
-      device, day, turn, Number(env.PRICE_QUESTION ?? "3"), Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
-      Date.now(), creditRules(env), "question",
+      device, day, paidFor,
+      small ? Number(env.PRICE_CHAT ?? "1") : Number(env.PRICE_QUESTION ?? "3"),
+      // Small talk is one round: the small model answers in words or hands the question on, and the
+      // question that follows is charged as the question it is.
+      small ? 1 : Number(env.MAX_ROUNDS), Number(env.GLOBAL_DAILY_QUESTIONS),
+      Date.now(), creditRules(env), small ? "chat" : "question",
     );
   if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
 
@@ -1427,12 +1432,12 @@ async function forward(
   wait.begun();
   // The model service not reached, or silent past the minute: the question is paid back, as any unanswered one is.
   if (!upstream) {
-    if (charge.charged) await quotaOf(env).refund(device, day, turn, Date.now());
+    if (charge.charged) await quotaOf(env).refund(device, day, paidFor, Date.now());
     return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
   }
   // The model service's own refusal mentions our key; say it plainly instead.
   // Not answered: the question is paid back.
-  if (!upstream.ok && charge.charged) await quotaOf(env).refund(device, day, turn, Date.now());
+  if (!upstream.ok && charge.charged) await quotaOf(env).refund(device, day, paidFor, Date.now());
   if (upstream.status === 401 || upstream.status === 403) return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
   let answer = upstream.body;
   if (upstream.ok && answer) {
@@ -1444,6 +1449,9 @@ async function forward(
     ctx.waitUntil(new Response(toCount).text().then(async (text) => {
       const u = usageOf(text);
       if (u) await quotaOf(env).record(day, memory ? "memory" : small ? "chat" : "question", model, u.prompt, u.completion, costMicro(model, u));
+      // The small model answered nothing but 〔轉〕: the words go to 蓮寶 itself and are charged as a
+      // question, so this one is paid back, as any question that was not answered is.
+      if (small && charge.charged && text.includes(HAND_ON)) await quotaOf(env).refund(device, day, paidFor, Date.now());
     }).catch(() => undefined));
   }
   return new Response(answer, {

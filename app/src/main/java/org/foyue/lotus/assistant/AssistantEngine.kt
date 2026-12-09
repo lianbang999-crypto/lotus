@@ -427,6 +427,14 @@ class AssistantEngine(
             // left stopped and not streaming, which would wait for words that never come.
             withContext(NonCancellable) { dao.save(answer.copy(text = said.toString().trim(), status = MessageStatus.Stopped)) }
             throw e
+        } catch (e: AskFailure) {
+            // Refused for want of credits (every word costs them now): the question that would follow
+            // is refused in the same breath, so it is said here once, with the way on, instead of being
+            // asked a second time for nothing.
+            if (e.kind != AskFailure.Kind.RateLimited) return false
+            dao.save(answer.copy(text = said.toString().trim(), status = MessageStatus.Failed, error = e.kept()))
+            dao.touch(threadId, now())
+            return true
         } catch (e: Exception) {
             return false
         }

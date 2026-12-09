@@ -48,9 +48,9 @@ GLOBAL_DAILY_QUESTIONS = "3000"
 INSTALLS_PER_IP = "10"
 # Looks through a conversation for 關於我 (蓮寶's own work), per install per day; not the user's questions.
 DAILY_MEMORY = "6"
-MEMORY_MODEL = "Qwen/Qwen3-8B"
-# Greetings and thanks, answered by that small model, per install per day; free.
-DAILY_SMALL_TALK = "40"
+MEMORY_MODEL = "Qwen/Qwen3-32B"
+# A word of small talk, answered by that small model (PRICE_CHAT in wrangler.toml).
+PRICE_CHAT = "1"
 WAFFO_MODE = "test"
 
 [[durable_objects.bindings]]

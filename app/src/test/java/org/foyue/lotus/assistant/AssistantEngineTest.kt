@@ -145,6 +145,20 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun smallTalkRefusedForWantOfCreditsIsSaidOnceAndNotAskedAgain() = runTest(UnconfinedTestDispatcher()) {
+        // Every word costs credits now, small talk its own small price: with them gone the question
+        // that would follow is refused in the same breath, so 蓮寶 is not asked a second time.
+        val small = ScriptedModel(emptyList(), AskFailure(AskFailure.Kind.RateLimited, "今天的積分用完了", code = "daily_quota"))
+        val (e, model) = engine(LlmMessage.Assistant("好"), small = small)
+        e.send(thread, "謝謝")
+        advanceUntilIdle()
+        val answer = dao.rows.last()
+        assertEquals(MessageStatus.Failed, answer.status)
+        assertEquals("RateLimited:daily_quota", answer.error)
+        assertEquals(0, model.seen.size)
+    }
+
+    @Test
     fun thanksAreAnsweredByTheSmallModelAndAnythingMoreIsHandedOn() = runTest(UnconfinedTestDispatcher()) {
         val small = ScriptedModel(listOf(LlmMessage.Assistant("不客氣，阿彌陀佛。"), LlmMessage.Assistant("〔轉〕")), null)
         val (e, model) = engine(LlmMessage.Assistant("好，我來查"), small = small)

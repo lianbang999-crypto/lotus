@@ -33,6 +33,10 @@ MAIL_FROM = "蓮寶 <noreply@foyue.org>"
 DAILY_FREE_CREDITS = "50"
 MEMBER_MONTHLY_CREDITS = "900"
 PRICE_QUESTION = "3"
+# A word of small talk (a greeting, thanks), answered by the small model: nothing is answered by a free
+# model any more (the user, 2026-12-08). Handed on to 蓮寶 itself (〔轉〕), it is paid back and only the
+# question is charged.
+PRICE_CHAT = "1"
 # A question to a book: 文鈔 (wenchao) or 大安 (foyue.org's 問法), both through this service.
 PRICE_SCRIPTURE = "1"
 # A web search: Bocha charges about 0.036 元 a search after its free 1,000 (check the console), so 4 credits ≈ 0.08 元.
@@ -56,9 +60,9 @@ GLOBAL_DAILY_QUESTIONS = "3000"
 INSTALLS_PER_IP = "10"
 # Looks through a conversation for 關於我 (蓮寶's own work), per install per day; not the user's questions.
 DAILY_MEMORY = "6"
-MEMORY_MODEL = "Qwen/Qwen3-8B"
-# Greetings and thanks, answered by that small model, per install per day; free.
-DAILY_SMALL_TALK = "40"
+# The small model, for that and for small talk: a paid one, as its free namesake's per-minute limit is
+# fixed however much the account has in it (the user, 2026-12-08). Its price is in MODEL_PRICES.
+MEMORY_MODEL = "Qwen/Qwen3-32B"
 # Sync: the bytes of sealed photos and files one account may keep (5 GiB), free; text is not counted against it.
 VAULT_FILE_BYTES = "5368709120"
 

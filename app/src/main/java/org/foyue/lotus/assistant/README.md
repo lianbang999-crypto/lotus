@@ -53,7 +53,12 @@ that one out, then one 確認 and one 不要 for the rest; one thing alone keeps
 `remember`) comes at most one per answer and not again in that thread after a no, unless the user asks.
 A sentence plain enough (one thing on a named day, a "提前一小時提醒我" at its end allowed, `OnPhone`) is carded on the
 phone with no model and no credit, also when 重試 follows a failed answer; a failure a retry replaced is not shown again;
-a greeting or thanks goes to the service's small model, free (`X-Lotus-Purpose: chat`), which hands anything more on (〔轉〕);
+a greeting or thanks goes to the service's small model (`X-Lotus-Purpose: chat`), which hands anything more on (〔轉〕):
+it costs `PRICE_CHAT`, one credit, since nothing the user says is answered by a free model any more (the user, 12-08: the
+free models' per-minute limit is fixed however much the account holds, so it was the `rpm limit exceeded` the chat kept
+meeting); handed on, that credit is paid back by the service and only the question that follows is charged, and with the
+credits gone the refusal is said under the greeting itself rather than asked a second time (`tryClosingSmallTalk`);
+keeping 關於我 is the one thing still free to the user, as 蓮寶 asked for it and they did not;
 a word about how the user is (`OnPhone.FEELING`: 我好累, 心裡好亂, 睡不着, the body, home, something hard) never does, short
 as it is, since taking up what was said is 蓮寶's own work, and the small model is told to hand such a line on as well.
 The web is `web_search` (Bocha) and `read_page`, both through the service; once a question has read the journal,
