@@ -61,3 +61,19 @@ echo "uploaded $FILE"
 $W r2 object put lotus-v2-books/app/release.json --file "$OUT/release.json" \
   --content-type "application/json; charset=utf-8" --remote >/dev/null
 echo "uploaded release.json"
+
+# Which source an APK was built from. Without this, an APK someone installed months ago cannot be read back to the code
+# that made it: the tag names the version, sits on the commit it was built from, and keeps the version code and the
+# APK's own sha256 in its message, so a file in hand can be matched to a commit. Untracked files count as unclean too,
+# as a source file no one committed is still compiled into the APK. The tag is made here and not pushed: what was
+# released is what reached R2 above, and writing to a git remote stays the user's own step.
+DIRT=$(git status --porcelain)
+if [ -n "$DIRT" ]; then
+  echo "not tagged: the tree is not the source this APK was built from; settle these, then: git tag -a v$NAME" >&2
+  echo "$DIRT" >&2
+elif git rev-parse -q --verify "refs/tags/v$NAME" >/dev/null; then
+  echo "tag v$NAME is already there"
+else
+  git tag -a "v$NAME" -m "Lotus $NAME (versionCode $CODE)" -m "$FILE sha256 $SHA"
+  echo "tagged v$NAME; push it with: git push origin v$NAME"
+fi
