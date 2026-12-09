@@ -1,0 +1,15 @@
+# feature/settings — 設定, 意見回饋 and 蓮友園地
+
+> One module of Lotus V2 (蓮寶). What the app stands for, how it is built and run, and the rules
+> no module may break are in `AGENTS.md` at the root of the repository.
+
+Feedback: 設定 › 意見回饋 (`FeedbackPage`: 許願, 建議, 問題 or 其他, the words, a contact if the user likes, and plainly what goes
+with it, the version, Android's and the phone's model) posts to the service's `/v1/feedback`, as the site's
+community.html does (feedback.html now leads there). 蓮友園地 (the user, 11-14: 「可以查看，像個社區」): a writer may open their words
+(`公開到蓮友園地`, on by default for a wish or a thought, off for a problem); only the words and kind are ever shown, under
+蓮友 and four letters (`whoOf`), and only once the project has read them on the site's `admin.html` (ADMIN_SECRET kept in that
+browser only), which shows, hides, answers and marks where each stands (收到了, 在做, 做好了 with its version, 暫時不做). A
+contact, the phone or a log never leaves the project, and nothing written before 11-14 is shown. 我也想要 (我也遇到 for a
+problem) is one per phone or browser (`x-lotus-client`, a random id the site keeps), a count with no ranking of anyone
+(`/v1/community`, `/v1/community/want`, `/v1/admin/community`). 設定 › 意見回饋 opens the 園地 from its first row. When the app closed by itself, `core/CrashNote` keeps the trace on the phone, with nothing said on the 蓮寶
+page (the user, 11-21); 意見回饋 offers the record attached, seen first and switched off at will. During the beta the crash itself has already gone by itself (`CrashNote.unsent`, `/v1/crash`).

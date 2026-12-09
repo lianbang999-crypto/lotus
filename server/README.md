@@ -128,3 +128,49 @@ curl -s https://lotus-api.foyue.org/v1/admin/feedback -H "authorization: Bearer 
 curl -s "https://lotus-api.foyue.org/v1/admin/feedback?all=1" -H "authorization: Bearer $ADMIN_SECRET"
 curl -s -X POST https://lotus-api.foyue.org/v1/admin/feedback/done -H "authorization: Bearer $ADMIN_SECRET" -d '{"id":1}'
 ```
+
+## The whole module in one paragraph
+
+This is the paragraph the repository's `AGENTS.md` points at: enough to work out whether this
+module is the one a task touches, without reading the rest of this file.
+
+`server/` the project's model proxy (Cloudflare Worker `lotus-v2-api` at lotus-api.foyue.org): holds the
+SiliconFlow key, signs an install token, counts a daily allowance per question. The project's numbers (the
+site's `admin.html`, its first tab 數據, `/v1/admin/stats`, ADMIN_SECRET; by day, week, month or year, `unit`, the sums kept
+past the rows' pruning by `Quota.rollup` in `daily` and `period_phones`): new installs, APK
+downloads begun (`downloads`), installs that came by a day with the app's version (`seen`, `x-lotus-version`, sent to
+the service's host alone; kept 31 days), questions, credits, payments, accounts, the pond, feedback, and the beta's usage
+reports (Insight, in `core/`'s README); never anyone's words. `assistant/LotusService`
+is its client. With the credits actually gone, 去商店 stands under the refused answer and in the line above the box
+(`ChatViewModel.outOfCredits`), and nowhere else, as running low is no reason to mention buying. What a question
+takes is never written on the screen (12-08): the credits are shown as one total, and 「還可以問 N 題」 says what is
+left, never a price. See `server/README.md`. An account is optional
+(`assistant/Accounts`, 設定 › 帳號; docs/ACCOUNTS.md): a phone or email and a password, so credits follow the
+person; its session is a secret (never in a backup) that `AccountSession` adds to every request to the service,
+renewed by the service while it is used. What the service answers stands under the button that asked (`AccountPart`),
+which says 請稍候… while the password is stretched; passwords have an eye and are named for the phone's password
+manager; signing out is asked once; a code's button waits the service's minute. Wrong passwords are counted per name
+and install, so a stranger cannot lock the owner's phone out (`Quota.mayTryPassword`). The account can be deleted at
+the page's foot with its password (`Accounts.delete`, `/v1/account/delete`): the service drops it, its credits, pond
+and vault; the phone's data stays and sync here is let go (`SyncEngine.accountGone`). Another account signing in on a phone whose sync
+was another's stops sync there and sends nothing (`SyncStopped.OtherAccount`, by `SyncMemo.names`, kept when sync
+stops); turning it on again first says that this phone's data would go into this account (`heldForAnother`).
+The password never leaves the phone (login keys): `Accounts` asks `/v1/account/prelogin` for the account's salt,
+stretches the password on the phone (`Seal.masterKey`, 600,000 rounds, refusing fewer whoever says so), checks it there
+(`PasswordRule`, the service's rule), sends the key it makes, and keeps the other key it makes (`SecretStore.SYNC_WRAP`)
+to open sync without asking again; an account from before moves on at its next sign-in, and a service without prelogin
+is signed in to as before. A new password, by the old one or by email, seals sync's data key with it when this phone
+holds it or can open it. Encrypted sync (`docs/SYNC.md`, the user, 11-19; live since 0.3.0, 11-20; checked end to end against the service run
+on this machine, a debug build pointed at it by `-PlotusService`, `sync/device.ts` the second device): one switch
+in 設定 › 帳號 (`SyncSection`: a few plain lines first, the recovery code shown once with 我抄好了, what is wrong when
+something is, 刪除服務上的那份 at its foot). `sync/SyncEngine` pulls, then sends, through `sync/Vault` (`ServiceVault`, the
+service's one `Vault` Durable Object per account holding sealed rows it cannot open, the data key sealed in Quota's
+`vault_keys`): each row the later of two by its clock (`Hlc`, stamped when the change was made, so the later change
+stands, not the later sync; a change here not yet sent stands against an earlier one), a deletion passed on as one, a
+child before its parent held until the parent comes, a sitting's count always the sum of its parts, the shared
+settings (`Settings.SHARED`) as rows of a table `setting`, and a phone's own conversation with 蓮寶 joined to the
+account's, nothing deleted. It runs at start, a few seconds after writes (`SyncDao.waiting`), every three minutes in
+sight, on leaving and on a network coming back; it stops by itself, and says why, when the vault is deleted or begun
+again elsewhere or a backup is restored here (`SyncDevice.restored`; turned on again, what was restored is sent as the
+latest). Paused, changes go on being noted. Signing out keeps the data key (`SYNC_DATA`, never in a backup) so a new
+password set by email can be sealed again from this phone. Files sync too (`sync/SyncFiles.kt`, `Shelves.kt`; 11-20): the photos of diaries and notes, as they are, the files attached in conversations and the books of the user's own, each sealed into the vault by what it holds (one photo on two pages is one file) and then one row of a table `file` naming it, so a row seen elsewhere always has its file; found by looking (size, time, then its id, against `files.json` in sync's folder, never in a backup) before each pull, the later of two changes standing; sent and fetched only on Wi-Fi unless 設定 › 帳號 says mobile data too (`Settings.syncFilesOnMobile`, this phone's own), a diary page being opened fetching its own on any network (`SyncEngine.fetchFor`); fetched only while its page or message is here, into `.part` and renamed once it opens to its id; a file deleted elsewhere is deleted here only as it was when last looked at, and nothing is deleted to make room; with the account's 5 GB used the words go on syncing and the line under the switch says so. The diary editor's save deletes only the photos taken off in it (`DiaryPhotos.keep(…, known)`), so one that came while it was open stays.

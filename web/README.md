@@ -279,3 +279,46 @@ typing or in a dialog.
 **Next:** 商店. Still missing from the journal: tags, moving a
 sticker, choosing a month from a small calendar, a diary's draft kept while it is written (it would need a seal of its
 own to lie on the disk).
+
+## The whole module in one paragraph
+
+This is the paragraph the repository's `AGENTS.md` points at: enough to work out whether this
+module is the one a task touches, without reading the rest of this file.
+
+`web/` 蓮寶 on the web (`web/README.md`, docs/SYNC.md 網頁版): static TypeScript, no framework, `textContent` only under
+a strict CSP, served on app.foyue.org (`web/wrangler.toml`, a Worker with no code), where nothing else runs beside it. It signs in by login key as the app does
+(`sync/seal.ts`, which takes CryptoKeys as well as bytes), opens the vault, keeps its keys as CryptoKeys that cannot be
+exported and the rows still sealed in IndexedDB (nothing at all on a computer that is not the user's), and shows the
+journal as the app has it: month, week and day (`src/timeline.ts`), 待辦, 搜尋, quick add hearing as `QuickParse` does
+(`src/quick.ts`, held to its cases by `web/test/quick.test.ts`), the editor (`src/editor.ts`; a repeating item changed from a
+later day split there by `src/agenda.ts` as `Agenda.split` does), diaries and notes with photos sealed into the vault before
+their rows (`src/diary.ts`, `Vault.putFile`), categories and the app's stickers. `src/days.ts` is the app's lunar calendar, holy days, 節氣 and repeats, held to
+the Kotlin tables and cases by `web/test/days.test.ts`; change one, change both. 蓮寶's one conversation too (`src/chat.ts`, `src/lotus.ts` as `AssistantEngine`,
+`src/tools.ts` the app's own words for the tools the web can carry out; every change a card first, written on the yes;
+each source found in the books the site serves and verified only where its words are, `read_passage` as the app's;
+held by `web/test/lotus.test.ts`), and 經書 (`src/books.ts`, `src/reader.ts`: the app's corpus as one file a book made by
+`web/books.mjs`, the shelf, contents narrowed in either script, 原文/對照/白話, a source opened lit; `web/test/books.test.ts`),
+its 劃線, 筆記, bookmarks and the place an article was left kept as the app keeps them (`src/marks.ts`, held to the app's
+PassageTest by `web/test/marks.test.ts`), and 聽 (`src/listen.ts`, `src/player.ts`: the catalog through the service's `/v1/listen/catalog`, the recordings from
+foyue.org, 晝夜六時 on the app's timetable, places in the shared `listen.memory`; `web/test/listen.test.ts`), 經文繁簡 by the
+app's own tables (`src/script.ts`, `web/test/script.test.ts`; display only, marks kept in source offsets), and 功課's counter
+(`src/counter.ts`, `src/practice.ts`: the shared `counter.*` settings, ids as `PracticeId`, each count written in turn as a
+sitting and this browser's own `recitation_part`; `web/test/practice.test.ts`, as RecitationCounterTest), told on the app's own
+painting of the beads or the wooden fish (`src/counterArt.ts`, CounterArt and LedgerArt's brush on a canvas; `src/counterStage.ts`
+as CounterStage, `web/test/counterStage.test.ts`; change the app's painting, change this), and the 功過格 put on from 功課's
+安排 (`src/ledgerPage.ts`: the bowl, beans and jar painted as LedgerArt by `src/ledgerArt.ts` and `src/brush.ts`, lying as
+`BeanPile` has them, `src/beanPile.ts`, moving in `src/ledgerStage.ts`; records, the jar and the pour worked out as `LedgerJar`
+in `src/ledger.ts`, held by `web/test/ledger.test.ts`; never readable by 蓮寶). It wears the app's frame (`src/shell.ts`; the user,
+11-22, 「做成一個類app應用」): the five tabs at the foot of a phone's width as the app's ink marks, or down a rail at the left on a
+computer's, taken as the pointer lands; one bar a page (← or ≡ for the side panel, the title, the page's actions); every menu
+the app's `LotusMenu` (`openMenu`, press and slide); its icons the app's own set, written by `tools/icons/tabler.py --web`
+into `src/icons.ts`. 設定 (`src/settings.ts`) holds the credits, 顯示 (經文繁簡 per browser, the journal's shared lunar and
+fast-day settings), 蓮寶助手's 說話方式, 關於我 (the `memory` rows) and 帳號, each shared setting written as a `setting` row. Its brief
+says `web: true`, so the service's words name only what the web has. The service lets only the install,
+account and vault doors, 蓮寶's question, the two books and the day's credits be called from it (`WEB_ORIGINS`, `WEB_DOORS`). It stands alone with an account: sign-up, reset, turning
+sync on (the recovery code shown first), a new code or password, deleting. Writes go as `SyncEngine`'s do: kept here
+sealed (`pending`), one action at a time worked out from the rows as they stand, then pulled and sent, the later
+change standing; rows carry every column of the app's schema (`web/src/rows.ts`, `SCHEMA`, held to
+`app/schemas` by `web/test/rows.test.ts`: a Room version raised needs it raised too), and a deletion takes its
+record's children. No SQLite in the browser, so nothing readable lies on the disk. `web/test/sync.test.ts` runs it
+against the service's own Worker in-process.
