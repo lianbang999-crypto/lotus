@@ -1205,9 +1205,12 @@ private fun AnswerMessage(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Out of today's allowance, asking again will not help; the shop is the way on.
                     // NeedsKey is from before keys of one's own (2026-12-08): there is nothing to
-                    // set in 設定 any more, so it is retried like any other failure.
-                    val toSettings = m.failure == AskFailure.Kind.Unauthorized ||
-                        (m.failure == AskFailure.Kind.RateLimited && agent == Agent.Lotus)
+                    // set in 設定 any more, so it is retried like any other failure. Neither is the
+                    // model service's full minute anything to buy: the credits were paid back, and
+                    // offering the shop for the project's own ceiling would be asking the user to
+                    // pay for our own busy minute.
+                    val ours = m.failure == AskFailure.Kind.RateLimited && m.failureText != UPSTREAM_BUSY
+                    val toSettings = m.failure == AskFailure.Kind.Unauthorized || (ours && agent == Agent.Lotus)
                     if (toSettings && agent == Agent.Lotus) {
                         onShop?.let { shop -> FilledTonalButton(onClick = shop) { Text(stringResource(R.string.quota_shop)) } }
                     } else if (toSettings) {
@@ -1715,8 +1718,14 @@ internal fun quotaRefusal(code: String): Int? = when (code) {
     "daily_quota" -> R.string.chat_err_quota_used
     "busy" -> R.string.chat_err_busy
     "too_many_rounds" -> R.string.chat_err_too_many_rounds
+    // The model service's own minute is full: ours to deal with, so it is said in our words and the
+    // credits are already back. The provider's own message is English and about its own accounting.
+    UPSTREAM_BUSY -> R.string.chat_err_upstream_busy
     else -> null
 }
+
+/** The service's name for a model service too busy to answer: nothing the user did, and nothing to buy. */
+internal const val UPSTREAM_BUSY = "upstream_busy"
 
 private fun AskFailure.Kind?.messageRes(agent: Agent): Int = when (this) {
     AskFailure.Kind.NeedsKey -> if (agent == Agent.Lotus) R.string.chat_err_needs_model_key else R.string.chat_err_needs_key

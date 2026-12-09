@@ -16,6 +16,10 @@ class RefusalsSaidByTheAppTest {
         assertEquals(R.string.chat_err_quota_used, quotaRefusal("daily_quota"))
         assertEquals(R.string.chat_err_busy, quotaRefusal("busy"))
         assertEquals(R.string.chat_err_too_many_rounds, quotaRefusal("too_many_rounds"))
+        // The model service's own minute, full: our words, and never the provider's English
+        // `rpm limit exceeded`, which is about its own accounting and nothing the user did.
+        assertEquals(R.string.chat_err_upstream_busy, quotaRefusal(UPSTREAM_BUSY))
+        assertEquals("upstream_busy", UPSTREAM_BUSY)
     }
 
     @Test

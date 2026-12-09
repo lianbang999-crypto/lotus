@@ -118,15 +118,32 @@ test("small talk handed on to 蓮寶 itself is paid back, so the user pays for t
   }
 });
 
-test("small talk the model service refused is paid back, and with the credits gone it is refused in our own words", async () => {
-  const s = service(["down"]);
+test("the model service's full minute is asked once more, and said in our own words if it is still full", async () => {
+  // Its per-minute limit is the project's own, counted over every install together: one question of
+  // 蓮寶's rounds can meet it through no fault of the user's.
+  const s = service(["down", "不客氣"]);
   try {
     const { token } = await newDevice(SECRET);
-    const r = await s.say(token, "small_talk", "謝謝", "t1");
-    // The provider's own 429 never reaches the user as it is; the credit is not kept either.
-    assert.equal(r.status, 429);
-    assert.equal(await s.used(token), 0);
+    assert.equal((await s.say(token, "small_talk", "謝謝", "t1")).status, 200);
+    // Asked twice, paid for once.
+    assert.equal(s.asked.length, 2);
+    assert.equal(await s.used(token), 1);
   } finally {
     s.close();
+  }
+
+  const still = service(["down", "down"]);
+  try {
+    const { token } = await newDevice(SECRET);
+    const r = await still.say(token, "small_talk", "謝謝", "t1");
+    assert.equal(r.status, 429);
+    // Our own name for it, and our own words: `rpm limit exceeded` is English, about the provider's
+    // own accounting, and nothing the user did; the app has 重試 for this code, never the shop.
+    assert.equal(r.data.error.code, "upstream_busy");
+    assert.ok(!String(r.data.error.message).toLowerCase().includes("rpm"));
+    // Nothing was answered, so nothing is charged.
+    assert.equal(await still.used(token), 0);
+  } finally {
+    still.close();
   }
 });

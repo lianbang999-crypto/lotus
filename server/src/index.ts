@@ -1332,6 +1332,14 @@ const MAX_WRONG_CODES = 10;
 const UPSTREAM_BEGINS_MS = 60_000;
 
 /**
+ * How long to wait before asking the model service once more after it says its per-minute limit is
+ * full (`rpm limit exceeded`, HTTP 429). That limit is the project's own, counted over every install
+ * together, so one question of 蓮寶's six rounds can meet it through no fault of the user's; a breath
+ * is usually enough. Only one more try, and never for anything but that refusal.
+ */
+const UPSTREAM_AGAIN_MS = 1_200;
+
+/**
  * A signal that ends a fetch which has not begun to answer within [ms], and is let go once it has ([begun]): a whole
  * answer streams for longer than that, and must never be cut off for it.
  */
@@ -1350,6 +1358,13 @@ const REFUSALS: Record<Exclude<Verdict, "ok">, string> = {
   too_many_rounds: TOO_MANY_ROUNDS,
   busy: BUSY,
 };
+
+/**
+ * The model service's own per-minute limit, said in our words: its message is English and names its
+ * own accounting (`rpm limit exceeded`), which is ours to deal with and nothing the user did. The app
+ * has its own words for the code; an older one shows these.
+ */
+const UPSTREAM_BUSY = "蓮寶一時忙不過來，請稍候再試。";
 
 /** What goes on to the model service, by what the app says the request is for. */
 function sentBody(body: Record<string, unknown>, purpose: string | null, env: Env): Record<string, unknown> {
@@ -1418,18 +1433,30 @@ async function forward(
     );
   if (charge.verdict !== "ok") return failure(429, charge.verdict, REFUSALS[charge.verdict]);
 
-  const wait = untilBegun(UPSTREAM_BEGINS_MS);
-  const upstream = await fetch(`${env.UPSTREAM}/chat/completions`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${modelKey(env)}`,
-      "content-type": "application/json",
-      accept: request.headers.get("accept") ?? "application/json",
-    },
-    body: JSON.stringify(sentBody(body, purpose, env)),
-    signal: wait.signal,
-  }).catch(() => null);
-  wait.begun();
+  const sending = JSON.stringify(sentBody(body, purpose, env));
+  const ask = async () => {
+    const wait = untilBegun(UPSTREAM_BEGINS_MS);
+    const r = await fetch(`${env.UPSTREAM}/chat/completions`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${modelKey(env)}`,
+        "content-type": "application/json",
+        accept: request.headers.get("accept") ?? "application/json",
+      },
+      body: sending,
+      signal: wait.signal,
+    }).catch(() => null);
+    wait.begun();
+    return r;
+  };
+  let upstream = await ask();
+  // Its per-minute limit is full: the project's own ceiling, met through no fault of the user's, so it
+  // is asked once more after a breath rather than handed back as a refusal.
+  if (upstream?.status === 429) {
+    await upstream.body?.cancel().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, UPSTREAM_AGAIN_MS));
+    upstream = (await ask()) ?? upstream;
+  }
   // The model service not reached, or silent past the minute: the question is paid back, as any unanswered one is.
   if (!upstream) {
     if (charge.charged) await quotaOf(env).refund(device, day, paidFor, Date.now());
@@ -1439,6 +1466,9 @@ async function forward(
   // Not answered: the question is paid back.
   if (!upstream.ok && charge.charged) await quotaOf(env).refund(device, day, paidFor, Date.now());
   if (upstream.status === 401 || upstream.status === 403) return failure(502, "upstream", "服務暫時無法使用，請稍後再試");
+  // Still full after the second try. Its own words are English and about its own accounting, and the
+  // credits are back, so there is nothing for the user to buy: our words, and the app offers 重試.
+  if (upstream.status === 429) return failure(429, "upstream_busy", UPSTREAM_BUSY);
   let answer = upstream.body;
   if (upstream.ok && answer) {
     // One copy goes to the app as it comes; the other is read afterwards for what the answer used.

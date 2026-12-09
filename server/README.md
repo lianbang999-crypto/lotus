@@ -142,7 +142,13 @@ downloads begun (`downloads`), installs that came by a day with the app's versio
 the service's host alone; kept 31 days), questions, credits, payments, accounts, the pond, feedback, and the beta's usage
 reports (Insight, in `core/`'s README); never anyone's words. `assistant/LotusService`
 is its client. With the credits actually gone, 去商店 stands under the refused answer and in the line above the box
-(`ChatViewModel.outOfCredits`), and nowhere else, as running low is no reason to mention buying. What a question
+(`ChatViewModel.outOfCredits`), and nowhere else, as running low is no reason to mention buying. The model service's
+own per-minute limit is not that: it is the project's own ceiling, counted over every install together, so one question
+of 蓮寶's rounds can meet it through no fault of the user's. The service asks once more after a breath
+(`UPSTREAM_AGAIN_MS`), and if the minute is still full it refuses as `upstream_busy` in its own words, never passing on
+the provider's English `rpm limit exceeded`; the credits are paid back as for any unanswered question, and the app shows
+重試, not the shop (`quotaRefusal`, `UPSTREAM_BUSY`), as the shop there would be asking the user to pay for our own
+busy minute. What a question
 takes is never written on the screen (12-08): the credits are shown as one total, and 「還可以問 N 題」 says what is
 left, never a price. See `server/README.md`. An account is optional
 (`assistant/Accounts`, 設定 › 帳號; docs/ACCOUNTS.md): a phone or email and a password, so credits follow the

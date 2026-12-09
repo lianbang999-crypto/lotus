@@ -917,6 +917,7 @@
     <string name="chat_err_quota_used">Today\'s free credits are used up; they come back at midnight. You can also enter a redeem code in Settings, or look in the shop.</string>
     <string name="chat_err_busy">Many people are using Lotus today and the free allowance is spent. Please come back tomorrow.</string>
     <string name="chat_err_too_many_rounds">This question took too many steps, so it stops here. Try asking it another way.</string>
+    <string name="chat_err_upstream_busy">Lotus has more to answer than it can just now. Please try again in a moment; no credits were taken.</string>
     <string name="chat_err_unavailable">The service is unavailable for now. Please try again later.</string>
     <string name="chat_err_network">Could not connect. Please check the network and try again.</string>
     <string name="chat_err_protocol">Something went wrong with the answer. Please try again.</string>

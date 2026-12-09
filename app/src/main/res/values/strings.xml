@@ -958,6 +958,7 @@
     <string name="chat_err_quota_used">今天的免費積分用完了，午夜會再補上。也可以在「設定」輸入兌換碼，或到商店看看。</string>
     <string name="chat_err_busy">今天用的人很多，免費額度暫時用完了，請明天再來。</string>
     <string name="chat_err_too_many_rounds">這個問題查了太多步，先停在這裡。可以換個問法再問一次。</string>
+    <string name="chat_err_upstream_busy">蓮寶一時忙不過來，請稍候再試。積分沒有扣。</string>
     <string name="chat_err_unavailable">服務暫時不可用，請稍後再試。</string>
     <string name="chat_err_network">網絡連接失敗，請檢查網絡後重試。</string>
     <string name="chat_err_protocol">回答出了點問題，請重試。</string>
