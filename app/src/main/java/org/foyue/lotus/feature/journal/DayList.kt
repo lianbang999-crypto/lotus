@@ -171,7 +171,11 @@ fun LazyListScope.dayEntries(
         item(key = "note-" + n.id) {
             val s = script.current
             DayRow(timed, stringResource(R.string.notes_title), LotusIcons.FilePencil, if (n.body.isBlank()) stringResource(R.string.journal_mark_line, s(n.refQuote.orEmpty())) else stringResource(R.string.journal_note_line, n.body), s(n.refTitle.orEmpty())) {
+                // A note on a passage opens at its passage, where its words are written and changed; one of
+                // the user's own, tied to no passage, opens on its own page, as it does from 搜尋. Tapped it
+                // did nothing at all, so what was written could neither be read whole nor put right.
                 n.refArticle?.let { onOpen(Route.Reader(it, n.refParagraph, tab = tab)) }
+                    ?: onOpen(Route.Diary(n.id, date, note = true, tab = tab))
             }
         }
     }
