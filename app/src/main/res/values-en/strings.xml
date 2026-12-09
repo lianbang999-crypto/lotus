@@ -393,7 +393,7 @@
     <string name="voice_unavailable">Can\'t listen right now. Please type instead</string>
     <string name="voice_say_again">Please say it again</string>
     <string name="voice_consent_title">Use a recording for text?</string>
-    <string name="voice_consent_text">This phone can\'t recognise speech by itself. With a recording, what you say goes to Lotus\'s service and on to SiliconFlow to be turned into text; with your own SiliconFlow key, it goes straight to them. If you\'d rather not send it, typing works the same.</string>
+    <string name="voice_consent_text">This phone can\'t recognise speech by itself. With a recording, what you say goes to Lotus\'s service and on to SiliconFlow to be turned into text. If you\'d rather not send it, typing works the same.</string>
     <string name="voice_consent_yes">Use a recording</string>
     <string name="voice_consent_no">No, thanks</string>
     <string name="settings_recording">Recordings to text</string>
@@ -712,7 +712,7 @@
     <string name="chat_thinking_after_web">Lotus is reading the pages it found…</string>
     <string name="chat_thinking_after_journal">Lotus is looking at what it found in your journal…</string>
     <string name="chat_disclaimer_lotus">AI can be wrong; the original text is what counts</string>
-    <string name="chat_err_needs_model_key">Lotus needs a model key to answer. Please enter your SiliconFlow (or another compatible service\'s) key in Settings.</string>
+    <string name="chat_err_needs_model_key">This question could not be sent to Lotus\'s service just now. Please try again.</string>
     <string name="chat_suggest_morning_1">What\'s on today?</string>
     <string name="chat_suggest_morning_2">Note something down for me</string>
     <string name="chat_suggest_morning_3">My mind wanders when I recite. What do the Collected Letters say?</string>
@@ -911,8 +911,8 @@
     <string name="chat_attach_unreadable">This file can\'t be read. Pictures, PDFs, text files or Word (.docx) can be attached</string>
     <string name="chat_quote_default_question">What does this passage say? How can I carry it out in daily practice?</string>
     <string name="chat_go_settings">Go to Settings</string>
-    <string name="chat_err_needs_key">Asking the Collected Letters needs an access key. Please enter it in Settings.</string>
-    <string name="chat_err_unauthorized">The key was not accepted. Please check the key in Settings.</string>
+    <string name="chat_err_needs_key">The question could not reach Lotus\'s service just now. Please try again.</string>
+    <string name="chat_err_unauthorized">The service did not accept this phone. Please sign in again under Settings › Account, or try again later.</string>
     <string name="chat_err_rate">Too many questions at once. Please wait a little and try again.</string>
     <string name="chat_err_quota_used">Today\'s free credits are used up; they come back at midnight. You can also enter a redeem code in Settings, or look in the shop.</string>
     <string name="chat_err_busy">Many people are using Lotus today and the free allowance is spent. Please come back tomorrow.</string>
@@ -1172,7 +1172,6 @@
     <string name="redeem_err_unknown">That code is not right. Please check it once more.</string>
     <string name="redeem_err_used">That code has already been used.</string>
     <string name="redeem_err_too_many_tries">Too many wrong codes today. Please try again tomorrow.</string>
-    <string name="settings_get_key">Get a key of your own from SiliconFlow</string>
     <string name="settings_invite_note">Sign up to SiliconFlow through this link and complete their identity check (an ID card and a face check), and SiliconFlow gives you a voucher (16 yuan for now; their offer page is what counts) that pays for your use of Lotus. The project receives one too, all of it spent on everyone\'s free daily credits.</string>
     <string name="quota_used_up">Credits used up; the daily credits are topped up at midnight.</string>
     <plurals name="quota_left">
@@ -1201,7 +1200,7 @@
     <string name="settings_assistant_role_hint">In the phone\'s default apps, set the digital assistant to Lotus</string>
     <string name="settings_assistant_role_on">Set</string>
     <string name="settings_reminders_fix">Notifications are off</string>
-    <string name="backup_hint">The phone keeps a snapshot every day. Before changing phones, export a backup file and keep it somewhere else; books you added yourself are only in that file. Keys are not written into it and must be entered again after restoring.</string>
+    <string name="backup_hint">The phone keeps a snapshot every day. Before changing phones, export a backup file and keep it somewhere else; books you added yourself are only in that file.</string>
     <string name="account_title">Account</string>
     <string name="account_signed_out">Not signed in</string>
     <string name="account_hint">Everything works without signing in. Signed in, your credits follow the account and aren\'t lost when you change phones.</string>

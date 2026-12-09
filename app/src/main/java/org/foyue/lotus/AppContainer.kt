@@ -7,7 +7,6 @@ import org.foyue.lotus.core.CrashNote
 import org.foyue.lotus.feature.reader.ReadAloud
 import android.os.SystemClock
 
-import org.foyue.lotus.ask.AskFailure
 
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -352,14 +351,12 @@ class AppContainer(context: Context) {
         val kind = info.service ?: return null
         return clients.getOrPut(agent) {
             when (kind) {
-                // 文鈔 needs a key: the user's own if they set one, else the proxy asks with the project's.
+                // 文鈔 needs a key, and it is the project's: the question goes through the service's own
+                // door, which holds it. A key of the user's own was taken out (2026-12-08), and one left
+                // on a phone by an older version is not read but deleted ([forgetOwnKeys]), so a phone
+                // that asked with its own key goes on asking here with nothing asked of the user.
                 ServiceKind.Wenchao -> WenchaoAskClient(http, endpoint = {
-                    val own = secrets.get(SecretStore.WENCHAO_KEY)?.takeIf { it.isNotBlank() }
-                    when {
-                        own != null -> "${info.baseUrl}/api/ai" to own
-                        agent == Agent.Wenchao -> "${service.baseUrl}/ask/${agent.id}" to service.token()
-                        else -> throw AskFailure(AskFailure.Kind.NeedsKey)
-                    }
+                    "${service.baseUrl}/ask/${agent.id}" to service.token()
                 })
                 // 大安 is open, but asked through the proxy so that its questions are counted in credits too.
                 ServiceKind.Foyue -> FoyueAskClient(http, baseUrl = info.baseUrl, proxy = if (agent == Agent.Daan) {

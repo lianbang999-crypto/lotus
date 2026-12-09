@@ -79,15 +79,11 @@ class LotusApp : Application() {
         // Before anything can change the counter's choice: the lotus stays with whoever chose it while it was free.
         container.appScope.launch { runCatching { container.settings.keepLotusGivenFree() } }
 
-        // A key of the user's own was taken out (2026-12-08): one still lying on a phone from an older
-        // version is deleted here, so the app keeps no key of anyone's.
-        container.appScope.launch {
-            runCatching {
-                if (org.foyue.lotus.core.SecretStore.MODEL_KEY in container.secrets.present.value) {
-                    container.secrets.remove(org.foyue.lotus.core.SecretStore.MODEL_KEY)
-                }
-            }
-        }
+        // Keys of the user's own were taken out (2026-12-08): any still lying on a phone from an older
+        // version is deleted here, 蓮寶's model's and 文鈔's alike, so the app keeps no key of anyone's.
+        // Nothing else is asked of the user: both go through the project's service now, which signs
+        // this install itself, so an upgrade needs no clearing of data, reinstall or signing in again.
+        container.appScope.launch { runCatching { org.foyue.lotus.core.forgetOwnKeys(container.secrets) } }
         // Exchanged on another phone of the same account, or before a reinstall: the service's word brings it back.
         container.appScope.launch {
             container.service.quota.collect { q ->

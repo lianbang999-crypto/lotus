@@ -1204,7 +1204,9 @@ private fun AnswerMessage(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Out of today's allowance, asking again will not help; the shop is the way on.
-                    val toSettings = m.failure == AskFailure.Kind.NeedsKey || m.failure == AskFailure.Kind.Unauthorized ||
+                    // NeedsKey is from before keys of one's own (2026-12-08): there is nothing to
+                    // set in 設定 any more, so it is retried like any other failure.
+                    val toSettings = m.failure == AskFailure.Kind.Unauthorized ||
                         (m.failure == AskFailure.Kind.RateLimited && agent == Agent.Lotus)
                     if (toSettings && agent == Agent.Lotus) {
                         onShop?.let { shop -> FilledTonalButton(onClick = shop) { Text(stringResource(R.string.quota_shop)) } }

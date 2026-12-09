@@ -87,6 +87,11 @@ class SecretStore(context: Context) : Secrets {
     }
 
     companion object {
+        /**
+         * A key of the user's own for 文鈔, from before keys of one's own were taken out
+         * (2026-12-08). As [MODEL_KEY], the name stays only to be deleted; 文鈔 is asked
+         * through the project's service, which holds that key.
+         */
         const val WENCHAO_KEY = "wenchao_api_key"
 
         /**
@@ -95,6 +100,9 @@ class SecretStore(context: Context) : Secrets {
          * ([LotusApp]); nothing writes it any more.
          */
         const val MODEL_KEY = "model_api_key"
+
+        /** Every key of the user's own the app no longer keeps, deleted by [forgetOwnKeys]. */
+        val OWN_KEYS = listOf(MODEL_KEY, WENCHAO_KEY)
         /** This install's token for the project's model service (assistant/LotusService). */
         const val INSTALL_TOKEN = "lotus_install_token"
         /** The signed-in account's session on that service (assistant/Accounts); absent while signed out. */
@@ -107,4 +115,13 @@ class SecretStore(context: Context) : Secrets {
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val IV = 12
     }
+}
+
+/**
+ * Deletes any key of the user's own left on this phone by a version that let them type one
+ * (2026-12-08). Nothing reads them any more, so an upgrade needs no word from the user: the
+ * questions go through the project's service from the next one on, and the keys simply go.
+ */
+suspend fun forgetOwnKeys(secrets: Secrets) {
+    SecretStore.OWN_KEYS.forEach { name -> if (secrets.get(name) != null) secrets.set(name, null) }
 }

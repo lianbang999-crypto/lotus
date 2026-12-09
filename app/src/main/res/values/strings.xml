@@ -417,7 +417,7 @@
     <string name="voice_unavailable">現在聽不到，請直接打字</string>
     <string name="voice_say_again">請再說一遍</string>
     <string name="voice_consent_title">用錄音轉成文字？</string>
-    <string name="voice_consent_text">這部手機自己聽不了。若用錄音，你說的話會送到蓮寶的服務，再交給硅基流動轉成文字；已填自己的硅基流動密鑰時，則直接送給它。不想送出，打字也一樣。</string>
+    <string name="voice_consent_text">這部手機自己聽不了。若用錄音，你說的話會送到蓮寶的服務，再交給硅基流動轉成文字。不想送出，打字也一樣。</string>
     <string name="voice_consent_yes">用錄音</string>
     <string name="voice_consent_no">不用</string>
     <string name="settings_recording">錄音轉文字</string>
@@ -750,7 +750,7 @@
     <string name="chat_thinking_after_web">蓮寶在讀找到的網頁…</string>
     <string name="chat_thinking_after_journal">蓮寶在看手帳裡查到的…</string>
     <string name="chat_disclaimer_lotus">AI 可能出錯，經文以原文為準</string>
-    <string name="chat_err_needs_model_key">蓮寶需要模型密鑰才能回答。請在「設定」中填寫你的硅基流動（或其他兼容服務）密鑰。</string>
+    <string name="chat_err_needs_model_key">這個問題一時沒能送到蓮寶的服務。請重試。</string>
     <!-- What the empty 蓮寶 page offers, by the time of day: the journal, practice, the books. -->
     <string name="chat_suggest_morning_1">今天有什麼安排？</string>
     <string name="chat_suggest_morning_2">幫我記一件事</string>
@@ -952,8 +952,8 @@
     <string name="chat_attach_unreadable">這個檔案讀不了：可以附上圖片、PDF、文字檔或 Word（.docx）</string>
     <string name="chat_quote_default_question">这一段讲的是什么？在日常修行中可以怎样落实？</string>
     <string name="chat_go_settings">前往設定</string>
-    <string name="chat_err_needs_key">問文鈔需要接入密鑰。請在「設定」中填寫。</string>
-    <string name="chat_err_unauthorized">密鑰未被接受，請檢查設定中的密鑰。</string>
+    <string name="chat_err_needs_key">問文鈔的話一時沒能送到蓮寶的服務。請重試。</string>
+    <string name="chat_err_unauthorized">服務不接受這部手機的憑證。請在「設定 › 帳號」重新登入，或稍後再試。</string>
     <string name="chat_err_rate">提問太頻繁了，請稍候再試。</string>
     <string name="chat_err_quota_used">今天的免費積分用完了，午夜會再補上。也可以在「設定」輸入兌換碼，或到商店看看。</string>
     <string name="chat_err_busy">今天用的人很多，免費額度暫時用完了，請明天再來。</string>
@@ -1220,7 +1220,6 @@
     <string name="redeem_err_unknown">兌換碼不對，請再核對一次。</string>
     <string name="redeem_err_used">這個兌換碼已經用過了。</string>
     <string name="redeem_err_too_many_tries">今天試錯太多次了，明天再試。</string>
-    <string name="settings_get_key">去硅基流動申請自己的密鑰</string>
     <string name="settings_invite_note">經這個連結註冊硅基流動，並完成實名認證（要填身份證、做人臉核驗）之後，你會得到硅基流動的代金券（目前是 16 元，以硅基流動的活動頁為準），可以拿來支付在蓮寶裡的使用。專案也會得到一份，全部用來支付大家每天的免費積分。</string>
     <string name="quota_used_up">積分用完了，每天送的積分午夜會補足。</string>
     <plurals name="quota_left">
@@ -1249,7 +1248,7 @@
     <string name="settings_assistant_role_hint">在手機的預設應用程式裡，把數位助理設為蓮寶</string>
     <string name="settings_assistant_role_on">已設定</string>
     <string name="settings_reminders_fix">通知未開啟</string>
-    <string name="backup_hint">手機每天存一份快照。換手機前，請匯出備份檔存到別處；自己加入的書只在這個檔裡。密鑰不會寫進去，恢復後要重新填。</string>
+    <string name="backup_hint">手機每天存一份快照。換手機前，請匯出備份檔存到別處；自己加入的書只在這個檔裡。</string>
     <!-- 帳號: optional; the service's own words say what went wrong. -->
     <string name="account_title">帳號</string>
     <string name="account_signed_out">未登入</string>

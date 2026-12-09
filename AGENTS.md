@@ -212,7 +212,7 @@ deal. Nothing the first page waits for runs on the main thread: what it needs is
   books on the phone whole (`MAX_PASSAGES` paragraphs, `PASSAGE_CHARS` in all, a book of the user's own left out as it
   is left out of the search), for 蓮寶 to read out or quote word for word; each paragraph it read is a source of its
   own. It came with `Prompt.VERSION` 2, so an older app is never told of a tool it cannot call. 文鈔 is asked through the project's
-  service (`/v1/ask/wenchao`, which holds the wenchao key), or with the user's own key; 大安 through the service too (`/v1/ask/daan`), or foyue.org directly when the service has no such door.
+  service (`/v1/ask/wenchao`, which holds the wenchao key), never with a key of the user's own; 大安 through the service too (`/v1/ask/daan`), or foyue.org directly when the service has no such door.
   蓮寶 asks one master's book a question, never both (the user, 11-29, for speed): the one the user names, else 大安 for
   how to practise day to day and 文鈔 for 倫常因果 and the teaching's ground, 大安 when unsure (`oneBook` in the
   service's words); a second `ask_scripture` in the same question is held back by the engine (`oncePerQuestion`,
@@ -304,8 +304,11 @@ deal. Nothing the first page waits for runs on the main thread: what it needs is
   `/v1/lotus/chat/completions`, its `v` the tools the app has, raised with new words on the service first, so deploy the
   service before the app), and a service that has no such door answers 404 rather than 蓮寶 answering with no rules. That
   door is the only one: a key of the user's own was taken out (12-08), so every question goes through the service, which
-  holds the key that pays for the model, and no key of anyone's is kept in the app (one an older version stored is
-  deleted at the next start, `LotusApp`). The words mirror the rules below; change both together. The app counts the times the service
+  holds the key that pays for the model, and no key of anyone's is kept in the app. A phone that asked with its own key,
+  蓮寶's model's or 文鈔's, needs nothing of the user when it updates: neither key is read any more (`AppContainer.scripture`
+  asks 文鈔 through the service's door as it asks 大安's), both are deleted at the next start (`core/forgetOwnKeys`,
+  `SecretStore.OWN_KEYS`, from `LotusApp`), and the install's token and the account's session are left as they are, so
+  nothing is cleared, reinstalled or signed in to again. `NeedsKey` is kept only because older rows hold its name. The words mirror the rules below; change both together. The app counts the times the service
   could not be reached, by day and network (`ReachLog`), and tells it once it can (`/v1/reach`; 數據 shows them), to see
   whether mainland phones get through.
 - `web/` 蓮寶 on the web (`web/README.md`, docs/SYNC.md 網頁版): static TypeScript, no framework, `textContent` only under

@@ -417,7 +417,7 @@
     <string name="voice_unavailable">现在听不到，请直接打字</string>
     <string name="voice_say_again">请再说一遍</string>
     <string name="voice_consent_title">用录音转成文字？</string>
-    <string name="voice_consent_text">这部手机自己听不了。若用录音，你说的话会送到莲宝的服务，再交给硅基流动转成文字；已填自己的硅基流动密钥时，则直接送给它。不想发送，打字也一样。</string>
+    <string name="voice_consent_text">这部手机自己听不了。若用录音，你说的话会送到莲宝的服务，再交给硅基流动转成文字。不想发送，打字也一样。</string>
     <string name="voice_consent_yes">用录音</string>
     <string name="voice_consent_no">不用</string>
     <string name="settings_recording">录音转文字</string>
@@ -750,7 +750,7 @@
     <string name="chat_thinking_after_web">莲宝在读找到的网页…</string>
     <string name="chat_thinking_after_journal">莲宝在看手帐里查到的…</string>
     <string name="chat_disclaimer_lotus">AI 可能出错，经文以原文为准</string>
-    <string name="chat_err_needs_model_key">莲宝需要模型密钥才能回答。请在「设置」中填写你的硅基流动（或其他兼容服务）密钥。</string>
+    <string name="chat_err_needs_model_key">这个问题一时没能送到莲宝的服务。请重试。</string>
     <!-- What the empty 莲宝 page offers, by the time of day: the journal, practice, the books. -->
     <string name="chat_suggest_morning_1">今天有什么安排？</string>
     <string name="chat_suggest_morning_2">帮我记一件事</string>
@@ -952,8 +952,8 @@
     <string name="chat_attach_unreadable">这个文件读不了：可以附上图片、PDF、文本文件或 Word（.docx）</string>
     <string name="chat_quote_default_question">这一段讲的是什么？在日常修行中可以怎样落实？</string>
     <string name="chat_go_settings">前往设置</string>
-    <string name="chat_err_needs_key">问文钞需要接入密钥。请在「设置」中填写。</string>
-    <string name="chat_err_unauthorized">密钥未被接受，请检查设置中的密钥。</string>
+    <string name="chat_err_needs_key">问文钞的话一时没能送到莲宝的服务。请重试。</string>
+    <string name="chat_err_unauthorized">服务不接受这部手机的凭证。请在「设置 › 账号」重新登录，或稍后再试。</string>
     <string name="chat_err_rate">提问太频繁了，请稍候再试。</string>
     <string name="chat_err_quota_used">今天的免费积分用完了，午夜会再补上。也可以在「设置」输入兑换码，或到商店看看。</string>
     <string name="chat_err_busy">今天用的人很多，免费额度暂时用完了，请明天再来。</string>
@@ -1220,7 +1220,6 @@
     <string name="redeem_err_unknown">兑换码不对，请再核对一次。</string>
     <string name="redeem_err_used">这个兑换码已经用过了。</string>
     <string name="redeem_err_too_many_tries">今天试错太多次了，明天再试。</string>
-    <string name="settings_get_key">去硅基流动申请自己的密钥</string>
     <string name="settings_invite_note">经这个链接注册硅基流动，并完成实名认证（要填身份证、做人脸核验）之后，你会得到硅基流动的代金券（目前是 16 元，以硅基流动的活动页为准），可以拿来支付在莲宝里的使用。项目也会得到一份，全部用来支付大家每天的免费积分。</string>
     <string name="quota_used_up">积分用完了，每天送的积分午夜会补足。</string>
     <plurals name="quota_left">
@@ -1249,7 +1248,7 @@
     <string name="settings_assistant_role_hint">在手机的默认应用里，把数字助理设为莲宝</string>
     <string name="settings_assistant_role_on">已设置</string>
     <string name="settings_reminders_fix">通知未开启</string>
-    <string name="backup_hint">手机每天存一份快照。换手机前，请导出备份文件存到别处；自己加入的书只在这个档里。密钥不会写进去，恢复后要重新填。</string>
+    <string name="backup_hint">手机每天存一份快照。换手机前，请导出备份文件存到别处；自己加入的书只在这个档里。</string>
     <!-- 账号: optional; the service's own words say what went wrong. -->
     <string name="account_title">账号</string>
     <string name="account_signed_out">未登录</string>
