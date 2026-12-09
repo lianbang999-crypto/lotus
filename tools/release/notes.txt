@@ -1,12 +1,7 @@
 # What the next version fixes and makes better: one short line each, in 繁體, said to the user
 # when it is ready to install (release.json's "notes"). Write them before tools/release/publish-app.sh;
 # lines starting with # are left out. Rewrite this file for every version.
-蓮寶聊心情與日常用自己的話回應，必要時才引經據典，並跟著你用的語言和文字
-蓮寶會記住你的近況，長談時也記得你先前說過的話
-蓮寶說到哪一頁，回答底下就有那一頁的門；也可以請它記下功課
-回答中途按停或查到一半，底下都有接著寫與重試；正在查東西時說的話不會再消失
-每一則回答底下都有複製、朗讀與存成筆記
-提醒在通知關著時會說出來並附上開啟通知；齋日提醒先說明再請你開啟
-待辦裡重複的待辦只站它下一個還沒做的日子
-放生池的魚游動更自然，前一片水放滿後便能前往下一片
-手帳的編輯頁上來時不再抖動
+以前填過密鑰的手機，升級後自動改用蓮寶的服務，不用清資料、重裝或重新登入
+聊天改用付費模型，不再碰上每分鐘的額度；打招呼、道謝一句計 1 分，轉給蓮寶回答時那一分退回
+蓮寶一時忙不過來時，會用自己的話說，並且不扣積分
+日抽屜裡自己寫的筆記，點一下就打開
