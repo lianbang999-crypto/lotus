@@ -18,6 +18,8 @@ class EnglishStringsTest {
     /** Kept in Chinese on purpose: what is recited or read, never translated. */
     private val chineseOnPurpose = setOf(
         "reader_preview_sample", "pond_name", "pond_refuge", "pond_chant_amituofo", "pond_chant_guanyin",
+        // A language is named in its own letters, and 蓮寶's own name is not translated.
+        "language_traditional", "language_simplified",
     )
 
     private val placeholder = Regex("%(\\d+\\$)?[sdf%]")

@@ -9,6 +9,7 @@ import org.foyue.lotus.ui.components.rememberAllowNotifications
 import android.Manifest
 import android.app.TimePickerDialog
 import android.app.role.RoleManager
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.text.format.Formatter
@@ -30,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -105,7 +107,7 @@ import org.foyue.lotus.core.FastDays
 import org.foyue.lotus.core.LocalVoice
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.data.AnswerLength
-import org.foyue.lotus.data.ScriptMode
+import org.foyue.lotus.core.AppLanguage
 import org.foyue.lotus.data.SpeakingStyle
 import org.foyue.lotus.feature.journal.label
 import org.foyue.lotus.feature.reader.label
@@ -255,11 +257,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
+    /** The one language choice; the phone keeps it from Android 13 on, so it is read from there. */
+    val language: StateFlow<AppLanguage> = c.locale.language
 
-    fun setScript(mode: ScriptMode) {
-        viewModelScope.launch { c.settings.setScript(mode) }
-    }
+    fun setLanguage(language: AppLanguage) = c.locale.set(language)
 
     val look: StateFlow<AppLook> = c.settings.appLook.map(AppLook::of).stateIn(viewModelScope, SharingStarted.Eagerly, AppLook.Plain)
 
@@ -525,7 +526,7 @@ fun SettingsScreen(onBack: () -> Unit, onAboutMe: () -> Unit = {}, onShop: () ->
 
 @Composable
 private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: (SettingsPage) -> Unit, onAboutMe: () -> Unit, onShop: () -> Unit) {
-    val script by vm.script.collectAsStateWithLifecycle()
+    val language by vm.language.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
 
     // A newer version, only when there is one: one quiet row, nothing else asks.
@@ -536,7 +537,7 @@ private fun SettingsList(vm: SettingsViewModel, notifications: Boolean, onOpen: 
     // so the credits are said once on this page.
     UsageCard(quota, Modifier.padding(top = 8.dp, bottom = 8.dp), onClick = onShop)
 
-    SettingRow(stringResource(R.string.settings_display), value = stringResource(script.label())) { onOpen(SettingsPage.Display) }
+    SettingRow(stringResource(R.string.settings_display), value = stringResource(language.label())) { onOpen(SettingsPage.Display) }
     Hairline()
     // Said only when reminders could not reach the user at all; nothing presses them to turn anything on.
     SettingRow(
@@ -776,27 +777,21 @@ private fun DisplayPage(vm: SettingsViewModel) {
     }
     Text(stringResource(R.string.settings_look_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
 
-    // The interface's own letters are the phone's word, and from Android 13 on the phone lets each
-    // app have its own (系統設定 › 應用程式 › 蓮寶 › 語言). Below that there is nothing here to change,
-    // so nothing is offered; the scripture's 繁簡 below is the app's own and is always there.
+    // The one choice over letters (docs/LANGUAGE.md): the interface, the scripture and what 蓮寶
+    // falls back to, all together. From Android 13 on the phone keeps it (系統設定 › 應用程式 › 蓮寶
+    // › 語言 shows the same thing) and recreates the pages itself; below 13 we do it here.
     val context = LocalContext.current
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        SettingRow(
-            stringResource(R.string.settings_interface_language),
-            subtitle = stringResource(R.string.settings_interface_language_hint),
-        ) {
-            runCatching {
-                context.startActivity(Intent(SystemSettings.ACTION_APP_LOCALE_SETTINGS, "package:${context.packageName}".toUri()))
-            }.onFailure { context.startActivity(Intent(SystemSettings.ACTION_SETTINGS)) }
+    val language by vm.language.collectAsStateWithLifecycle()
+    Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppLanguage.entries.forEach { l ->
+            Choice(stringResource(l.label()), language == l) {
+                vm.setLanguage(l)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) (context as? Activity)?.recreate()
+            }
         }
     }
-
-    val script by vm.script.collectAsStateWithLifecycle()
-    Text(stringResource(R.string.settings_script), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { vm.setScript(m) } }
-    }
-    Text(stringResource(R.string.settings_script_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+    Text(stringResource(R.string.settings_language_hint), style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
 
     val showDaily by vm.showDaily.collectAsStateWithLifecycle()
     val lunar by vm.lunar.collectAsStateWithLifecycle()
@@ -818,6 +813,14 @@ private fun DisplayPage(vm: SettingsViewModel) {
 private fun AppLook.label(): Int = when (this) {
     AppLook.Plain -> R.string.look_plain
     AppLook.Dunhuang -> R.string.look_dunhuang
+}
+
+/** What each language is called. Each is written in its own letters, so it reads as itself. */
+private fun AppLanguage.label(): Int = when (this) {
+    AppLanguage.System -> R.string.language_system
+    AppLanguage.Traditional -> R.string.language_traditional
+    AppLanguage.Simplified -> R.string.language_simplified
+    AppLanguage.English -> R.string.language_english
 }
 
 @Composable

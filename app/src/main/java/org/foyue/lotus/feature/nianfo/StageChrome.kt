@@ -217,7 +217,7 @@ internal val Moon: StagePicture = { t, _ ->
     brush(crescent, 1.2f, t.line, closed = true, alpha = 0.85f, breath = 4f)
 }
 
-/** 改數目, or a line of one's own: a 毛筆, its bamboo shaft and its inked tip. */
+/** 補錄, or a line of one's own: a 毛筆, its bamboo shaft and its inked tip. */
 internal val WritingBrush: StagePicture = { t, _ ->
     brush(listOf(Offset(8f, -9.5f), Offset(-2.5f, 3.5f)), 3.4f, t.clay(0xFFB98D58), taper = 60f)
     brush(listOf(Offset(8f, -9.5f), Offset(-2.5f, 3.5f)), 0.8f, t.line, alpha = 0.6f, taper = 60f)

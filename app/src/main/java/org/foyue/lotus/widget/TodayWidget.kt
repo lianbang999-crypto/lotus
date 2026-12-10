@@ -145,8 +145,10 @@ class TodayWidget : AppWidgetProvider() {
         }
 
         /** Draws today on every widget there is, and sets the redraw for the next midnight. */
-        suspend fun refresh(context: Context, container: AppContainer) {
-            val ids = ids(context)
+        suspend fun refresh(base: Context, container: AppContainer) {
+            // The widget's words are in the language chosen in 設定 › 顯示 › 語言, as the app's own pages are.
+            val context = container.locale.strings()
+            val ids = ids(base)
             if (ids.isEmpty()) return
             val day = container.time.today()
             val items = todayOrder(container.agenda.occurrences(day, day).first())

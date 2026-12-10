@@ -15,6 +15,11 @@ delete that asks first. It is free (voice is a feature the app already has, not 
 says it is better than what the phone does, and it is not a second privacy switch — 蓮寶 has only `knowsMe`.
 With it on the phone a recording is made into words there and is never sent, so it asks nothing of 錄音轉文字.
 
+設定 › 顯示 holds the one choice over letters: 語言 (跟隨系統 · 繁體中文 · 简体中文 · English, `core/AppLocale`), which
+settles the interface, the script every passage is read in and the language 蓮寶 falls back to (docs/LANGUAGE.md); the
+row for it on the settings list shows which one is in force. 經文繁簡 and 介面語言 were two rows here until 2026-12-09
+and are gone: one choice, and nothing to set twice. Below Android 13 choosing recreates the page at once.
+
 Feedback: 設定 › 意見回饋 (`FeedbackPage`: 許願, 建議, 問題 or 其他, the words, a contact if the user likes, and plainly what goes
 with it, the version, Android's and the phone's model) posts to the service's `/v1/feedback`, as the site's
 community.html does (feedback.html now leads there). 蓮友園地 (the user, 11-14: 「可以查看，像個社區」): a writer may open their words

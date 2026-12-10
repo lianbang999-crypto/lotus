@@ -32,6 +32,11 @@ import org.foyue.lotus.R
  * counts and keeps nothing itself.
  */
 class ReadAloudService : Service() {
+    /** The note is in the language chosen in 設定 › 顯示 › 語言. */
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(org.foyue.lotus.core.AppLocale.wrap(base))
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

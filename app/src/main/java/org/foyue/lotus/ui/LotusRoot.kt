@@ -213,12 +213,12 @@ fun LotusRoot(
         }
     }
 
-    // Scripture lettering (source / traditional / simplified), applied wherever corpus text is shown.
+    // Everything is lettered as the interface is (設定 › 顯示 › 語言): the corpus below, and the
+    // words held in code with it. A book of the user's own keeps its letters; the reader says so.
     val container = LocalAppContainer.current
-    val scriptMode by container.settings.script.collectAsStateWithLifecycle(ScriptMode.Source)
-    val script by produceState(ScriptDisplay.Source, scriptMode) { value = container.script.display(scriptMode) }
-    // And the words held in code, lettered as the interface is.
     val simplified = stringResource(R.string.interface_script) == "Hans"
+    val scriptMode = if (simplified) ScriptMode.Simplified else ScriptMode.Traditional
+    val script by produceState(ScriptDisplay.Source, scriptMode) { value = container.script.display(scriptMode) }
     val interfaceScript by produceState(ScriptDisplay.Source, simplified) { value = container.script.forInterface(simplified) }
 
     // Forget the saved UI state of screens that have been popped for good.
@@ -757,7 +757,7 @@ private fun Screen(
             onOpenArticle = { nav.push(Route.Reader(it, tab = r.tab)) },
             onCredits = { nav.push(Route.Shop(r.tab)) },
         )
-        Route.PracticeRecords -> PracticeRecordsScreen(onOpen = open, onBack = { nav.back() })
+        is Route.PracticeRecords -> PracticeRecordsScreen(r.month, onOpen = open, onBack = { nav.back() })
         Route.Journal -> JournalScreen(
             onOpen = open,
             onSelectTab = nav::select,

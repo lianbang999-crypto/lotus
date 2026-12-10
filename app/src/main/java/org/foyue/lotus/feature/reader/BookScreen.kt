@@ -31,7 +31,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,6 +70,7 @@ import org.foyue.lotus.share.PosterSheet
 import org.foyue.lotus.share.Shared
 import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.ScriptDisplay
+import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.corpus.ArticleEntry
 import org.foyue.lotus.corpus.BookInfo
 import org.foyue.lotus.data.Bookmark
@@ -141,9 +144,21 @@ class BookViewModel(private val c: AppContainer, private val bookId: String) : V
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** A book of the user's own keeps its own letters here too; see [org.foyue.lotus.feature.reader.ReaderScreen]. */
 @Composable
 fun BookScreen(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
+    val corpus = LocalAppContainer.current.corpus
+    val own by produceState(false, bookId) {
+        value = runCatching { corpus.book(bookId)?.collectionId == CorpusStore.OWN }.getOrDefault(false)
+    }
+    CompositionLocalProvider(LocalScript provides if (own) ScriptDisplay.Source else LocalScript.current) {
+        BookPage(bookId, onOpen, onBack)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BookPage(bookId: String, onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val vm = lotusViewModel(key = "book-$bookId") { BookViewModel(it, bookId) }
     val contents by vm.contents.collectAsStateWithLifecycle()
     val missing by vm.missing.collectAsStateWithLifecycle()

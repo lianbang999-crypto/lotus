@@ -1995,7 +1995,7 @@ private fun DaySheet(
                         contentPadding = PaddingValues(bottom = 24.dp + below),
                     ) {
                         dayEntries(
-                            shown, detail, shown == today, categories, onDone, onOpen, onSelectTab,
+                            shown, detail, categories, onDone, onOpen,
                             onRemoveSticker = onRemoveSticker,
                             onNote = { onNote(shown, it) },
                         )

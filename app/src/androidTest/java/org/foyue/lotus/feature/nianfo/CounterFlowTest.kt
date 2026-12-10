@@ -185,7 +185,7 @@ class CounterFlowTest {
         rule.waitUntil(10_000) { todayCount(firstId) == 3 }
     }
 
-    /** Opens the paper sheet the 功課's name carries: the ways of counting, 改數目 and 撤銷. */
+    /** Opens the paper sheet the 功課's name carries: the ways of counting, 補錄 and 撤銷. */
     private fun openSheet(name: String) = rule.onNode(hasText(name) and hasClickAction()).performClick()
 
     /**

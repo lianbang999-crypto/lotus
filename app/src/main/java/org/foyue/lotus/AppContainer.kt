@@ -1,6 +1,7 @@
 package org.foyue.lotus
 
 import org.foyue.lotus.R
+import org.foyue.lotus.core.AppLocale
 import org.foyue.lotus.core.LocalVoice
 import org.foyue.lotus.core.RecordingConsent
 import org.foyue.lotus.core.SherpaVoice
@@ -93,6 +94,9 @@ class AppContainer(context: Context) {
     val books: BookPacks by lazy { BookPacks(http, corpus, appContext.cacheDir, onAgents = { agents.listed(it) }) }
     val database: LotusDatabase by lazy { LotusDatabase.open(appContext) }
     val settings = Settings(appContext)
+
+    /** The one language choice (設定 › 顯示 › 語言), and the resources it letters everything with. */
+    val locale = AppLocale(appContext)
     val pondSync: org.foyue.lotus.feature.pond.PondSync by lazy { org.foyue.lotus.feature.pond.PondSync(this) }
     val chatJump = org.foyue.lotus.feature.chat.ChatJump()
     val recordingConsent = RecordingConsent(settings.recordingAgreed) { settings.setRecordingAgreed(true) }
@@ -114,12 +118,18 @@ class AppContainer(context: Context) {
     /** Simplified/traditional tables for display and search; loaded on first use. */
     val script = ChineseScript(open = { appContext.assets.open(it) })
 
-    /** Words held in code, lettered as the interface is (simplified on a phone that reads values-b+zh+Hans). */
-    suspend fun interfaceScript() = script.forInterface(appContext.getString(R.string.interface_script) == "Hans")
+    /** Whether the interface reads simplified characters, which the chosen language settles. */
+    fun simplified(): Boolean = locale.strings().getString(R.string.interface_script) == "Hans"
 
-    val reminders: Reminders by lazy { Reminders(appContext, database.records(), time) }
+    /** How scripture is lettered: the chosen language's script, since 照原書 is no longer a choice. */
+    fun scriptMode(): ScriptMode = if (simplified()) ScriptMode.Simplified else ScriptMode.Traditional
+
+    /** Words held in code, lettered as the interface is (simplified on a phone that reads values-b+zh+Hans). */
+    suspend fun interfaceScript() = script.forInterface(simplified())
+
+    val reminders: Reminders by lazy { Reminders(locale.strings(), database.records(), time) }
     val agenda: Agenda by lazy { Agenda(database, corpus, reminders, time, appScope, settings.counter) }
-    val briefing: Briefing by lazy { Briefing(appContext, settings, agenda, time, ::interfaceScript, corpus, scripture = { script.display(settings.script.first()) }, kept = ::keptForEve) }
+    val briefing: Briefing by lazy { Briefing(locale.strings(), settings, agenda, time, ::interfaceScript, corpus, scripture = { script.display(scriptMode()) }, kept = ::keptForEve) }
     /**
      * What 齋日提醒 may meet on the phone, in 簡體 so the lines' words are found in it: the user's own 功課,
      * today's 定課 that 蓮寶 may read, 關於我, the titles of what was read lately, and 放生 once the pond has
@@ -228,12 +238,12 @@ class AppContainer(context: Context) {
             put("brand", android.os.Build.MANUFACTURER.take(40))
             put("model", android.os.Build.MODEL.take(60))
             put("locale", config.locales[0].toLanguageTag())
-            put("interface", appContext.getString(R.string.interface_script))
+            put("interface", locale.strings().getString(R.string.interface_script))
             put("fontScale", "%.2f".format(java.util.Locale.ROOT, config.fontScale))
             put("screenDp", "${config.screenWidthDp}x${config.screenHeightDp}")
             put("dark", ((config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES).toString())
             put("look", settings.appLook.first())
-            put("script", settings.script.first().name)
+            put("language", locale.language.value.name)
             put("journalView", settings.journalView.first())
             put("practiceModules", settings.practiceModules.first().joinToString("+"))
             put("reader.font", reader.font.name)
@@ -331,7 +341,7 @@ class AppContainer(context: Context) {
 
     /** The one player of the 聽 tab. */
     val listenPlayer: ListenPlayer by lazy {
-        ListenPlayer(appContext, settings, script = { script.display(settings.script.first()) }, onPlaying = { speaker.stop() })
+        ListenPlayer(appContext, settings, script = { script.display(scriptMode()) }, onPlaying = { speaker.stop() })
     }
 
     /** The 佛號 sung for the fish while the 放生池's pages are open; 聽 playing comes first. */
@@ -444,7 +454,7 @@ class AppContainer(context: Context) {
         database.openHelper.readableDatabase.query(sql, arrayOf(id)).use { it.moveToFirst() }
 
     /** A note when an answer is ready while the app is off the screen; `LotusApp` tells it which. */
-    val answerNotice: AnswerNotice by lazy { AnswerNotice(appContext, database.chat(), agents, appScope) }
+    val answerNotice: AnswerNotice by lazy { AnswerNotice(locale.strings(), database.chat(), agents, appScope) }
 
     val chat: ChatEngine by lazy {
         ChatEngine(
@@ -559,8 +569,8 @@ class AppContainer(context: Context) {
                     // takes milliseconds, so it is done here and the round is saved.
                     found = passagesFor(latest),
                     asking = asking,
-                    simplified = appContext.getString(R.string.interface_script) == "Hans",
-                    english = appContext.getString(R.string.interface_language) == "en",
+                    simplified = simplified(),
+                    english = locale.strings().getString(R.string.interface_language) == "en",
                 )
             },
             scope = appScope,

@@ -313,7 +313,9 @@ test("the language follows the user, whatever the interface is set to", () => {
     const p = compose(b)!;
     assert.ok(p.includes("語言跟著用戶"));
     assert.ok(p.includes(`一兩個字看不出來時，用介面的語言（${tongue}）`));
-    assert.ok(p.includes("只有引號裡的經文照原書的中文字"));
+    // A quote is copied word for word; the phone letters it 繁簡 (the user, 12-09).
+    assert.ok(p.includes("引號裡的經文照工具讀到的原文逐字抄"));
+    assert.ok(p.includes("不要自己轉繁簡"));
     // Nothing tells it to answer in the interface's language whatever the user wrote.
     assert.ok(!p.includes("用簡體字回答") && !p.includes("用英文回答"));
   }

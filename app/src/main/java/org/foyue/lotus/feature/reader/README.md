@@ -32,7 +32,7 @@ to each pinch of an eighth, the size said once in a quiet line), 字體 (`Reader
 families; 楷 only where the phone carries one, looked for once by name, `ReadingFaces.kaiName`, and where it has none the
 choice stands there and says so rather than being quietly set in 宋), 墨色 (`ReaderInk`: 濃, 淡, 褐), 底色 (`ReaderPaper`:
 白紙, 米黃紙, 夜 — dark whatever the phone's own theme says, as reading at night is the reader's choice and not the
-system's), margin (`ReaderMargin`: 窄 中 寬), line spacing, 繁簡, and the page as it will read. `ReaderTheme` paints the
+system's), margin (`ReaderMargin`: 窄 中 寬), line spacing, and the page as it will read (繁簡 is no choice of the reader's: it follows 設定 › 顯示 › 語言, and a book the user added themselves keeps its own letters). `ReaderTheme` paints the
 whole reader, its bars and sheets with it, in the chosen paper and ink (`LocalReadingInks`, `LocalReadingFace`, `onPaper`
 so a 目錄 or an Aa sheet stands on the reader's own paper and not the app's white, while what floats over the text —
 the selection bar, a 註釋 card, 朗讀's bar, a quiet word — is lifted off it towards the light, with a hairline round it,

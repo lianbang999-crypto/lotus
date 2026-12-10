@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import org.foyue.lotus.ui.theme.AppLook
 import org.foyue.lotus.ask.Agent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -25,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import org.foyue.lotus.core.AppLocale
 import org.foyue.lotus.core.LocalVolumeKeys
 import org.foyue.lotus.core.VolumeKeys
 import org.foyue.lotus.share.ShareLinks
@@ -37,6 +39,11 @@ val LocalLaunchReady = staticCompositionLocalOf<() -> Unit> { {} }
 
 class MainActivity : ComponentActivity() {
     private val volumeKeys = VolumeKeys()
+
+    /** The pages are in the chosen language (設定 › 顯示 › 語言); below Android 13 nothing else would do it. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     /** The first page is ready to be seen. */
     @Volatile private var ready = false

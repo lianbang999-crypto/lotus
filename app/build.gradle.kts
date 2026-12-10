@@ -88,6 +88,15 @@ android {
         buildConfig = true
     }
 
+    // Google Play's bundle carries all three interfaces in every install. 設定 › 顯示 › 語言 changes the
+    // language while the app runs (docs/LANGUAGE.md), and a language split would leave the resources it
+    // asks for undownloaded. There are three of them and they are small.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     // What a clean lint run is worth. Anything that can crash the app, lose what the user wrote or
     // leave a door open fails the build (`./gradlew :app:lintDebug`, and CI on every push); matters of
     // style stay warnings, to be read rather than obeyed. A finding kept on purpose is suppressed where
