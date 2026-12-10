@@ -16,7 +16,7 @@ import { Vault } from "./vault-store";
 import { SITE_ORIGINS, webCors } from "./origins";
 import {
   crashOf, CRASHES_PER_DAY, type Crash, FEEDBACK_STATUS, type FeedbackQuery, feedbackQueryOf, type FeedbackStatus, feedbackWhere, featureTotals,
-  grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
+  doingOf, grantOf, likeOf, NOTE_MAX, propShares, replyMail, retention, type Usage, USAGE_KEEP_DAYS, usageReportOf,
   cohorts, frequency, periodsTo, periodsWithin, rangeOf, sourceOf, SOURCES_MAX, phonesBy, SPAN, startOf, stayedFeatures, sumBy, type Unit, unitOf,
 } from "./insight";
 import { briefOf, compose, HAND_ON, purposeOf, reachOf, type ReachRow, withInstructions } from "./prompt";
@@ -784,10 +784,13 @@ export class Quota extends DurableObject<Env> {
     const where = q ? "WHERE device LIKE ?" : "";
     const args = q ? [`${q.replace(/[^0-9a-f]/g, "")}%`] : [];
     const base = `SELECT device, MAX(day) AS lastDay, MIN(day) AS firstDay, COUNT(*) AS days FROM usage_days ${where} GROUP BY device`;
-    const items = this.ctx.storage.sql.exec(
-      `SELECT b.*, u.version, u.props, u.user, (SELECT free + paid FROM wallet WHERE owner = b.device) AS credits
+    const items = (this.ctx.storage.sql.exec(
+      `SELECT b.*, u.version, u.props, u.user, u.counts, u.recited, (SELECT free + paid FROM wallet WHERE owner = b.device) AS credits
        FROM (${base}) b JOIN usage_days u ON u.device = b.device AND u.day = b.lastDay ORDER BY b.lastDay DESC LIMIT ? OFFSET ?`, ...args, limit, from,
-    ).toArray() as Record<string, unknown>[];
+    ).toArray() as Record<string, unknown>[])
+      // What that phone was doing on its last day, in a line: the counts themselves would be far more
+      // than a list of phones needs, so only the few numbers the row shows go on.
+      .map(({ counts, ...rest }) => ({ ...rest, doing: doingOf(String(counts ?? "{}")) }));
     return { items, total: this.one(`SELECT COUNT(*) AS n FROM (${base})`, ...args) };
   }
 
@@ -805,8 +808,15 @@ export class Quota extends DurableObject<Env> {
     const hasWallet = this.one("SELECT COUNT(*) AS n FROM wallet WHERE owner = ?", owner) > 0;
     if (!user && !hasWallet && this.one("SELECT COUNT(*) AS n FROM usage_days WHERE device = ?", owner) === 0) return null;
     const marks = devices.map(() => "?").join(",") || "''";
-    const usage = rows(`SELECT device, counts FROM usage_days WHERE device IN (${marks}) AND day >= ?`, ...devices, fromDay)
-      .map((r) => ({ device: String(r.device), counts: String(r.counts) }));
+    // A row a day a phone, newest first: what each of this owner's phones did on each of the days in
+    // view. The admin page reads the day by day table, the hours and each phone's own totals out of it.
+    const usage = rows(
+      `SELECT day, device, version, recited, counts FROM usage_days WHERE device IN (${marks}) AND day >= ? ORDER BY day DESC, device`,
+      ...devices, fromDay,
+    ).map((r) => ({
+      day: String(r.day), device: String(r.device), version: String(r.version),
+      recited: Number(r.recited ?? 0), counts: String(r.counts),
+    }));
     return {
       owner,
       account,
@@ -823,6 +833,7 @@ export class Quota extends DurableObject<Env> {
         days: this.one("SELECT COUNT(*) AS n FROM usage_days WHERE device = ?", d),
       })),
       activity: rows(`SELECT day, SUM(recited) AS recited, COUNT(*) AS phones FROM usage_days WHERE device IN (${marks}) AND day >= ? GROUP BY day ORDER BY day`, ...devices, fromDay),
+      days: usage,
       features: featureTotals(usage).slice(0, 80),
       feedback: rows(`SELECT id, at, kind, text, status, done FROM feedback WHERE owner IN (${marks}) ORDER BY id DESC LIMIT 30`, ...devices),
       crashes: rows(`SELECT id, at, version, title FROM crashes WHERE device IN (${marks}) ORDER BY at DESC LIMIT 30`, ...devices),

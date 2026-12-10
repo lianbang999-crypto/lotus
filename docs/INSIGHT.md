@@ -46,7 +46,13 @@ What any record, diary, note, photo or conversation says; 功過格 beans and li
   year saw to `period_phones`, which only grows, as a count of phones is not a sum of days. So a period's phones are known only
   from when its rows were still kept: usage 180 days, the service's own counts 31.
 - 用戶: accounts (searched by phone, email or id) and phones; one page each: credits, unlocks, the credit record, payments,
-  sync usage, its phones and their settings, its use over 30 days, its feedback and crashes. Actions: credits given or
+  sync usage, its phones and their settings, its use over 30 days, its feedback and crashes. A phone in the list says what
+  it did on its last day in a line (`doingOf`: opens, time in sight, 念佛, and the three places it went most). A page shows
+  **每天在做什麼**, a row a day (a row a day a phone when an account has more than one): opens, time in sight, 念佛,
+  questions, records made, and where it went most; with it, 每天打開 App, 什麼時候打開 (the hour of the phone's own clock)
+  and, for an account with several phones, each phone's own settings and 30-day totals side by side, since an account's
+  phones are not one phone. All of it is counts: what was written, read or said is never sent and so is never there.
+  Actions: credits given or
   taken with a reason (kind `admin`, shown in the app as 蓮寶送的 / 蓮寶收回), every session ended, the account stopped with a
   reason it is told at sign-in (or let go again), the account deleted (as its own deletion does), a phone's reports deleted.
 - 閃退: grouped by the deepest cause and the app's first frame (`crashKey`), most phones first.
