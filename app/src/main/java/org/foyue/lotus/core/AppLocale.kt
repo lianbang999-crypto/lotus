@@ -105,35 +105,53 @@ class AppLocale(context: Context) {
         private const val FILE = "locale"
         private const val KEY = "language"
 
+        /**
+         * The file the choice is kept in below Android 13, read off [context] itself.
+         *
+         * Never off `context.applicationContext`: the first thing to ask for it is
+         * `LotusApp.attachBaseContext`, and there the Application does not exist yet, so
+         * `getApplicationContext()` is null and reading the file would take the app down before
+         * anything of ours runs (0.3.11 did, on Android 12 and below). Any context of the app's
+         * reads the same file, as they all share the package's data folder.
+         */
         private fun store(context: Context) =
-            context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
         /**
          * The same context below Android 13, with the chosen language's resources. On 13 and later
          * the system has already done it, and on either the phone's own language is left alone.
+         *
+         * This runs before the app has a crash handler or a single screen, so nothing it meets is
+         * worth dying for: anything unexpected leaves the context as the phone handed it over.
          */
         fun wrap(context: Context): Context {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
-            val tag = store(context).getString(KEY, null) ?: return context
-            val locale = Locale.forLanguageTag(tag)
-            val config = Configuration(context.resources.configuration).apply {
-                setLocales(LocaleList(locale))
-                setLayoutDirection(locale)
-            }
-            return context.createConfigurationContext(config)
+            return runCatching {
+                val tag = store(context).getString(KEY, null) ?: return context
+                val locale = Locale.forLanguageTag(tag)
+                val config = Configuration(context.resources.configuration).apply {
+                    setLocales(LocaleList(locale))
+                    setLayoutDirection(locale)
+                }
+                context.createConfigurationContext(config)
+            }.getOrDefault(context)
         }
 
         /**
          * Dates, numbers and anything else formatted without a locale of its own follow the choice
          * too. Called as the process starts and again when the choice changes; on 13 and later the
-         * system has already set it.
+         * system has already set it. As in [wrap], nothing here is worth the app for.
          */
         fun applyDefault(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
-            val tag = store(context).getString(KEY, null)
-            // Nothing chosen: the phone's own language, read now rather than remembered, so a
-            // change in the system settings while the app runs is not held off by a stale copy.
-            Locale.setDefault(tag?.let(Locale::forLanguageTag) ?: Resources.getSystem().configuration.locales[0])
+            runCatching {
+                val tag = store(context).getString(KEY, null)
+                // Nothing chosen: the phone's own language, read now rather than remembered, so a
+                // change in the system settings while the app runs is not held off by a stale copy.
+                // An empty list on a phone that has not said yet: its own default is left alone.
+                val phone = Resources.getSystem().configuration.locales.takeIf { !it.isEmpty }?.get(0)
+                (tag?.let(Locale::forLanguageTag) ?: phone)?.let(Locale::setDefault)
+            }
         }
     }
 }

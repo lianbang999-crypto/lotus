@@ -1,8 +1,4 @@
 # What the next version fixes and makes better: one short line each, in 繁體, said to the user
 # when it is ready to install (release.json's "notes"). Write them before tools/release/publish-app.sh;
 # lines starting with # are left out. Rewrite this file for every version.
-語言只剩一個選擇：設定 › 顯示 › 語言，介面和經文的字一起跟著它
-斷網也能說話：設定 › 蓮寶 › 離線聽寫下載之後，錄音在手機上就變成字，不送出去
-蓮寶在回答時也插得進話，語音裡開口就能打斷，查資料時會說一句它在查什麼
-手帳裡自己寫的筆記點一下就打開，哪一天的念佛數目都點得開，會停在那個月的功課記錄
-念佛的「改數目」改叫「補錄」
+Android 12 以下一開就關的毛病修好了：0.3.11 讀語言設定讀得太早，開不起來
