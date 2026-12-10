@@ -1682,6 +1682,25 @@ async function book(env: Env, name: string): Promise<Response> {
 }
 
 /**
+ * The voice model the phone may be given, or the list of it (docs/VOICE-OFFLINE.md). Public, like
+ * the book packs: it is a model anyone may download from k2-fsa, and a file's name carries the
+ * hash of what is inside it, so it never changes once published.
+ */
+async function voice(env: Env, name: string): Promise<Response> {
+  if (name !== "voice.json" && !/^[a-z0-9-]+-[0-9a-f]{16}\.(onnx|tokens)\.gz$/.test(name)) return failure(404, "not_found", "Not found");
+  const object = await env.BOOKS.get(`voice/${name}`);
+  if (!object) return failure(404, "not_found", "Not found");
+  return new Response(object.body, {
+    headers: {
+      "content-type": name === "voice.json" ? "application/json; charset=utf-8" : "application/gzip",
+      "content-length": String(object.size),
+      "cache-control": name === "voice.json" ? "public, max-age=300" : "public, max-age=31536000, immutable",
+      etag: object.httpEtag,
+    },
+  });
+}
+
+/**
  * The APK the site gives out, and release.json naming the newest one (read by the site's
  * download button and by the app's own updater). Public; an APK's name carries its version.
  */
@@ -2772,6 +2791,8 @@ async function listenCatalog(env: Env, ctx: ExecutionContext): Promise<Response>
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const books = new URL(request.url).pathname.match(/^\/v1\/books\/([^/]+)$/);
   if (books && request.method === "GET") return book(env, books[1]);
+  const model = new URL(request.url).pathname.match(/^\/v1\/voice\/([^/]+)$/);
+  if (model && request.method === "GET") return voice(env, model[1]);
   const download = new URL(request.url).pathname.match(/^\/v1\/app\/([^/]+)$/);
   // HEAD too: some phones' download managers ask it first, and the publish script does.
   if (download && (request.method === "GET" || request.method === "HEAD")) return app(request, env, ctx, download[1]);

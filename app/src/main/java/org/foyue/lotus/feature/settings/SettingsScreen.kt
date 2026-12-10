@@ -11,6 +11,7 @@ import android.app.TimePickerDialog
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.text.format.Formatter
 import android.os.Build
 import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
@@ -51,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +77,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -98,6 +102,7 @@ import org.foyue.lotus.assistant.FeedbackAbout
 import org.foyue.lotus.assistant.OpenAiCompatModel
 import org.foyue.lotus.assistant.Quota
 import org.foyue.lotus.core.FastDays
+import org.foyue.lotus.core.LocalVoice
 import org.foyue.lotus.core.SecretStore
 import org.foyue.lotus.data.AnswerLength
 import org.foyue.lotus.data.ScriptMode
@@ -110,6 +115,7 @@ import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.LotusIcons
 import org.foyue.lotus.ui.components.LotusMenu
 import org.foyue.lotus.ui.components.LotusMenuItem
+import org.foyue.lotus.ui.components.TipIconButton
 import org.foyue.lotus.ui.components.TopBar
 import org.foyue.lotus.ui.components.lotusViewModel
 import org.foyue.lotus.ui.theme.Lotus
@@ -134,6 +140,45 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun installUpdate() {
         viewModelScope.launch { c.updates.update() }
+    }
+
+    /** 離線聽寫 (docs/VOICE-OFFLINE.md): where the voice pack stands on this phone. */
+    val voicePack: StateFlow<LocalVoice.Stand> = c.localVoice.stand
+
+    private val _voicePackFailed = MutableStateFlow(false)
+
+    /** A download that did not finish; it stands until another is begun. */
+    val voicePackFailed: StateFlow<Boolean> = _voicePackFailed.asStateFlow()
+
+    private var voicePackJob: Job? = null
+
+    /** Asks what there is, each time the page opens; without a network the last list seen stands. */
+    fun lookForVoicePack() {
+        viewModelScope.launch { c.localVoice.look() }
+    }
+
+    /** Runs in the app scope: leaving 設定 does not stop a download, as the shelf's does not. */
+    fun getVoicePack() {
+        if (voicePackJob?.isActive == true) return
+        _voicePackFailed.value = false
+        voicePackJob = c.appScope.launch {
+            try {
+                c.localVoice.fetch()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _voicePackFailed.value = true
+            }
+        }
+    }
+
+    /** Stops a download; nothing is kept, as nothing is in place until every file has come. */
+    fun stopVoicePack() {
+        voicePackJob?.cancel()
+    }
+
+    fun removeVoicePack() {
+        viewModelScope.launch { c.localVoice.remove() }
     }
 
     private val _checking = MutableStateFlow(false)
@@ -850,7 +895,60 @@ private fun AssistantPage(vm: SettingsViewModel) {
     val recordingAgreed by vm.recordingAgreed.collectAsStateWithLifecycle()
     SwitchRow(stringResource(R.string.settings_recording), stringResource(R.string.settings_recording_hint), recordingAgreed) { vm.setRecordingAgreed(it) }
     Hairline()
+    VoicePackRow(vm)
+    Hairline()
     AssistantRoleRow()
+}
+
+/**
+ * 離線聽寫 (docs/VOICE-OFFLINE.md): the voice model one may put on the phone, so that a recording
+ * is made into words where it was made and speaking needs no network. It is free and it waits to
+ * be chosen, as a book on the shelf does: nothing here says it is better than what the phone
+ * already does, and a phone without it goes on as before.
+ */
+@Composable
+private fun VoicePackRow(vm: SettingsViewModel) {
+    val context = LocalContext.current
+    val stand by vm.voicePack.collectAsStateWithLifecycle()
+    val failed by vm.voicePackFailed.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.lookForVoicePack() }
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.settings_voice_pack), style = MaterialTheme.typography.bodyLarge)
+            val said = when (val it = stand) {
+                LocalVoice.Stand.Looking -> null
+                LocalVoice.Stand.None -> stringResource(R.string.settings_voice_pack_none)
+                is LocalVoice.Stand.Away ->
+                    stringResource(R.string.settings_voice_pack_away, Formatter.formatShortFileSize(context, it.bytes))
+                is LocalVoice.Stand.Coming -> stringResource(R.string.settings_voice_pack_coming, (it.done * 100).toInt())
+                is LocalVoice.Stand.Here ->
+                    stringResource(R.string.settings_voice_pack_here, Formatter.formatShortFileSize(context, it.bytes))
+            }
+            val note = if (failed) stringResource(R.string.settings_voice_pack_failed) else said
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = Lotus.colors.inkFaint)
+        }
+        when (stand) {
+            is LocalVoice.Stand.Away ->
+                TipIconButton(LotusIcons.BookDownload, stringResource(R.string.settings_voice_pack_get), onClick = vm::getVoicePack)
+            is LocalVoice.Stand.Coming ->
+                TipIconButton(LotusIcons.Close, stringResource(R.string.settings_voice_pack_stop), onClick = vm::stopVoicePack)
+            is LocalVoice.Stand.Here ->
+                TipIconButton(LotusIcons.Trash, stringResource(R.string.settings_voice_pack_remove), onClick = { asking = true })
+            else -> Unit
+        }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.settings_voice_pack_remove)) },
+            text = { Text(stringResource(R.string.settings_voice_pack_remove_ask)) },
+            confirmButton = {
+                TextButton(onClick = { asking = false; vm.removeVoicePack() }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /**

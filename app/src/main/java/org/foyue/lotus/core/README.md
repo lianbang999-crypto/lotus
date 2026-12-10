@@ -33,7 +33,12 @@ always said once, in as few words as a notice holds (`Speaker.Trouble`): no engi
 has none), which before only ended the reading in silence. `core/Ear` is
 the one voice path, only while the microphone is on: the phone's own recognizer (`core/Listener`) first; where it
 is missing, fails or never answers (`ListenClock`: a recognizer gone quiet is let go, its words kept), a recording held in memory (`core/Recorder`, ended by `Endpoint` when the
-speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. A switch with no words yet says 請再說一遍.
+speaker pauses, never sent when nothing was said) that SenseVoice makes into words — on the phone itself where the
+user asked for the voice pack (`core/LocalVoice`, `core/SherpaVoice`, `core/VoicePack`; docs/VOICE-OFFLINE.md), so
+that one can speak with no network, and otherwise through the service. The pack needs no `RecordingConsent`,
+whose question is about a recording leaving the phone; so a pack that cannot read a take ends that take rather
+than sending what was never agreed to. The model is not in the APK: it is the download pack 設定 offers free, the
+book packs' road (a list, a SHA-256 for each file, nothing in place until every file has come). A switch with no words yet says 請再說一遍.
 `Recorder.untilSpoken` is the voice conversation's other ear, open only while 蓮寶 itself speaks and only to hear
 whether the user has begun: every stretch of sound is measured for loudness and dropped, so no take exists and
 nothing could be sent, which is why it needs no `RecordingConsent` (that is about sending one). It opens the

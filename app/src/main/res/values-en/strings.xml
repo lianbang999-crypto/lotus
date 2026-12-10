@@ -416,6 +416,16 @@
     <string name="settings_knows_me_hint">Lotus reads your journal, diary and practice, and keeps what is useful about you, so it understands you. Turned off, it reads none of your records and keeps nothing new; what it has kept stays on the phone.</string>
     <string name="settings_recording">Recordings to text</string>
     <string name="settings_recording_hint">When the phone can\'t recognise speech by itself, the recording goes to Lotus\'s service and SiliconFlow to be turned into text. The phone\'s own speech recognition is the phone\'s, and may use the network too.</string>
+    <string name="settings_voice_pack">Offline dictation</string>
+    <string name="settings_voice_pack_none">Visible once you are online</string>
+    <string name="settings_voice_pack_away">Download %1$s; when the phone can\'t recognise speech itself, it is turned into text on the phone, with no network, and the recording is not sent</string>
+    <string name="settings_voice_pack_coming">Downloading %1$d%%</string>
+    <string name="settings_voice_pack_here">On the phone · %1$s</string>
+    <string name="settings_voice_pack_failed">It did not finish; you can try again</string>
+    <string name="settings_voice_pack_get">Download offline dictation</string>
+    <string name="settings_voice_pack_stop">Stop the download</string>
+    <string name="settings_voice_pack_remove">Delete offline dictation</string>
+    <string name="settings_voice_pack_remove_ask">Once it is gone, speaking needs the network again whenever the phone can\'t recognise speech itself. You can download it again at any time.</string>
     <string name="voice_tap_done">Done speaking</string>
     <string name="voice_tap_speak">My turn</string>
     <string name="voice_end">End the voice conversation</string>

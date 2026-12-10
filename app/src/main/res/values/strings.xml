@@ -440,6 +440,17 @@
     <string name="settings_knows_me_hint">蓮寶會看你的手帳、日記和功課，記下對你有用的事，所以懂你。關掉之後它讀不到你的記錄，也不再記新的事；已經記下的留在手機上。</string>
     <string name="settings_recording">錄音轉文字</string>
     <string name="settings_recording_hint">手機自己聽不了時，把錄音交給蓮寶的服務和硅基流動轉成文字。手機自己的語音識別由手機提供，也可能用到網絡。</string>
+    <!-- 離線聽寫 (docs/VOICE-OFFLINE.md): the voice model one may put on the phone; free, and nothing presses it. -->
+    <string name="settings_voice_pack">離線聽寫</string>
+    <string name="settings_voice_pack_none">連上網路才看得到</string>
+    <string name="settings_voice_pack_away">下載 %1$s；手機自己聽不了時，就在手機上轉成文字，不用網路，錄音也不送出</string>
+    <string name="settings_voice_pack_coming">下載中 %1$d%%</string>
+    <string name="settings_voice_pack_here">已在手機上 · %1$s</string>
+    <string name="settings_voice_pack_failed">沒有下載完，可以再試一次</string>
+    <string name="settings_voice_pack_get">下載離線聽寫</string>
+    <string name="settings_voice_pack_stop">停止下載</string>
+    <string name="settings_voice_pack_remove">刪除離線聽寫</string>
+    <string name="settings_voice_pack_remove_ask">刪掉之後，手機自己聽不了時要連網才能說話。語音包隨時可以再下載。</string>
     <!-- 幫助改進蓮寶 (docs/INSIGHT.md): said once on the first open; turned off in 意見回饋. -->
     <string name="voice_tap_done">說完了</string>
     <string name="voice_tap_speak">換我說</string>

@@ -440,6 +440,17 @@
     <string name="settings_knows_me_hint">莲宝会看你的手帐、日记和功课，记下对你有用的事，所以懂你。关掉之后它读不到你的记录，也不再记新的事；已经记下的留在手机上。</string>
     <string name="settings_recording">录音转文字</string>
     <string name="settings_recording_hint">手机自己听不了时，把录音交给莲宝的服务和硅基流动转成文字。手机自己的语音识别由手机提供，也可能用到网络。</string>
+    <!-- 离线听写 (docs/VOICE-OFFLINE.md): the voice model one may put on the phone; free, and nothing presses it. -->
+    <string name="settings_voice_pack">离线听写</string>
+    <string name="settings_voice_pack_none">连上网络才看得到</string>
+    <string name="settings_voice_pack_away">下载 %1$s；手机自己听不了时，就在手机上转成文字，不用网络，录音也不发送</string>
+    <string name="settings_voice_pack_coming">下载中 %1$d%%</string>
+    <string name="settings_voice_pack_here">已在手机上 · %1$s</string>
+    <string name="settings_voice_pack_failed">没有下载完，可以再试一次</string>
+    <string name="settings_voice_pack_get">下载离线听写</string>
+    <string name="settings_voice_pack_stop">停止下载</string>
+    <string name="settings_voice_pack_remove">删除离线听写</string>
+    <string name="settings_voice_pack_remove_ask">删掉之后，手机自己听不了时要连网才能说话。语音包随时可以再下载。</string>
     <!-- 帮助改进莲宝 (docs/INSIGHT.md): said once on the first open; turned off in 意见反馈. -->
     <string name="voice_tap_done">说完了</string>
     <string name="voice_tap_speak">换我说</string>

@@ -1,7 +1,10 @@
 package org.foyue.lotus
 
 import org.foyue.lotus.R
+import org.foyue.lotus.core.LocalVoice
 import org.foyue.lotus.core.RecordingConsent
+import org.foyue.lotus.core.SherpaVoice
+import org.foyue.lotus.core.VoicePack
 import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.core.CrashNote
 import org.foyue.lotus.feature.reader.ReadAloud
@@ -93,6 +96,14 @@ class AppContainer(context: Context) {
     val pondSync: org.foyue.lotus.feature.pond.PondSync by lazy { org.foyue.lotus.feature.pond.PondSync(this) }
     val chatJump = org.foyue.lotus.feature.chat.ChatJump()
     val recordingConsent = RecordingConsent(settings.recordingAgreed) { settings.setRecordingAgreed(true) }
+
+    /**
+     * The voice pack, where the phone has been given one (設定 › 蓮寶; docs/VOICE-OFFLINE.md): a
+     * recording made into words on the phone, so one can speak with no network and nothing is sent.
+     */
+    val localVoice: LocalVoice by lazy {
+        SherpaVoice(VoicePack(http, File(appContext.filesDir, "voice"), appContext.cacheDir), appScope)
+    }
     val secrets = SecretStore(appContext)
 
     val counter: RecitationCounter by lazy { RecitationCounter(database.recitation(), appScope, time) }
