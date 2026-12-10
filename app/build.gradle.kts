@@ -16,8 +16,8 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.3.10"
+        versionCode = 24
+        versionName = "0.3.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"https://lotus-api.foyue.org/v1\"")
 
