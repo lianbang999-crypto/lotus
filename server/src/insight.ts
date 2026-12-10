@@ -83,6 +83,28 @@ export function crashKey(trace: string): { title: string; signature: string } {
   return { title: `${kind}${frame ? " @ " + frame : ""}`.slice(0, 200), signature: `${kind}|${frame}`.slice(0, 300) };
 }
 
+/** The keys that name a place the phone went or a thing it made, as against time, hours and timings. */
+const PLACE = /^(open|book|article|series|agent|made|asked):/;
+
+/**
+ * What one phone did in one day, read out of the counts it sent: how often the app was opened, how
+ * long it was in sight, and the few places it went most. Never a word of what was written, read or
+ * asked — the app sends none (docs/INSIGHT.md 「Never sent」).
+ */
+export function doingOf(counts: string): { opens: number; secs: number; top: { key: string; n: number }[] } {
+  let c: Record<string, unknown>;
+  try { c = JSON.parse(counts); } catch { return { opens: 0, secs: 0, top: [] }; }
+  let secs = 0;
+  const places: { key: string; n: number }[] = [];
+  for (const [k, v] of Object.entries(c)) {
+    if (typeof v !== "number") continue;
+    if (k.startsWith("secs:")) secs += v;
+    else if (PLACE.test(k)) places.push({ key: k, n: v });
+  }
+  places.sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1));
+  return { opens: typeof c["app.open"] === "number" ? c["app.open"] : 0, secs, top: places.slice(0, 3) };
+}
+
 /** Each key's sum over [rows] and how many phones used it, most used first. */
 export function featureTotals(rows: { device: string; counts: string }[]): { key: string; n: number; phones: number }[] {
   const sums = new Map<string, { n: number; phones: Set<string> }>();

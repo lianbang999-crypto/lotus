@@ -171,9 +171,13 @@ fun AnswerText(
      */
     val found = remember(citations, script) { HashMap<String, Citation?>() }
     val quoted: (String) -> Citation? = { q -> found.getOrPut(q) { AnswerFormat.sourceOf(q, citations, letterings) } }
-    val write: (String) -> AnnotatedString = { t -> inline(t, citeColor, onCite, known, quoted) }
+    // Each line is shown in the letters the rest of the app is in (設定 › 顯示 › 語言), the quoted
+    // scripture with it: 蓮寶 copies a passage out of the book word for word and never turns 繁簡
+    // itself, so the turning is done here, by the same tables the reader uses. What a quote is
+    // looked up by stays the text as written, which is what [AnswerFormat.sourceOf] compares.
+    val write: (String) -> AnnotatedString = { t -> inline(script(t), citeColor, onCite, known, quoted) }
     // A quoted line already stands as scripture with its source under it; nothing inside it is a link of its own.
-    val writeQuote: (String) -> AnnotatedString = { t -> inline(t, citeColor, onCite, known) { null } }
+    val writeQuote: (String) -> AnnotatedString = { t -> inline(script(t), citeColor, onCite, known) { null } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(style.fontSize.value.dp * 0.6f)) {
         blocks.forEach { b ->
             when (b) {

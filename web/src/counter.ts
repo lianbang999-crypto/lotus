@@ -5,7 +5,7 @@
 // counts. The beads move only once the count is kept (practice.ts, counterStage.ts), and a write that failed stays said
 // until read. 撤銷 shows for a little while after something is done;
 // 結束本座 says plainly what the sitting held and opens the 回向偈 or 蓮池大師's 發願文 as the books print them;
-// 改數目 sets a day right for seven days. Nothing here is compared, totalled across days or praised; a goal reached
+// 補錄 sets a day right for seven days. Nothing here is compared, totalled across days or praised; a goal reached
 // is said once, quietly.
 
 import type { Library } from "./books.ts";
@@ -118,7 +118,7 @@ function build(): HTMLElement {
   new ResizeObserver(() => fit()).observe(parts.canvas);
   watchPage();
   parts.trouble = h("button", { class: "trouble quietLine", hidden: true, onclick: () => { host.counter.failureSeen(); paint(); } },
-    "有一筆沒存成功，這裡是已存的數目。可用改數目補上；點一下收起。");
+    "有一筆沒存成功，這裡是已存的數目。可用補錄補上；點一下收起。");
   parts.undo = h("button", { class: "pill", hidden: true, onclick: () => void host.counter.undo(practice, tapCounts()).then(() => { host.wrote(); paint(); }) }, "撤銷上一次") as HTMLButtonElement;
   parts.steps = h("div", { class: "views small", role: "group", "aria-label": "點一下算幾聲" });
   return h("section", { class: "practice" },
@@ -132,7 +132,7 @@ function build(): HTMLElement {
     h("div", { class: "practiceTools" },
       parts.undo,
       h("button", { class: "pill", onclick: () => void endSitting() }, "結束本座"),
-      h("button", { class: "pill", onclick: () => correctDialog() }, "改數目"),
+      h("button", { class: "pill", onclick: () => correctDialog() }, "補錄"),
       parts.steps));
 }
 
@@ -368,7 +368,7 @@ export async function vowDialog(library: Library, openArticle: (id: string) => v
   draw();
 }
 
-// 改數目: a day of the last seven set right, all or nothing; 撤銷 takes it back whole.
+// 補錄: a day of the last seven set right, all or nothing; 撤銷 takes it back whole.
 
 function correctDialog(): void {
   const days = host.counter.editableDays();

@@ -27,6 +27,11 @@ the user's own any more (2026-12-08) — and the project's keys live only here. 
 - `GET /v1/books/index.json` (which also lists scripture agents beyond those the app ships with) and `GET /v1/books/<id>-<version>.db.gz`: the book packs from
   `tools/corpus/make_packs.py`, in R2 bucket `lotus-v2-books`. Public; a pack's name carries its version, so it
   is cached as immutable. Publish with `sh scripts/publish-books.sh ../build/books` (packs first, index last).
+- `GET /v1/voice/voice.json` and `GET /v1/voice/<id>-<hash>.(onnx|tokens).gz`: the voice model the phone may be
+  given, so that a recording is made into words on the phone (docs/VOICE-OFFLINE.md), from
+  `tools/voice/make_voice_pack.py`, under `voice/` in the same bucket. Public and immutable for the same reasons:
+  a file's name carries the hash of what is inside it. Publish with `sh scripts/publish-voice.sh ../build/voice`
+  (the files first, `voice.json` last).
 - `GET /v1/app/release.json` and `GET /v1/app/lotus-<version>.apk`: the APK the site gives out and the file
   naming the newest one, read by the site's button and the app's updater; in the same bucket under `app/`. Public,
   the APK cached as immutable. Publish with `sh tools/release/publish-app.sh` from the repository root.

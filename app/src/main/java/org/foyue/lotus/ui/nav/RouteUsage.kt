@@ -14,7 +14,7 @@ fun Route.usageKeys(): List<String> {
         Route.Search -> "search"
         Route.Nianfo -> "practice"
         is Route.Counter -> "counter"
-        Route.PracticeRecords -> "practice_records"
+        is Route.PracticeRecords -> "practice_records"
         Route.Journal -> "journal"
         is Route.JournalDay -> "journal_day"
         is Route.JournalItem -> "journal_item"

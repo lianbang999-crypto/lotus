@@ -104,6 +104,9 @@ test("a phone's days are replaced by its latest totals and joined to its account
   const phones = quota.phones(null, 0, 50);
   assert.equal(phones.total, 1);
   assert.equal(phones.items[0].days, 2);
+  // The list of phones says what each was doing on its last day, without carrying all of its counts.
+  assert.equal(phones.items[0].counts, undefined);
+  assert.deepEqual(phones.items[0].doing, { opens: 0, secs: 0, top: [{ key: "open:reader", n: 2 }] });
   const accounts = quota.accounts("a@b", 0, 50);
   assert.equal(accounts.total, 1);
   assert.equal(accounts.items[0].phones, 1);
@@ -113,6 +116,11 @@ test("a phone's days are replaced by its latest totals and joined to its account
   const detail = quota.userDetail(`u:${user}`, "2026-11-21", now, rules, "2026-10-22")!;
   assert.deepEqual((detail.features as any[]).map((f) => [f.key, f.n]), [["open:journal", 4], ["open:reader", 2]]);
   assert.equal((detail.activity as any[])[0].recited, 108);
+  // A row a day a phone, newest first, so the admin page can say what was done on which day.
+  assert.deepEqual((detail.days as any[]).map((r) => [r.day, r.device, r.recited, r.counts]), [
+    ["2026-11-21", device, 0, JSON.stringify({ "open:reader": 2 })],
+    ["2026-11-20", device, 108, JSON.stringify({ "open:journal": 4 })],
+  ]);
 
   const insight = quota.insight("2026-10-22", "2026-11-21", "2026-11-15") as any;
   assert.equal(insight.features[0].key, "open:journal");

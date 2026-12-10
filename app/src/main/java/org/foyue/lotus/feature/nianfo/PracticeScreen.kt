@@ -279,7 +279,7 @@ fun PracticeScreen(onOpen: (Route) -> Unit) {
                     // (打卡 stood over the page from 0.3.6 and was taken down again, the user, 11-28).
                     GoalSection(stringResource(R.string.practice_routines), practiceColor ?: Lotus.colors.inkSoft) {
                         Row {
-                            TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords) }, tint = Lotus.colors.inkFaint)
+                            TipIconButton(LotusIcons.History, stringResource(R.string.practice_records), onClick = { onOpen(Route.PracticeRecords()) }, tint = Lotus.colors.inkFaint)
                             TipIconButton(LotusIcons.Plus, stringResource(R.string.practice_add), addPractice)
                         }
                     }

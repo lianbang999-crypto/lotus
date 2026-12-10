@@ -17,9 +17,11 @@ test("the interface is turned exactly as the app's simplified strings were", () 
   const hans = read("app/src/main/res/values-b+zh+Hans/strings.xml").split("\n");
   assert.equal(hant.length, hans.length);
   let checked = 0;
+  // The header says where the file comes from, the script's own name differs by design, and a language's
+  // own name is copied as written, as `KEEP` in tools/script/hans_strings.py copies it.
+  const kept = ['name="interface_script"', 'name="language_traditional"', 'name="language_simplified"', 'name="language_english"'];
   for (let i = 0; i < hant.length; i++) {
-    // The header says where the file comes from, and the script's own name differs by design.
-    if (i === 1 || hant[i].includes('name="interface_script"')) continue;
+    if (i === 1 || kept.some((k) => hant[i].includes(k))) continue;
     assert.equal(table.convert(hant[i]), hans[i], `line ${i + 1}`);
     checked++;
   }

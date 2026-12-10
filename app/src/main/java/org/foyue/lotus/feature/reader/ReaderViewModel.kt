@@ -28,7 +28,6 @@ import org.foyue.lotus.data.ReadingMode
 import org.foyue.lotus.data.ReadingPosition
 import org.foyue.lotus.data.Record
 import org.foyue.lotus.data.RecordType
-import org.foyue.lotus.data.ScriptMode
 
 /** What a note is written on: a paragraph, or a run of words in it ([span], in source offsets). */
 data class NoteTarget(val paragraph: Int, val quote: String, val span: Span? = null)
@@ -62,7 +61,6 @@ class ReaderViewModel(
 
     val settings: StateFlow<ReaderSettings> =
         c.settings.reader.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderSettings())
-    val script: StateFlow<ScriptMode> = c.settings.script.stateIn(viewModelScope, SharingStarted.Eagerly, ScriptMode.Source)
 
     /** The reader's own notes on this article, by paragraph. */
     val notes: StateFlow<Map<Int, List<Record>>> = c.agenda.notesFor(articleId)
@@ -235,10 +233,6 @@ class ReaderViewModel(
 
     fun setLineSpacing(spacing: Float) {
         viewModelScope.launch { c.settings.setLineSpacing(spacing) }
-    }
-
-    fun setScript(mode: ScriptMode) {
-        viewModelScope.launch { c.settings.setScript(mode) }
     }
 
     /**

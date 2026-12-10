@@ -7,6 +7,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
 import org.foyue.lotus.ask.AskFailure
 import org.junit.Assert.assertEquals
@@ -27,6 +29,20 @@ class EarTest {
         override fun cancel() { cancels++; heard = null }
     }
 
+    /** A phone carrying the voice pack, or not. */
+    private class FakeLocal(override var here: Boolean) : LocalVoice {
+        var takes = 0
+        var said: String? = "念佛"
+        override val stand: StateFlow<LocalVoice.Stand> = MutableStateFlow(LocalVoice.Stand.None)
+        override suspend fun words(wav: ByteArray): String? {
+            takes++
+            return said
+        }
+        override suspend fun look() = Unit
+        override suspend fun fetch() = Unit
+        override suspend fun remove() = Unit
+    }
+
     private val test = TestScope(StandardTestDispatcher())
     private val phone = FakePhone()
     private val got = mutableListOf<Ear.Heard>()
@@ -35,12 +51,15 @@ class EarTest {
     private var words: suspend (ByteArray) -> String = { "念佛" }
     private var agreed: suspend () -> Boolean = { true }
 
+    private val local = FakeLocal(here = false)
+
     private val ear = Ear(
         phone,
         { _, stopped, _ -> recordings++; take(stopped) },
         test,
         { words(it) },
         { agreed() },
+        local,
     )
 
     @Before
@@ -146,5 +165,46 @@ class EarTest {
         listen()
         test.runCurrent()
         assertEquals(Ear.Heard.Failed(offline = true), got.last())
+    }
+
+    @Test
+    fun withThePackHereTheTakeIsMadeIntoWordsOnThePhoneAndNothingIsSent() {
+        phone.hasIt = false
+        local.here = true
+        var sent = 0
+        words = { sent++; "送出去的" }
+        var asked = 0
+        agreed = { asked++; true }
+        listen()
+        test.runCurrent()
+        assertEquals(listOf(Ear.Heard.Working, Ear.Heard.Final("念佛")), got)
+        assertEquals(1, local.takes)
+        assertEquals(0, sent)
+        // The question is about a recording leaving the phone, and this one did not.
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun aPackThatCannotReadTheTakeEndsItRatherThanSendingWhatWasNotAgreedTo() {
+        phone.hasIt = false
+        local.here = true
+        local.said = null
+        var sent = 0
+        words = { sent++; "送出去的" }
+        listen()
+        test.runCurrent()
+        assertEquals(Ear.Heard.Failed(offline = false), got.last())
+        assertEquals(0, sent)
+    }
+
+    @Test
+    fun thePhonesOwnRecognizerStillComesBeforeThePack() {
+        local.here = true
+        listen()
+        phone.heard!!(Listener.Heard.Final("手機聽到的"))
+        test.runCurrent()
+        assertEquals(listOf<Ear.Heard>(Ear.Heard.Final("手機聽到的")), got)
+        assertEquals(0, local.takes)
+        assertEquals(0, recordings)
     }
 }

@@ -142,22 +142,30 @@ keyboard up.
   No karma diagnoses, fortune-telling, rankings or guilt mechanics (no streak penalties).
 - **What the app has today is free.** Only value-added services added later are bought with credits, each tried first and paid once (`/v1/unlock`, kept for then). Credits are bought in 商店 (`feature/shop/ShopScreen`, a section of its own, as Lifebear keeps its coins: what is held; 兌換, what credits are exchanged for once, each drawn as it is (today the 念佛蓮花; stickers and looks may come; a game's own things, as the 放生池's creatures, are bought in the game), from any credits, the day's first: credits are one kind everywhere, shown as one total with a copper coin, given or bought alike (the user, 11-13); the packs, one row each with its price on a button; a redeem code; 積分記錄, a day's questions as one line, `creditLines`), every pack at the one rate so none is marked better, paid on Waffo's page in the browser (Alipay, WeChat Pay; Stripe's while Waffo is not set), in the phone's language as far as the page has it (`payPageLanguage`, from the app's languages sent with the checkout), or in Google Play's build through Play's own sheet at Play's price in the buyer's money, the service checking each payment with Google and counting it once by Play's order (`PlayBilling`, `/v1/play/purchase`, docs/PLAY.md) and added by its webhook once (the site's `paid.html`, in the reader's script, has 回到蓮寶, `lotus://paid`, which brings 商店 up; back there it asks for the credits for half a minute and says what came, `Arrival`) (`/v1/shop`, `/v1/shop/checkout`, `/v1/waffo/webhook`, `/v1/stripe/webhook`, which also take back what a refund paid for, once, from what is left); until either is set it says it cannot be bought yet. Everything that costs the project is priced in credits from one table on the service (`docs/PRICING.md`: 50 free a day, topped up; a 蓮寶 question 3, a question to a book 1, a word of small talk 1, a search 4; packs of 6, 30, 100 and 300 元, all written alike (the 6 元 one is offered only WeChat Pay on the payment page, `WECHAT_ONLY_BELOW`, and nothing else says so; the user, 11-27); no monthly or yearly plans). Reciting, reading, dedication, the 功過格 and backups are never sold; practice never earns anything.
 - **Writes proposed by the assistant need visible confirmation** before they touch the journal.
-- Languages and 繁簡 follow one rule everywhere (docs/LANGUAGE.md): the phone's language picks one of three interfaces, the one choice is 經文繁簡, our own pages speak the interface's language and others' pages (payment) the phone's. UI copy is in `res/values/strings.xml` (Traditional Chinese default). The simplified interface,
-  `values-b+zh+Hans` (mainland phones, or 系統設定 › 語言 for the app on Android 13+), is generated from it:
-  rerun `python3 -I tools/script/hans_strings.py` after any change (mainland wording in `tools/script/hans_terms.txt`);
-  `HansStringsTest` fails while the two differ. 蓮寶 is told to answer in simplified on that interface.
-  Scripture text keeps its source script; display-time conversion is a separate concern, and until the user chooses it follows the interface (`ScriptMode.defaultFor`: a phone in another language gets the Traditional interface and Traditional scripture).
-  經文繁簡 (設定 › 顯示) is 照原書 (每本書用它出版時的字: the one mode that converts nothing, which is what a book of the
-  user's own and an exact copy ask for), 繁體 or 簡體; the interface's own letters are the phone's word, and 介面語言 there
-  only opens Android 13's per-app language page (`ACTION_APP_LOCALE_SETTINGS`), as below 13 there is nothing to change.
-  English is the one other interface (the user, 11-27; `values-en`, written by hand from `values/` with the terms in
-  docs/ENGLISH.md, held by `EnglishStringsTest`; a phone in any other language gets the Traditional one). What 蓮寶
-  talks in follows the user, not the interface (the user, 12-08, 語言統一): it answers in the language and the
-  characters they write in — Traditional, Simplified, English or another language — and follows them when they change;
-  the interface's language (`simplified`, `english` in the brief) only settles a line too short to tell. A quote stays
-  in the book's own Chinese, with what it means said after it in the user's language. The corpus, the masters' words, the lunar and holy-day names and
+- Languages and 繁簡 follow one rule everywhere (docs/LANGUAGE.md): **one choice, 設定 › 顯示 › 語言**
+  (跟隨系統 · 繁體中文 · 简体中文 · English, `AppLanguage`), and it settles the interface, the script every
+  passage is shown in, and the language 蓮寶 falls back to. There is no 經文繁簡 and no 介面語言 row any more
+  (the user, 12-09); 照原書 is gone with them, so a book we published is always lettered as the interface is,
+  and the one text left in its own letters is a book the user added themselves, which is not ours to turn
+  (`CorpusStore.OWN`, provided as `ScriptDisplay.Source` by `ReaderScreen`/`BookScreen`). From Android 13 on
+  the phone keeps the choice (`LocaleManager`, the same per-app language 系統設定 shows, `res/xml/locales_config.xml`);
+  below 13 `AppLocale` keeps it in a file of its own and wraps every context that loads strings, the notifications,
+  the widget and the read-aloud note among them. Our own pages speak the chosen language and others' pages (payment)
+  the phone's. UI copy is in `res/values/strings.xml` (Traditional Chinese default). The simplified interface,
+  `values-b+zh+Hans`, is generated from it: rerun `python3 -I tools/script/hans_strings.py` after any change
+  (mainland wording in `tools/script/hans_terms.txt`; a language's own name is copied as written, `KEEP`);
+  `HansStringsTest` fails while the two differ. English is the one other interface (the user, 11-27; `values-en`,
+  written by hand from `values/` with the terms in docs/ENGLISH.md, held by `EnglishStringsTest`; a phone in any
+  other language gets the Traditional one). What 蓮寶 talks in follows the user, not the interface (the user, 12-08,
+  語言統一): it answers in the language and the characters they write in — Traditional, Simplified, English or another
+  language — and follows them when they change; the interface's language (`simplified`, `english` in the brief) only
+  settles a line too short to tell. A quote is copied out of the book word for word, and the phone letters it with the
+  rest of the answer (`AnswerText`), so a 簡體 reader is never handed 繁體; the model is told never to turn 繁簡 itself,
+  because the quote has to match the local text to be shown as a quote. What a quote means is said after it in the
+  user's language. The corpus, the masters' words, the lunar and holy-day names and
   what is recited stay Chinese, as a translation of them would make claims about the Dharma that nothing here could check.
   A string added to `values/` needs its English too; the Play listing has an `en-US` written by hand.
+  網頁版 still has a 經文繁簡 of its own (web/README.md); bringing it to this one rule is not done.
 - The audience is everyone of roughly 16–50 (so including some under 18), not seniors in particular. Design for
   everyone: follow Material sizes, honour the system font scale, ≥48dp targets, clear labels. Wherever an icon can
   stand for words it does (as in Muse's icon-only bottom bar), wrapped in `Tip`/`TipIconButton` so it keeps a TalkBack

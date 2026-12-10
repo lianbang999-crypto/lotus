@@ -2,6 +2,7 @@ package org.foyue.lotus
 
 import org.foyue.lotus.assistant.AnswerNotice
 import android.app.Application
+import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -12,12 +13,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.foyue.lotus.data.Backups
 import org.foyue.lotus.data.DefaultCategories
+import org.foyue.lotus.core.AppLocale
 import org.foyue.lotus.reminder.Briefing
 import org.foyue.lotus.reminder.Reminders
 
 class LotusApp : Application() {
     lateinit var container: AppContainer
         private set
+
+    /** Everything in the process reads the chosen language (設定 › 顯示 › 語言), from the first string on. */
+    override fun attachBaseContext(base: Context) {
+        AppLocale.applyDefault(base)
+        super.attachBaseContext(AppLocale.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

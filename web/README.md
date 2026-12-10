@@ -205,7 +205,7 @@ a frame asked for only while something moves, still under reduced motion), which
 beside the name and kept by this browser (`lotus.counterMode`), as the app keeps it per phone; a click or the space bar
 (a ring's or pedal's keys) counting, ×1 or ×10 for a name; each count queued and written before
 the next as a sitting and this browser's own part of it (`recitation_part`, its device the vault's), the number moving
-only once kept; 撤銷 for a little while, never into yesterday or another 功課; 改數目 for seven days; 結束本座 saying
+only once kept; 撤銷 for a little while, never into yesterday or another 功課; 補錄 for seven days; 結束本座 saying
 what the sitting held and opening the 回向偈 or 蓮池大師's 發願文 from the books; 自定義功課 with its unit. Checked
 in the browser against the service run here, `sync/device.ts` reading back the sitting and its part. Not here: the
 lotus (exchanged on the phone), the goal's painted lotus, sounds, the timer and censer, 一字一下, the quiet page, renaming or removing a 功課.

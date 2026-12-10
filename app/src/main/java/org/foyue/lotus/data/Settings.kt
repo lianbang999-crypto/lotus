@@ -21,7 +21,6 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.foyue.lotus.core.FastDays
-import java.util.Locale
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore("settings")
 
@@ -54,22 +53,12 @@ data class ListenMemory(
 
 private val listenJson = Json { ignoreUnknownKeys = true }
 
-/** How scripture is lettered on screen. [Source] shows each text in the script it was published in. */
-enum class ScriptMode {
-    Source,
-    Traditional,
-    Simplified;
-
-    companion object {
-        /** Until the user chooses, what the interface is in: simplified on a mainland-style phone, traditional on all others. */
-        fun defaultFor(locale: Locale): ScriptMode = when {
-            // A phone in another language gets the Traditional interface, the default strings, so the scripture matches it.
-            locale.language != "zh" -> Traditional
-            locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO") -> Traditional
-            else -> Simplified
-        }
-    }
-}
+/**
+ * How a passage is lettered on screen. The interface's language settles it (設定 › 顯示 › 語言,
+ * `AppContainer.scriptMode`): there is no 繁簡 of its own to choose any more. [Source] is left for
+ * a book the user added themselves, whose own letters are not ours to turn.
+ */
+enum class ScriptMode { Source, Traditional, Simplified }
 
 /** How much 蓮寶 says in an answer. */
 enum class AnswerLength { Short, Usual, Long }
@@ -311,10 +300,6 @@ data class CounterSettings(
 
 class Settings(context: Context) {
     private val store = context.applicationContext.settingsStore
-
-    val script: Flow<ScriptMode> = store.data
-        .map { p -> p[SCRIPT]?.let { runCatching { ScriptMode.valueOf(it) }.getOrNull() } ?: ScriptMode.defaultFor(Locale.getDefault()) }
-        .distinctUntilChanged()
 
     /** Where 蓮寶's model lives. Blank means the default (SiliconFlow and its default model). */
 
@@ -952,7 +937,6 @@ class Settings(context: Context) {
         it[BY_WORD] = false
     }
     suspend fun setByWord() = store.edit { it[BY_WORD] = true }
-    suspend fun setScript(mode: ScriptMode) = store.edit { it[SCRIPT] = mode.name }
     suspend fun setMonthShowsDaily(on: Boolean) = store.edit { it[MONTH_DAILY] = on }
 
     private companion object {
@@ -1038,7 +1022,6 @@ class Settings(context: Context) {
         val HAPTICS = booleanPreferencesKey("counter.haptics")
         val STEP = intPreferencesKey("counter.step")
         val BY_WORD = booleanPreferencesKey("counter.by_word")
-        val SCRIPT = stringPreferencesKey("display.script")
         val MONTH_DAILY = booleanPreferencesKey("journal.monthDaily")
         val JOURNAL_VIEW = stringPreferencesKey("journal.view")
         val ANSWER_LENGTH = stringPreferencesKey("assistant.answerLength")

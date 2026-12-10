@@ -136,6 +136,7 @@ import org.foyue.lotus.core.LocalScript
 import org.foyue.lotus.core.LocalVolumeKeys
 import org.foyue.lotus.core.ScriptDisplay
 import org.foyue.lotus.corpus.Article
+import org.foyue.lotus.corpus.CorpusStore
 import org.foyue.lotus.corpus.Paragraph
 import org.foyue.lotus.corpus.ParagraphKind
 import org.foyue.lotus.data.ReaderFont
@@ -145,7 +146,6 @@ import org.foyue.lotus.data.ReaderPaper
 import org.foyue.lotus.data.ReaderSettings
 import org.foyue.lotus.data.ReadingMode
 import org.foyue.lotus.data.Record
-import org.foyue.lotus.data.ScriptMode
 import org.foyue.lotus.ui.components.Choice
 import org.foyue.lotus.ui.components.Hairline
 import org.foyue.lotus.ui.components.Loading
@@ -167,6 +167,10 @@ import org.foyue.lotus.feature.nianfo.VowSheet
 /** Item 0 of the list is the article header; paragraph i is item i + 1. */
 private const val HEADER_ITEMS = 1
 
+/**
+ * A book of the user's own is read in the letters it was written in: we did not publish it, so its
+ * 繁簡 is not ours to turn. Every other book follows 設定 › 顯示 › 語言, as the rest of the app does.
+ */
 @Composable
 fun ReaderScreen(
     articleId: String,
@@ -181,10 +185,30 @@ fun ReaderScreen(
     /** Opened from a citation: 文白對照 for this opening, where the article has a 白話. */
     paired: Boolean = false,
 ) {
+    val corpus = LocalAppContainer.current.corpus
+    val own by produceState(false, articleId) {
+        value = runCatching { corpus.origin(articleId)?.first == CorpusStore.OWN }.getOrDefault(false)
+    }
+    CompositionLocalProvider(LocalScript provides if (own) ScriptDisplay.Source else LocalScript.current) {
+        ReaderPage(articleId, jumpTo, onBack, onOpenArticle, onOpenPassage, onAsk, recite, onRecite, paired)
+    }
+}
+
+@Composable
+private fun ReaderPage(
+    articleId: String,
+    jumpTo: Int?,
+    onBack: () -> Unit,
+    onOpenArticle: (String) -> Unit,
+    onOpenPassage: (articleId: String, paragraph: Int) -> Unit,
+    onAsk: (Quote, Agent) -> Unit,
+    recite: Boolean,
+    onRecite: (articleId: String, on: Boolean) -> Unit,
+    paired: Boolean,
+) {
     val vm = lotusViewModel(key = "reader-$articleId-$jumpTo") { ReaderViewModel(it, articleId, jumpTo) }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val scriptMode by vm.script.collectAsStateWithLifecycle()
     val notes by vm.notes.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
     val contents by vm.contents.collectAsStateWithLifecycle()
@@ -331,7 +355,6 @@ fun ReaderScreen(
                 // What the page is actually set in, so a citation opened 對照 shows 對照 ticked.
                 settings = shown,
                 recite = recite,
-                script = scriptMode,
                 paired = hasTrans,
                 onMode = { mode ->
                     pairHere = false
@@ -339,7 +362,6 @@ fun ReaderScreen(
                 },
                 onFontSize = if (recite) vm::setReciteSize else vm::setFontSize,
                 onLineSpacing = vm::setLineSpacing,
-                onScript = vm::setScript,
                 onPaper = vm::setPaper,
                 onMargin = vm::setMargin,
                 onFont = vm::setFont,
@@ -1365,13 +1387,11 @@ private fun ReaderSettingsSheet(
     settings: ReaderSettings,
     /** In 讀誦 the size shown and set is 讀誦's own, which is held further off than a page read close. */
     recite: Boolean,
-    script: ScriptMode,
     /** Whether this article has a 白話 at all: with none there is nothing to choose. */
     paired: Boolean,
     onMode: (ReadingMode) -> Unit,
     onFontSize: (Int) -> Unit,
     onLineSpacing: (Float) -> Unit,
-    onScript: (ScriptMode) -> Unit,
     onPaper: (ReaderPaper) -> Unit,
     onMargin: (ReaderMargin) -> Unit,
     onFont: (ReaderFont) -> Unit,
@@ -1505,12 +1525,6 @@ private fun ReaderSettingsSheet(
                     steps = 7,
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.reader_script))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScriptMode.entries.forEach { m -> Choice(stringResource(m.label()), script == m) { onScript(m) } }
-                }
-            }
             // The page as it will read: its own ground, its own ink, its own letters.
             Text(
                 LocalScript.current(stringResource(R.string.reader_preview_sample)),
@@ -1528,12 +1542,6 @@ private fun ReaderSettingsSheet(
             Spacer(Modifier.height(8.dp))
         }
     }
-}
-
-fun ScriptMode.label(): Int = when (this) {
-    ScriptMode.Source -> R.string.script_source
-    ScriptMode.Traditional -> R.string.script_traditional
-    ScriptMode.Simplified -> R.string.script_simplified
 }
 
 /**

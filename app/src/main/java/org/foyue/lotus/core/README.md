@@ -1,4 +1,4 @@
-# core — the calendar, the voice, 繁簡 and the usage log
+# core — the calendar, the voice, the language, 繁簡 and the usage log
 
 > One module of Lotus V2 (蓮寶). What the app stands for, how it is built and run, and the rules
 > no module may break are in `AGENTS.md` at the root of the repository.
@@ -12,11 +12,22 @@ longitude in `SolarTermsTest`). Repeats include `LunarMonthly`/`LunarYearly` and
 every lunar month that are kept together, one record and not two, naming its own days rather than the day it was
 written on (`lunar_twice_monthly` to 蓮寶, from `Prompt.VERSION` 4). 蓮寶 looks lunar days up with `lunar_calendar`.
 
-## 繁簡
+## 語言與繁簡
+
+`core/AppLocale` the one language choice (設定 › 顯示 › 語言; `AppLanguage`: 跟隨系統, 繁體中文, 简体中文, English),
+which settles the interface, the script of every passage and the language 蓮寶 falls back to (docs/LANGUAGE.md). From
+Android 13 on the phone keeps it (`LocaleManager`, the per-app language 系統設定 shows, `res/xml/locales_config.xml`) and
+recreates the pages itself; below 13 it is kept in a preferences file of its own and `AppLocale.wrap` wraps each context
+that loads strings (`LotusApp` and `MainActivity` in `attachBaseContext`, `ReadAloudService`, and `locale.strings()` for
+the notifications, the widget and what is sent to 蓮寶 — one context held for the app's life, whose resources are looked
+up afresh, so a notice posted after a change is in the new language). There is no 經文繁簡 setting any more.
 
 `core/ChineseScript` display-time 繁簡 conversion (`assets/script/`, OpenCC tables plus our own
 corrections in `Lotus*.txt`). Use `LocalScript.current(text)` only where corpus text is shown;
-quotes sent to the AI, saved note excerpts and searches keep the source text. Traditional words held in
+quotes sent to the AI, saved note excerpts and searches keep the source text. What it converts to follows the chosen
+language (`AppContainer.scriptMode`), not a setting of its own; 蓮寶's answers go through it too (`AnswerText`), so a
+quote it copied out of a 繁體 book is read in 簡體 by a 簡體 reader. A book the user added themselves is the one text
+left as written: `ReaderScreen`/`BookScreen` give it `ScriptDisplay.Source`. Traditional words held in
 code (lunar and holy-day names, the built-in 佛號, the service's messages, fixed replies) are shown through
 `LocalInterfaceScript` (or `AppContainer.interfaceScript()` off screen), simplified when the interface is.
 
@@ -33,7 +44,12 @@ always said once, in as few words as a notice holds (`Speaker.Trouble`): no engi
 has none), which before only ended the reading in silence. `core/Ear` is
 the one voice path, only while the microphone is on: the phone's own recognizer (`core/Listener`) first; where it
 is missing, fails or never answers (`ListenClock`: a recognizer gone quiet is let go, its words kept), a recording held in memory (`core/Recorder`, ended by `Endpoint` when the
-speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. A switch with no words yet says 請再說一遍.
+speaker pauses, never sent when nothing was said) that SenseVoice makes into words — on the phone itself where the
+user asked for the voice pack (`core/LocalVoice`, `core/SherpaVoice`, `core/VoicePack`; docs/VOICE-OFFLINE.md), so
+that one can speak with no network, and otherwise through the service. The pack needs no `RecordingConsent`,
+whose question is about a recording leaving the phone; so a pack that cannot read a take ends that take rather
+than sending what was never agreed to. The model is not in the APK: it is the download pack 設定 offers free, the
+book packs' road (a list, a SHA-256 for each file, nothing in place until every file has come). A switch with no words yet says 請再說一遍.
 `Recorder.untilSpoken` is the voice conversation's other ear, open only while 蓮寶 itself speaks and only to hear
 whether the user has begun: every stretch of sound is measured for loudness and dropped, so no take exists and
 nothing could be sent, which is why it needs no `RecordingConsent` (that is about sending one). It opens the

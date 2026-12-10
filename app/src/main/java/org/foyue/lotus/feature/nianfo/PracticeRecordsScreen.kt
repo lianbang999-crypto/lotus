@@ -85,9 +85,13 @@ fun recordMonth(rows: List<PracticeDayTotal>, done: List<Occurrence>, settings: 
     return RecordMonth(totals, days)
 }
 
-class PracticeRecordsViewModel(private val c: AppContainer) : ViewModel() {
+class PracticeRecordsViewModel(private val c: AppContainer, opensOn: String? = null) : ViewModel() {
     val thisMonth: YearMonth = YearMonth.from(c.time.now())
-    val month = MutableStateFlow(thisMonth)
+
+    /** The month asked for (a day of the journal opened this), never later than this one; else this month. */
+    val month = MutableStateFlow(
+        opensOn?.let { runCatching { YearMonth.parse(it) }.getOrNull() }?.coerceAtMost(thisMonth) ?: thisMonth,
+    )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val record: StateFlow<RecordMonth?> = month.flatMapLatest { m ->
@@ -108,11 +112,11 @@ class PracticeRecordsViewModel(private val c: AppContainer) : ViewModel() {
 
 /**
  * 功課記錄: a month at a time, each 功課's total in its own unit, then each day that holds anything. A day opens in the journal. No chart, no run of days, nothing
- * to compare.
+ * to compare. Opened from a day's count in the journal it stands on that day's month, so what was tapped is on the page.
  */
 @Composable
-fun PracticeRecordsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
-    val vm = lotusViewModel { PracticeRecordsViewModel(it) }
+fun PracticeRecordsScreen(month0: String? = null, onOpen: (Route) -> Unit, onBack: () -> Unit) {
+    val vm = lotusViewModel { PracticeRecordsViewModel(it, month0) }
     val month by vm.month.collectAsStateWithLifecycle()
     val record by vm.record.collectAsStateWithLifecycle()
     val number = NumberFormat.getIntegerInstance()

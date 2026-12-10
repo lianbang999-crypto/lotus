@@ -177,10 +177,6 @@
     <string name="reader_notes">註釋</string>
     <string name="reader_ask">問這一段</string>
     <string name="reader_preview_sample">南無阿彌陀佛。信願念佛，求生西方。</string>
-    <string name="reader_script">繁簡</string>
-    <string name="script_source">照原書</string>
-    <string name="script_traditional">繁體</string>
-    <string name="script_simplified">簡體</string>
     <string name="voice_not_heard">沒聽清楚，再說一次</string>
     <string name="reader_write_note">寫筆記</string>
     <string name="reader_mark">劃線</string>
@@ -235,9 +231,9 @@
     <string name="nianfo_phrase_rename_title">改寫名稱</string>
     <string name="nianfo_phrase_counted_before">這個名稱先前用%1$s計，原有的數目接著算</string>
     <string name="nianfo_phrase_remove">移除「%1$s」</string>
-    <string name="nianfo_correct">改數目</string>
-    <string name="nianfo_write_failed">有一筆沒存成功，這裡是已存的數目。可用改數目補上；點一下收起。</string>
-    <string name="nianfo_correct_title">改「%1$s」的數目</string>
+    <string name="nianfo_correct">補錄</string>
+    <string name="nianfo_write_failed">有一筆沒存成功，這裡是已存的數目。可用補錄補上；點一下收起。</string>
+    <string name="nianfo_correct_title">補錄「%1$s」</string>
     <string name="nianfo_corrected_on">%1$s 改為 %2$s %3$s</string>
     <string name="vow_dedication">回向偈</string>
     <string name="vow_lianchi">蓮池大師發願文</string>
@@ -440,6 +436,17 @@
     <string name="settings_knows_me_hint">蓮寶會看你的手帳、日記和功課，記下對你有用的事，所以懂你。關掉之後它讀不到你的記錄，也不再記新的事；已經記下的留在手機上。</string>
     <string name="settings_recording">錄音轉文字</string>
     <string name="settings_recording_hint">手機自己聽不了時，把錄音交給蓮寶的服務和硅基流動轉成文字。手機自己的語音識別由手機提供，也可能用到網絡。</string>
+    <!-- 離線聽寫 (docs/VOICE-OFFLINE.md): the voice model one may put on the phone; free, and nothing presses it. -->
+    <string name="settings_voice_pack">離線聽寫</string>
+    <string name="settings_voice_pack_none">連上網路才看得到</string>
+    <string name="settings_voice_pack_away">下載 %1$s；手機自己聽不了時，就在手機上轉成文字，不用網路，錄音也不送出</string>
+    <string name="settings_voice_pack_coming">下載中 %1$d%%</string>
+    <string name="settings_voice_pack_here">已在手機上 · %1$s</string>
+    <string name="settings_voice_pack_failed">沒有下載完，可以再試一次</string>
+    <string name="settings_voice_pack_get">下載離線聽寫</string>
+    <string name="settings_voice_pack_stop">停止下載</string>
+    <string name="settings_voice_pack_remove">刪除離線聽寫</string>
+    <string name="settings_voice_pack_remove_ask">刪掉之後，手機自己聽不了時要連網才能說話。語音包隨時可以再下載。</string>
     <!-- 幫助改進蓮寶 (docs/INSIGHT.md): said once on the first open; turned off in 意見回饋. -->
     <string name="voice_tap_done">說完了</string>
     <string name="voice_tap_speak">換我說</string>
@@ -1010,10 +1017,12 @@
     <string name="settings_look_hint">整個蓮寶的樣子：素白，或像博物館裡看敦煌壁畫那樣的舊紙與暖墨。</string>
     <string name="look_plain">素白</string>
     <string name="look_dunhuang">敦煌</string>
-    <string name="settings_interface_language">介面語言</string>
-    <string name="settings_interface_language_hint">繁體或簡體，在系統設定裡選</string>
-    <string name="settings_script">經文繁簡</string>
-    <string name="settings_script_hint">照原書：每本書用它出版時的字。複製和分享也照這裡選的</string>
+    <string name="settings_language">語言</string>
+    <string name="settings_language_hint">介面、經文和蓮寶說的話，都用這一種。經文沒有譯本，只換繁簡；自己匯入的書照它本來的字。</string>
+    <string name="language_system">跟隨系統</string>
+    <string name="language_traditional">繁體中文</string>
+    <string name="language_simplified">简体中文</string>
+    <string name="language_english">English</string>
     <string name="settings_reminders">提醒</string>
     <string name="settings_notifications">通知</string>
     <string name="settings_notifications_off">未允許，手帳提醒無法顯示</string>

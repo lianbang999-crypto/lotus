@@ -44,6 +44,6 @@ Terms are kept to this list. A practitioner who reads English is asked to look i
 | 積分 | credits | |
 | 商店 | Shop | |
 | 蓮友園地 | Community | |
-| 繁體 · 簡體 · 照原書 | Traditional · Simplified · as printed | |
+| 語言（設定 › 顯示） | Language | 跟隨系統 = Follow the phone；繁體中文 · 简体中文 · English 各寫自己的字 |
 
 Tone is the Chinese one: quiet, plain, never pushing; no exclamation marks.

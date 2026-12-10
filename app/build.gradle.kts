@@ -16,10 +16,18 @@ android {
         applicationId = "org.foyue.lotus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.3.10"
+        versionCode = 25
+        versionName = "0.3.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"https://lotus-api.foyue.org/v1\"")
+
+        // The one native library in the app is sherpa-onnx, which makes a recording into words on the
+        // phone itself (docs/VOICE-OFFLINE.md). An APK that carries native code installs only where one
+        // of its builds fits, so the three that phones and emulators actually are stay in: 64-bit ARM,
+        // 32-bit ARM (older phones, which must go on being able to install the APK they already have)
+        // and 64-bit Intel (the emulator on an Intel Mac or a PC). 32-bit Intel is left out: no phone is
+        // one.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     // The release key lives outside the repo (../keys/keystore.properties beside the project, or
@@ -80,6 +88,15 @@ android {
         buildConfig = true
     }
 
+    // Google Play's bundle carries all three interfaces in every install. 設定 › 顯示 › 語言 changes the
+    // language while the app runs (docs/LANGUAGE.md), and a language split would leave the resources it
+    // asks for undownloaded. There are three of them and they are small.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     // What a clean lint run is worth. Anything that can crash the app, lose what the user wrote or
     // leave a door open fails the build (`./gradlew :app:lintDebug`, and CI on every push); matters of
     // style stay warnings, to be read rather than obeyed. A finding kept on purpose is suppressed where
@@ -100,6 +117,16 @@ android {
             "UnrememberedMutableState", "CoroutineCreationDuringComposition",
             "StateFlowValueCalledInComposition", "ProduceStateDoesNotAssignValue",
         )
+    }
+
+    packaging {
+        jniLibs {
+            // The APK on lotus.foyue.org is downloaded over mobile data and updates itself, so what
+            // counts there is how big the download is: compressed in the APK, sherpa-onnx's library is
+            // about a third of what it is unpacked. The phone unpacks it once when the app is
+            // installed, so it costs that much disk instead.
+            useLegacyPackaging = true
+        }
     }
 
     testOptions {
@@ -159,6 +186,10 @@ dependencies {
     implementation(libs.media3.datasource)
     implementation(libs.media3.database)
     "playImplementation"(libs.play.billing)
+    // Makes a recording into words on the phone, with no network (docs/VOICE-OFFLINE.md). The model it
+    // runs is not in the APK: it is the download pack 設定 offers.
+    // Its releases hold the .aar itself, with no metadata beside it, so the file is named here.
+    implementation(libs.sherpa.onnx) { artifact { name = "sherpa-onnx-static-link-onnxruntime"; type = "aar"; extension = "aar" } }
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

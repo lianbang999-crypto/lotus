@@ -111,6 +111,9 @@ Play 要 AAB（App Bundle），由 Google 用「應用程式簽署金鑰」簽�
 sh tools/release/build-play.sh     # 產生 build/release/lotus-<版本>.aab，簽好、核對過版本
 ```
 
+Bundle 不按語言拆（`bundle { language { enableSplit = false } }`）：設定 › 顯示 › 語言 會在 App 跑的時候換語言
+（docs/LANGUAGE.md），拆了的話它要的那一份資源可能還沒下載下來。三種介面的字串很小，整份帶著就好。
+
 第一次要在 Play Console 手動上傳；以後也可以手動上傳，或再接 Play Developer API。
 `versionCode` 和網站版共用一串，網站版和 Play 版發同一個版本時用同一個號碼。
 第一個交給 Play 的是 0.3.4（versionCode 16，2026-11-26，換簽署金鑰前傳的，草稿捨棄後號碼不會還回來；再交的是 versionCode 17，同為 0.3.4）；0.3.5（versionCode 18，2026-11-27）網站版和 Play 版同時發，多了英文介面；網站上那時還是 0.3.3，下次發網站版就發 0.3.4 或更新的。

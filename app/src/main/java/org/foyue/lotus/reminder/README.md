@@ -18,7 +18,7 @@ and the same button beside 齋日提醒 for whoever chose 稍後). Its note
 reads one line of 印光大師's or 大安法師's own, a different one each such evening (`assets/daily/eve.txt`, hand-chosen
 from the books the APK carries, by kind: 齋 for the fast days, a holy day's own by the start of its name, 聖 for any
 other; `EveWords`, each kind's cycle in `Settings.eveRead`, every line once before any again; shown only once its words
-are found exactly in its paragraph on the phone, `CorpusStore.holds`, in the reader's 經文繁簡, with the book's title).
+are found exactly in its paragraph on the phone, `CorpusStore.holds`, lettered as the interface is, with the book's title).
 蓮寶 chooses among them on the phone, with no model: a line may say what it speaks to (地藏, 吃素, 放生…), and one that
 meets what the user keeps (their own 功課 and today's 定課 蓮寶 may read, 關於我, the last five articles read, 放生 once the
 pond has had a day; never the 功過格 or a diary; `AppContainer.keptForEve`, `speaksTo`) comes first in its cycle; none of

@@ -39,7 +39,8 @@ sealed interface Route {
     data object Nianfo : Route { override val tab = Tab.Nianfo }
     data class Counter(override val tab: Tab = Tab.Nianfo) : Route
     /** Every 功課 by month: what was counted each day and which 定課 were done. */
-    data object PracticeRecords : Route { override val tab = Tab.Nianfo }
+    /** 功課記錄, on [month] (yyyy-MM) when a day asked for it, else this month. */
+    data class PracticeRecords(val month: String? = null) : Route { override val tab = Tab.Nianfo }
     data object Journal : Route { override val tab = Tab.Journal }
     /** A day to show: the journal opens with its drawer on it (`LotusRoot` turns it into that); never a page. */
     data class JournalDay(val date: String) : Route { override val tab = Tab.Journal }
@@ -134,7 +135,7 @@ fun routeOf(door: OpenPage, tab: Tab, today: java.time.LocalDate): Route = when 
     OpenPage.Page.JournalDay -> Route.JournalDay((door.date ?: today).toString())
     OpenPage.Page.Todos -> Route.JournalTodos
     OpenPage.Page.Counter -> Route.Counter(tab)
-    OpenPage.Page.PracticeRecords -> Route.PracticeRecords
+    OpenPage.Page.PracticeRecords -> Route.PracticeRecords()
     OpenPage.Page.Library -> Route.Library
     OpenPage.Page.AboutMe -> Route.AboutMe(tab)
     OpenPage.Page.Listen -> Route.Listen

@@ -274,6 +274,24 @@
   var uq = { kind: 'accounts', q: '' };
   function shortId(d) { return String(d || '').slice(0, 8); }
   function propsOf(p) { try { return JSON.parse(p || '{}'); } catch (x) { return {}; } }
+  // One day of one phone, as it counted it (docs/INSIGHT.md): never a word of what was written or read.
+  function countsOf(r) { try { return JSON.parse((r && r.counts) || '{}'); } catch (x) { return {}; } }
+  function sumIf(c, pre) { var n = 0; Object.keys(c).forEach(function (k) { if (k.indexOf(pre) === 0) n += Number(c[k] || 0); }); return n; }
+  var PLACE_RE = /^(open|book|article|series|agent):/;
+  /** The few places a day went most, in words: 打開 · 手帳 12、讀經 5. */
+  function topPlaces(c, n) {
+    return Object.keys(c).filter(function (k) { return PLACE_RE.test(k); })
+      .sort(function (a, b) { return c[b] - c[a] || (a < b ? -1 : 1); }).slice(0, n)
+      .map(function (k) { return featureName(k) + ' ' + num(c[k]); }).join('、');
+  }
+  /** 常去 names the places apart, as each of them already reads 打開 · 手帳. */
+  function doingLine(doing, recited) {
+    if (!doing) return '';
+    var top = (doing.top || []).map(function (t) { return featureName(t.key) + ' ' + num(t.n); }).join('、');
+    if (!doing.opens && !doing.secs && !top && !recited) return '';
+    return '最近那天：打開 ' + num(doing.opens) + ' 次、看了 ' + minutes(doing.secs) +
+      (recited ? '、念佛 ' + num(recited) : '') + (top ? '；常去 ' + top : '');
+  }
   function usersView() {
     var bar = el('div', 'filters');
     var kind = select([['accounts', '帳號'], ['phones', '手機（含沒登入的）']], uq.kind);
@@ -316,6 +334,8 @@
       '版本 ' + (u.version || '?'), 'Android API ' + (p.android || '?'), '第一次 ' + u.firstDay, '最近 ' + u.lastDay, num(u.days) + ' 天有記錄',
       u.user ? '已登入' : '沒登入', u.credits != null ? '積分 ' + num(u.credits) : '',
     ].filter(Boolean).join(' · ')));
+    var doing = doingLine(u.doing, u.recited);
+    if (doing) c.appendChild(el('div', 'meta', doing));
     c.addEventListener('click', function () { openUser(u.device); });
     return c;
   }
@@ -385,13 +405,60 @@
       var pr = propsOf(p.props);
       return [shortId(p.device) + ' ' + [pr.brand, pr.model].filter(Boolean).join(' ') + (pr.android ? ' · API ' + pr.android : ''), p.version || '?', p.lastDay || '—', num(p.days)];
     }));
-    var setting = {}; (d.phones || []).forEach(function (p) { var pr = propsOf(p.props); Object.keys(pr).forEach(function (k) { setting[k] = pr[k]; }); });
-    table(box, '最近一次的設定', ['項目', '值'], Object.keys(setting).sort().map(function (k) { return [PROP[k] || k, setting[k]]; }));
+    // Each phone's own last settings: an account's phones are not one phone, so they are not merged.
+    var phones = d.phones || [], many = phones.length > 1;
+    var setts = phones.map(function (p) { return propsOf(p.props); });
+    var keys = {}; setts.forEach(function (s) { Object.keys(s).forEach(function (k) { keys[k] = 1; }); });
+    var order = Object.keys(keys).sort(function (a, b) {
+      var ia = PROP_ORDER.indexOf(a), ib = PROP_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a < b ? -1 : 1);
+    });
+    table(box, many ? '每支手機最近一次的設定' : '最近一次的設定',
+      ['項目'].concat(many ? phones.map(function (p) { return shortId(p.device); }) : ['值']),
+      order.map(function (k) {
+        return [PROP[k] || k].concat(setts.map(function (s) { return s[k] == null ? '—' : String(valueName(k, s[k])); }));
+      }));
+
     var all = days(dayOf(Date.now() - 29 * 86400000), dayOf(Date.now()));
+    var ds = d.days || [];
     var charts = el('div', 'charts');
     chart(charts, '近 30 天每天念佛', byDay(all, d.activity, function (r) { return r.recited; }));
+    chart(charts, '近 30 天每天打開 App', byDay(all, ds, function (r) { return countsOf(r)['app.open'] || 0; }));
+    // When the app is opened, over the whole range: the hour of the phone's own clock, as it counted it.
+    var hour = {};
+    ds.forEach(function (r) {
+      var c = countsOf(r);
+      Object.keys(c).forEach(function (k) { if (k.indexOf('hour:') === 0) hour[k.slice(5)] = (hour[k.slice(5)] || 0) + Number(c[k] || 0); });
+    });
+    var hours = []; for (var h = 0; h < 24; h++) { var hh = (h < 10 ? '0' : '') + h; hours.push({ day: hh, v: hour[hh] || 0 }); }
+    chart(charts, '近 30 天什麼時候打開', hours, num, null, 'hour');
     box.appendChild(charts);
+
+    // 一天一列（一支手機以上時，一天一機一列）: what was done that day, never what was said in it.
+    table(box, '每天在做什麼', ['日期'].concat(many ? ['手機'] : []).concat(['打開', '看了', '念佛', '提問', '新增', '最常去的地方']),
+      ds.map(function (r) {
+        var c = countsOf(r);
+        return [r.day].concat(many ? [shortId(r.device)] : []).concat([
+          num(c['app.open'] || 0), minutes(sumIf(c, 'secs:')), num(r.recited),
+          num(sumIf(c, 'asked:')), num(sumIf(c, 'made:')), topPlaces(c, 3) || '—',
+        ]);
+      }));
+
     table(box, '近 30 天用了什麼', ['項目', '次數'], (d.features || []).map(function (f) { return [featureName(f.key), f.key.indexOf('secs:') === 0 ? minutes(f.n) : num(f.n)]; }));
+    if (many) {
+      var byDev = {};
+      ds.forEach(function (r) {
+        var c = countsOf(r), m = byDev[r.device] || (byDev[r.device] = {});
+        Object.keys(c).forEach(function (k) { m[k] = (m[k] || 0) + Number(c[k] || 0); });
+      });
+      table(box, '近 30 天每支手機用了什麼', ['項目'].concat(phones.map(function (p) { return shortId(p.device); })),
+        (d.features || []).map(function (f) {
+          return [featureName(f.key)].concat(phones.map(function (p) {
+            var n = (byDev[p.device] || {})[f.key] || 0;
+            return !n ? '—' : (f.key.indexOf('secs:') === 0 ? minutes(n) : num(n));
+          }));
+        }));
+    }
     table(box, '積分記錄', ['時間', '項目', '積分'], (d.ledger || []).map(function (l) { return [when(l.at), (CREDIT[l.kind] || l.kind) + (l.note ? '：' + l.note : ''), (l.delta > 0 ? '+' : '') + num(l.delta)]; }));
     table(box, '付款', ['時間', '積分', '金額'], (d.purchases || []).map(function (p) { return [when(p.at), num(p.credits), yuan(p.amount)]; }));
     table(box, '回饋', ['時間', '種類', '字'], (d.feedback || []).map(function (f) { return [when(f.at), KIND[f.kind] || f.kind, (f.text || '').slice(0, 60)]; }));

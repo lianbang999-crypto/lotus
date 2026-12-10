@@ -16,13 +16,20 @@ import org.foyue.lotus.ask.AskFailure
  * come in as they are heard and nothing passes through the project (whether that recognizer uses
  * the network is the phone's affair, not ours to promise). Where there is none, or it fails as it
  * starts or never answers (most phones sold in China; a phone or emulator offline for Google's),
- * the take is recorded here instead, once [allowed] says the user agreed to that recording being
- * sent: in memory only, ended when the speaker pauses, and made into words by [transcribe] (the
- * service's SenseVoice); a take with no speech in it is never sent. Words the recognizer already
- * gave are kept as the take rather than recorded over; with none, a switch asks the user to say it
- * again, since what they said before it was not recorded. Once the phone's recognizer has failed,
- * later takes go straight to the recording. There is one voice path in the app, and this is it.
- * Use from the main thread.
+ * the take is recorded here instead: in memory only, ended when the speaker pauses, and then made
+ * into words one of two ways.
+ *
+ * On a phone carrying the voice pack ([local], asked for in 設定; docs/VOICE-OFFLINE.md) the words
+ * are made on the phone itself. Nothing is sent, so nothing is asked: [allowed]'s question is
+ * about a recording leaving the phone, and this one does not. With no pack the take goes to
+ * [transcribe] (the service's SenseVoice) once [allowed] says the user agreed to that; a take
+ * with no speech in it is never sent either way. A pack that cannot read a take is the end of
+ * that take: having not been asked, we do not then send what they said instead.
+ *
+ * Words the recognizer already gave are kept as the take rather than recorded over; with none, a
+ * switch asks the user to say it again, since what they said before it was not recorded. Once the
+ * phone's recognizer has failed, later takes go straight to the recording. There is one voice path
+ * in the app, and this is it. Use from the main thread.
  */
 class Ear internal constructor(
     private val phone: PhoneEar,
@@ -30,6 +37,7 @@ class Ear internal constructor(
     private val scope: CoroutineScope,
     private val transcribe: suspend (ByteArray) -> String,
     private val allowed: suspend () -> Boolean,
+    private val local: LocalVoice? = null,
     private val opening: () -> Unit = {},
 ) {
     constructor(
@@ -37,9 +45,11 @@ class Ear internal constructor(
         scope: CoroutineScope,
         transcribe: suspend (ByteArray) -> String,
         allowed: suspend () -> Boolean,
+        /** The voice pack, where the phone has one: the words are made on the phone and nothing is sent. */
+        local: LocalVoice?,
         /** Told as the microphone opens, so what the phone itself is playing does not go in with the words. */
         opening: () -> Unit,
-    ) : this(Listener(context), Recorder()::record, scope, transcribe, allowed, opening)
+    ) : this(Listener(context), Recorder()::record, scope, transcribe, allowed, local, opening)
 
     /** What was heard, or why nothing was. */
     sealed interface Heard {
@@ -53,7 +63,7 @@ class Ear internal constructor(
         data class Final(val text: String) : Heard
         /** The user would rather not send a recording; nothing was recorded. */
         data object Declined : Heard
-        /** Nothing could be heard: no microphone, no network, or the service said no. */
+        /** Nothing could be heard: no microphone, no network, the service said no, or the pack could not read it. */
         data class Failed(val offline: Boolean) : Heard
     }
 
@@ -110,7 +120,9 @@ class Ear internal constructor(
         val stop = AtomicBoolean(false)
         stopRecording = stop
         take = scope.launch {
-            if (!agreed()) {
+            // With the pack here the take never leaves the phone, so there is nothing to agree to.
+            val onPhone = local?.here == true
+            if (!onPhone && !agreed()) {
                 finish(Heard.Declined)
                 return@launch
             }
@@ -120,20 +132,30 @@ class Ear internal constructor(
                 Recorder.Take.Silent -> finish(Heard.Final(""))
                 is Recorder.Take.Wav -> {
                     deliver?.invoke(Heard.Working)
-                    val heard = try {
-                        withTimeoutOrNull(WORDS_MS) { transcribe(t.bytes) }?.let { Heard.Final(it) }
-                            ?: Heard.Failed(offline = false)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: AskFailure) {
-                        Heard.Failed(offline = e.kind == AskFailure.Kind.Network)
-                    } catch (e: Exception) {
-                        Heard.Failed(offline = false)
-                    }
-                    finish(heard)
+                    finish(if (onPhone) made(t.bytes) else sent(t.bytes))
                 }
             }
         }
+    }
+
+    /** The take made into words on the phone itself, by the voice pack. */
+    private suspend fun made(wav: ByteArray): Heard = try {
+        withTimeoutOrNull(HERE_MS) { local?.words(wav) }?.let { Heard.Final(it) } ?: Heard.Failed(offline = false)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Heard.Failed(offline = false)
+    }
+
+    /** The take sent to the service, which the user has agreed to. */
+    private suspend fun sent(wav: ByteArray): Heard = try {
+        withTimeoutOrNull(WORDS_MS) { transcribe(wav) }?.let { Heard.Final(it) } ?: Heard.Failed(offline = false)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AskFailure) {
+        Heard.Failed(offline = e.kind == AskFailure.Kind.Network)
+    } catch (e: Exception) {
+        Heard.Failed(offline = false)
     }
 
     private suspend fun agreed(): Boolean = try {
@@ -156,6 +178,12 @@ class Ear internal constructor(
     internal companion object {
         /** How long the words of a recording may take before the take counts as failed. */
         const val WORDS_MS = 45_000L
+
+        /**
+         * The same, for the pack on the phone: longer, because the first take after a while also
+         * waits for the model to be read in, and an older phone is slower than the service.
+         */
+        const val HERE_MS = 90_000L
 
         /** Whether the phone's own recognizer works for this app; unknown until it has been tried. */
         @Volatile var phoneHears: Boolean? = null

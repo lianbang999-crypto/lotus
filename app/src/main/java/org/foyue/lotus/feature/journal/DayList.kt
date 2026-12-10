@@ -75,6 +75,7 @@ import org.foyue.lotus.ui.theme.ReadingFont
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -98,11 +99,9 @@ fun categoryColor(record: Record, categories: Map<String, Category>): Color =
 fun LazyListScope.dayEntries(
     day: LocalDate,
     d: DayDetail,
-    isToday: Boolean,
     categories: Map<String, Category>,
     onDone: (Occurrence, Boolean) -> Unit,
     onOpen: (Route) -> Unit,
-    onSelectTab: (Tab) -> Unit,
     tab: Tab = Tab.Journal,
     onRemoveSticker: ((Sticker) -> Unit)? = null,
     /** 「記一筆」 on a sticker: a new record starting from its name. */
@@ -153,7 +152,10 @@ fun LazyListScope.dayEntries(
                 icon = LotusIcons.Mala,
                 title = counts.map { (p, n) -> LocalInterfaceScript.current(counter.nameOf(p)) + " " + number.format(n) + " " + counter.unitLabel(p) }.joinToString(" · "),
                 subtitle = if (d.sessions.size > 1) stringResource(R.string.journal_sessions, d.sessions.size) else null,
-                onClick = if (isToday) ({ onSelectTab(Tab.Nianfo) }) else null,
+                // Every day's count opens 功課記錄 on its own month, where the day's counting is kept:
+                // before, only today's row answered a tap (it went to the 功課 tab), so on any other day
+                // the number simply would not open.
+                onClick = { onOpen(Route.PracticeRecords(YearMonth.from(day).toString())) },
             )
         }
     }
