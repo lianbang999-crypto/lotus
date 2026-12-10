@@ -74,4 +74,26 @@ class EndpointTest {
         assertEquals(1_000.0, Recorder.rms(pcm), 0.001)
         assertEquals(0.0, Recorder.rms(ByteArray(0)), 0.0)
     }
+
+    /**
+     * The bar 蓮寶's own voice has to clear to cut it off ([Recorder.untilSpoken]): what the echo
+     * canceller leaves of our own speech must not reach it, and the user in the room must.
+     */
+    @Test
+    fun cuttingInOverOurOwnVoiceTakesMoreThanTheEchoOfIt() {
+        fun ear() = Endpoint(speakMs = Recorder.OVER_OUR_VOICE_MS, speech = Endpoint.SPEECH * Recorder.OVER_OUR_VOICE)
+        // What is left of 蓮寶's own voice, held the whole time: never taken for the user.
+        val echo = ear()
+        echo.run(600.0, 4_000)
+        assertFalse(echo.heard)
+        // Somebody speaking into the phone, for longer than a cough: that is cutting in.
+        val person = ear()
+        person.run(2_500.0, Recorder.OVER_OUR_VOICE_MS + 120)
+        assertTrue(person.heard)
+        // A cup set down: loud, and over before it counts.
+        val knock = ear()
+        knock.run(3_000.0, 80)
+        knock.run(100.0, 400)
+        assertFalse(knock.heard)
+    }
 }

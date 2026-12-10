@@ -81,7 +81,25 @@ class AssistantEngine(
      * [staged]: what the user attached, kept under the message once it is saved. False when a run
      * of this thread is still going: nothing was sent, so the words stay in the user's box.
      */
-    fun send(threadId: String, text: String, staged: List<Attachment> = emptyList()) = started(threadId) {
+    fun send(threadId: String, text: String, staged: List<Attachment> = emptyList()) =
+        started(threadId) { say(threadId, text, staged) }
+
+    /**
+     * The user's next words while 蓮寶 is still answering: it stops where it is and these words go
+     * next. What it had written stays in the conversation as the user saw it, marked stopped, and
+     * the model is told so when it reads the talk back ([STOPPED]); a card it had put up is
+     * declined and a lookup cut off is answered as interrupted, as any new message does.
+     *
+     * The words are never lost, which is the whole point: before this, a line sent while it worked
+     * came back to the box and the user had to stop it by hand and send again.
+     */
+    fun interrupt(threadId: String, text: String, staged: List<Attachment> = emptyList()) {
+        stop(threadId)
+        // Queued, so it begins only once the run it stopped has let go of the thread.
+        started(threadId, queue = true) { say(threadId, text, staged) }
+    }
+
+    private suspend fun say(threadId: String, text: String, staged: List<Attachment>) {
         // A new message answers any card left open: those changes are not made.
         settleOpenCalls(threadId, declineReason = "用戶沒有確認，改說了別的")
         val id = UUID.randomUUID().toString()
@@ -597,6 +615,9 @@ class AssistantEngine(
 
 
         /** The questions the model is sent at most, the current one included. */
+        /** Told to the model about an answer of its own that the user stopped. See [cutOff]. */
+        const val STOPPED = "\n\n（用戶在這裡叫你停下來了，這段話沒說完。不要重說一次，也不要接著說下去；聽他接下來說什麼。）"
+
         const val WINDOW_TURNS = 24
 
         /** About how many characters of history the model is sent; older questions go first. */
@@ -725,19 +746,35 @@ class AssistantEngine(
         private fun dayOf(m: ChatMessage, zone: ZoneId): String =
             Instant.ofEpochMilli(m.createdAt).atZone(zone).toLocalDate().toString()
 
-        private fun List<ChatMessage>.toLlm(brought: Map<String, Attached>, dates: Map<String, String> = emptyMap()): List<LlmMessage> = mapNotNull { m ->
-            when {
-                m.fromUser -> {
-                    val day = dates[m.id]?.let { "（$it）" }
-                    val a = brought[m.id]
-                    val words = listOfNotNull(day, a?.text, m.text).filter { it.isNotBlank() }.joinToString("\n\n")
-                    LlmMessage.User(words, a?.images.orEmpty())
+        private fun List<ChatMessage>.toLlm(brought: Map<String, Attached>, dates: Map<String, String> = emptyMap()): List<LlmMessage> {
+            // An answer the user cut off, with something of theirs after it: it is told so below.
+            val asked = indexOfLast { it.fromUser }
+            return mapIndexedNotNull { i, m ->
+                when {
+                    m.fromUser -> {
+                        val day = dates[m.id]?.let { "（$it）" }
+                        val a = brought[m.id]
+                        val words = listOfNotNull(day, a?.text, m.text).filter { it.isNotBlank() }.joinToString("\n\n")
+                        LlmMessage.User(words, a?.images.orEmpty())
+                    }
+                    m.toolCallId != null -> LlmMessage.Tool(m.toolCallId, m.text)
+                    m.calls().isNotEmpty() -> LlmMessage.Assistant(m.text + cutOff(m, i, asked), m.calls().map { it.call })
+                    m.status == MessageStatus.Failed || m.text.isBlank() -> null
+                    else -> LlmMessage.Assistant(m.text + cutOff(m, i, asked))
                 }
-                m.toolCallId != null -> LlmMessage.Tool(m.toolCallId, m.text)
-                m.calls().isNotEmpty() -> LlmMessage.Assistant(m.text, m.calls().map { it.call })
-                m.status == MessageStatus.Failed || m.text.isBlank() -> null
-                else -> LlmMessage.Assistant(m.text)
             }
         }
+
+        /**
+         * Words added to an answer of 蓮寶's own that the user stopped in the middle, so that the
+         * model reads it as cut off rather than as all it had to say — without them it tends to
+         * say the same thing over, or to go on with what the user did not want to hear.
+         *
+         * Only where the user has said something since: a stopped answer that is still the last
+         * thing in the conversation is waiting for 重試, which asks the question again, and there
+         * the model should answer afresh rather than be told to drop it.
+         */
+        private fun cutOff(m: ChatMessage, at: Int, asked: Int): String =
+            if (m.status == MessageStatus.Stopped && at < asked) STOPPED else ""
     }
 }

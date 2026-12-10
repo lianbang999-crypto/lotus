@@ -41,7 +41,10 @@ import org.foyue.lotus.R
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import org.foyue.lotus.LocalAppContainer
+import org.foyue.lotus.assistant.ListenTools
+import org.foyue.lotus.assistant.RecordTools
 import org.foyue.lotus.core.Ear
+import org.foyue.lotus.core.Recorder
 import org.foyue.lotus.core.Speaker
 import org.foyue.lotus.data.MessageStatus
 import org.foyue.lotus.ui.components.LotusAvatar
@@ -59,9 +62,34 @@ private enum class Phase { Listening, Thinking, Speaking, Card, Idle, Failed }
  * sentence while it streams, then listens again. A tap while 蓮寶 speaks stops it and listens;
  * a tap while idle listens again; it never listens on its own after a silence. A card is read out
  * and waits on screen for a tap: speaking never confirms a change. Leaving the app ends it.
+ *
+ * While it speaks, the user can cut in by speaking ([Recorder.untilSpoken], on a phone whose echo
+ * canceller can take 蓮寶's own voice back out of the microphone; elsewhere the tap still does it).
+ * While it is looking something up it says so in a few words, once a turn and only where it has
+ * said nothing yet, so nobody is left listening to silence wondering whether it heard them.
  */
+/**
+ * What 蓮寶 is looking at, for the few words it says while it looks. Short on purpose: they are
+ * there so the user knows they were heard, and the answer comes right behind them.
+ */
+internal enum class Looking {
+    Scripture, Journal, Web, Listen, Anything;
+
+    companion object {
+        fun of(tool: String): Looking = when (tool) {
+            RecordTools.ASK, RecordTools.SEARCH, RecordTools.READ_PASSAGE -> Scripture
+            RecordTools.WEB_SEARCH, RecordTools.READ_PAGE -> Web
+            RecordTools.QUERY, RecordTools.AGENDA, RecordTools.STATS, RecordTools.PERIOD, RecordTools.LUNAR -> Journal
+            ListenTools.FIND, ListenTools.PLAY, ListenTools.CONTROL -> Listen
+            // Writing is never here: a card says its own words. This is the lookup we have no
+            // name for yet, and a plain "let me have a look" is true of any of them.
+            else -> Anything
+        }
+    }
+}
+
 /** The calls that set a recording going. */
-private val LISTEN_STARTS = setOf(org.foyue.lotus.assistant.ListenTools.PLAY, org.foyue.lotus.assistant.ListenTools.CONTROL)
+private val LISTEN_STARTS = setOf(ListenTools.PLAY, ListenTools.CONTROL)
 
 @Composable
 fun VoiceBar(
@@ -87,6 +115,11 @@ fun VoiceBar(
     val read = remember { mutableStateMapOf<String, Int>() }
     val announced = remember { mutableStateMapOf<String, Boolean>() }
     var turn by remember { mutableIntStateOf(0) }
+    // This turn: whether any of the answer has been read out, and whether 蓮寶 has already said
+    // that it is looking something up.
+    var said by remember { mutableStateOf(false) }
+    var looked by remember { mutableStateOf(false) }
+    val recorder = remember { Recorder() }
     val speakingId by speaker.speaking.collectAsState()
     val latest by rememberUpdatedState(messages)
 
@@ -95,6 +128,8 @@ fun VoiceBar(
         heard = ""
         working = false
         again = false
+        said = false
+        looked = false
         phase = Phase.Listening
         ear.listen { h ->
             when (h) {
@@ -122,15 +157,27 @@ fun VoiceBar(
 
     LaunchedEffect(Unit) { listen() }
     DisposableEffect(Unit) {
+        // In here 蓮寶 is talking, not reading a book aloud: music is ducked rather than stopped,
+        // and the phone's echo canceller knows to take this voice out of the microphone again.
+        speaker.speakAs(Speaker.Voice.Talking)
         onDispose {
             ear.cancel()
             speaker.stop()
+            speaker.speakAs(Speaker.Voice.Reading)
         }
     }
     // Not in the background: leaving the app ends the conversation.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onEnd() }
 
     val cardLine = stringResource(R.string.voice_card)
+    // Read in composition, as every string here must be, so a change of language reaches them.
+    val looking = mapOf(
+        Looking.Scripture to stringResource(R.string.voice_looking_scripture),
+        Looking.Journal to stringResource(R.string.voice_looking_journal),
+        Looking.Web to stringResource(R.string.voice_looking_web),
+        Looking.Listen to stringResource(R.string.voice_looking_listen),
+        Looking.Anything to stringResource(R.string.voice_looking),
+    )
     val voiceId = "voice-$turn"
     val answers = messages.drop(turnStart).filter { !it.fromUser }
     // Read each answer of this turn as it streams, and each card once.
@@ -141,13 +188,27 @@ fun VoiceBar(
             val (parts, next) = Speaker.sentences(spoken, read[m.id] ?: 0, done = m.status != MessageStatus.Streaming)
             if (parts.isNotEmpty()) {
                 speaker.append(voiceId, parts)
+                said = true
                 phase = Phase.Speaking
             }
             read[m.id] = next
-            m.calls.filter { it.state == CallState.Pending && it.preview != null && announced[it.id] != true }.forEach { c ->
-                announced[c.id] = true
-                speaker.append(voiceId, listOf(cardLine.format(c.preview!!.title)))
-                phase = Phase.Card
+            m.calls.filter { announced[it.id] != true }.forEach { c ->
+                val card = c.preview?.takeIf { c.state == CallState.Pending }
+                when {
+                    card != null -> {
+                        announced[c.id] = true
+                        speaker.append(voiceId, listOf(cardLine.format(card.title)))
+                        phase = Phase.Card
+                    }
+                    // Looking something up with nothing said yet: a few words, so the wait is not
+                    // silence. Once a turn, however many things it goes on to look at.
+                    !said && !looked -> {
+                        looked = true
+                        speaker.append(voiceId, listOf(looking.getValue(Looking.of(c.name))))
+                        phase = Phase.Speaking
+                    }
+                    else -> Unit
+                }
             }
         }
     }
@@ -160,6 +221,14 @@ fun VoiceBar(
         if (phase in setOf(Phase.Thinking, Phase.Speaking, Phase.Card) && answered && !answering && !pending && speakingId == null) {
             if (recording.playing && answers.any { m -> m.calls.any { it.name in LISTEN_STARTS } }) phase = Phase.Idle else listen()
         }
+    }
+
+    // Speaking: the microphone is open only to hear the user begin, and keeps nothing (nothing is
+    // recorded, so there is nothing that could be sent). A word of theirs stops 蓮寶 where it is
+    // and the take begins properly from there.
+    LaunchedEffect(phase, speakingId) {
+        if (phase != Phase.Speaking || speakingId == null) return@LaunchedEffect
+        if (recorder.untilSpoken()) listen()
     }
 
     val line = when (phase) {

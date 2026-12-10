@@ -445,6 +445,11 @@
     <string name="voice_tap_speak">換我說</string>
     <string name="voice_end">結束語音對話</string>
     <string name="voice_card">「%s」，請在卡片上確認。</string>
+    <string name="voice_looking_scripture">我查一下經文。</string>
+    <string name="voice_looking_journal">我看一下你的手帳。</string>
+    <string name="voice_looking_web">我上網查一下。</string>
+    <string name="voice_looking_listen">我找一下。</string>
+    <string name="voice_looking">我看一下。</string>
     <string name="panel_side_open">打開側欄</string>
     <string name="panel_side_close">收起側欄</string>
     <string name="panel_side_main">主對話</string>

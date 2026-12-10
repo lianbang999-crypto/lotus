@@ -230,7 +230,8 @@ class AssistantEngineTest {
         advanceUntilIdle()
         assertTrue(e.isRunning(thread))
 
-        // Not taken, and it says so, so the screen can leave the words in the box.
+        // Not taken, and it says so. The screen no longer sends this way while it works
+        // ([wordsSentWhileItWorksStopItThereAndGoNext]); the guard stays for the race.
         assertFalse(e.send(thread, "問題二"))
         advanceUntilIdle()
         assertTrue(dao.rows.none { it.text == "問題二" })
@@ -240,6 +241,41 @@ class AssistantEngineTest {
         assertTrue(e.send(thread, "問題二"))
         advanceUntilIdle()
         assertTrue(dao.rows.any { it.fromUser && it.text == "問題二" })
+    }
+
+    @Test
+    fun wordsSentWhileItWorksStopItThereAndGoNext() = runTest(UnconfinedTestDispatcher()) {
+        val e = AssistantEngine(dao, HangingModel("印光大師說，念佛最要緊的是"), tools, { _ -> PromptBrief() }, backgroundScope, time)
+        assertTrue(e.send(thread, "念佛要怎麼念"))
+        advanceUntilIdle()
+        assertTrue(e.isRunning(thread))
+
+        e.interrupt(thread, "等一下，先幫我記個事")
+        advanceUntilIdle()
+
+        // The words are in the conversation, not handed back to the box.
+        assertTrue(dao.rows.any { it.fromUser && it.text == "等一下，先幫我記個事" })
+        // Half an answer stays where the user saw it, marked as stopped, and in that order.
+        val half = dao.rows.single { !it.fromUser && it.text.startsWith("印光大師說") }
+        assertEquals(MessageStatus.Stopped, half.status)
+        assertTrue(dao.rows.indexOf(half) < dao.rows.indexOfFirst { it.text == "等一下，先幫我記個事" })
+    }
+
+    @Test
+    fun aLookupInterruptedByTheNextQuestionIsAnsweredSoTheTalkStillHolds() = runTest(UnconfinedTestDispatcher()) {
+        tools.holds = true
+        val (e, _) = engine(LlmMessage.Assistant("我查一下", listOf(read("r1"))), LlmMessage.Assistant("好"))
+        e.send(thread, "這週有什麼安排？")
+        advanceUntilIdle()
+        assertTrue(e.isRunning(thread))
+
+        tools.holds = false
+        e.interrupt(thread, "算了，說點別的")
+        advanceUntilIdle()
+
+        // Every call the model made has an answer, or the next round would be malformed.
+        assertEquals(Outcome.ERROR, outcomes()["r1"])
+        assertTrue(dao.rows.any { it.fromUser && it.text == "算了，說點別的" })
     }
 
     @Test
@@ -634,6 +670,37 @@ class AssistantEngineTest {
         val said = llm.filterIsInstance<LlmMessage.User>().map { it.text }
         // One date for the day, on its first question only; today's words stand as they are.
         assertEquals(listOf("（2026-12-05）\n\n初一是哪天", "幫我記下", "今天呢"), said)
+    }
+
+    @Test
+    fun anAnswerTheUserCutOffIsToldToBeOneWhenTheyHaveSaidSomethingSince() {
+        var at = 0L
+        fun m(user: Boolean, text: String, status: MessageStatus = MessageStatus.Done) =
+            ChatMessage("s${at}", "t", user, text, createdAt = at++, status = status)
+        val rows = listOf(
+            m(true, "念佛要怎麼念"),
+            m(false, "印光大師說，念佛最要緊的是", status = MessageStatus.Stopped),
+            m(true, "等一下，先幫我記個事"),
+        )
+        val llm = with(AssistantEngine) { rows.toLlm() }
+        val half = llm.filterIsInstance<LlmMessage.Assistant>().single().text
+        assertTrue(half.startsWith("印光大師說"))
+        assertTrue(half.endsWith(AssistantEngine.STOPPED))
+    }
+
+    @Test
+    fun anAnswerTheUserCutOffAndLeftAloneIsNotToldSo() {
+        var at = 0L
+        fun m(user: Boolean, text: String, status: MessageStatus = MessageStatus.Done) =
+            ChatMessage("r${at}", "t", user, text, createdAt = at++, status = status)
+        // Nothing said since: the 重試 under it asks the question again, and there the model
+        // should answer afresh rather than be told to drop what it was saying.
+        val rows = listOf(m(true, "念佛要怎麼念"), m(false, "印光大師說", status = MessageStatus.Stopped))
+        val half = with(AssistantEngine) { rows.toLlm() }.filterIsInstance<LlmMessage.Assistant>().single().text
+        assertEquals("印光大師說", half)
+        // An answer that simply finished is never marked, whatever came after it.
+        val whole = listOf(m(true, "甲"), m(false, "乙"), m(true, "丙"))
+        assertEquals("乙", with(AssistantEngine) { whole.toLlm() }.filterIsInstance<LlmMessage.Assistant>().single().text)
     }
 
     @Test

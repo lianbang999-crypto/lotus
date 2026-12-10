@@ -59,6 +59,34 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
     val trouble: SharedFlow<Trouble> = _trouble.asSharedFlow()
 
     /**
+     * What kind of sound this voice is to the phone, which decides what it does to other sound and
+     * what other sound does to it.
+     *
+     * [Reading] a book aloud is what the user sat down to listen to, so it is media, as a recording
+     * of the 佛號 is: music from elsewhere gives way to it. [Talking] is 蓮寶 answering in the voice
+     * conversation, which is an assistant's voice: music is ducked rather than stopped, and the
+     * phone's echo canceller knows to take it back out of the microphone, which is what lets the
+     * user cut in by speaking ([Recorder.untilSpoken]).
+     */
+    enum class Voice(internal val usage: Int) {
+        Reading(AudioAttributes.USAGE_MEDIA),
+        Talking(AudioAttributes.USAGE_ASSISTANT),
+    }
+
+    @Volatile private var voice = Voice.Reading
+
+    /** Which kind of sound what is read next is. Holds until it is set again. */
+    fun speakAs(v: Voice) {
+        if (v == voice) return
+        voice = v
+        engine?.let(::attributes)
+    }
+
+    private fun attributes(tts: TextToSpeech) {
+        tts.setAudioAttributes(AudioAttributes.Builder().setUsage(voice.usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+    }
+
+    /**
      * How fast the voice reads, as a share of its own pace. The reader sets it; it holds for whatever
      * is read next, and what is being read now is left alone (the caller reads it again from where it is).
      */
@@ -145,7 +173,7 @@ class Speaker(context: Context, private val onSpeaking: () -> Unit = {}) {
             return
         }
         tts.voices?.firstOrNull { it.locale.language == "zh" && !it.isNetworkConnectionRequired }?.let { tts.voice = it }
-        tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        attributes(tts)
         tts.setSpeechRate(rate * DEFAULT_RATE)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {

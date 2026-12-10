@@ -502,9 +502,9 @@ class ChatViewModel(
      * conversation in the same step as the new line is sent, so the answer is written afresh.
      */
     /**
-     * [onNotSent]: nothing was sent because 蓮寶 was still working on this thread, with the
-     * words handed back for the box. The screen offers stop while it works, so this is the
-     * tap that lands on the very moment an answer ends; the words are never simply dropped.
+     * [onNotSent]: nothing was sent, with the words handed back for the box. Only the race now:
+     * a run that began in the moment between the check and the send. Words sent while 蓮寶 works
+     * are no longer handed back — they stop it where it is and go next ([AssistantEngine.interrupt]).
      */
     fun send(text: String, defaultQuestion: String, replacing: String? = null, onNotSent: (String) -> Unit = {}) {
         val replaced = replacing?.let { r -> messages.value.firstOrNull { it.id == r } }?.takeIf { it.id == editableLine(messages.value) }
@@ -521,11 +521,9 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             finding?.join()
-            // Still writing an answer or carrying out a tool: the words go back to the box.
-            if (_agent.value == Agent.Lotus && _thread.value?.let { c.assistant.isRunning(it) } == true) {
-                onNotSent(text)
-                return@launch
-            }
+            // Still writing an answer or carrying out a tool: these words stop it there and go next,
+            // rather than coming back to the box for the user to stop it by hand and send again.
+            val cutting = _agent.value == Agent.Lotus && _thread.value?.let { c.assistant.isRunning(it) } == true
             val id = _thread.value ?: run {
                 val title = if (main) c.appContext.getString(R.string.chat_main_title)
                 else q?.let { "《${it.title}》" + question } ?: question.ifEmpty { staged.first().name }
@@ -544,7 +542,9 @@ class ChatViewModel(
             if (_agent.value == Agent.Lotus) {
                 // 蓮寶 reads the passage as part of the message, and sees what was attached.
                 val about = q?.let { "關於《${it.title}》這一段：「${it.text}」\n\n" }
-                if (!c.assistant.send(id, about.orEmpty() + question, staged)) {
+                val words = about.orEmpty() + question
+                if (cutting) c.assistant.interrupt(id, words, staged)
+                else if (!c.assistant.send(id, words, staged)) {
                     // A run began in the moment between: put back what was taken out of the box.
                     _quote.value = q
                     _staged.value = staged

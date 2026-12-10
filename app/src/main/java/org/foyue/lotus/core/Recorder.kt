@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -68,9 +71,88 @@ class Recorder {
         }
     }
 
+    /**
+     * Holds the microphone while 蓮寶 itself is speaking, only to hear whether the user has begun
+     * to speak over it, and keeps nothing: each stretch of sound is measured for how loud it is
+     * and then dropped, so no take exists, nothing is written and nothing can be sent. That is why
+     * this needs no agreement to a recording ([RecordingConsent]), which is about sending one.
+     *
+     * Returns true the moment the user has been speaking for [OVER_OUR_VOICE_MS] (so a cough or a
+     * door does not cut 蓮寶 off mid-sentence), and false if the wait was called off, the
+     * microphone could not be had, or the phone has no echo canceller at all — there our own voice
+     * would come back in and cut us off at our own first word, so a phone without one keeps the
+     * tap, which works everywhere.
+     *
+     * Three things make this work over our own voice: the microphone is opened for
+     * [MediaRecorder.AudioSource.VOICE_COMMUNICATION], which is the one the phone's echo canceller
+     * is built for; that canceller and the noise suppressor are switched on where the phone has
+     * them; and [GRACE_MS] at the start is listened to but not judged, as the canceller needs a
+     * moment to settle on a voice that has only just begun. What echo is left is a good deal
+     * quieter than a person in the room, so the bar for speech is raised ([OVER_OUR_VOICE]).
+     */
+    @SuppressLint("MissingPermission") // the voice conversation asked for it before this runs
+    suspend fun untilSpoken(): Boolean = withContext(Dispatchers.IO) {
+        if (!AcousticEchoCanceler.isAvailable()) return@withContext false
+        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return@withContext false
+        val rec = runCatching {
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min * 2)
+        }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: return@withContext false
+        val quieter = quieten(rec.audioSessionId)
+        val endpoint = Endpoint(speakMs = OVER_OUR_VOICE_MS, speech = Endpoint.SPEECH * OVER_OUR_VOICE)
+        val buffer = ByteArray(min)
+        var waited = 0
+        try {
+            rec.startRecording()
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) return@withContext false
+            while (coroutineContext.isActive) {
+                val n = rec.read(buffer, 0, buffer.size)
+                if (n < 0) return@withContext false
+                if (n == 0) continue
+                val ms = n * 1000 / (RATE * 2)
+                waited += ms
+                // The sound is measured and the buffer goes round again: nothing is kept.
+                if (waited <= GRACE_MS) continue
+                endpoint.feed(rms(buffer, n), ms)
+                if (endpoint.heard) return@withContext true
+            }
+            false
+        } finally {
+            runCatching { rec.stop() }
+            rec.release()
+            quieter.forEach { runCatching { it.release() } }
+        }
+    }
+
+    /** The phone's own echo canceller and noise suppressor, where it has them. */
+    private fun quieten(session: Int): List<AudioEffect> = buildList {
+        if (AcousticEchoCanceler.isAvailable()) {
+            AcousticEchoCanceler.create(session)?.let { it.enabled = true; add(it) }
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            NoiseSuppressor.create(session)?.let { it.enabled = true; add(it) }
+        }
+    }
+
     companion object {
         const val RATE = 16_000
         const val MAX_SECONDS = 60
+
+        /**
+         * How long 蓮寶 has been speaking before the user can cut in by speaking: the echo canceller
+         * has to hear a little of our own voice before it can take it back out again, and until it
+         * has, our own first word would cut us off.
+         */
+        const val GRACE_MS = 400
+
+        /**
+         * How much louder than the room's own speech bar a voice must be to cut 蓮寶 off, and for
+         * how long. What the echo canceller leaves of our own voice is far below a person speaking
+         * into the phone; both are raised rather than either alone, as a single loud moment is a
+         * cough or a cup set down and a held sound is somebody talking.
+         */
+        const val OVER_OUR_VOICE = 2.0
+        const val OVER_OUR_VOICE_MS = 280
         /** A loud voice close to the phone; the level shown is measured against it. */
         private const val FULL = 3_000.0
 
@@ -108,6 +190,8 @@ class Endpoint(
     private val pauseMs: Int = 1_300,
     private val waitMs: Int = 8_000,
     private val speakMs: Int = 200,
+    /** Quieter than this is never speech. Louder than [SPEECH] where our own voice is playing too. */
+    private val speech: Double = SPEECH,
 ) {
     private var floor = Double.NaN
     private var spoken = 0
@@ -123,11 +207,11 @@ class Endpoint(
         // The room's noise: follows quiet moments quickly and loud ones only slowly.
         floor = when {
             // A take that begins with speech must not take the speech for the room.
-            floor.isNaN() -> minOf(rms, SPEECH)
+            floor.isNaN() -> minOf(rms, speech)
             rms < floor -> floor * 0.7 + rms * 0.3
             else -> floor * 0.995 + rms * 0.005
         }
-        if (rms > maxOf(SPEECH, floor * 2.5)) {
+        if (rms > maxOf(speech, floor * 2.5)) {
             spoken += ms
             quiet = 0
         } else {
@@ -136,7 +220,7 @@ class Endpoint(
         return if (heard) quiet >= pauseMs else elapsed >= waitMs
     }
 
-    private companion object {
+    companion object {
         /** Quieter than this is never speech, however still the room. */
         const val SPEECH = 400.0
     }

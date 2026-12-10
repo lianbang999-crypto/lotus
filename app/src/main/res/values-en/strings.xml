@@ -420,6 +420,11 @@
     <string name="voice_tap_speak">My turn</string>
     <string name="voice_end">End the voice conversation</string>
     <string name="voice_card">“%s”. Please confirm it on the card.</string>
+    <string name="voice_looking_scripture">Let me look in the scriptures.</string>
+    <string name="voice_looking_journal">Let me look in your journal.</string>
+    <string name="voice_looking_web">Let me look that up online.</string>
+    <string name="voice_looking_listen">Let me find it.</string>
+    <string name="voice_looking">Let me have a look.</string>
     <string name="panel_side_open">Open the side panel</string>
     <string name="panel_side_close">Close the side panel</string>
     <string name="panel_side_main">Main conversation</string>

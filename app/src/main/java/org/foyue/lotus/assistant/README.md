@@ -22,6 +22,12 @@ read now — counts and titles, never a word of what a page says (`Prompt.VERSIO
 carries the user's own 定課 target and today's count with it from 7 on, so 「今天的定課還差多少」 has an
 answer; a 功課 with no target of its own carries none, and nothing is ever suggested.
 `offer_choices` shows 2–4 tappable answers and ends the turn; the tap is the user's next message.
+Words sent while 蓮寶 is still answering stop it where it is and go next (`interrupt`), rather than coming back
+to the box for the user to stop it by hand first: the screen's one end button is the arrow while there is
+anything to send and the square only when there is not. It is `send`'s own path (`say`), so a card it had put up
+counts as unconfirmed and a lookup cut off is answered as interrupted, and it is queued behind the run it
+stopped, so the half answer is saved before the new message. `send` itself still refuses while a run is going,
+which is now only the race between the screen's check and its send.
 `open_page` leaves a door under the answer (`OpenPage`, `Prompt.VERSION` 5): one button to a day of the journal,
 待辦, the counter, 功課記錄, 下載經書 or 關於我, one to an answer at most. 蓮寶 never moves the page itself — the user is
 reading the answer, and taking the screen from them would be taking it — so the door's words are written on the
@@ -45,7 +51,10 @@ whole question of today out. What still does not fit leaves the user's own words
 the last few lines they said, goes in the brief as context the service's words say not to answer again.
 The first question of every day before the newest carries its date (`（2026-12-05）` in the message sent,
 nothing stored), since a conversation goes on day after day and would otherwise read as one long today; an
-earlier question's attached file goes as its opening only. An answer the model had to stop at its length ceiling (`finish_reason: length`) says so and offers 接著寫: it is still a
+earlier question's attached file goes as its opening only. An answer the user stopped in the middle carries a
+line saying so (`STOPPED`), without which the model reads half a thought as all 蓮寶 had to say and tends to
+say it over, or to go on with what the user did not want to hear; only where they have said something since, as
+a stopped answer with nothing after it is waiting for 重試, which asks the question again. An answer the model had to stop at its length ceiling (`finish_reason: length`) says so and offers 接著寫: it is still a
 whole message (`MESSAGE_CUT` in its `error`, so no device's schema changes), the line under it says it is unfinished,
 and 接著寫 (`AssistantEngine.carryOn`) runs one more round with no tools whose words are told to go on from its last
 character rather than start again (`resume` in the brief); the rest comes as an answer of its own under it and the

@@ -1574,10 +1574,14 @@ private fun Composer(
             )
             val canSend = draft.isNotBlank() || quote != null || attachments.isNotEmpty()
             // As in Muse, one button at the end: the microphone while there is nothing to send (and while it listens),
-            // the round ink arrow once there is, the stop square while 蓮寶 answers. Never a pale button that does nothing.
+            // the round ink arrow once there is, the stop square while 蓮寶 answers with nothing waiting to be said.
+            // Never a pale button that does nothing.
             // The one microphone of every box: a tap dictates, a hold listens and letting go sends.
             // The voice conversation is a long press on who is being talked to, at the top.
+            // Words in the box while it answers: the arrow, as in Claude's own app — sending them stops
+            // it where it is rather than making the user stop it by hand first.
             val speak = listening || (!working && !canSend)
+            val stopping = working && !canSend
             if (speak) {
                 HoldToTalk(
                     listening = listening,
@@ -1602,7 +1606,7 @@ private fun Composer(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button) { if (working) onStop() else onSend() },
+                        .clickable(role = Role.Button) { if (stopping) onStop() else onSend() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -1613,10 +1617,10 @@ private fun Composer(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            if (working) LotusIcons.StopFilled else LotusIcons.ArrowUp,
-                            contentDescription = stringResource(if (working) R.string.chat_stop else R.string.chat_send),
+                            if (stopping) LotusIcons.StopFilled else LotusIcons.ArrowUp,
+                            contentDescription = stringResource(if (stopping) R.string.chat_stop else R.string.chat_send),
                             tint = Lotus.colors.paper,
-                            modifier = Modifier.size(if (working) 16.dp else 20.dp),
+                            modifier = Modifier.size(if (stopping) 16.dp else 20.dp),
                         )
                     }
                 }

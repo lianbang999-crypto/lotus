@@ -23,13 +23,24 @@ code (lunar and holy-day names, the built-in 佛號, the service's messages, fix
 ## Read-aloud and the voice
 
 `core/Speaker` read-aloud (朗讀) on the phone's own text-to-speech, offline zh voice preferred; one answer at a
-time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. Nothing heard is
+time, stopped when the chat is left; `append` reads an answer sentence by sentence as it streams. `speakAs` says
+which of two kinds of sound it is (`Speaker.Voice`): a book read aloud is what the user sat down to listen to, so
+`USAGE_MEDIA` as a recording is, while 蓮寶 in the voice conversation is `USAGE_ASSISTANT` — music is ducked
+rather than stopped, and the phone's echo canceller knows to take that voice back out of the microphone, which is
+what lets the user cut in by speaking. Nothing heard is
 always said once, in as few words as a notice holds (`Speaker.Trouble`): no engine or no Chinese voice at all
 (`NoVoice`), or a voice that could not say the words (`Silent`, most often one that needs a network on a phone that
 has none), which before only ended the reading in silence. `core/Ear` is
 the one voice path, only while the microphone is on: the phone's own recognizer (`core/Listener`) first; where it
 is missing, fails or never answers (`ListenClock`: a recognizer gone quiet is let go, its words kept), a recording held in memory (`core/Recorder`, ended by `Endpoint` when the
-speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. A switch with no words yet says 請再說一遍. Before the first
+speaker pauses, never sent when nothing was said) that the service's SenseVoice makes into words. A switch with no words yet says 請再說一遍.
+`Recorder.untilSpoken` is the voice conversation's other ear, open only while 蓮寶 itself speaks and only to hear
+whether the user has begun: every stretch of sound is measured for loudness and dropped, so no take exists and
+nothing could be sent, which is why it needs no `RecordingConsent` (that is about sending one). It opens the
+microphone for `VOICE_COMMUNICATION` with the phone's `AcousticEchoCanceler` and `NoiseSuppressor` on, leaves
+`GRACE_MS` at the start unjudged while the canceller settles, and asks `Endpoint` for speech twice the room's bar
+(`OVER_OUR_VOICE`) held `OVER_OUR_VOICE_MS`, so what the canceller leaves of our own voice, a cough or a cup set
+down is not the user cutting in. A phone with no canceller at all never opens it and keeps the tap. Before the first
 recording, `RecordingConsent` (one dialog in `LotusRoot`; a switch in 設定 › 蓮寶助手 takes the yes back) says who receives it; never claim the phone's recognizer is offline. No system
 dialog. `rememberDictation` gives every box the same tap-to-dictate (the chat and the journal's quick add); what the user edits meanwhile stays theirs (`DictationText`), and sending the box or leaving the app ends the take; every
 box's microphone is one `HoldToTalk` (a tap dictates, a hold of 300 ms listens and letting go sends or saves, drawn 72dp
